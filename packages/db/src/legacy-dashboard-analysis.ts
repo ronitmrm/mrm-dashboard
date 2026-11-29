@@ -4336,6 +4336,8 @@ function applyToolingTaskReadiness(rows: Array<Record<string, unknown>>, availab
       const allocated = toolingCapacity(row, code), occupied = busy.get(code) ?? 0;
       return `${code}: ${safeNumber(stock?.totalQuantity)} usable total / ${safeNumber(stock?.storeQuantity)} in Store / ${allocated} allocated / ${occupied} occupied / ${Math.max(0, allocated-occupied)} free`;
     }).join("; ");
+    row.toolingItems = codes.map(assetCode => ({ assetCode,
+      makeModel: rowText(availability.find(item => canonicalKey(item.assetCode) === canonicalKey(assetCode)) ?? {}, "makeModel") }));
     row.toolingPlanStatus = blocked ? (shortages.length ? `Awaiting Store allocation: ${shortages.join(", ")}` : unavailable.length ? `Waiting for active tooling release: ${unavailable.join(", ")}` : "Previous setup awaiting tooling allocation")
       : unavailable.length && !shopFloorRowIsComplete(row) ? `Waiting for tooling release: ${unavailable.join(", ")}`
       : "Ready";

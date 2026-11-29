@@ -45,15 +45,16 @@ export async function assertToolingTransferAvailable(client: PoolClient, organiz
 // allocated to that unit.
 export async function readToolingAllocations(client: Pick<PoolClient, "query">, organizationId: string) {
   const result = await client.query<{
-    assetCode: string; holderType: string; holderReference: string | null;
+    assetCode: string; makeModel: string; holderType: string; holderReference: string | null;
     holderName: string | null; floorCode: ProductionFloorCode | null;
     storeFloorCode: ProductionFloorCode | null;
   }>(`
-    SELECT item.type_code AS "assetCode", asset.current_holder_type AS "holderType",
+    SELECT item.type_code AS "assetCode", make_model.name AS "makeModel", asset.current_holder_type AS "holderType",
       asset.current_holder_reference AS "holderReference", asset.current_holder_name AS "holderName",
       floor.code AS "floorCode", accountable.production_floor_code AS "storeFloorCode"
     FROM store.assets asset
     JOIN store.item_types item ON item.id = asset.item_type_id AND item.active
+    JOIN store.make_models make_model ON make_model.id = item.make_model_id
     LEFT JOIN catalog.machines machine ON machine.id = asset.current_machine_id
     LEFT JOIN manufacturing.production_floors floor ON floor.id = machine.production_floor_id
     LEFT JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
@@ -61,10 +62,10 @@ export async function readToolingAllocations(client: Pick<PoolClient, "query">, 
     WHERE asset.organization_id = $1 AND asset.status IN ('AVAILABLE', 'ASSIGNED')
       AND item.tracking_mode = 'SERIALIZED'
   `, [organizationId])
-  const totals = new Map<string, { assetCode: string; totalQuantity: number; storeQuantity: number; floors: Map<ProductionFloorCode, number> }>()
+  const totals = new Map<string, { assetCode: string; makeModel: string; totalQuantity: number; storeQuantity: number; floors: Map<ProductionFloorCode, number> }>()
   for (const asset of result.rows) {
     const assetCode = asset.assetCode.trim().toUpperCase()
-    const total = totals.get(assetCode) ?? { assetCode, totalQuantity: 0, storeQuantity: 0, floors: new Map() }
+    const total = totals.get(assetCode) ?? { assetCode, makeModel: asset.makeModel, totalQuantity: 0, storeQuantity: 0, floors: new Map() }
     total.totalQuantity++
     if (asset.holderType === "STORE" && !asset.storeFloorCode) total.storeQuantity++
     const floor = asset.holderType === "MACHINE" ? asset.floorCode
