@@ -261,6 +261,20 @@ export function navigationHrefMatches(
   )
 }
 
+/** Among sibling links whose paths nest (e.g. `/store` and `/store/stock`), only the deepest match is the active page. */
+export function activeNavigationHref(
+  items: readonly { href: string }[],
+  pathname: string,
+  searchParams: Pick<URLSearchParams, "get">
+) {
+  return items
+    .filter(({ href }) => navigationHrefMatches(pathname, searchParams, href))
+    .reduce<string | undefined>(
+      (best, { href }) => (best && best.length >= href.length ? best : href),
+      undefined
+    )
+}
+
 export const dashboardNavigation: readonly DashboardNavigationItem[] = [
   {
     href: dashboardTabHref("productionDashboardTab"),

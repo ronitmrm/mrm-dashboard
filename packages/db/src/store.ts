@@ -1883,7 +1883,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
                       ON location.id = movement.location_id
                     JOIN store.accountable_stores accountable
                       ON accountable.id = location.accountable_store_id
-                    WHERE movement.item_type_id = item.id
+                    WHERE movement.organization_id = item.organization_id
+                      AND movement.item_type_id = item.id
                       AND movement.asset_id IS NULL
                       AND accountable.kind = 'MAIN')
                 END)::double precision <= item.minimum_stock::double precision)
@@ -4424,7 +4425,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
                 JOIN store.locations location ON location.id = movement.location_id
                 JOIN store.accountable_stores accountable
                   ON accountable.id = location.accountable_store_id
-                WHERE movement.item_type_id = item.id
+                WHERE movement.organization_id = item.organization_id
+                  AND movement.item_type_id = item.id
                   AND accountable.kind = 'MAIN')
             END)::numeric)::text AS "availableStock",
             trim_scale((CASE WHEN item.tracking_mode = 'SERIALIZED'
@@ -5348,7 +5350,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
                 JOIN store.locations location ON location.id = movement.location_id
                 JOIN store.accountable_stores accountable
                   ON accountable.id = location.accountable_store_id
-                WHERE movement.item_type_id = item.id
+                WHERE movement.organization_id = item.organization_id
+                  AND movement.item_type_id = item.id
                   AND accountable.kind = 'MAIN')
             END)::numeric)::text AS "availableStock",
             COALESCE((

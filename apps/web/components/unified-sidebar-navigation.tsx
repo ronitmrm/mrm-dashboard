@@ -61,6 +61,7 @@ import {
   type SidebarSectionId,
 } from "@/lib/sidebar-accordion"
 import {
+  activeNavigationHref,
   administrationNavigation,
   brandKitNavigation,
   brandingNavigation,
@@ -238,6 +239,11 @@ export function UnifiedSidebarNavigation({
     : navigationAccess.store
       ? storeNavigation
       : []
+  const activeStoreHref = activeNavigationHref(
+    visibleStoreNavigation,
+    pathname,
+    searchParams
+  )
   const visibleMaintenanceNavigation = maintenanceNavigation.filter((item) =>
     (navigationAccess.maintenanceHrefs ?? ["/maintenance/requests"]).includes(
       item.href
@@ -692,9 +698,7 @@ export function UnifiedSidebarNavigation({
       {filteredStoreNavigation.length ? (
         <NavigationSection
           icon={Boxes}
-          isActive={visibleStoreNavigation.some((item) =>
-            navigationHrefMatches(pathname, searchParams, item.href)
-          )}
+          isActive={Boolean(activeStoreHref)}
           label={sidebarModuleLabels.store}
           onOpenChange={(open) => {
             if (!normalizedMenuSearch) setSectionOpen("store", open)
@@ -706,11 +710,7 @@ export function UnifiedSidebarNavigation({
               <SidebarMenuSubButton
                 asChild
                 className={submoduleButtonClassName}
-                isActive={navigationHrefMatches(
-                  pathname,
-                  searchParams,
-                  item.href
-                )}
+                isActive={item.href === activeStoreHref}
               >
                 <a href={item.href}>
                   <item.icon aria-hidden="true" />
