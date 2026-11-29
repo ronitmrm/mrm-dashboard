@@ -11,7 +11,6 @@ import { DepartmentRepairCompletion } from "@/components/store/department-repair
 import { StoreActionMenu } from "@/components/store/store-action-menu"
 import { StoreLocationCsvControls } from "@/components/store/store-location-csv-controls"
 import { StoreVendorCsvControls } from "@/components/store/store-vendor-csv-controls"
-import { TableExcelDownloadButton } from "@/components/table-excel-download-button"
 import { MetricSummary, PageHeader } from "@/components/ui/golden-patterns"
 import { formatIstDateTime } from "@/lib/date-time"
 
@@ -60,12 +59,9 @@ export function DepartmentStoreRegister({ action, basePath, canRepair, canWrite,
     selectMode !== "vendor" || !asset.inGaugeSet
   return <div className="flex min-w-0 flex-col gap-6">
     <PageHeader
-      actions={view === "stock" ? <>
-        <TableExcelDownloadButton
-          fileName={`${store.code.toLowerCase()}-store-stock-${today}.xlsx`}
-          tableId="department-store-stock" />
-        <StoreLocationCsvControls canEdit={canWrite} storeCode={store.code} />
-      </> : undefined}
+      actions={view === "stock"
+        ? <StoreLocationCsvControls canEdit={canWrite} storeCode={store.code} />
+        : undefined}
       description={view === "stock"
         ? store.kind === "PRODUCTION"
           ? `Stock accountable to ${store.name}, plus Unit IDs assigned to its departments.`
@@ -154,7 +150,7 @@ export function DepartmentStoreRegister({ action, basePath, canRepair, canWrite,
             filteredSelection={selectMode ? { checkboxName: selectingAssets ? "asset_code" : "item_type_id" } : undefined}
           >
             <TableHeader><TableRow>
-              {selectMode ? <TableHead data-export-ignore="true">Select</TableHead> : null}
+              {selectMode ? <TableHead>Select</TableHead> : null}
               <TableHead>Asset Code</TableHead><TableHead>Unit ID</TableHead>
               <TableHead>Asset Category</TableHead><TableHead>Asset Subcategory</TableHead>
               <TableHead>Asset Name</TableHead><TableHead>Make/Model</TableHead>

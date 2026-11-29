@@ -356,7 +356,7 @@ export default async function StoreStockPage({
           >
             <TableHeader>
               <TableRow>
-                {mode !== "view" && mode !== "adjust" ? <TableHead data-export-ignore="true">Select</TableHead> : null}
+                {mode !== "view" && mode !== "adjust" ? <TableHead>Select</TableHead> : null}
                 <TableHead data-filterable="true">
                   Asset Code / Unit ID
                 </TableHead>
@@ -374,7 +374,7 @@ export default async function StoreStockPage({
                 <TableHead>Supplier</TableHead>
                 <TableHead>Quote / Purchase Price</TableHead>
                 {mode === "order" ? (
-                  <TableHead data-export-ignore="true">Order Quantity</TableHead>
+                  <TableHead>Order Quantity</TableHead>
                 ) : null}
               </TableRow>
             </TableHeader>

@@ -131,7 +131,7 @@ export default async function VendorMovementPage({ searchParams }: {
             <OperationalTable filteredSelection={{ checkboxName: "asset_code" }}
               filterStorageKey="vendor-movement-return">
               <TableHeader><TableRow>
-                <TableHead data-export-ignore="true">Select</TableHead>
+                <TableHead>Select</TableHead>
                 <TableHead>Unit ID</TableHead><TableHead>Asset Name</TableHead><TableHead>Make/Model</TableHead>
               </TableRow></TableHeader>
               <TableBody>{heldByVendor.map((asset) => <TableRow key={asset.assetCode}>
