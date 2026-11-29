@@ -263,6 +263,21 @@ export async function authorizePendingUploadIntent(
       )
       return organizationId
     }
+    case "store-renewal-report":
+    case "store-renewal-photo": {
+      requireCapability(authorization, "store.asset_renewal.inspect")
+      const organizationId = await organizationForCode(client, "MRMPL")
+      // Files are picked while the request waits for a check; the check row exists when they are kept.
+      await organizationForTarget(
+        client,
+        `SELECT organization_id FROM store.renewal_requests
+         WHERE id = $1 AND organization_id = $2
+           AND ($3 OR status IN ('REQUESTED', 'RETURNED'))
+         FOR KEY SHARE`,
+        [intent.requestId, organizationId, options.finalizing === true]
+      )
+      return organizationId
+    }
     case "store-item-drawing": {
       requireCapability(authorization, masterCapability("ITEM_TYPE", "save"))
       const organizationId = await organizationForCode(client, "MRMPL")
@@ -392,6 +407,17 @@ export function validatePendingUploadBytes(input: {
         throw new Error("Calibration certificate must be a valid PDF.")
       }
     }
+    case "store-renewal-report":
+      try {
+        return {
+          ...validateUserAttachment({ bytes, fileName, purpose: "supplier-quote" }),
+          mediaType: "application/pdf",
+        }
+      } catch {
+        throw new Error("Renewal report must be a valid PDF.")
+      }
+    case "store-renewal-photo":
+      return validateUserAttachment({ bytes, fileName, purpose: "maintenance-photo" })
     case "store-item-drawing": {
       if (
         !new Set(["application/pdf", "image/jpeg", "image/png"]).has(mediaType)

@@ -51,6 +51,8 @@ export type PendingUploadIntent =
   | { index: number; kind: "maintenance-request-photo" }
   | { index: number; kind: "maintenance-work-photo" }
   | { kind: "store-calibration-certificate"; visitId: string }
+  | { kind: "store-renewal-report"; requestId: string }
+  | { index: number; kind: "store-renewal-photo"; requestId: string }
   | { itemTypeId?: string; kind: "store-item-drawing" }
   | {
       itemTypeId?: string
@@ -176,6 +178,15 @@ export function parsePendingUploadIntent(value: unknown): PendingUploadIntent {
     }
     case "store-calibration-certificate":
       return { kind, visitId: text(input.visitId, "visitId") }
+    case "store-renewal-report":
+      return { kind, requestId: text(input.requestId, "requestId") }
+    case "store-renewal-photo": {
+      const index = Number(input.index)
+      if (!Number.isSafeInteger(index) || index < 1 || index > 8) {
+        throw new Error("Upload intent photo index is invalid.")
+      }
+      return { index, kind, requestId: text(input.requestId, "requestId") }
+    }
     case "store-item-drawing": {
       const itemTypeId = optionalText(input.itemTypeId, "itemTypeId")
       return { ...(itemTypeId ? { itemTypeId } : {}), kind }

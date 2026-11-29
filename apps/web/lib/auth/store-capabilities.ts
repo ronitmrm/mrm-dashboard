@@ -19,6 +19,10 @@ export const storeCapabilities = {
   newItemRequestResolve: { write: "store.new_item_requests.resolve" },
   newItemRequestSubmit: { write: "store.new_item_requests.submit" },
   overview: { read: "store.overview.read" },
+  renewals: {
+    read: "store.asset_renewal.read",
+    write: "store.asset_renewal.inspect",
+  },
   purchaseRegister: {
     read: "store.purchase_register.read",
   },
@@ -68,6 +72,12 @@ export const storePageAccess = [
     "Movement",
     "/store/movement",
     storeCapabilities.assetHistory
+  ),
+  page(
+    "store.renewals",
+    "Renewals",
+    "/store/renewals",
+    storeCapabilities.renewals
   ),
   page(
     "store.asset_history",

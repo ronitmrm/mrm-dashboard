@@ -115,7 +115,7 @@ function positiveQuantity(value: number) {
   return value
 }
 
-async function findStore(
+export async function findStore(
   client: PoolClient,
   organizationId: string,
   code: string,
@@ -390,11 +390,13 @@ async function resolveDestination(
   }
 }
 
-async function moveOwnedAsset(
+export async function moveOwnedAsset(
   client: PoolClient,
   input: MutationIdentity & {
     assetCode: string
     gaugeSetMovementId?: string | null
+    /** Set only by the renewal request that moves its own die. */
+    renewalRequestId?: string | null
     holderReference: string
     holderType: HolderType
     store: AccountableStore
@@ -481,6 +483,16 @@ async function moveOwnedAsset(
   )
   if (hold.rows[0]) {
     throw new Error("Complete the open service visit before moving this Unit ID.")
+  }
+  if (!input.renewalRequestId) {
+    const renewal = await client.query(
+      `SELECT 1 FROM store.renewal_requests
+       WHERE organization_id = $1 AND asset_id = $2 AND status = 'AT_VENDOR' LIMIT 1`,
+      [input.organizationId, asset.id]
+    )
+    if (renewal.rows[0]) {
+      throw new Error("This Unit ID is away for renewal. Receive it from its renewal request.")
+    }
   }
   const destination = await resolveDestination(client, {
     holderReference: input.holderReference,

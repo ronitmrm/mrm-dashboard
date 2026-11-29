@@ -39,6 +39,10 @@ describe("store page capability contract", () => {
       purchaseRegister: {
         read: "store.purchase_register.read",
       },
+      renewals: {
+        read: "store.asset_renewal.read",
+        write: "store.asset_renewal.inspect",
+      },
       purchaseOrderCreate: {
         write: "store.purchase_orders.create",
       },
@@ -72,6 +76,7 @@ describe("store page capability contract", () => {
       ["/store/orders", "store.purchase_register.read"],
       ["/store/stock", "store.stock.read"],
       ["/store/movement", "store.asset_history.read"],
+      ["/store/renewals", "store.asset_renewal.read"],
     ])
   })
 })

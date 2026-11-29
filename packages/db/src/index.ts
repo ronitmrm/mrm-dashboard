@@ -162,6 +162,13 @@ export {
   type AssetHistoryRow,
 } from "./store-asset-history-batch"
 export {
+  createStoreRenewalRepository,
+  renewalStatuses,
+  type RenewalPointInput,
+  type RenewalReading,
+  type RenewalStatus,
+} from "./store-renewals"
+export {
   createEmployeeDataRepository,
   employeePersonalFields,
   employeeTermFields,
