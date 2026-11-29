@@ -93,10 +93,13 @@ export type CompletedMaintenanceReport = {
   }>
   legacyHistory: boolean
   breakdownReason: string | null
+  runningIssue: string | null
   nextDueOn: string | null
   result: string | null
   photoTarget: MaintenanceWorkPhotoTarget | null
 }
+
+export type RunningIssuePriority = "Urgent" | "Normal"
 
 function savedChangedItems(value: unknown): string[] {
   return Array.isArray(value)
@@ -575,12 +578,14 @@ export function createMaintenanceRepository(options: RepositoryPoolOptions) {
         changedItems: unknown
         legacyHistory: boolean
         breakdownReason: string | null
+        runningIssue: string | null
         nextDueOn: string | null
         result: string | null
       }>(
         `SELECT task.id, task.task_key AS "taskKey",
             machine.machine_number AS "equipmentCode", floor.name AS "productionUnit",
-            definition.name AS maintenance, task.task_type AS "taskType",
+            CASE WHEN lower(task.task_type) = 'running issue' THEN 'Running issue repair'
+              ELSE definition.name END AS maintenance, task.task_type AS "taskType",
             task.due_on::text AS "dueOn", task.started_at::text AS "startedAt",
             task.completed_at::text AS "completedAt",
             COALESCE(NULLIF(task.legacy_completer, ''), technician.name,
@@ -591,6 +596,7 @@ export function createMaintenanceRepository(options: RepositoryPoolOptions) {
             COALESCE(task.source_payload->'changedItems', '[]'::jsonb) AS "changedItems",
             COALESCE(task.source_payload->>'legacyHistory' = 'true', false) AS "legacyHistory",
             task.source_payload->>'breakdownReason' AS "breakdownReason",
+            task.source_payload->>'runningIssue' AS "runningIssue",
             task.source_payload->>'nextDueDate' AS "nextDueOn",
             task.source_payload->>'result' AS result
           FROM maintenance.tasks task
@@ -663,6 +669,7 @@ export function createMaintenanceRepository(options: RepositoryPoolOptions) {
         breakdownId: string | null
         legacyHistory: boolean
         breakdownReason: string | null
+        runningIssue: string | null
         nextDueOn: string | null
         result: string | null
       }>(
@@ -670,9 +677,13 @@ export function createMaintenanceRepository(options: RepositoryPoolOptions) {
             item.asset_name AS "equipmentName",
             COALESCE(asset.current_holder_name, location.name, 'Store') AS "productionUnit",
             COALESCE(definition.name, schedule.name,
-              CASE WHEN record.maintenance_type = 'BREAKDOWN'
+              CASE WHEN breakdown.reason_name IS NULL AND breakdown.issue_description IS NOT NULL
+                THEN 'Running issue repair'
+                WHEN record.maintenance_type = 'BREAKDOWN'
                 THEN 'Breakdown maintenance' ELSE 'Asset maintenance' END) AS maintenance,
-            CASE WHEN record.maintenance_type = 'BREAKDOWN'
+            CASE WHEN breakdown.reason_name IS NULL AND breakdown.issue_description IS NOT NULL
+              THEN 'Running Issue'
+              WHEN record.maintenance_type = 'BREAKDOWN'
               THEN 'Breakdown' ELSE 'Planned' END AS "taskType",
             task.due_on::text AS "dueOn",
             COALESCE(task.started_at, breakdown.started_at)::text AS "startedAt",
@@ -689,6 +700,7 @@ export function createMaintenanceRepository(options: RepositoryPoolOptions) {
             breakdown.id AS "breakdownId",
             (task.id IS NULL AND breakdown.id IS NULL) AS "legacyHistory",
             breakdown.reason_name AS "breakdownReason",
+            breakdown.issue_description AS "runningIssue",
             record.next_due_on::text AS "nextDueOn", record.result
           FROM store.asset_maintenance_records record
           JOIN store.assets asset ON asset.id = record.asset_id
@@ -767,7 +779,9 @@ export function createMaintenanceRepository(options: RepositoryPoolOptions) {
       }>(
         `
         SELECT task.id, machine.machine_number AS "machineNumber",
-          floor.name AS "productionUnit", definition.name AS maintenance,
+          floor.name AS "productionUnit",
+          CASE WHEN lower(task.task_type) = 'running issue' THEN 'Running issue repair'
+            ELSE definition.name END AS maintenance,
           task.task_type AS "taskType", task.due_on::text AS "dueOn",
           task.completed_at::text AS "completedAt",
           COALESCE(NULLIF(task.legacy_completer, ''), technician.name) AS "completedBy",
@@ -809,9 +823,13 @@ export function createMaintenanceRepository(options: RepositoryPoolOptions) {
             item.asset_name AS "assetName",
             COALESCE(asset.current_holder_name, location.name, 'Store') AS "productionUnit",
             COALESCE(definition.name, schedule.name,
-              CASE WHEN record.maintenance_type = 'BREAKDOWN'
+              CASE WHEN breakdown.reason_name IS NULL AND breakdown.issue_description IS NOT NULL
+                THEN 'Running issue repair'
+                WHEN record.maintenance_type = 'BREAKDOWN'
                 THEN 'Breakdown maintenance' ELSE 'Asset maintenance' END) AS maintenance,
-            CASE WHEN record.maintenance_type = 'BREAKDOWN'
+            CASE WHEN breakdown.reason_name IS NULL AND breakdown.issue_description IS NOT NULL
+              THEN 'Running Issue'
+              WHEN record.maintenance_type = 'BREAKDOWN'
               THEN 'Breakdown' ELSE 'Planned' END AS "taskType",
             task.due_on::text AS "dueOn",
             COALESCE(task.completed_at, breakdown.completed_at,
@@ -1266,11 +1284,15 @@ export function createMaintenanceRepository(options: RepositoryPoolOptions) {
         const existing = await client.query<{
           downtime_event_id: string | null
           id: string
+          machine_schedule_id: string
           production_session_id: string | null
+          source_payload: Record<string, unknown> | null
           status: string
+          task_type: string
         }>(
           `
-            SELECT task.id, task.status, downtime.id AS downtime_event_id,
+            SELECT task.id, task.status, task.task_type, task.source_payload,
+              task.machine_schedule_id, downtime.id AS downtime_event_id,
               downtime.production_session_id
             FROM maintenance.tasks task
             LEFT JOIN LATERAL (
@@ -1287,7 +1309,20 @@ export function createMaintenanceRepository(options: RepositoryPoolOptions) {
           `,
           [input.organizationId, taskKey]
         )
-        if (existing.rows[0]) {
+        const runningIssue =
+          existing.rows[0]?.task_type.toLowerCase() === "running issue"
+            ? existing.rows[0]
+            : null
+        if (runningIssue && runningIssue.status !== "Open") {
+          throw new Error("This running issue is already closed.")
+        }
+        if (runningIssue) {
+          const reportedAt = new Date(String(runningIssue.source_payload?.reportedAt ?? ""))
+          if (startedAt < reportedAt) {
+            throw new Error("Breakdown cannot start before the running issue was reported.")
+          }
+        }
+        if (existing.rows[0] && !runningIssue) {
           return {
             downtimeEventId: existing.rows[0].downtime_event_id,
             downtimeStarted: Boolean(existing.rows[0].downtime_event_id),
@@ -1305,6 +1340,9 @@ export function createMaintenanceRepository(options: RepositoryPoolOptions) {
           productionFloorCode: input.productionFloorCode,
           startedAt: startedAt.toISOString(),
         })
+        if (runningIssue && runningIssue.machine_schedule_id !== schedule.scheduleId) {
+          throw new Error("This running issue belongs to another machine.")
+        }
         await client.query(
           "SELECT pg_advisory_xact_lock(hashtext('production.session'), hashtext($1))",
           [schedule.machineId]
@@ -1326,6 +1364,7 @@ export function createMaintenanceRepository(options: RepositoryPoolOptions) {
           throw new Error("This machine already has an open breakdown.")
         }
         const sourcePayload = {
+          ...runningIssue?.source_payload,
           ...input.payload,
           breakdownReason: requiredText(input.reasonName, "Breakdown reason"),
           changedItems: [],
@@ -1344,29 +1383,48 @@ export function createMaintenanceRepository(options: RepositoryPoolOptions) {
           status: "In Progress",
           taskId: taskKey,
         }
-        const task = await client.query<{ id: string }>(
-          `
-            INSERT INTO maintenance.tasks (
-              organization_id, machine_schedule_id, due_on, status,
-              started_at, created_by_user_id, updated_by_user_id,
-              task_key, task_type, source_system, source_table, source_id,
-              source_payload
-            )
-            VALUES ($1, $2, ($3::timestamptz AT TIME ZONE 'Asia/Kolkata')::date,
-              'In Progress', $3::timestamptz, $4, $4, $5, 'Breakdown',
-              'mrm-dashboard', 'maintenance_task', $6, $7)
-            RETURNING id
-          `,
-          [
-            input.organizationId,
-            schedule.scheduleId,
-            startedAt.toISOString(),
-            input.actorUserId ?? null,
-            taskKey,
-            randomUUID(),
-            sourcePayload,
-          ]
-        )
+        const task = runningIssue
+          ? await client.query<{ id: string }>(
+            `
+              UPDATE maintenance.tasks
+              SET task_type = 'Breakdown', status = 'In Progress',
+                started_at = $2::timestamptz,
+                due_on = ($2::timestamptz AT TIME ZONE 'Asia/Kolkata')::date,
+                source_payload = $3, updated_by_user_id = $4,
+                updated_at = now(), row_version = row_version + 1
+              WHERE id = $1
+              RETURNING id
+            `,
+            [
+              runningIssue.id,
+              startedAt.toISOString(),
+              sourcePayload,
+              input.actorUserId ?? null,
+            ]
+          )
+          : await client.query<{ id: string }>(
+            `
+              INSERT INTO maintenance.tasks (
+                organization_id, machine_schedule_id, due_on, status,
+                started_at, created_by_user_id, updated_by_user_id,
+                task_key, task_type, source_system, source_table, source_id,
+                source_payload
+              )
+              VALUES ($1, $2, ($3::timestamptz AT TIME ZONE 'Asia/Kolkata')::date,
+                'In Progress', $3::timestamptz, $4, $4, $5, 'Breakdown',
+                'mrm-dashboard', 'maintenance_task', $6, $7)
+              RETURNING id
+            `,
+            [
+              input.organizationId,
+              schedule.scheduleId,
+              startedAt.toISOString(),
+              input.actorUserId ?? null,
+              taskKey,
+              randomUUID(),
+              sourcePayload,
+            ]
+          )
         const session = await client.query<{ id: string; started_at: Date }>(
           `
             SELECT id, started_at
@@ -1600,6 +1658,137 @@ export function createMaintenanceRepository(options: RepositoryPoolOptions) {
         })
         await queueDashboardRefresh(client, input.organizationId)
         return { ...result, status: "Completed", taskKey }
+      })
+    },
+
+    async raiseRunningIssue(input: {
+      actorUserId?: string | null
+      issue: string
+      machineNumber: string
+      organizationId: string
+      payload: Record<string, unknown>
+      priority: RunningIssuePriority
+      productionFloorCode?: string
+      reportedAt: string
+      reportedBy: string
+      taskKey: string
+    }) {
+      return transaction(pool, async (client) => {
+        const reportedAt = requiredTimestamp(input.reportedAt, "Reported at")
+        if (reportedAt > new Date()) throw new Error("Reported time cannot be in the future.")
+        const taskKey = requiredText(input.taskKey, "Running issue key")
+        const existing = await client.query<{ id: string; status: string }>(
+          `SELECT id, status FROM maintenance.tasks
+            WHERE organization_id = $1 AND lower(task_key) = lower($2)`,
+          [input.organizationId, taskKey]
+        )
+        if (existing.rows[0]) return { ...existing.rows[0], taskKey }
+        const schedule = await ensureBreakdownSchedule(client, {
+          actorUserId: input.actorUserId,
+          machineNumber: input.machineNumber,
+          organizationId: input.organizationId,
+          productionFloorCode: input.productionFloorCode,
+          startedAt: reportedAt.toISOString(),
+        })
+        const sourcePayload = {
+          ...input.payload,
+          changedItems: [],
+          machineNo: input.machineNumber,
+          maintenanceCode: "BREAKDOWN",
+          maintenanceTitle: "Running issue",
+          maintenanceType: "Running Issue",
+          priority: input.priority,
+          productionFloorCode: normalizeProductionFloorCode(input.productionFloorCode),
+          reportedAt: reportedAt.toISOString(),
+          reportedBy: requiredText(input.reportedBy, "Reported by"),
+          runningIssue: requiredText(input.issue, "Issue"),
+          status: "Open",
+          taskId: taskKey,
+        }
+        const task = await client.query<{ id: string }>(
+          `INSERT INTO maintenance.tasks (
+              organization_id, machine_schedule_id, due_on, status,
+              created_by_user_id, updated_by_user_id, task_key, task_type,
+              source_system, source_table, source_id, source_payload
+            )
+            VALUES ($1, $2, ($3::timestamptz AT TIME ZONE 'Asia/Kolkata')::date,
+              'Open', $4, $4, $5, 'Running Issue', 'mrm-dashboard',
+              'maintenance_task', $6, $7)
+            RETURNING id`,
+          [
+            input.organizationId,
+            schedule.scheduleId,
+            reportedAt.toISOString(),
+            input.actorUserId ?? null,
+            taskKey,
+            randomUUID(),
+            sourcePayload,
+          ]
+        )
+        await queueDashboardRefresh(client, input.organizationId)
+        return { id: task.rows[0]!.id, status: "Open", taskKey }
+      })
+    },
+
+    /** Closes a running issue that was fixed without stopping the machine. */
+    async resolveRunningIssue(input: {
+      actorUserId?: string | null
+      changedItems: readonly string[]
+      completedAt: string
+      completedBy: string
+      organizationId: string
+      payload: Record<string, unknown>
+      taskKey: string
+      workDone: string
+    }) {
+      return transaction(pool, async (client) => {
+        const completedAt = requiredTimestamp(input.completedAt, "Fixed at")
+        if (completedAt > new Date()) throw new Error("Fixed time cannot be in the future.")
+        const taskKey = requiredText(input.taskKey, "Running issue key")
+        const task = await client.query<{
+          id: string
+          source_payload: Record<string, unknown>
+          status: string
+        }>(
+          `SELECT id, status, source_payload FROM maintenance.tasks
+            WHERE organization_id = $1
+              AND lower(task_key) = lower($2)
+              AND lower(task_type) = 'running issue'
+            FOR UPDATE`,
+          [input.organizationId, taskKey]
+        )
+        const current = task.rows[0]
+        if (!current) throw new Error("Running issue was not found.")
+        if (current.status === "Completed") return { status: current.status, taskKey }
+        if (current.status !== "Open") throw new Error("Only an open running issue can be closed.")
+        if (completedAt < new Date(String(current.source_payload.reportedAt))) {
+          throw new Error("Fixed time must be after the issue was reported.")
+        }
+        const completedBy = requiredText(input.completedBy, "Completed by")
+        const workDone = requiredText(input.workDone, "Work done")
+        const payload = {
+          ...current.source_payload,
+          ...input.payload,
+          changedItems: input.changedItems.map((item) => item.trim()).filter(Boolean),
+          completedAt: completedAt.toISOString(),
+          completedBy,
+          result: "Completed",
+          status: "Completed",
+          workDone,
+        }
+        // Fixed while running: started_at = completed_at, so no stopped time.
+        await client.query(
+          `UPDATE maintenance.tasks
+            SET status = 'Completed', started_at = $2, completed_at = $2,
+              completed_by_user_id = $3, legacy_completer = $4,
+              source_payload = $5, updated_by_user_id = $3,
+              updated_at = now(), row_version = row_version + 1
+            WHERE id = $1`,
+          [current.id, completedAt.toISOString(), input.actorUserId ?? null,
+            completedBy, payload]
+        )
+        await queueDashboardRefresh(client, input.organizationId)
+        return { id: current.id, status: "Completed", taskKey }
       })
     },
 

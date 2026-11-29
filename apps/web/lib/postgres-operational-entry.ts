@@ -157,6 +157,36 @@ function maintenanceTaskPlan(payload: Payload) {
     productionFloorCode: text(payload.productionFloorCode),
     taskKey: text(payload.taskId),
   }
+  if (text(payload.maintenanceType).toLowerCase() === "running issue") {
+    if (text(payload.runningIssueAction).toLowerCase() === "resolve") {
+      return {
+        capability: "maintenance.tasks.write",
+        family: "maintenance",
+        operation: "running-issue-resolve",
+        input: {
+          changedItems: entryValues(payload.changedItems).map(text).filter(Boolean),
+          completedAt: common.completedAt,
+          payload,
+          taskKey: common.taskKey,
+          workDone: text(payload.workDone),
+        },
+      } as const
+    }
+    return {
+      capability: "maintenance.tasks.write",
+      family: "maintenance",
+      operation: "running-issue-raise",
+      input: {
+        issue: text(payload.runningIssue),
+        machineNumber: common.machineNumber,
+        payload,
+        priority: text(payload.priority) === "Urgent" ? "Urgent" as const : "Normal" as const,
+        productionFloorCode: common.productionFloorCode,
+        reportedAt: text(payload.reportedAt),
+        taskKey: common.taskKey,
+      },
+    } as const
+  }
   if (text(payload.maintenanceType).toLowerCase() === "breakdown") {
     const breakdownAction = text(payload.breakdownAction).toLowerCase()
     if (breakdownAction === "start") {

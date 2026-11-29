@@ -28,7 +28,10 @@ export async function GET() {
 export async function POST(request: Request) {
   const session = await requireCapability("maintenance.tasks.write", returnPath)
   const body = (await request.json()) as Record<string, unknown>
-  if (body.action !== "start" && body.action !== "complete" && body.action !== "save-planned") {
+  if (
+    body.action !== "start" && body.action !== "complete" &&
+    body.action !== "save-planned" && body.action !== "raise-issue"
+  ) {
     return NextResponse.json({ error: "Invalid breakdown action." }, { status: 400 })
   }
   const connectionString = readAuthEnvironment().connectionString
@@ -80,6 +83,24 @@ export async function POST(request: Request) {
           status: body.status,
           workDone: typeof body.workDone === "string" ? body.workDone : "",
         })
+      } else if (body.action === "raise-issue") {
+        const performer = await signedInPerformer({
+          connectionString,
+          organizationId,
+          userId: session.user.id,
+          userName: session.user.name,
+        })
+        if (!performer) throw new Error("Your signed-in account needs a name to record maintenance work.")
+        await repository.raiseAssetRunningIssue({
+          actorUserId: session.user.id,
+          assetCode: required(body.assetCode, "Unit ID"),
+          issue: required(body.issue, "Issue"),
+          organizationId,
+          priority: body.priority === "Urgent" ? "Urgent" : "Normal",
+          remark: typeof body.remark === "string" ? body.remark : null,
+          reportedAt: required(body.reportedAt, "Reported at"),
+          reportedBy: performer.name,
+        })
       } else if (body.action === "start") {
         await repository.startAssetBreakdown({
           actorUserId: session.user.id,
@@ -88,6 +109,7 @@ export async function POST(request: Request) {
           reasonCode: required(body.reasonCode, "Reason code"),
           reasonName: required(body.reasonName, "Reason"),
           remark: typeof body.remark === "string" ? body.remark : null,
+          runningIssueId: typeof body.runningIssueId === "string" ? body.runningIssueId : null,
           startedAt: required(body.startedAt, "Start time"),
         })
       } else {

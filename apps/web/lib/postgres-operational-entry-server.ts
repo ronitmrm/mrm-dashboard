@@ -553,6 +553,8 @@ export async function executePostgresOperationalEntry(
       }
       const performer = plan.operation === "breakdown-task" ||
           plan.operation === "breakdown-complete" ||
+          plan.operation === "running-issue-raise" ||
+          plan.operation === "running-issue-resolve" ||
           plan.operation === "planned-task"
         ? await signedInPerformer({
             connectionString: actor.connectionString,
@@ -564,6 +566,8 @@ export async function executePostgresOperationalEntry(
       if (
         (plan.operation === "breakdown-task" ||
           plan.operation === "breakdown-complete" ||
+          plan.operation === "running-issue-raise" ||
+          plan.operation === "running-issue-resolve" ||
           plan.operation === "planned-task") && !performer
       ) {
         throw new OperationalEntryError(
@@ -573,6 +577,27 @@ export async function executePostgresOperationalEntry(
       }
       if (plan.operation === "breakdown-task") {
         return await repository.completeBreakdownTask({
+          ...plan.input,
+          actorUserId: actor.actorUserId,
+          completedBy: performer?.name ?? "",
+          organizationId,
+          payload: {
+            ...plan.input.payload,
+            completedBy: performer?.name,
+            completedByEmployeeCode: performer?.code || null,
+          },
+        })
+      }
+      if (plan.operation === "running-issue-raise") {
+        return await repository.raiseRunningIssue({
+          ...plan.input,
+          actorUserId: actor.actorUserId,
+          organizationId,
+          reportedBy: performer?.name ?? "",
+        })
+      }
+      if (plan.operation === "running-issue-resolve") {
+        return await repository.resolveRunningIssue({
           ...plan.input,
           actorUserId: actor.actorUserId,
           completedBy: performer?.name ?? "",
