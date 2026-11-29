@@ -16,7 +16,7 @@ import { formatIstDateTime } from "@/lib/date-time"
 type Workspace = Awaited<ReturnType<ReturnType<typeof createDepartmentStoreRepository>["listStoreWorkspace"]>>
 type DepartmentAllocations = Awaited<ReturnType<ReturnType<typeof createDepartmentStoreRepository>["listDepartmentAllocations"]>>
 type RepairOrders = Awaited<ReturnType<ReturnType<typeof createStoreRepository>["listPurchaseOrders"]>>
-export type DepartmentStoreSelectMode = "use" | "repair" | "calibration" | "vendor" | "vendor-return"
+export type DepartmentStoreSelectMode = "use" | "repair" | "calibration" | "vendor"
 
 export function DepartmentStoreRegister({ action, basePath, canRepair, canWrite,
   departmentAllocations, departments, machines, operatorId, repairOrders, saved, selectedItemIds,
@@ -53,10 +53,9 @@ export function DepartmentStoreRegister({ action, basePath, canRepair, canWrite,
   const selectingAssets = selectMode !== undefined && selectMode !== "use"
   const selectionAction = selectMode === "repair" ? "/department-store/repair"
     : selectMode === "calibration" ? "/department-store/calibration"
-    : selectMode === "vendor" || selectMode === "vendor-return" ? "/department-store/vendor" : basePath
+    : selectMode === "vendor" ? "/department-store/vendor" : basePath
   const selectableAsset = (asset: Workspace["assets"][number]) =>
-    selectMode === "vendor" ? !asset.inGaugeSet
-      : selectMode === "vendor-return" ? asset.holderType === "VENDOR" : true
+    selectMode !== "vendor" || !asset.inGaugeSet
   return <div className="flex min-w-0 flex-col gap-6">
     <PageHeader
       actions={view === "stock" ? <>
@@ -122,8 +121,8 @@ export function DepartmentStoreRegister({ action, basePath, canRepair, canWrite,
               <Button asChild size="sm" variant={selectMode === "vendor" ? "default" : "outline"}>
                 <Link href={`${basePath}?select=vendor`}>Send to Vendor</Link>
               </Button>
-              <Button asChild size="sm" variant={selectMode === "vendor-return" ? "default" : "outline"}>
-                <Link href={`${basePath}?select=vendor-return`}>Receive from Vendor</Link>
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/department-store/vendor?store=${encodeURIComponent(store.code)}&direction=return`}>Receive from Vendor</Link>
               </Button>
             </> : null}
             {action ? <Button asChild size="sm" variant="ghost"><Link href={basePath}>Close form</Link></Button> : null}
@@ -138,12 +137,11 @@ export function DepartmentStoreRegister({ action, basePath, canRepair, canWrite,
             {selectMode ? <><form action={selectionAction} id={selectionFormId} method="get">
               <input name={selectMode === "use" ? "action" : "store"} type="hidden"
                 value={selectMode === "use" ? "consume" : store.code} />
-              {selectMode === "vendor-return" ? <input name="direction" type="hidden" value="return" /> : null}
             </form>
               {(selectMode !== "use" || availableConsumables.length > 0) ?
                 <Button form={selectionFormId} size="sm" type="submit">Continue with selected items</Button> : null}
-              {selectMode === "vendor" || selectMode === "vendor-return" ? <Button asChild size="sm" variant="outline">
-                <Link href={`/department-store/vendor?store=${encodeURIComponent(store.code)}${selectMode === "vendor-return" ? "&direction=return" : ""}`}>
+              {selectMode === "vendor" ? <Button asChild size="sm" variant="outline">
+                <Link href={`/department-store/vendor?store=${encodeURIComponent(store.code)}`}>
                   Upload a CSV list instead
                 </Link>
               </Button> : null}

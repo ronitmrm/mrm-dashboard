@@ -18,7 +18,7 @@ export function departmentStoreAction(value: string | undefined) {
 }
 
 const departmentStoreSelectModes: DepartmentStoreSelectMode[] = [
-  "use", "repair", "calibration", "vendor", "vendor-return",
+  "use", "repair", "calibration", "vendor",
 ]
 
 export function departmentStoreSelectMode(value: string | undefined) {
