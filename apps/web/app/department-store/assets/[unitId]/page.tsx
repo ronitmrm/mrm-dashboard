@@ -6,8 +6,8 @@ import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { CardContent, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
 
-import { AttachmentViewerLink } from "@/components/attachment-viewer-link"
 import { AssetServiceHistory } from "@/components/store/asset-service-history"
 import { PageHeader } from "@/components/ui/golden-patterns"
 import { readAuthEnvironment } from "@/lib/auth/auth"
@@ -49,6 +49,26 @@ export default async function DepartmentStoreAssetHistoryPage({ params, searchPa
   })().finally(() => repository.close())
   if (!data) notFound()
   const { asset, movements, schedules, calibrationVisits, maintenance } = data.workspace
+  const history = [
+    ...movements.map((movement, index) => ({
+      key: `movement-${index}`,
+      at: movement.movedAt,
+      type: movement.movementType,
+      from: movement.fromHolder,
+      to: movement.toHolder,
+      by: movement.movedBy,
+      note: movement.remark,
+    })),
+    ...data.transfers.map((transfer, index) => ({
+      key: `transfer-${index}`,
+      at: new Date(transfer.transferredAt),
+      type: "STORE TRANSFER",
+      from: transfer.fromStore,
+      to: transfer.toStore,
+      by: transfer.transferredBy,
+      note: transfer.remark,
+    })),
+  ].sort((a, b) => b.at.getTime() - a.at.getTime())
 
   return <div className="grid min-w-0 gap-5">
     <PageHeader
@@ -67,93 +87,38 @@ export default async function DepartmentStoreAssetHistoryPage({ params, searchPa
         <div><div className="text-muted-foreground">Acquired On</div><div className="font-medium">{asset.acquiredOn ? formatIstDate(asset.acquiredOn) : "Not recorded"}</div></div>
       </CardContent>
     </SectionCard>
-    <SectionCard>
-      <CardHeader><CardTitle>Calibration timetable and visits</CardTitle></CardHeader>
-      <CardContent className="grid min-w-0 gap-4">
-        <OperationalTable filterStorageKey={`department-asset-calibration-${asset.assetCode}`}>
-          <TableHeader><TableRow>
-            <TableHead>Schedule</TableHead><TableHead>Due</TableHead><TableHead>Last completed</TableHead><TableHead>Frequency</TableHead>
-          </TableRow></TableHeader>
-          <TableBody>
-            {schedules.filter((schedule) => schedule.scheduleType === "CALIBRATION").map((schedule) =>
-              <TableRow key={schedule.id}>
-                <TableCell>{schedule.name}</TableCell>
-                <TableCell>{formatIstDate(schedule.nextDueOn)}</TableCell>
-                <TableCell>{schedule.lastCompletedOn ? formatIstDate(schedule.lastCompletedOn) : "—"}</TableCell>
-                <TableCell>{schedule.frequencyDays} days</TableCell>
-              </TableRow>)}
-            {!schedules.some((schedule) => schedule.scheduleType === "CALIBRATION") ?
-              <TableRow><TableCell colSpan={4}>No calibration timetable assigned.</TableCell></TableRow> : null}
-          </TableBody>
-        </OperationalTable>
-        <OperationalTable filterStorageKey={`department-asset-calibration-visits-${asset.assetCode}`}>
-          <TableHeader><TableRow>
-            <TableHead>Due</TableHead><TableHead>Scope</TableHead><TableHead>Method</TableHead>
-            <TableHead>Status</TableHead><TableHead>Result</TableHead><TableHead>Completed</TableHead>
-            <TableHead>Certificate no.</TableHead><TableHead>Certificate</TableHead><TableHead>Supplier / PO</TableHead>
-          </TableRow></TableHeader>
-          <TableBody>
-            {calibrationVisits.map((visit) => <TableRow key={visit.id}>
-              <TableCell>{formatIstDate(visit.dueOn)}</TableCell>
-              <TableCell>{visit.scope}</TableCell>
-              <TableCell>{visit.method === "IN_HOUSE" ? "In-house" : "Supplier"}</TableCell>
-              <TableCell><StatusBadge value={visit.status} /></TableCell>
-              <TableCell>{visit.result || "—"}</TableCell>
-              <TableCell>{visit.completedOn ? formatIstDate(visit.completedOn) : "—"}</TableCell>
-              <TableCell>{visit.certificateNumber || "—"}</TableCell>
-              <TableCell>{visit.certificateFileName ? <AttachmentViewerLink
-                fileName={visit.certificateFileName}
-                href={`/store/assets/${encodeURIComponent(asset.assetCode)}/calibrations/${encodeURIComponent(visit.id)}/certificate`}
-              /> : "—"}</TableCell>
-              <TableCell>{[visit.supplierName, visit.purchaseOrderNumber].filter(Boolean).join(" · ") || "—"}</TableCell>
-            </TableRow>)}
-            {!calibrationVisits.length ? <TableRow><TableCell colSpan={9}>No completed or active calibration visits.</TableCell></TableRow> : null}
-          </TableBody>
-        </OperationalTable>
-      </CardContent>
-    </SectionCard>
-    <AssetServiceHistory records={maintenance} />
-    <SectionCard>
-      <CardHeader><CardTitle>Physical movement history</CardTitle></CardHeader>
-      <CardContent className="min-w-0">
-        <OperationalTable filterStorageKey={`department-asset-movements-${asset.assetCode}`}>
-          <TableHeader><TableRow>
-            <TableHead>Date & time</TableHead><TableHead>Movement</TableHead><TableHead>From</TableHead>
-            <TableHead>To</TableHead><TableHead>Moved by</TableHead><TableHead>Note</TableHead>
-          </TableRow></TableHeader>
-          <TableBody>
-            {movements.map((movement, index) => <TableRow key={`${movement.movedAt.toISOString()}-${index}`}>
-              <TableCell>{formatIstDateTime(movement.movedAt)}</TableCell>
-              <TableCell><StatusBadge value={movement.movementType} /></TableCell>
-              <TableCell>{movement.fromHolder || "—"}</TableCell>
-              <TableCell>{movement.toHolder || "—"}</TableCell>
-              <TableCell>{movement.movedBy || "—"}</TableCell>
-              <TableCell>{movement.remark || "—"}</TableCell>
-            </TableRow>)}
-            {!movements.length ? <TableRow><TableCell colSpan={6}>No physical movement recorded.</TableCell></TableRow> : null}
-          </TableBody>
-        </OperationalTable>
-      </CardContent>
-    </SectionCard>
-    <SectionCard>
-      <CardHeader><CardTitle>Accountability transfer history</CardTitle></CardHeader>
-      <CardContent className="min-w-0">
-        <OperationalTable filterStorageKey={`department-asset-accountability-${asset.assetCode}`}>
-          <TableHeader><TableRow><TableHead>Date & time</TableHead><TableHead>From Store</TableHead>
-            <TableHead>To Store</TableHead><TableHead>Transferred by</TableHead><TableHead>Note</TableHead>
-          </TableRow></TableHeader>
-          <TableBody>
-            {data.transfers.map((transfer, index) => <TableRow key={`${transfer.transferredAt}-${index}`}>
-              <TableCell>{formatIstDateTime(transfer.transferredAt)}</TableCell>
-              <TableCell>{transfer.fromStore}</TableCell>
-              <TableCell>{transfer.toStore}</TableCell>
-              <TableCell>{transfer.transferredBy || "—"}</TableCell>
-              <TableCell>{transfer.remark || "—"}</TableCell>
-            </TableRow>)}
-            {!data.transfers.length ? <TableRow><TableCell colSpan={5}>No accountability transfer recorded.</TableCell></TableRow> : null}
-          </TableBody>
-        </OperationalTable>
-      </CardContent>
-    </SectionCard>
+    <Tabs defaultValue="service" className="min-w-0">
+      <TabsList>
+        <TabsTrigger value="service">Service History</TabsTrigger>
+        <TabsTrigger value="movement">Movement History</TabsTrigger>
+      </TabsList>
+      <TabsContent value="service">
+        <AssetServiceHistory records={maintenance} calibration={{ schedules, calibrationVisits }} />
+      </TabsContent>
+      <TabsContent value="movement">
+        <SectionCard>
+          <CardHeader><CardTitle>Movement History</CardTitle></CardHeader>
+          <CardContent className="min-w-0">
+            <OperationalTable filterStorageKey={`department-asset-history-${asset.assetCode}`}>
+              <TableHeader><TableRow>
+                <TableHead>Date & time</TableHead><TableHead>Type</TableHead><TableHead>From</TableHead>
+                <TableHead>To</TableHead><TableHead>By</TableHead><TableHead>Note</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {history.map((entry) => <TableRow key={entry.key}>
+                  <TableCell>{formatIstDateTime(entry.at)}</TableCell>
+                  <TableCell><StatusBadge value={entry.type} /></TableCell>
+                  <TableCell>{entry.from || "—"}</TableCell>
+                  <TableCell>{entry.to || "—"}</TableCell>
+                  <TableCell>{entry.by || "—"}</TableCell>
+                  <TableCell>{entry.note || "—"}</TableCell>
+                </TableRow>)}
+                {!history.length ? <TableRow><TableCell colSpan={6}>No movement or store transfer recorded.</TableCell></TableRow> : null}
+              </TableBody>
+            </OperationalTable>
+          </CardContent>
+        </SectionCard>
+      </TabsContent>
+    </Tabs>
   </div>
 }
