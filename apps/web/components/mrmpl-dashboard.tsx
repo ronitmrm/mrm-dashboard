@@ -14169,20 +14169,22 @@ function MaintenancePanel({
       </SectionCard>
       <SectionCard>
         <CardHeader>
-          <CardTitle>Open Breakdowns</CardTitle>
+          <CardTitle>Open Breakdowns & Running Issues</CardTitle>
           <CardDescription>
-            Machine and physical asset breakdowns remain open until repaired.
+            Breakdowns stay open until repaired. Running Issues can still be
+            used; start a breakdown when the machine is stopped for repair.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {openBreakdownRows.length || assetBreakdownData.breakdowns.length ? (
+          {openBreakdownRows.length || assetBreakdownData.breakdowns.length || runningIssueCount ? (
             <OperationalTable>
               <TableHeader>
                 <TableRow>
                   <TableHead>Machine / Unit ID</TableHead>
-                  <TableHead>Started</TableHead>
-                  <TableHead>Reason</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Started / Reported</TableHead>
+                  <TableHead>Reason / Issue</TableHead>
+                  <TableHead>Priority</TableHead>
                   {canRecordMaintenanceWork ? <TableHead>Action</TableHead> : null}
                 </TableRow>
               </TableHeader>
@@ -14192,13 +14194,12 @@ function MaintenancePanel({
                     <TableCell className="font-medium">
                       {displayValue(row.machineNo)}
                     </TableCell>
+                    <TableCell><StatusBadge tone="danger" value="Breakdown" /></TableCell>
                     <TableCell>
                       {formatIstDateTime(str(row.startedAt))}
                     </TableCell>
                     <TableCell>{displayValue(row.breakdownReason)}</TableCell>
-                    <TableCell>
-                      <StatusBadge value="In Progress" />
-                    </TableCell>
+                    <TableCell>-</TableCell>
                     {canRecordMaintenanceWork ? (
                       <TableCell>
                         <Button
@@ -14223,9 +14224,10 @@ function MaintenancePanel({
                       <Link className="underline underline-offset-4" href={`/store/assets/${encodeURIComponent(row.assetCode)}`}>{row.assetCode}</Link>
                       <span className="ml-2 text-xs text-muted-foreground">Asset</span>
                     </TableCell>
+                    <TableCell><StatusBadge tone="danger" value="Breakdown" /></TableCell>
                     <TableCell>{formatIstDateTime(row.startedAt)}</TableCell>
                     <TableCell>{row.reasonName}</TableCell>
-                    <TableCell><StatusBadge value="In Progress" /></TableCell>
+                    <TableCell>-</TableCell>
                     {canRecordMaintenanceWork ? (
                       <TableCell>
                         <Button onClick={() => { setSelectedAssetBreakdownId(row.id); setSelectedBreakdownTaskKey(""); setBreakdownCompletionStatus(null); setChangedItems([""]) }} size="sm" type="button">Complete</Button>
@@ -14233,49 +14235,20 @@ function MaintenancePanel({
                     ) : null}
                   </TableRow>
                 ))}
-              </TableBody>
-            </OperationalTable>
-          ) : (
-            <EmptyRowsMessage>No open breakdowns.</EmptyRowsMessage>
-          )}
-        </CardContent>
-      </SectionCard>
-      <SectionCard>
-        <CardHeader>
-          <CardTitle>Running Issues</CardTitle>
-          <CardDescription>
-            Faults on machines and Unit IDs that can still be used. Start a
-            breakdown when the machine is stopped for repair.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {runningIssueCount ? (
-            <OperationalTable>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Machine / Unit ID</TableHead>
-                  <TableHead>Reported</TableHead>
-                  <TableHead>Issue</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Reported By</TableHead>
-                  {canRecordMaintenanceWork ? <TableHead>Action</TableHead> : null}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
                 {openRunningIssueRows.map((row) => (
                   <TableRow key={str(row.taskId)}>
                     <TableCell className="font-medium">{displayValue(row.machineNo)}</TableCell>
+                    <TableCell><StatusBadge tone="warning" value="Running Issue" /></TableCell>
                     <TableCell>{formatIstDateTime(str(row.reportedAt))}</TableCell>
                     <TableCell className="max-w-96 whitespace-normal">
                       {displayValue(row.runningIssue)}
-                      {str(row.remark) ? (
-                        <div className="text-xs text-muted-foreground">{str(row.remark)}</div>
-                      ) : null}
+                      <div className="text-xs text-muted-foreground">
+                        {[str(row.reportedBy) && `By ${str(row.reportedBy)}`, str(row.remark)].filter(Boolean).join(" · ")}
+                      </div>
                     </TableCell>
                     <TableCell>
                       <StatusBadge tone={row.priority === "Urgent" ? "danger" : "neutral"} value={displayValue(row.priority)} />
                     </TableCell>
-                    <TableCell>{displayValue(row.reportedBy)}</TableCell>
                     {canRecordMaintenanceWork ? (
                       <TableCell>
                         <div className="flex flex-wrap gap-2">
@@ -14316,15 +14289,17 @@ function MaintenancePanel({
                       <Link className="underline underline-offset-4" href={`/store/assets/${encodeURIComponent(row.assetCode)}`}>{row.assetCode}</Link>
                       <span className="ml-2 text-xs text-muted-foreground">Asset</span>
                     </TableCell>
+                    <TableCell><StatusBadge tone="warning" value="Running Issue" /></TableCell>
                     <TableCell>{formatIstDateTime(row.reportedAt)}</TableCell>
                     <TableCell className="max-w-96 whitespace-normal">
                       {row.issue}
-                      {row.remark ? <div className="text-xs text-muted-foreground">{row.remark}</div> : null}
+                      <div className="text-xs text-muted-foreground">
+                        {[row.reportedBy && `By ${row.reportedBy}`, row.remark].filter(Boolean).join(" · ")}
+                      </div>
                     </TableCell>
                     <TableCell>
                       <StatusBadge tone={row.priority === "Urgent" ? "danger" : "neutral"} value={row.priority} />
                     </TableCell>
-                    <TableCell>{row.reportedBy ?? "-"}</TableCell>
                     {canRecordMaintenanceWork ? (
                       <TableCell>
                         <div className="flex flex-wrap gap-2">
@@ -14362,7 +14337,7 @@ function MaintenancePanel({
               </TableBody>
             </OperationalTable>
           ) : (
-            <EmptyRowsMessage>No running issues.</EmptyRowsMessage>
+            <EmptyRowsMessage>No open breakdowns or running issues.</EmptyRowsMessage>
           )}
         </CardContent>
       </SectionCard>
