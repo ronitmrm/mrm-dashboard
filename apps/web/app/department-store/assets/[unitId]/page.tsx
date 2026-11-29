@@ -8,6 +8,7 @@ import { CardContent, CardHeader, CardTitle, SectionCard } from "@workspace/ui/c
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 
 import { AttachmentViewerLink } from "@/components/attachment-viewer-link"
+import { AssetServiceHistory } from "@/components/store/asset-service-history"
 import { PageHeader } from "@/components/ui/golden-patterns"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { accountableStoreHref, accountableStorePermission } from "@/lib/auth/department-store-capabilities"
@@ -47,7 +48,7 @@ export default async function DepartmentStoreAssetHistoryPage({ params, searchPa
       : null
   })().finally(() => repository.close())
   if (!data) notFound()
-  const { asset, movements, schedules, calibrationVisits } = data.workspace
+  const { asset, movements, schedules, calibrationVisits, maintenance } = data.workspace
 
   return <div className="grid min-w-0 gap-5">
     <PageHeader
@@ -63,6 +64,7 @@ export default async function DepartmentStoreAssetHistoryPage({ params, searchPa
         <div><div className="text-muted-foreground">Unit ID</div><div className="font-medium">{asset.assetCode}</div></div>
         <div><div className="text-muted-foreground">Manufacturer ID</div><div className="font-medium">{asset.manufacturerSerialNumber || "—"}</div></div>
         <div><div className="text-muted-foreground">Current physical holder</div><div className="font-medium">{asset.holderName || asset.locationName || asset.holderType}</div></div>
+        <div><div className="text-muted-foreground">Acquired On</div><div className="font-medium">{asset.acquiredOn ? formatIstDate(asset.acquiredOn) : "Not recorded"}</div></div>
       </CardContent>
     </SectionCard>
     <SectionCard>
@@ -110,6 +112,7 @@ export default async function DepartmentStoreAssetHistoryPage({ params, searchPa
         </OperationalTable>
       </CardContent>
     </SectionCard>
+    <AssetServiceHistory records={maintenance} />
     <SectionCard>
       <CardHeader><CardTitle>Physical movement history</CardTitle></CardHeader>
       <CardContent className="min-w-0">
