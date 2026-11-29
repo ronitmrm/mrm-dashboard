@@ -1114,6 +1114,27 @@ export async function recordExistingStoreStockAction(_state: { error: string | n
   redirect("/masters/store/existing-stock?saved=1&masterUnit=universal&masterMain=store_masters&masterSub=EXISTING_STOCK")
 }
 
+export async function cancelPurchaseOrderLineAction(formData: FormData) {
+  const party = requiredText(formData, "party")
+  if (party !== "SUPPLIER" && party !== "COMPANY") {
+    throw new Error("Choose who cancelled the line.")
+  }
+  await withStore(
+    "store.receipts.receive",
+    (repository, actorUserId, organizationId, actorEmail, actorUserName) =>
+      repository.cancelPurchaseOrderLine({
+        actorUserId,
+        cancelledBy: actorUserName || actorEmail,
+        organizationId,
+        party,
+        purchaseOrderLineId: requiredText(formData, "purchase_order_line_id"),
+        quantity: Number(requiredText(formData, "quantity")),
+        reason: requiredText(formData, "reason"),
+      })
+  )
+  revalidateStore()
+}
+
 export async function receiveStoreStockAction(formData: FormData) {
   const guaranteeUploadId = pendingUploadId(formData, "guarantee_card")
   const purchaseOrderLineId = requiredText(formData, "purchase_order_line_id")

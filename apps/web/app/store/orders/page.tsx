@@ -35,6 +35,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/componen
 
 import { AttachmentViewerLink } from "@/components/attachment-viewer-link"
 import { BulkReceiveButton } from "@/components/store/bulk-receive-button"
+import { CancelPurchaseOrderLineDialog } from "@/components/store/cancel-purchase-order-line-dialog"
 import { StoreReceiptUnitFields } from "@/components/store/store-receipt-unit-fields"
 import { StoreStorageLocationField } from "@/components/store/store-storage-location-field"
 import { DepartmentRepairCompletion } from "@/components/store/department-repair-completion"
@@ -110,7 +111,7 @@ export default async function StoreOrdersPage() {
       : order.status !== "Cancelled" && Number(order.remainingQuantity) > 0
   const pending = data.filter(isPending)
   const completed = data.filter((order) => !isPending(order))
-  const columnCount = 12 + Number(canReadRegister) + Number(canManage || canRepair)
+  const columnCount = 13 + Number(canReadRegister) + Number(canManage || canRepair)
 
   const ordersTable = (rows: Order[], selectable: boolean) => (
     <OperationalTable
@@ -152,6 +153,7 @@ export default async function StoreOrdersPage() {
           <TableHead>Asset Name</TableHead>
           <TableHead>Ordered</TableHead>
           <TableHead>Received</TableHead>
+          <TableHead>Cancelled</TableHead>
           <TableHead>Price</TableHead>
           <TableHead>Status</TableHead>
           {canManage || canRepair ? <TableHead>Actions</TableHead> : null}
@@ -202,6 +204,16 @@ export default async function StoreOrdersPage() {
               <TableCell>{order.assetName || order.itemName || "—"}</TableCell>
               <TableCell>{order.orderedQuantity} {order.unit}</TableCell>
               <TableCell>{order.receivedQuantity} {order.unit}</TableCell>
+              <TableCell>
+                {Number(order.cancelledQuantity) > 0 ? (
+                  <div className="grid gap-0.5">
+                    <span>{order.cancelledQuantity} {order.unit}</span>
+                    {order.cancellationNote ? (
+                      <span className="text-xs text-muted-foreground">{order.cancellationNote}</span>
+                    ) : null}
+                  </div>
+                ) : "—"}
+              </TableCell>
               <TableCell>₹ {order.unitPrice}</TableCell>
               <TableCell>
                 <Badge variant="outline">{order.status}</Badge>
@@ -209,6 +221,7 @@ export default async function StoreOrdersPage() {
               {canManage || canRepair ? (
                 <TableCell>
                   {canManage && canReceive ? (
+                    <div className="flex flex-wrap gap-2">
                     <Dialog>
                       <DialogTrigger asChild>
                         <Button size="sm">Receive Items</Button>
@@ -358,6 +371,15 @@ export default async function StoreOrdersPage() {
                         </PendingRetainedUploadForm>
                       </DialogContent>
                     </Dialog>
+                    <CancelPurchaseOrderLineDialog
+                      lineId={order.id}
+                      orderNumber={order.orderNumber}
+                      remainingQuantity={order.remainingQuantity}
+                      serialized={order.trackingMode === "SERIALIZED"}
+                      typeCode={order.typeCode}
+                      unit={order.unit}
+                    />
+                    </div>
                   ) : canRepair &&
                     order.orderType === "REPAIR" &&
                     !order.calibrationVisitId &&
@@ -375,7 +397,11 @@ export default async function StoreOrdersPage() {
                         ? "Returned to Store"
                         : "Repair return pending"
                   ) : (
-                    canReceive ? "Awaiting goods receipt" : "Fully received"
+                    canReceive
+                      ? "Awaiting goods receipt"
+                      : order.status === "Cancelled"
+                        ? "Cancelled"
+                        : "Fully received"
                   )}
                 </TableCell>
               ) : null}

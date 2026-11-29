@@ -341,7 +341,7 @@ export async function authorizePendingUploadIntent(
              AND ($3::boolean OR (
                purchase_order.issuance_state = 'issued'
                AND purchase_order.status <> 'Cancelled'
-               AND line.received_quantity < line.ordered_quantity
+               AND line.received_quantity + line.cancelled_quantity < line.ordered_quantity
              ))`,
           [
             intent.purchaseOrderLineId,

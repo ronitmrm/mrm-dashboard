@@ -115,6 +115,39 @@ function constraintName(error: unknown) {
   return typeof error.constraint === "string" ? error.constraint : null
 }
 
+/** A Purchase Order is closed once every line is received or cancelled. */
+async function refreshPurchaseOrderStatus(
+  client: PoolClient,
+  purchaseOrderId: string,
+  actorUserId?: string | null
+) {
+  await client.query(
+    `
+      UPDATE store.purchase_orders purchase_order
+      SET status = CASE
+          WHEN NOT EXISTS (
+            SELECT 1 FROM store.purchase_order_lines line
+            WHERE line.purchase_order_id = purchase_order.id
+              AND line.received_quantity + line.cancelled_quantity < line.ordered_quantity
+          ) THEN CASE WHEN EXISTS (
+              SELECT 1 FROM store.purchase_order_lines line
+              WHERE line.purchase_order_id = purchase_order.id
+                AND line.received_quantity > 0
+            ) THEN 'Received' ELSE 'Cancelled' END
+          WHEN EXISTS (
+            SELECT 1 FROM store.purchase_order_lines line
+            WHERE line.purchase_order_id = purchase_order.id
+              AND line.received_quantity > 0
+          ) THEN 'Partially Received'
+          ELSE 'Open'
+        END,
+        updated_at = now(), updated_by_user_id = $1
+      WHERE purchase_order.id = $2
+    `,
+    [actorUserId ?? null, purchaseOrderId]
+  )
+}
+
 function positiveQuantity(value: number, label = "Quantity") {
   if (!Number.isFinite(value) || value <= 0) {
     throw new Error(`${label} must be greater than zero.`)
@@ -644,6 +677,7 @@ async function receiveStockWithClient(
     next_asset_number: number
     order_type: "GOODS" | "REPAIR"
     order_number: string
+    cancelled_quantity: string
     ordered_quantity: string
     purchase_order_id: string
     received_quantity: string
@@ -657,7 +691,8 @@ async function receiveStockWithClient(
       SELECT line.id, line.purchase_order_id, line.item_type_id,
         purchase_order.supplier_id,
         purchase_order.order_number, line.ordered_quantity::text,
-        line.received_quantity::text, line.unit_price::text,
+        line.received_quantity::text, line.cancelled_quantity::text,
+        line.unit_price::text,
         purchase_order.status, purchase_order.order_type,
         purchase_order.issuance_state, item.type_code,
         item.identification_name, item.tracking_mode, item.next_asset_number
@@ -703,7 +738,8 @@ async function receiveStockWithClient(
   const preparedLines = order.rows.map((row) => {
     const lineInput = linesById.get(row.id)!
     const remainingQuantity =
-      Number(row.ordered_quantity) - Number(row.received_quantity)
+      Number(row.ordered_quantity) - Number(row.received_quantity) -
+      Number(row.cancelled_quantity)
     if (remainingQuantity <= 0) {
       throw new Error(
         `Purchase Order ${row.order_number} has no remaining quantity for this line.`
@@ -933,27 +969,7 @@ async function receiveStockWithClient(
       purchaseOrderLineId: orderLine.id,
     })
   }
-  await client.query(
-    `
-      UPDATE store.purchase_orders purchase_order
-      SET status = CASE
-          WHEN NOT EXISTS (
-            SELECT 1 FROM store.purchase_order_lines line
-            WHERE line.purchase_order_id = purchase_order.id
-              AND line.received_quantity < line.ordered_quantity
-          ) THEN 'Received'
-          WHEN EXISTS (
-            SELECT 1 FROM store.purchase_order_lines line
-            WHERE line.purchase_order_id = purchase_order.id
-              AND line.received_quantity > 0
-          ) THEN 'Partially Received'
-          ELSE 'Open'
-        END,
-        updated_at = now(), updated_by_user_id = $1
-      WHERE purchase_order.id = $2
-    `,
-    [input.actorUserId ?? null, purchaseOrderId]
-  )
+  await refreshPurchaseOrderStatus(client, purchaseOrderId, input.actorUserId)
   return {
     assetCodes,
     lines: receivedLines,
@@ -3724,6 +3740,79 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       return prepared
     },
 
+    /** Cancel part or all of a line's remaining quantity, by the supplier or by us. */
+    async cancelPurchaseOrderLine(input: {
+      actorUserId?: string | null
+      cancelledBy: string
+      organizationId: string
+      party: "SUPPLIER" | "COMPANY"
+      purchaseOrderLineId: string
+      quantity: number
+      reason: string
+    }) {
+      return withTransaction(pool, async (client) => {
+        const result = await client.query<{
+          purchaseOrderId: string
+          remaining: string
+          status: string
+          trackingMode: StoreTrackingMode
+        }>(
+          `
+            SELECT line.purchase_order_id AS "purchaseOrderId",
+              (line.ordered_quantity - line.received_quantity
+                - line.cancelled_quantity)::text AS remaining,
+              purchase_order.status, item.tracking_mode AS "trackingMode"
+            FROM store.purchase_order_lines line
+            JOIN store.purchase_orders purchase_order
+              ON purchase_order.id = line.purchase_order_id
+            JOIN store.item_types item ON item.id = line.item_type_id
+            WHERE line.id = $1 AND line.organization_id = $2
+              AND purchase_order.issuance_state = 'issued'
+              AND purchase_order.order_type = 'GOODS'
+            FOR UPDATE OF line, purchase_order
+          `,
+          [requiredText(input.purchaseOrderLineId, "Purchase Order line"), input.organizationId]
+        )
+        const line = result.rows[0]
+        if (!line) throw new Error("Purchase Order line was not found.")
+        const remaining = Number(line.remaining)
+        if (line.status === "Cancelled" || remaining <= 0) {
+          throw new Error("This line has nothing left to cancel.")
+        }
+        const quantity = positiveQuantity(input.quantity, "Cancel quantity")
+        if (quantity > remaining) {
+          throw new Error(`Only ${remaining} can be cancelled on this line.`)
+        }
+        if (line.trackingMode === "SERIALIZED" && !Number.isInteger(quantity)) {
+          throw new Error("Non Consumable quantity must be a whole number.")
+        }
+        if (input.party !== "SUPPLIER" && input.party !== "COMPANY") {
+          throw new Error("Choose who cancelled the line.")
+        }
+        await client.query(
+          `
+            UPDATE store.purchase_order_lines
+            SET cancelled_quantity = cancelled_quantity + $1,
+              updated_at = now(), updated_by_user_id = $2
+            WHERE id = $3
+          `,
+          [quantity, input.actorUserId ?? null, input.purchaseOrderLineId]
+        )
+        await client.query(
+          `
+            INSERT INTO store.purchase_order_line_cancellations (
+              organization_id, purchase_order_line_id, quantity,
+              cancelled_by_party, reason, cancelled_by, created_by_user_id
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+          `,
+          [input.organizationId, input.purchaseOrderLineId, quantity, input.party,
+            requiredText(input.reason, "Reason"),
+            requiredText(input.cancelledBy, "Cancelled by"), input.actorUserId ?? null]
+        )
+        await refreshPurchaseOrderStatus(client, line.purchaseOrderId, input.actorUserId)
+      })
+    },
+
     async listPurchaseOrders(
       organizationId: string,
       options: { originStoreId?: string; repairOnly?: boolean } = {}
@@ -3733,6 +3822,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         assetName: string | null
         assetSubcategory: string | null
         calibrationVisitId: string | null
+        cancellationNote: string | null
+        cancelledQuantity: string
         id: string
         itemName: string
         itemTypeId: string | null
@@ -3782,11 +3873,13 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
               WHEN purchase_order.order_type = 'REPAIR' THEN '0'
               ELSE trim_scale(line.received_quantity)::text
             END AS "receivedQuantity",
+            COALESCE(trim_scale(line.cancelled_quantity)::text, '0') AS "cancelledQuantity",
+            cancellation.note AS "cancellationNote",
             CASE WHEN purchase_order.order_type = 'REPAIR'
                 AND repair_item.status = 'Completed' THEN '0'
               WHEN purchase_order.order_type = 'REPAIR' THEN '1'
               ELSE trim_scale(
-                line.ordered_quantity - line.received_quantity
+                line.ordered_quantity - line.received_quantity - line.cancelled_quantity
               )::text
             END AS "remainingQuantity",
             COALESCE(
@@ -3797,7 +3890,16 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             COALESCE(item.asset_subcategory, repair_type.asset_subcategory) AS "assetSubcategory",
             COALESCE(item.asset_name, repair_type.asset_name) AS "assetName",
             CASE WHEN purchase_order.order_type = 'REPAIR'
-              THEN repair_item.status ELSE purchase_order.status END AS status
+                THEN repair_item.status
+              WHEN purchase_order.status = 'Cancelled'
+                OR (line.received_quantity = 0
+                  AND line.cancelled_quantity = line.ordered_quantity)
+                THEN 'Cancelled'
+              WHEN line.received_quantity + line.cancelled_quantity >= line.ordered_quantity
+                THEN 'Received'
+              WHEN line.received_quantity > 0 THEN 'Partially Received'
+              ELSE 'Open'
+            END AS status
           FROM store.purchase_orders purchase_order
           LEFT JOIN store.accountable_stores accountable
             ON accountable.id = purchase_order.origin_store_id
@@ -3812,6 +3914,15 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           LEFT JOIN store.purchase_order_lines line
             ON line.purchase_order_id = purchase_order.id
           LEFT JOIN store.item_types item ON item.id = line.item_type_id
+          LEFT JOIN LATERAL (
+            SELECT string_agg(
+              format('%s cancelled by %s: %s', trim_scale(cancelled.quantity),
+                CASE cancelled.cancelled_by_party WHEN 'SUPPLIER' THEN 'supplier' ELSE 'us' END,
+                cancelled.reason),
+              '; ' ORDER BY cancelled.created_at) AS note
+            FROM store.purchase_order_line_cancellations cancelled
+            WHERE cancelled.purchase_order_line_id = line.id
+          ) cancellation ON true
           LEFT JOIN store.repair_purchase_order_items repair_item
             ON repair_item.purchase_order_id = purchase_order.id
           LEFT JOIN store.assets repair_asset
