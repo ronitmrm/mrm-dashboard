@@ -63,6 +63,13 @@ import {
   uploadStoreSupplierQuoteAction,
 } from "../../actions"
 
+const serviceTypeLabels: Record<string, string> = {
+  BREAKDOWN: "Breakdown",
+  CALIBRATION: "Calibration",
+  MAINTENANCE: "Maintenance",
+  RENEWAL: "Renewal",
+}
+
 export default async function StoreAssetWorkspacePage({
   params,
   searchParams,
@@ -636,7 +643,7 @@ export default async function StoreAssetWorkspacePage({
         <StoreAssetWorkspacePane tab="maintenance">
  <SectionCard>
         <CardHeader>
-          <CardTitle>Maintenance & Calibration History</CardTitle>
+          <CardTitle>Service History</CardTitle>
         </CardHeader>
         <CardContent className="min-w-0">
  <OperationalTable>
@@ -646,7 +653,8 @@ export default async function StoreAssetWorkspacePage({
                 <TableHead>Type</TableHead>
                 <TableHead>Completed By</TableHead>
                 <TableHead>Work / Result</TableHead>
-                <TableHead>Certificate</TableHead>
+                <TableHead>Vendor</TableHead>
+                <TableHead>Certificate / Bill No</TableHead>
                 <TableHead>Next Due</TableHead>
                 <TableHead>Cost</TableHead>
               </TableRow>
@@ -655,12 +663,18 @@ export default async function StoreAssetWorkspacePage({
               {maintenance.map((record) => (
                 <TableRow key={record.id}>
                   <TableCell>{formatCalendarDate(record.completedOn)}</TableCell>
-                  <TableCell>{record.maintenanceType}</TableCell>
+                  <TableCell>
+                    {serviceTypeLabels[record.maintenanceType] ??
+                      record.maintenanceType}
+                  </TableCell>
                   <TableCell>{record.completedBy}</TableCell>
                   <TableCell>
                     {record.workDone || record.result || "—"}
                   </TableCell>
-                  <TableCell>{record.certificateNumber || "—"}</TableCell>
+                  <TableCell>{record.supplierName || "—"}</TableCell>
+                  <TableCell>
+                    {record.certificateNumber || record.billNumber || "—"}
+                  </TableCell>
                   <TableCell>{formatCalendarDate(record.nextDueOn || "—")}</TableCell>
                   <TableCell>
                     {record.cost ? `₹ ${record.cost}` : "—"}
@@ -671,9 +685,9 @@ export default async function StoreAssetWorkspacePage({
                 <TableRow>
                   <TableCell
                     className="h-24 text-center text-muted-foreground"
-                    colSpan={7}
+                    colSpan={8}
                   >
-                    No completed maintenance records.
+                    No completed service records.
                   </TableCell>
                 </TableRow>
               ) : null}

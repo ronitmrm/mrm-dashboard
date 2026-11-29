@@ -14,7 +14,16 @@ import {
 
 type CsvImportAction = (
   formData: FormData
-) => void | Promise<void | { error: string }>
+) => void | Promise<void | { error: string } | { message: string }>
+
+function resultMessage(result: unknown) {
+  return typeof result === "object" &&
+    result !== null &&
+    "message" in result &&
+    typeof result.message === "string"
+    ? result.message
+    : undefined
+}
 
 function csvCell(value: string) {
   return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value
@@ -73,20 +82,20 @@ export function MasterDataCsvImportButton({
   const inputRef = useRef<HTMLInputElement>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string>()
-  const [success, setSuccess] = useState(false)
+  const [success, setSuccess] = useState<string>()
 
   return (
     <form
       action={async (formData) => {
         setSubmitting(true)
         setError(undefined)
-        setSuccess(false)
+        setSuccess(undefined)
         try {
           const result = await action(formData)
           const resultError = getUploadResultError(result)
           setError(resultError)
           if (!resultError) {
-            setSuccess(true)
+            setSuccess(resultMessage(result) ?? successMessage)
             if (inputRef.current) inputRef.current.value = ""
           }
         } catch (error) {
@@ -108,7 +117,7 @@ export function MasterDataCsvImportButton({
       ) : null}
       {success ? (
         <p role="status" aria-live="polite" className="basis-full text-sm">
-          {successMessage}
+          {success}
         </p>
       ) : null}
       {Object.entries(fields).map(([name, value]) => (
@@ -123,7 +132,7 @@ export function MasterDataCsvImportButton({
         type="file"
         onChange={(event) => {
           if (event.currentTarget.files?.length) {
-            setSuccess(false)
+            setSuccess(undefined)
             setError(undefined)
             formRef.current?.requestSubmit()
           }

@@ -10,6 +10,10 @@ import {
 import { createHash } from "node:crypto"
 import { recordExistingStock, listExistingStockEntries, type ExistingStockInput } from "./store-existing-stock"
 import { recordExistingStockBatch } from "./store-existing-stock-batch"
+import {
+  recordAssetHistoryBatch,
+  type AssetHistoryBatchInput,
+} from "./store-asset-history-batch"
 
 import type { PoolClient } from "pg"
 
@@ -4876,6 +4880,26 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       return withTransaction(pool, client => recordExistingStockBatch(client, inputs))
     },
 
+    /** With checkOnly, every check runs but nothing is saved. */
+    async recordAssetHistoryBatch(
+      input: AssetHistoryBatchInput,
+      { checkOnly = false }: { checkOnly?: boolean } = {}
+    ) {
+      class CheckOnlyResult {
+        constructor(readonly result: Awaited<ReturnType<typeof recordAssetHistoryBatch>>) {}
+      }
+      try {
+        return await withTransaction(pool, async (client) => {
+          const result = await recordAssetHistoryBatch(client, input)
+          if (checkOnly) throw new CheckOnlyResult(result)
+          return result
+        })
+      } catch (error) {
+        if (error instanceof CheckOnlyResult) return error.result
+        throw error
+      }
+    },
+
     listExistingStockEntries(organizationId: string) {
       return listExistingStockEntries(pool, organizationId)
     },
@@ -5890,13 +5914,16 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         maintenanceType: string
         nextDueOn: string | null
         result: string | null
+        supplierName: string | null
+        billNumber: string | null
         workDone: string | null
       }>(
         `
           SELECT id, maintenance_type AS "maintenanceType",
             completed_on::text AS "completedOn", completed_by AS "completedBy",
             certificate_number AS "certificateNumber", work_done AS "workDone",
-            result, cost::text, next_due_on::text AS "nextDueOn"
+            result, cost::text, next_due_on::text AS "nextDueOn",
+            supplier_name AS "supplierName", bill_number AS "billNumber"
           FROM store.asset_maintenance_records
           WHERE organization_id = $1 AND asset_id = $2
           ORDER BY completed_on DESC, created_at DESC

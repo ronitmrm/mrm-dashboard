@@ -32,6 +32,7 @@ import { StorePurchaseOrderForm } from "@/components/store/store-purchase-order-
 import { StoreStockLossForm } from "@/components/store/store-stock-loss-form"
 import { StoreLocationCsvControls } from "@/components/store/store-location-csv-controls"
 import { StoreVendorCsvControls } from "@/components/store/store-vendor-csv-controls"
+import { AssetHistoryCsvControls } from "@/components/store/asset-history-csv-controls"
 import {
   listGrantedCapabilities,
   requireCapability,
@@ -158,6 +159,8 @@ export default async function StoreStockPage({
           {mode === "view" ? <StoreLocationCsvControls
             canEdit={storeActions.has("store.asset_movement.write")}
             storeCode="MAIN" /> : null}
+          {mode === "view" && storeActions.has("store.asset_maintenance.write")
+            ? <AssetHistoryCsvControls /> : null}
         </>}
       />
 
