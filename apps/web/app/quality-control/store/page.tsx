@@ -1,4 +1,4 @@
-import { departmentStoreAction, renderDepartmentStoreWorkspace } from "@/lib/department-store-workspace"
+import { departmentStoreAction, departmentStoreSelectMode, renderDepartmentStoreWorkspace } from "@/lib/department-store-workspace"
 
 export default async function QualityStorePage({ searchParams }: {
   searchParams: Promise<{ action?: string; item_type_id?: string | string[]; saved?: string; select?: string }>
@@ -11,8 +11,7 @@ export default async function QualityStorePage({ searchParams }: {
     saved: query.saved === "1",
     selectedItemIds: Array.isArray(query.item_type_id) ? query.item_type_id
       : query.item_type_id ? [query.item_type_id] : [],
-    selectMode: query.select === "use" || query.select === "repair" || query.select === "calibration"
-      ? query.select : undefined,
+    selectMode: departmentStoreSelectMode(query.select),
     storeCode: "QUALITY",
     writeCapability: "quality.store.write",
   })

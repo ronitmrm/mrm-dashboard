@@ -237,6 +237,44 @@ export async function importStoreStorageLocationsAction(formData: FormData) {
   }, "Location import failed. No locations were changed.")
 }
 
+export async function moveAssetsWithVendorAction(
+  _state: DepartmentStoreActionState,
+  formData: FormData
+) {
+  return withStoreWrite(formData, (repository, context) => {
+    const vendorCode = required(formData, "direction") === "send"
+      ? required(formData, "vendor_code") : null
+    return repository.moveAssetsWithVendors({
+      ...context,
+      rows: formData.getAll("asset_code").map((value) => ({
+        assetCode: value.toString(), vendorCode,
+      })),
+      remark: optional(formData, "remark"),
+    })
+  }, "store.asset_movement.write", "/store/stock", true)
+}
+
+export async function importVendorMovementsAction(formData: FormData) {
+  return withCsvImportFeedback(async () => {
+    const result = await withStoreWrite(formData, async (repository, context) => {
+      const rows = await readMasterCsv(formData.get("master_csv_file"), "Vendor CSV")
+      const moves = rows.flatMap((row, index) => row.vendor_code ? [{
+        assetCode: row.unit_id ?? "",
+        vendorCode: /^return$/i.test(row.vendor_code) ? null : row.vendor_code,
+        remark: row.note || null,
+        rowNumber: index + 2,
+      }] : [])
+      if (!moves.length) {
+        throw new Error("Fill vendor_code (or RETURN) for at least one Unit ID.")
+      }
+      await repository.moveAssetsWithVendors({ ...context, rows: moves })
+    }, "store.asset_movement.write", "/store/stock", true, false)
+    if (result.error) {
+      throw new Error(`${result.error} Nothing was moved. Correct the file and upload it again.`)
+    }
+  }, "Vendor upload failed. Nothing was moved.")
+}
+
 export async function createQualityGaugeSetAction(
   _state: DepartmentStoreActionState,
   formData: FormData

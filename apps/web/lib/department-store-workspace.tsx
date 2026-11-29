@@ -1,6 +1,6 @@
 import { createDepartmentStoreRepository, createStoreRepository } from "@workspace/db"
 
-import { DepartmentStoreRegister } from "@/components/store/department-store-register"
+import { DepartmentStoreRegister, type DepartmentStoreSelectMode } from "@/components/store/department-store-register"
 import type { DepartmentStoreAction } from "@/components/store/department-store-forms"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
@@ -17,13 +17,21 @@ export function departmentStoreAction(value: string | undefined) {
   return departmentStoreActions.find((action) => action === value)
 }
 
+const departmentStoreSelectModes: DepartmentStoreSelectMode[] = [
+  "use", "repair", "calibration", "vendor", "vendor-return",
+]
+
+export function departmentStoreSelectMode(value: string | undefined) {
+  return departmentStoreSelectModes.find((mode) => mode === value)
+}
+
 export async function renderDepartmentStoreWorkspace(input: {
   basePath: string
   readCapability: string
   saved?: boolean
   action?: DepartmentStoreAction
   selectedItemIds?: string[]
-  selectMode?: "use" | "repair" | "calibration"
+  selectMode?: DepartmentStoreSelectMode
   storeCode: string
   view?: "stock" | "movement" | "repairs"
   writeCapability: string

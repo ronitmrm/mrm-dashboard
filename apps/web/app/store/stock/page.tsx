@@ -87,6 +87,9 @@ export default async function StoreStockPage({
           : requestedMode === "transfer" &&
               storeActions.has("store.asset_movement.write")
             ? "transfer"
+          : (requestedMode === "vendor" || requestedMode === "vendor-return") &&
+              storeActions.has("store.asset_movement.write")
+            ? requestedMode
           : "view"
   const orderItemId = firstValue(params.orderItemId)
   const requestedIssuanceId = firstValue(params.issuance_id)
@@ -244,6 +247,10 @@ export default async function StoreStockPage({
                     ? "Select Asset Codes and quantities. The cheapest active Supplier quote is selected by default."
                   : mode === "request"
                     ? "Select active Asset Codes to request, including items not yet in Main Store stock."
+                  : mode === "vendor"
+                    ? "Select Unit IDs to send to a job-work vendor."
+                  : mode === "vendor-return"
+                    ? "Select Unit IDs held by a vendor to receive back into Main Store."
                   : mode === "view"
                     ? "All active Asset Codes are listed, including zero stock, so items can be found and requested or ordered. Main Available is stock Main Store can issue; Company On Hand includes every accountable Store."
                     : "Only stock held by or accountable to Main Store is listed. Main Available is stock Main Store can issue; Company On Hand includes every accountable Store."}
@@ -287,12 +294,27 @@ export default async function StoreStockPage({
                   <Link href="/store/stock?mode=transfer">Transfer responsibility</Link>
                 </Button>
               ) : null}
+              {storeActions.has("store.asset_movement.write") ? (<>
+                <Button asChild variant={mode === "vendor" ? "default" : "outline"}>
+                  <Link href="/store/stock?mode=vendor">Send to Vendor</Link>
+                </Button>
+                <Button asChild variant={mode === "vendor-return" ? "default" : "outline"}>
+                  <Link href="/store/stock?mode=vendor-return">Receive from Vendor</Link>
+                </Button>
+              </>) : null}
               {storeActions.has("store.asset_movement.write") ? (
                 <Button
                   asChild
                   variant={mode === "adjust" ? "default" : "outline"}
                 >
                   <Link href="/store/stock?mode=adjust">Record Unit ID loss</Link>
+                </Button>
+              ) : null}
+              {mode === "vendor" || mode === "vendor-return" ? (
+                <Button asChild variant="outline">
+                  <Link href={`/department-store/vendor?store=MAIN${mode === "vendor-return" ? "&direction=return" : ""}`}>
+                    Upload a CSV list instead
+                  </Link>
                 </Button>
               ) : null}
               {mode !== "view" ? (
@@ -314,6 +336,11 @@ export default async function StoreStockPage({
             </form>
           ) : mode === "transfer" ? (
             <form action="/store/stock/transfer" id={actionFormId} method="get" />
+          ) : mode === "vendor" || mode === "vendor-return" ? (
+            <form action="/department-store/vendor" id={actionFormId} method="get">
+              <input name="store" type="hidden" value="MAIN" />
+              {mode === "vendor-return" ? <input name="direction" type="hidden" value="return" /> : null}
+            </form>
           ) : null}
 
           <OperationalTable
@@ -330,7 +357,7 @@ export default async function StoreStockPage({
                         ? "transfer_item"
                         : mode === "request"
                         ? "itemTypeId"
-                        : mode === "repair"
+                        : mode === "repair" || mode === "vendor" || mode === "vendor-return"
                           ? "asset_code"
                           : "item_type_id",
                   }
@@ -398,6 +425,19 @@ export default async function StoreStockPage({
                             <input aria-label={`Select ${item.displayedCode} for transfer`}
                               className="size-4 accent-primary" form={actionFormId} name="transfer_item"
                               type="checkbox" value={item.physicalUnit ? `unit:${item.displayedCode}` : `item:${item.id}`} />
+                          ) : null
+                        ) : mode === "vendor" || mode === "vendor-return" ? (
+                          item.physicalUnit?.isMainAccountable &&
+                          item.physicalUnit.status !== "SCRAPPED" && item.physicalUnit.status !== "LOST" &&
+                          (mode === "vendor" || item.physicalUnit.holderType === "VENDOR") ? (
+                            <input
+                              aria-label={`Select Unit ID ${item.displayedCode} for vendor movement`}
+                              className="size-4 accent-primary"
+                              form={actionFormId}
+                              name="asset_code"
+                              type="checkbox"
+                              value={item.displayedCode}
+                            />
                           ) : null
                         ) : mode === "repair" ? (
                           canSelectRepairUnit ? (
@@ -589,7 +629,7 @@ export default async function StoreStockPage({
               orderDate={today}
               remark={requestNumber ? `For ${requestNumber}` : ""}
             />
-          ) : mode === "repair" || mode === "transfer" ? (
+          ) : mode === "repair" || mode === "transfer" || mode === "vendor" || mode === "vendor-return" ? (
             <Button className="w-fit" form={actionFormId} type="submit">
               {mode === "transfer" ? "Continue with Selected Items" : "Continue with Selected Unit IDs"}
             </Button>
