@@ -1,0 +1,324 @@
+import Link from "next/link"
+import { notFound, redirect } from "next/navigation"
+import { RefreshCw } from "lucide-react"
+import { createStoreRenewalRepository } from "@workspace/db"
+import { StatusBadge } from "@workspace/ui/components/badge"
+import { Button } from "@workspace/ui/components/button"
+import {
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  SectionCard,
+} from "@workspace/ui/components/card"
+import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
+import { Input } from "@workspace/ui/components/input"
+import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
+import {
+  OperationalTable,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/table"
+import { Textarea } from "@workspace/ui/components/textarea"
+import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
+
+import { AttachmentViewerLink } from "@/components/attachment-viewer-link"
+import { PendingRetainedUploadForm } from "@/components/pending-retained-upload-form"
+import { FormGrid, PageHeader, RecordDetails } from "@/components/ui/golden-patterns"
+import { requireAuthenticatedSession } from "@/lib/auth/require-capability"
+import { formatIstDate, formatIstDateTime, istDateValue } from "@/lib/date-time"
+import { getWebPostgresPool } from "@/lib/postgres-runtime"
+import { readRenewalAccess } from "@/lib/store/renewal-access"
+import { renewalHref, renewalSteps } from "@/lib/store/renewal-labels"
+import {
+  cancelRenewalAction,
+  completeRenewalAction,
+  receiveRenewalFromVendorAction,
+  recordRenewalCheckAction,
+  sendRenewalToVendorAction,
+} from "../actions"
+
+export default async function RenewalRequestPage({
+  params,
+}: {
+  params: Promise<{ requestId: string }>
+}) {
+  const { requestId } = await params
+  const session = await requireAuthenticatedSession(renewalHref(requestId))
+  const renewals = createStoreRenewalRepository({ pool: getWebPostgresPool() })
+  const organizationId = await renewals.organizationIdForCode("MRMPL")
+  const request = await renewals.getRenewalRequest(organizationId, requestId)
+  if (!request) notFound()
+  const access = await readRenewalAccess(session.user.id, request.storeCode)
+  if (!access.canView) redirect("/unauthorized")
+  const awaitingCheck = request.status === "REQUESTED" || request.status === "RETURNED"
+  const [points, vendors] = await Promise.all([
+    awaitingCheck && access.canInspect
+      ? renewals.listRenewalPoints(organizationId, request.itemTypeId)
+      : Promise.resolve([]),
+    request.status === "APPROVED" && access.canHandle
+      ? renewals.listVendors(organizationId)
+      : Promise.resolve([]),
+  ])
+  const step = renewalSteps[request.status]
+  const defaultVendor =
+    request.vendorId ??
+    vendors.find((vendor) => /patel/i.test(vendor.name))?.id ??
+    ""
+  const hidden = <input name="request_id" type="hidden" value={request.id} />
+
+  return (
+    <div className="flex min-w-0 flex-col gap-6">
+      <PageHeader
+        title={`Renewal · ${request.assetCode}`}
+        description={`${request.typeCode} · ${request.assetName} · ${request.storeName}`}
+        icon={RefreshCw}
+        badge={<StatusBadge tone={step.tone} value={step.label} />}
+        actions={<Button asChild size="sm" variant="outline"><Link href="/store/renewals">Back to Renewals</Link></Button>}
+      />
+      <SectionCard>
+        <CardHeader>
+          <CardTitle>Request</CardTitle>
+          <CardDescription>Next step: {step.next}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <RecordDetails
+            items={[
+              { label: "Unit ID", value: request.assetCode },
+              { label: "Reason", value: request.reason },
+              { label: "Raised by", value: `${request.requestedBy} · ${formatIstDate(request.createdAt)}` },
+              { label: "Unit is now with", value: request.holderName || "—" },
+              { label: "Vendor", value: request.vendorName || "—" },
+              { label: "Vendor trips", value: String(request.trips) },
+              ...(request.status === "COMPLETED"
+                ? [
+                    { label: "Cost", value: `₹ ${request.cost}` },
+                    {
+                      label: "Vendor bill",
+                      value: [request.billNumber, request.billDate ? formatCalendarDate(request.billDate) : null]
+                        .filter(Boolean)
+                        .join(" · "),
+                    },
+                    { label: "Completed on", value: request.completedOn ? formatCalendarDate(request.completedOn) : "—" },
+                  ]
+                : []),
+            ]}
+          />
+        </CardContent>
+      </SectionCard>
+
+      {awaitingCheck && access.canInspect ? (
+        <SectionCard>
+          <CardHeader>
+            <CardTitle>{request.status === "REQUESTED" ? "First sample check" : `Final sample check · trip ${request.trips}`}</CardTitle>
+            <CardDescription>
+              {request.status === "REQUESTED"
+                ? "OK approves the renewal. Not OK rejects it and the die is used as it is."
+                : "OK lets the store close the request with the bill. Not OK sends the die back for renewal."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <PendingRetainedUploadForm
+              action={recordRenewalCheckAction}
+              className="grid w-full max-w-5xl gap-4"
+              encType="multipart/form-data"
+              uploads={[
+                { field: "renewal_report", intent: { kind: "store-renewal-report", requestId: request.id } },
+                { field: "renewal_photos", intent: { index: 1, kind: "store-renewal-photo", requestId: request.id } },
+              ]}
+            >
+              {hidden}
+              {points.length ? (
+                <FormGrid>
+                  {points.map((point) => (
+                    <Field key={point.id}>
+                      <FieldLabel htmlFor={`reading-${point.id}`}>{point.name}{point.unit ? ` (${point.unit})` : ""}</FieldLabel>
+                      <Input id={`reading-${point.id}`} name={`reading_${point.id}`} required step="any" type="number" />
+                      <FieldDescription>Allowed {point.lowerLimit} to {point.upperLimit}</FieldDescription>
+                    </Field>
+                  ))}
+                </FormGrid>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No measurement points are set for {request.typeCode}. Add them on the{" "}
+                  <Link className="text-primary underline underline-offset-4" href={`/store/assets/${encodeURIComponent(request.typeCode)}`}>Asset Code page</Link>{" "}
+                  under Renewal Checks, or record the check with a report and photos only.
+                </p>
+              )}
+              <FormGrid>
+                <Field>
+                  <FieldLabel htmlFor="renewal-result">Result</FieldLabel>
+                  <NativeSelect defaultValue="" id="renewal-result" name="result" required>
+                    <NativeSelectOption value="">Select result</NativeSelectOption>
+                    <NativeSelectOption value="OK">OK</NativeSelectOption>
+                    <NativeSelectOption value="NOT_OK">Not OK</NativeSelectOption>
+                  </NativeSelect>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="renewal-report">Report (PDF)</FieldLabel>
+                  <Input accept="application/pdf" id="renewal-report" name="renewal_report" type="file" />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="renewal-photos">Photos</FieldLabel>
+                  <Input accept="image/png,image/jpeg" id="renewal-photos" multiple name="renewal_photos" type="file" />
+                  <FieldDescription>Up to 8 PNG/JPEG photos, 10 MB each.</FieldDescription>
+                </Field>
+              </FormGrid>
+              <Field className="max-w-xl">
+                <FieldLabel htmlFor="renewal-remark">Remark</FieldLabel>
+                <Textarea id="renewal-remark" name="remark" placeholder="Needed when the result is Not OK" />
+              </Field>
+              <Button className="w-fit" type="submit">Save Check</Button>
+            </PendingRetainedUploadForm>
+          </CardContent>
+        </SectionCard>
+      ) : null}
+
+      {access.canHandle && request.status === "APPROVED" ? (
+        <SectionCard>
+          <CardHeader>
+            <CardTitle>Send to vendor</CardTitle>
+            <CardDescription>The Unit ID moves to the vendor and stays blocked until the final check is OK.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form action={sendRenewalToVendorAction} className="grid max-w-xl gap-4">
+              {hidden}
+              <Field>
+                <FieldLabel htmlFor="renewal-vendor">Vendor</FieldLabel>
+                <NativeSelect defaultValue={defaultVendor} id="renewal-vendor" name="vendor_id" required>
+                  <NativeSelectOption value="">Select vendor</NativeSelectOption>
+                  {vendors.map((vendor) => (
+                    <NativeSelectOption key={vendor.id} value={vendor.id}>{vendor.code} · {vendor.name}</NativeSelectOption>
+                  ))}
+                </NativeSelect>
+                {!vendors.length ? <FieldDescription>Add the vendor in Store Masters first.</FieldDescription> : null}
+              </Field>
+              <Button className="w-fit" disabled={!vendors.length} type="submit">Send to Vendor</Button>
+            </form>
+          </CardContent>
+        </SectionCard>
+      ) : null}
+
+      {access.canHandle && request.status === "AT_VENDOR" ? (
+        <SectionCard>
+          <CardHeader>
+            <CardTitle>Receive back</CardTitle>
+            <CardDescription>The Unit ID returns to {request.storeName}. Design & Engineering then does the final check.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form action={receiveRenewalFromVendorAction}>
+              {hidden}
+              <Button type="submit">Received Back from {request.vendorName}</Button>
+            </form>
+          </CardContent>
+        </SectionCard>
+      ) : null}
+
+      {access.canHandle && request.status === "PASSED" ? (
+        <SectionCard>
+          <CardHeader>
+            <CardTitle>Complete with vendor bill</CardTitle>
+            <CardDescription>One cost and one bill for the whole renewal. It is added to the Unit ID's Service History.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form action={completeRenewalAction} className="grid gap-4">
+              {hidden}
+              <FormGrid>
+                <Field>
+                  <FieldLabel htmlFor="renewal-cost">Cost (₹)</FieldLabel>
+                  <Input id="renewal-cost" min="0" name="cost" required step="0.01" type="number" />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="renewal-bill">Vendor bill number</FieldLabel>
+                  <Input id="renewal-bill" name="bill_number" required />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="renewal-bill-date">Bill date</FieldLabel>
+                  <Input id="renewal-bill-date" name="bill_date" type="date" />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="renewal-completed-on">Completed on</FieldLabel>
+                  <Input defaultValue={istDateValue()} id="renewal-completed-on" max={istDateValue()} name="completed_on" required type="date" />
+                </Field>
+              </FormGrid>
+              <Button className="w-fit" type="submit">Complete Renewal</Button>
+            </form>
+          </CardContent>
+        </SectionCard>
+      ) : null}
+
+      <SectionCard>
+        <CardHeader>
+          <CardTitle>Sample checks</CardTitle>
+        </CardHeader>
+        <CardContent className="min-w-0">
+          <OperationalTable>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Checked At</TableHead>
+                <TableHead>Check</TableHead>
+                <TableHead>Result</TableHead>
+                <TableHead>Measurements</TableHead>
+                <TableHead>Remark</TableHead>
+                <TableHead>Checked By</TableHead>
+                <TableHead>Report & Photos</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {request.checks.map((check) => (
+                <TableRow key={check.id}>
+                  <TableCell>{formatIstDateTime(check.checkedAt)}</TableCell>
+                  <TableCell>{check.stage === "FIRST" ? "First check" : `Final check · trip ${check.trip}`}</TableCell>
+                  <TableCell>
+                    <StatusBadge tone={check.result === "OK" ? "positive" : "danger"} value={check.result === "OK" ? "OK" : "Not OK"} />
+                  </TableCell>
+                  <TableCell>
+                    {check.readings.length ? (
+                      <ul className="grid gap-0.5">
+                        {check.readings.map((reading) => (
+                          <li className={reading.withinLimits ? undefined : "font-medium text-destructive"} key={reading.pointId}>
+                            {reading.name}: {reading.value}{reading.unit ? ` ${reading.unit}` : ""} ({reading.lowerLimit}–{reading.upperLimit})
+                          </li>
+                        ))}
+                      </ul>
+                    ) : "—"}
+                  </TableCell>
+                  <TableCell>{check.remark || "—"}</TableCell>
+                  <TableCell>{check.checkedBy}</TableCell>
+                  <TableCell>
+                    {check.files.length ? (
+                      <div className="grid gap-1">
+                        {check.files.map((file) => (
+                          <AttachmentViewerLink
+                            fileName={file.purpose === "renewal-report" ? `Report · ${file.fileName}` : file.fileName}
+                            href={`${renewalHref(request.id)}/files/${file.fileId}`}
+                            key={file.fileId}
+                          />
+                        ))}
+                      </div>
+                    ) : "—"}
+                  </TableCell>
+                </TableRow>
+              ))}
+              {!request.checks.length ? (
+                <TableRow>
+                  <TableCell className="h-24 text-center text-muted-foreground" colSpan={7}>No sample checks yet.</TableCell>
+                </TableRow>
+              ) : null}
+            </TableBody>
+          </OperationalTable>
+        </CardContent>
+      </SectionCard>
+
+      {access.canHandle && (request.status === "REQUESTED" || request.status === "APPROVED") ? (
+        <form action={cancelRenewalAction}>
+          {hidden}
+          <Button type="submit" variant="outline">Cancel Request</Button>
+        </form>
+      ) : null}
+    </div>
+  )
+}

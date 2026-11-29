@@ -85,7 +85,7 @@ export function StoreAssetWorkspacePane({
     </section>
   )
 }
-type ItemWorkspaceTabKey = "overview" | "drawings" | "supplier-quotes"
+type ItemWorkspaceTabKey = "overview" | "drawings" | "supplier-quotes" | "renewal-points"
 
 const itemWorkspaceTabContext = createContext<ItemWorkspaceTabKey>("overview")
 
@@ -95,6 +95,7 @@ export function StoreItemWorkspaceTabs({ children }: { children?: ReactNode }) {
     { key: "overview", label: "Overview" },
     { key: "drawings", label: "Drawings" },
     { key: "supplier-quotes", label: "Supplier Quotes" },
+    { key: "renewal-points", label: "Renewal Checks" },
   ]
 
   return (

@@ -1,0 +1,579 @@
+import type { PoolClient } from "pg"
+
+import type { ArtifactStorageProviderIdentifier } from "./artifacts"
+import { findStore, moveOwnedAsset } from "./department-stores"
+import {
+  repositoryPool,
+  withTransaction,
+  type RepositoryPoolOptions,
+} from "./postgres-runtime"
+import { lockToolingAllocation } from "./tooling-availability"
+
+export const renewalStatuses = [
+  "REQUESTED",
+  "REJECTED",
+  "APPROVED",
+  "AT_VENDOR",
+  "RETURNED",
+  "PASSED",
+  "COMPLETED",
+  "CANCELLED",
+] as const
+export type RenewalStatus = (typeof renewalStatuses)[number]
+
+export type RenewalPointInput = {
+  name: string
+  unit: string
+  lowerLimit: string
+  upperLimit: string
+}
+
+export type RenewalReading = {
+  pointId: string
+  name: string
+  unit: string
+  lowerLimit: number
+  upperLimit: number
+  value: number
+  withinLimits: boolean
+}
+
+type Actor = { organizationId: string; actorUserId: string | null }
+
+function text(value: string | null | undefined, label: string) {
+  const trimmed = value?.trim()
+  if (!trimmed) throw new Error(`${label} is required.`)
+  return trimmed
+}
+
+function decimal(value: string, label: string) {
+  const parsed = Number(value.trim())
+  if (!value.trim() || !Number.isFinite(parsed))
+    throw new Error(`${label} must be a number.`)
+  return parsed
+}
+
+async function lockRequest(
+  client: PoolClient,
+  organizationId: string,
+  requestId: string,
+  allowed: readonly RenewalStatus[]
+) {
+  const result = await client.query<{
+    assetCode: string
+    assetId: string
+    itemTypeId: string
+    status: RenewalStatus
+    storeCode: string
+    trips: number
+    vendorName: string | null
+  }>(
+    `SELECT request.status, request.trips, asset.id AS "assetId",
+       asset.asset_code AS "assetCode", asset.item_type_id AS "itemTypeId",
+       accountable.code AS "storeCode", vendor.name AS "vendorName"
+     FROM store.renewal_requests request
+     JOIN store.assets asset ON asset.id = request.asset_id
+     JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
+     LEFT JOIN store.vendors vendor ON vendor.id = request.vendor_id
+     WHERE request.organization_id = $1 AND request.id = $2
+     FOR UPDATE OF request`,
+    [organizationId, requestId]
+  )
+  const request = result.rows[0]
+  if (!request) throw new Error("Renewal request was not found.")
+  if (!allowed.includes(request.status))
+    throw new Error("This renewal request has moved on. Refresh the page.")
+  return request
+}
+
+async function setStatus(
+  client: PoolClient,
+  input: Actor & { requestId: string; status: RenewalStatus }
+) {
+  await client.query(
+    `UPDATE store.renewal_requests
+     SET status = $3, updated_at = now(), updated_by_user_id = $4
+     WHERE organization_id = $1 AND id = $2`,
+    [input.organizationId, input.requestId, input.status, input.actorUserId]
+  )
+}
+
+export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
+  const { close, pool } = repositoryPool(options)
+
+  return {
+    close,
+
+    async organizationIdForCode(code: string) {
+      const result = await pool.query<{ id: string }>(
+        "SELECT id FROM core.organizations WHERE code = $1",
+        [code]
+      )
+      if (!result.rows[0]) throw new Error("Organization was not found.")
+      return result.rows[0].id
+    },
+
+    async listVendors(organizationId: string) {
+      const result = await pool.query<{ code: string; id: string; name: string }>(
+        `SELECT id, code, name FROM store.vendors
+         WHERE organization_id = $1 AND active ORDER BY name`,
+        [organizationId]
+      )
+      return result.rows
+    },
+
+    /** The Unit ID's store and its open renewal request, for the Request Renewal button. */
+    async assetRenewalState(organizationId: string, assetCode: string) {
+      const result = await pool.query<{ openRequestId: string | null; storeCode: string }>(
+        `SELECT accountable.code AS "storeCode",
+           (SELECT request.id FROM store.renewal_requests request
+            WHERE request.asset_id = asset.id
+              AND request.status IN ('REQUESTED', 'APPROVED', 'AT_VENDOR', 'RETURNED', 'PASSED')
+            LIMIT 1) AS "openRequestId"
+         FROM store.assets asset
+         JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
+         WHERE asset.organization_id = $1 AND lower(asset.asset_code) = lower($2)`,
+        [organizationId, assetCode]
+      )
+      return result.rows[0] ?? null
+    },
+
+    async listRenewalPoints(organizationId: string, itemTypeId: string) {
+      const result = await pool.query<{
+        id: string
+        name: string
+        unit: string
+        lowerLimit: string
+        upperLimit: string
+      }>(
+        `SELECT id, name, unit, lower_limit::text AS "lowerLimit",
+           upper_limit::text AS "upperLimit"
+         FROM store.item_type_renewal_points
+         WHERE organization_id = $1 AND item_type_id = $2
+         ORDER BY sequence`,
+        [organizationId, itemTypeId]
+      )
+      return result.rows
+    },
+
+    /** Replaces the Asset Code's measurement points. Past checks keep their own copy. */
+    async saveRenewalPoints(
+      input: Actor & { itemTypeId: string; points: RenewalPointInput[] }
+    ) {
+      if (input.points.length > 50)
+        throw new Error("Use at most 50 measurement points.")
+      const points = input.points.map((point, index) => {
+        const label = `Point ${index + 1}`
+        const lowerLimit = decimal(point.lowerLimit, `${label} minimum`)
+        const upperLimit = decimal(point.upperLimit, `${label} maximum`)
+        if (lowerLimit > upperLimit)
+          throw new Error(`${label}: minimum cannot be more than maximum.`)
+        return {
+          sequence: index + 1,
+          name: text(point.name, `${label} name`),
+          unit: point.unit.trim(),
+          lower_limit: lowerLimit,
+          upper_limit: upperLimit,
+        }
+      })
+      if (new Set(points.map(({ name }) => name.toLowerCase())).size !== points.length)
+        throw new Error("Each measurement point needs a different name.")
+      return withTransaction(pool, async (client) => {
+        const item = await client.query(
+          `SELECT 1 FROM store.item_types
+           WHERE organization_id = $1 AND id = $2 FOR UPDATE`,
+          [input.organizationId, input.itemTypeId]
+        )
+        if (!item.rows[0]) throw new Error("Asset Code was not found.")
+        await client.query(
+          `DELETE FROM store.item_type_renewal_points
+           WHERE organization_id = $1 AND item_type_id = $2`,
+          [input.organizationId, input.itemTypeId]
+        )
+        await client.query(
+          `INSERT INTO store.item_type_renewal_points (organization_id, item_type_id,
+             sequence, name, unit, lower_limit, upper_limit, created_by_user_id)
+           SELECT $1, $2, point.sequence, point.name, point.unit,
+             point.lower_limit, point.upper_limit, $4
+           FROM jsonb_to_recordset($3::jsonb) AS point(sequence integer, name text,
+             unit text, lower_limit numeric, upper_limit numeric)`,
+          [input.organizationId, input.itemTypeId, JSON.stringify(points), input.actorUserId]
+        )
+        return { saved: points.length }
+      })
+    },
+
+    async listRenewalRequests(organizationId: string) {
+      const result = await pool.query<{
+        assetCode: string
+        assetName: string
+        completedOn: string | null
+        cost: string | null
+        createdAt: Date
+        id: string
+        reason: string
+        requestedBy: string
+        status: RenewalStatus
+        storeCode: string
+        storeName: string
+        trips: number
+        typeCode: string
+        vendorName: string | null
+      }>(
+        `SELECT request.id, request.status, request.reason,
+           request.requested_by AS "requestedBy", request.created_at AS "createdAt",
+           request.trips, request.cost::text, request.completed_on::text AS "completedOn",
+           asset.asset_code AS "assetCode", item.type_code AS "typeCode",
+           item.asset_name AS "assetName", accountable.code AS "storeCode",
+           accountable.name AS "storeName", vendor.name AS "vendorName"
+         FROM store.renewal_requests request
+         JOIN store.assets asset ON asset.id = request.asset_id
+         JOIN store.item_types item ON item.id = asset.item_type_id
+         JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
+         LEFT JOIN store.vendors vendor ON vendor.id = request.vendor_id
+         WHERE request.organization_id = $1
+         ORDER BY request.created_at DESC
+         LIMIT 1000`,
+        [organizationId]
+      )
+      return result.rows
+    },
+
+    async getRenewalRequest(organizationId: string, requestId: string) {
+      const request = await pool.query<{
+        assetCode: string
+        assetName: string
+        assetStatus: string
+        billDate: string | null
+        billNumber: string | null
+        completedOn: string | null
+        cost: string | null
+        createdAt: Date
+        holderName: string | null
+        id: string
+        itemTypeId: string
+        reason: string
+        requestedBy: string
+        status: RenewalStatus
+        storeCode: string
+        storeName: string
+        trips: number
+        typeCode: string
+        vendorId: string | null
+        vendorName: string | null
+      }>(
+        `SELECT request.id, request.status, request.reason,
+           request.requested_by AS "requestedBy", request.created_at AS "createdAt",
+           request.trips, request.cost::text, request.bill_number AS "billNumber",
+           request.bill_date::text AS "billDate", request.completed_on::text AS "completedOn",
+           request.vendor_id AS "vendorId", vendor.name AS "vendorName",
+           asset.asset_code AS "assetCode", asset.status AS "assetStatus",
+           COALESCE(asset.current_holder_name, asset.current_holder_reference) AS "holderName",
+           item.id AS "itemTypeId", item.type_code AS "typeCode", item.asset_name AS "assetName",
+           accountable.code AS "storeCode", accountable.name AS "storeName"
+         FROM store.renewal_requests request
+         JOIN store.assets asset ON asset.id = request.asset_id
+         JOIN store.item_types item ON item.id = asset.item_type_id
+         JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
+         LEFT JOIN store.vendors vendor ON vendor.id = request.vendor_id
+         WHERE request.organization_id = $1 AND request.id = $2`,
+        [organizationId, requestId]
+      )
+      if (!request.rows[0]) return null
+      const [checks, files] = await Promise.all([
+        pool.query<{
+          checkedAt: Date
+          checkedBy: string
+          id: string
+          readings: RenewalReading[]
+          remark: string | null
+          result: "OK" | "NOT_OK"
+          stage: "FIRST" | "FINAL"
+          trip: number
+        }>(
+          `SELECT id, stage, trip, result, readings, remark,
+             checked_by AS "checkedBy", checked_at AS "checkedAt"
+           FROM store.renewal_checks
+           WHERE organization_id = $1 AND request_id = $2
+           ORDER BY checked_at`,
+          [organizationId, requestId]
+        ),
+        pool.query<{
+          checkId: string
+          fileId: string
+          fileName: string
+          purpose: string
+        }>(
+          `SELECT link.target_id AS "checkId", file.id AS "fileId",
+             file.file_name AS "fileName", link.purpose
+           FROM store.renewal_checks check_row
+           JOIN core.file_links link ON link.target_schema = 'store'
+             AND link.target_table = 'renewal_checks' AND link.target_id = check_row.id
+             AND link.organization_id = check_row.organization_id AND link.is_current
+           JOIN core.files file ON file.id = link.file_id AND file.lifecycle_state = 'current'
+           WHERE check_row.organization_id = $1 AND check_row.request_id = $2
+           ORDER BY link.purpose`,
+          [organizationId, requestId]
+        ),
+      ])
+      return {
+        ...request.rows[0],
+        checks: checks.rows.map((check) => ({
+          ...check,
+          files: files.rows.filter((file) => file.checkId === check.id),
+        })),
+      }
+    },
+
+    async getRenewalFile(input: {
+      organizationId: string
+      requestId: string
+      fileId: string
+    }) {
+      const result = await pool.query<{
+        byteSize: string
+        fileName: string
+        mediaType: string | null
+        physicalObjectId: string
+        provider: ArtifactStorageProviderIdentifier
+        providerKey: string
+        sha256: string
+      }>(
+        `SELECT file.file_name AS "fileName", file.media_type AS "mediaType",
+           file.physical_object_id AS "physicalObjectId",
+           object.provider, object.provider_key AS "providerKey",
+           object.byte_size::text AS "byteSize", object.sha256
+         FROM store.renewal_checks check_row
+         JOIN core.file_links link ON link.target_schema = 'store'
+           AND link.target_table = 'renewal_checks' AND link.target_id = check_row.id
+           AND link.organization_id = check_row.organization_id AND link.is_current
+         JOIN core.files file ON file.id = link.file_id
+         JOIN core.file_objects object ON object.id = file.physical_object_id
+         WHERE check_row.organization_id = $1 AND check_row.request_id = $2
+           AND file.id = $3 AND file.lifecycle_state = 'current'
+           AND object.lifecycle_state <> 'deleted'
+         LIMIT 1`,
+        [input.organizationId, input.requestId, input.fileId]
+      )
+      const file = result.rows[0]
+      return file ? { ...file, byteSize: Number(file.byteSize), storageKey: null } : null
+    },
+
+    async createRenewalRequest(
+      input: Actor & { assetCode: string; reason: string; requestedBy: string }
+    ) {
+      return withTransaction(pool, async (client) => {
+        const asset = await client.query<{ id: string; status: string }>(
+          `SELECT id, status FROM store.assets
+           WHERE organization_id = $1 AND lower(asset_code) = lower($2)
+           FOR UPDATE`,
+          [input.organizationId, text(input.assetCode, "Unit ID")]
+        )
+        if (!asset.rows[0]) throw new Error("Unit ID was not found.")
+        if (["SCRAPPED", "LOST"].includes(asset.rows[0].status))
+          throw new Error("A scrapped or lost Unit ID cannot be renewed.")
+        const open = await client.query(
+          `SELECT 1 FROM store.renewal_requests
+           WHERE asset_id = $1
+             AND status IN ('REQUESTED', 'APPROVED', 'AT_VENDOR', 'RETURNED', 'PASSED')`,
+          [asset.rows[0].id]
+        )
+        if (open.rows[0])
+          throw new Error("This Unit ID already has an open renewal request.")
+        const created = await client.query<{ id: string }>(
+          `INSERT INTO store.renewal_requests (organization_id, asset_id, reason,
+             requested_by, created_by_user_id, updated_by_user_id)
+           VALUES ($1, $2, $3, $4, $5, $5) RETURNING id`,
+          [input.organizationId, asset.rows[0].id, text(input.reason, "Reason"),
+            text(input.requestedBy, "Requested by"), input.actorUserId]
+        )
+        return { id: created.rows[0]!.id }
+      })
+    },
+
+    /** Sample check by Design & Engineering, before approval or after a vendor trip. */
+    async recordRenewalCheck(
+      input: Actor & {
+        requestId: string
+        result: "OK" | "NOT_OK"
+        readings: Array<{ pointId: string; value: string }>
+        remark: string | null
+        checkedBy: string
+      }
+    ) {
+      return withTransaction(pool, async (client) => {
+        const request = await lockRequest(client, input.organizationId, input.requestId, [
+          "REQUESTED",
+          "RETURNED",
+        ])
+        const points = await client.query<{
+          id: string
+          name: string
+          unit: string
+          lowerLimit: string
+          upperLimit: string
+        }>(
+          `SELECT id, name, unit, lower_limit::text AS "lowerLimit", upper_limit::text AS "upperLimit"
+           FROM store.item_type_renewal_points
+           WHERE organization_id = $1 AND item_type_id = $2 ORDER BY sequence`,
+          [input.organizationId, request.itemTypeId]
+        )
+        const values = new Map(input.readings.map((reading) => [reading.pointId, reading.value]))
+        const readings: RenewalReading[] = points.rows.map((point) => {
+          const value = decimal(values.get(point.id) ?? "", `${point.name} reading`)
+          const lowerLimit = Number(point.lowerLimit)
+          const upperLimit = Number(point.upperLimit)
+          return {
+            pointId: point.id,
+            name: point.name,
+            unit: point.unit,
+            lowerLimit,
+            upperLimit,
+            value,
+            withinLimits: value >= lowerLimit && value <= upperLimit,
+          }
+        })
+        if (input.result === "OK" && readings.some((reading) => !reading.withinLimits))
+          throw new Error("A reading is outside its limits, so the check cannot be OK.")
+        if (input.result === "NOT_OK" && !input.remark?.trim())
+          throw new Error("Add a remark explaining why the check is not OK.")
+        const first = request.status === "REQUESTED"
+        const check = await client.query<{ id: string }>(
+          `INSERT INTO store.renewal_checks (organization_id, request_id, stage, trip,
+             result, readings, remark, checked_by, created_by_user_id)
+           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9) RETURNING id`,
+          [input.organizationId, input.requestId, first ? "FIRST" : "FINAL",
+            first ? 0 : request.trips, input.result, JSON.stringify(readings),
+            input.remark?.trim() || null, text(input.checkedBy, "Checked by"),
+            input.actorUserId]
+        )
+        const status: RenewalStatus = first
+          ? input.result === "OK" ? "APPROVED" : "REJECTED"
+          : input.result === "OK" ? "PASSED" : "APPROVED"
+        await setStatus(client, { ...input, status })
+        if (status === "PASSED") {
+          // Renewed and checked: the die can be used again.
+          await client.query(
+            `UPDATE store.assets SET
+               status = CASE WHEN current_holder_type = 'STORE' THEN 'AVAILABLE' ELSE 'ASSIGNED' END,
+               updated_at = now(), updated_by_user_id = $2
+             WHERE id = $1 AND status = 'UNDER_MAINTENANCE'`,
+            [request.assetId, input.actorUserId]
+          )
+        }
+        return { checkId: check.rows[0]!.id, status }
+      })
+    },
+
+    async sendRenewalToVendor(
+      input: Actor & { requestId: string; vendorId: string; movedBy: string }
+    ) {
+      return withTransaction(pool, async (client) => {
+        await lockToolingAllocation(client, input.organizationId)
+        const request = await lockRequest(client, input.organizationId, input.requestId, ["APPROVED"])
+        const store = await findStore(client, input.organizationId, request.storeCode)
+        // Blocked while away and until the final check passes.
+        await client.query(
+          `UPDATE store.assets SET status = 'UNDER_MAINTENANCE', updated_at = now(),
+             updated_by_user_id = $2
+           WHERE id = $1 AND status IN ('AVAILABLE', 'ASSIGNED')`,
+          [request.assetId, input.actorUserId]
+        )
+        await moveOwnedAsset(client, {
+          actorUserId: input.actorUserId,
+          assetCode: request.assetCode,
+          holderReference: input.vendorId,
+          holderType: "VENDOR",
+          movedBy: input.movedBy,
+          organizationId: input.organizationId,
+          remark: "Sent for renewal",
+          renewalRequestId: input.requestId,
+          store,
+          vendorId: input.vendorId,
+        })
+        await client.query(
+          `UPDATE store.renewal_requests
+           SET status = 'AT_VENDOR', vendor_id = $3, trips = trips + 1,
+             updated_at = now(), updated_by_user_id = $4
+           WHERE organization_id = $1 AND id = $2`,
+          [input.organizationId, input.requestId, input.vendorId, input.actorUserId]
+        )
+      })
+    },
+
+    async receiveRenewalFromVendor(input: Actor & { requestId: string; movedBy: string }) {
+      return withTransaction(pool, async (client) => {
+        await lockToolingAllocation(client, input.organizationId)
+        const request = await lockRequest(client, input.organizationId, input.requestId, ["AT_VENDOR"])
+        const store = await findStore(client, input.organizationId, request.storeCode)
+        await moveOwnedAsset(client, {
+          actorUserId: input.actorUserId,
+          assetCode: request.assetCode,
+          holderReference: store.defaultLocationId,
+          holderType: "STORE",
+          movedBy: input.movedBy,
+          organizationId: input.organizationId,
+          remark: "Back from renewal, waiting for final check",
+          renewalRequestId: input.requestId,
+          store,
+        })
+        await setStatus(client, { ...input, status: "RETURNED" })
+      })
+    },
+
+    async completeRenewal(
+      input: Actor & {
+        requestId: string
+        cost: string
+        billNumber: string
+        billDate: string | null
+        completedOn: string
+        completedBy: string
+      }
+    ) {
+      const cost = decimal(input.cost, "Cost")
+      if (cost < 0) throw new Error("Cost cannot be negative.")
+      return withTransaction(pool, async (client) => {
+        const request = await lockRequest(client, input.organizationId, input.requestId, ["PASSED"])
+        const record = await client.query<{ id: string }>(
+          `INSERT INTO store.asset_maintenance_records (organization_id, asset_id,
+             maintenance_type, completed_on, completed_by, supplier_name, bill_number,
+             work_done, cost, remark, created_by_user_id)
+           SELECT $1, $2, 'RENEWAL', $3::date, $4, $5, $6, request.reason, $7,
+             format('Renewal request, %s vendor trip(s)', request.trips), $8
+           FROM store.renewal_requests request WHERE request.id = $9
+           RETURNING id`,
+          [input.organizationId, request.assetId, text(input.completedOn, "Completed on"),
+            text(input.completedBy, "Completed by"), request.vendorName,
+            text(input.billNumber, "Bill number"), cost, input.actorUserId, input.requestId]
+        )
+        await client.query(
+          `UPDATE store.renewal_requests
+           SET status = 'COMPLETED', cost = $3, bill_number = $4, bill_date = $5::date,
+             completed_on = $6::date, maintenance_record_id = $7,
+             updated_at = now(), updated_by_user_id = $8
+           WHERE organization_id = $1 AND id = $2`,
+          [input.organizationId, input.requestId, cost, input.billNumber.trim(),
+            input.billDate || null, input.completedOn, record.rows[0]!.id, input.actorUserId]
+        )
+      })
+    },
+
+    async cancelRenewal(input: Actor & { requestId: string }) {
+      return withTransaction(pool, async (client) => {
+        await lockRequest(client, input.organizationId, input.requestId, ["REQUESTED", "APPROVED"])
+        await setStatus(client, { ...input, status: "CANCELLED" })
+      })
+    },
+
+    /** Upload policy: a check's files may be attached only while the request awaits a check, or to an existing check. */
+    async renewalAcceptsCheckFiles(organizationId: string, requestId: string) {
+      const result = await pool.query(
+        `SELECT 1 FROM store.renewal_requests
+         WHERE organization_id = $1 AND id = $2 AND status IN ('REQUESTED', 'RETURNED')`,
+        [organizationId, requestId]
+      )
+      return Boolean(result.rows[0])
+    },
+  }
+}

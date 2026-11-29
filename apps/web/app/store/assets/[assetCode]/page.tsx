@@ -1,7 +1,7 @@
 import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 import { PendingRetainedUploadForm } from "@/components/pending-retained-upload-form"
 
-import { createStoreRepository, storeUnitId } from "@workspace/db"
+import { createStoreRenewalRepository, createStoreRepository, storeUnitId } from "@workspace/db"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { Badge } from "@workspace/ui/components/badge"
@@ -43,8 +43,12 @@ import {
 } from "@/components/store-item-schedule-section"
 import { StoreItemMaintenanceMasterForm } from "@/components/store-item-maintenance-master-form"
 import { AssetServiceHistory } from "@/components/store/asset-service-history"
+import { RenewalPointsForm } from "@/components/store/renewal-points-form"
+import { RenewalRequestButton } from "@/components/store/renewal-request-button"
 import { StoreAssetCalibrationHistory } from "@/components/store-asset-calibration-history"
 import { readAuthEnvironment } from "@/lib/auth/auth"
+import { getWebPostgresPool } from "@/lib/postgres-runtime"
+import { renewalCapabilities } from "@/lib/store/renewal-access"
 import { signedInPerformer } from "@/lib/auth/signed-in-machinist"
 import { formatIstDate, formatIstDateTime, istDateValue } from "@/lib/date-time"
 import { storeAssetWorkspaceHref } from "@/lib/store-asset-workspace"
@@ -87,6 +91,7 @@ export default async function StoreAssetWorkspacePage({
     masterCapability("ITEM_TYPE", "save"),
     masterCapability("SUPPLIER_PRICE", "save"),
     "store.purchase_register.read",
+    renewalCapabilities.inspect,
   ])
   const canOpenPurchaseRegister = canRepair || grants.includes("store.purchase_register.read")
   const repository = createStoreRepository({
@@ -99,12 +104,17 @@ export default async function StoreAssetWorkspacePage({
       organizationId,
     })
     if (!workspace) {
+      const itemWorkspace = await repository.getItemTypeWorkspace({
+        organizationId,
+        typeCode: assetCode,
+      })
       return {
         kind: "item" as const,
-        workspace: await repository.getItemTypeWorkspace({
-          organizationId,
-          typeCode: assetCode,
-        }),
+        renewalPoints: itemWorkspace
+          ? await createStoreRenewalRepository({ pool: getWebPostgresPool() })
+              .listRenewalPoints(organizationId, itemWorkspace.item.id)
+          : [],
+        workspace: itemWorkspace,
       }
     }
     const [suppliers, performer, equipmentUnits] = await Promise.all([
@@ -136,6 +146,8 @@ export default async function StoreAssetWorkspacePage({
         canEditUnitDetails={canRecordAcquisition}
         canUploadDrawing={grants.includes(masterCapability("ITEM_TYPE", "save"))}
         canUploadQuote={grants.includes(masterCapability("SUPPLIER_PRICE", "save"))}
+        canEditRenewalPoints={grants.includes(renewalCapabilities.inspect)}
+        renewalPoints={data.renewalPoints}
         workspace={data.workspace}
       />
     )
@@ -186,6 +198,7 @@ export default async function StoreAssetWorkspacePage({
           >
             {asset.status}
           </Badge>
+          <RenewalRequestButton assetCode={asset.assetCode} userId={session.user.id} />
           <Button asChild size="sm" variant="outline">
             <Link href="/store/stock">Back to Stock</Link>
           </Button>
@@ -741,14 +754,18 @@ type StoreItemWorkspaceData = NonNullable<
 >
 
 function StoreItemWorkspace({
+  canEditRenewalPoints,
   canEditUnitDetails,
   canUploadDrawing,
   canUploadQuote,
+  renewalPoints,
   workspace,
 }: {
+  canEditRenewalPoints: boolean
   canEditUnitDetails: boolean
   canUploadDrawing: boolean
   canUploadQuote: boolean
+  renewalPoints: React.ComponentProps<typeof RenewalPointsForm>["points"]
   workspace: StoreItemWorkspaceData
 }) {
   const { assets, drawing, item, supplierPrices } = workspace
@@ -1037,6 +1054,14 @@ function StoreItemWorkspace({
  </OperationalTable>
         </CardContent>
  </SectionCard>
+        </StoreItemWorkspacePane>
+        <StoreItemWorkspacePane tab="renewal-points">
+          <RenewalPointsForm
+            canEdit={canEditRenewalPoints}
+            itemTypeId={item.id}
+            points={renewalPoints}
+            typeCode={item.typeCode}
+          />
         </StoreItemWorkspacePane>
       </StoreItemWorkspaceTabs>
     </div>

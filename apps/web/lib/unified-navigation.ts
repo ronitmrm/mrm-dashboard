@@ -22,6 +22,7 @@ import {
   PackageCheck,
   PackageSearch,
   RefreshCcw,
+  RefreshCw,
   Route,
   ScrollText,
   Settings2,
@@ -661,6 +662,11 @@ export const storeNavigation = [
     href: "/store/movement",
     icon: Route,
     label: "Movement",
+  },
+  {
+    href: "/store/renewals",
+    icon: RefreshCw,
+    label: "Renewals",
   },
 ] as const
 

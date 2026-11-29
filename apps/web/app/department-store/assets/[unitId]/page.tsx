@@ -9,6 +9,7 @@ import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRo
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
 
 import { AssetServiceHistory } from "@/components/store/asset-service-history"
+import { RenewalRequestButton } from "@/components/store/renewal-request-button"
 import { PageHeader } from "@/components/ui/golden-patterns"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { accountableStoreHref, accountableStorePermission } from "@/lib/auth/department-store-capabilities"
@@ -28,7 +29,7 @@ export default async function DepartmentStoreAssetHistoryPage({ params, searchPa
   } catch {
     notFound()
   }
-  await requireCapability(
+  const session = await requireCapability(
     accountableStorePermission(storeCode, "read"),
     `/department-store/assets/${encodeURIComponent(unitId)}?store=${encodeURIComponent(storeCode)}`
   )
@@ -84,7 +85,10 @@ export default async function DepartmentStoreAssetHistoryPage({ params, searchPa
       description={`${asset.typeCode} · ${asset.assetName} · Accountable to ${data.accountableStoreName}`}
       icon={Gauge}
       badge={<StatusBadge value={asset.status} />}
-      actions={<Button asChild size="sm" variant="outline"><Link href={backPath}>Back to Store</Link></Button>}
+      actions={<>
+        <RenewalRequestButton assetCode={asset.assetCode} userId={session.user.id} />
+        <Button asChild size="sm" variant="outline"><Link href={backPath}>Back to Store</Link></Button>
+      </>}
     />
     <SectionCard>
       <CardHeader><CardTitle>Identity and custody</CardTitle></CardHeader>

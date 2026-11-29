@@ -1,0 +1,251 @@
+"use server"
+
+import { createHash } from "node:crypto"
+import { createArtifactService, createStoreRenewalRepository } from "@workspace/db"
+import { revalidatePath } from "next/cache"
+import { redirect } from "next/navigation"
+
+import { createArtifactStorage } from "@/lib/artifact-storage-providers"
+import { readAuthEnvironment } from "@/lib/auth/auth"
+import { requireAuthenticatedSession } from "@/lib/auth/require-capability"
+import {
+  consumePendingArtifactUpload,
+  pendingUploadAuthorizationForUser,
+  pendingUploadId,
+  pendingUploadIds,
+  preparePendingArtifactUploadForFinalAction,
+} from "@/lib/pending-artifact-upload-server"
+import type { PendingUploadIntent } from "@/lib/artifact-upload-contract"
+import { getWebPostgresPool } from "@/lib/postgres-runtime"
+import { readRenewalAccess } from "@/lib/store/renewal-access"
+
+const listPath = "/store/renewals"
+const maximumPhotoCount = 8
+
+function required(data: FormData, key: string) {
+  const value = data.get(key)?.toString().trim()
+  if (!value) throw new Error(`${key.replaceAll("_", " ")} is required.`)
+  return value
+}
+
+function optional(data: FormData, key: string) {
+  return data.get(key)?.toString().trim() || null
+}
+
+function repository() {
+  return createStoreRenewalRepository({ pool: getWebPostgresPool() })
+}
+
+function refresh(requestId: string, assetCode: string) {
+  revalidatePath(listPath)
+  revalidatePath(`${listPath}/${requestId}`)
+  revalidatePath(`/store/assets/${encodeURIComponent(assetCode)}`)
+  revalidatePath(`/department-store/assets/${encodeURIComponent(assetCode)}`)
+}
+
+async function withRequest(
+  data: FormData,
+  need: "canHandle" | "canInspect",
+  operation: (input: {
+    actorUserId: string
+    actorName: string
+    organizationId: string
+    renewals: ReturnType<typeof repository>
+    requestId: string
+  }) => Promise<unknown>
+) {
+  const requestId = required(data, "request_id")
+  const session = await requireAuthenticatedSession(`${listPath}/${requestId}`)
+  const renewals = repository()
+  const organizationId = await renewals.organizationIdForCode("MRMPL")
+  const request = await renewals.getRenewalRequest(organizationId, requestId)
+  if (!request) throw new Error("Renewal request was not found.")
+  const access = await readRenewalAccess(session.user.id, request.storeCode)
+  if (!access[need]) redirect("/unauthorized")
+  await operation({
+    actorUserId: session.user.id,
+    actorName: session.user.name || session.user.email,
+    organizationId,
+    renewals,
+    requestId,
+  })
+  refresh(requestId, request.assetCode)
+}
+
+export async function createRenewalRequestAction(data: FormData) {
+  const session = await requireAuthenticatedSession(`${listPath}/new`)
+  const unitId = required(data, "unit_id")
+  const renewals = repository()
+  const organizationId = await renewals.organizationIdForCode("MRMPL")
+  const asset = await renewals.assetRenewalState(organizationId, unitId)
+  if (!asset) throw new Error("Unit ID was not found.")
+  if (!(await readRenewalAccess(session.user.id, asset.storeCode)).canHandle) {
+    redirect("/unauthorized")
+  }
+  const { id } = await renewals.createRenewalRequest({
+    actorUserId: session.user.id,
+    assetCode: unitId,
+    organizationId,
+    reason: required(data, "reason"),
+    requestedBy: session.user.name || session.user.email,
+  })
+  refresh(id, unitId)
+  redirect(`${listPath}/${id}`)
+}
+
+export async function recordRenewalCheckAction(data: FormData) {
+  await withRequest(data, "canInspect", async ({ actorName, actorUserId, organizationId, renewals, requestId }) => {
+    const reportId = pendingUploadId(data, "renewal_report")
+    const photoIds = pendingUploadIds(data, "renewal_photos")
+    if (photoIds.length > maximumPhotoCount) {
+      throw new Error(`Attach no more than ${maximumPhotoCount} photos.`)
+    }
+    const uploads: Array<{ intent: PendingUploadIntent; purpose: string; uploadId: string }> = [
+      ...(reportId
+        ? [{ intent: { kind: "store-renewal-report" as const, requestId }, purpose: "renewal-report", uploadId: reportId }]
+        : []),
+      ...photoIds.map((uploadId, index) => ({
+        intent: { index: index + 1, kind: "store-renewal-photo" as const, requestId },
+        purpose: `renewal-photo:${index + 1}`,
+        uploadId,
+      })),
+    ]
+    const authorization = uploads.length ? await pendingUploadAuthorizationForUser(actorUserId) : null
+    if (authorization) {
+      for (const upload of uploads) {
+        await preparePendingArtifactUploadForFinalAction({
+          authorization,
+          expectedIntent: upload.intent,
+          uploadId: upload.uploadId,
+        })
+      }
+    }
+    const result = required(data, "result")
+    if (result !== "OK" && result !== "NOT_OK") throw new Error("Choose OK or Not OK.")
+    const readings = [...data.entries()]
+      .filter(([key]) => key.startsWith("reading_"))
+      .map(([key, value]) => ({ pointId: key.slice("reading_".length), value: value.toString() }))
+    const { checkId } = await renewals.recordRenewalCheck({
+      actorUserId,
+      checkedBy: actorName,
+      organizationId,
+      readings,
+      remark: optional(data, "remark"),
+      requestId,
+      result,
+    })
+    if (!authorization) return
+    const target = { id: checkId, schema: "store", table: "renewal_checks" }
+    const artifacts = createArtifactService({
+      connectionString: readAuthEnvironment().connectionString,
+      provider: createArtifactStorage(),
+    })
+    try {
+      for (const upload of uploads) {
+        await consumePendingArtifactUpload({
+          authorization,
+          expectedIntent: upload.intent,
+          finalize: async (file) => {
+            const sha256 = createHash("sha256").update(file.bytes).digest("hex")
+            const artifact = await artifacts.store({
+              actorUserId,
+              authorizeTarget: async (client) => {
+                const check = await client.query(
+                  `SELECT 1 FROM store.renewal_checks
+                   WHERE id = $1 AND organization_id = $2 FOR KEY SHARE`,
+                  [checkId, organizationId]
+                )
+                if (!check.rows[0]) throw new Error("Renewal check was not found.")
+              },
+              bytes: file.bytes,
+              fileName: file.fileName,
+              idempotencyKey: [upload.purpose, checkId, sha256].join(":"),
+              mediaType: file.mediaType,
+              organizationId,
+              origin: "uploaded",
+              pendingUploadId: file.pendingUploadId,
+              purpose: upload.purpose,
+              target,
+            })
+            return {
+              binding: { artifactId: artifact.id, purpose: upload.purpose, target },
+              value: undefined,
+            }
+          },
+          recover: () => undefined,
+          uploadId: upload.uploadId,
+        })
+      }
+    } finally {
+      await artifacts.close()
+    }
+  })
+}
+
+export async function sendRenewalToVendorAction(data: FormData) {
+  await withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) =>
+    renewals.sendRenewalToVendor({
+      actorUserId,
+      movedBy: actorName,
+      organizationId,
+      requestId,
+      vendorId: required(data, "vendor_id"),
+    })
+  )
+}
+
+export async function receiveRenewalFromVendorAction(data: FormData) {
+  await withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) =>
+    renewals.receiveRenewalFromVendor({ actorUserId, movedBy: actorName, organizationId, requestId })
+  )
+}
+
+export async function completeRenewalAction(data: FormData) {
+  await withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) =>
+    renewals.completeRenewal({
+      actorUserId,
+      billDate: optional(data, "bill_date"),
+      billNumber: required(data, "bill_number"),
+      completedBy: actorName,
+      completedOn: required(data, "completed_on"),
+      cost: required(data, "cost"),
+      organizationId,
+      requestId,
+    })
+  )
+}
+
+export async function cancelRenewalAction(data: FormData) {
+  await withRequest(data, "canHandle", ({ actorUserId, organizationId, renewals, requestId }) =>
+    renewals.cancelRenewal({ actorUserId, organizationId, requestId })
+  )
+}
+
+export async function saveRenewalPointsAction(data: FormData) {
+  const typeCode = required(data, "type_code")
+  const session = await requireAuthenticatedSession(`/store/assets/${encodeURIComponent(typeCode)}`)
+  if (!(await readRenewalAccess(session.user.id, null)).canInspect) redirect("/unauthorized")
+  const column = (key: string) => data.getAll(key).map((value) => value.toString())
+  const [names, units, minimums, maximums] = [
+    column("point_name"),
+    column("point_unit"),
+    column("point_min"),
+    column("point_max"),
+  ]
+  const points = names
+    .map((name, index) => ({
+      lowerLimit: minimums[index] ?? "",
+      name,
+      unit: units[index] ?? "",
+      upperLimit: maximums[index] ?? "",
+    }))
+    .filter((point) => [point.name, point.unit, point.lowerLimit, point.upperLimit].some((value) => value.trim()))
+  const renewals = repository()
+  await renewals.saveRenewalPoints({
+    actorUserId: session.user.id,
+    itemTypeId: required(data, "item_type_id"),
+    organizationId: await renewals.organizationIdForCode("MRMPL"),
+    points,
+  })
+  revalidatePath(`/store/assets/${encodeURIComponent(typeCode)}`)
+}

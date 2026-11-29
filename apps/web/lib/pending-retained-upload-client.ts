@@ -131,7 +131,8 @@ export class PendingRetainedUploadClient {
         ...registration.intent,
         ...mapped,
         ...(registration.intent.kind === "maintenance-request-photo" ||
-        registration.intent.kind === "maintenance-work-photo"
+        registration.intent.kind === "maintenance-work-photo" ||
+        registration.intent.kind === "store-renewal-photo"
           ? { index }
           : {}),
       })
