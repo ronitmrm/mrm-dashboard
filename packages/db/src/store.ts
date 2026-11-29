@@ -52,7 +52,7 @@ export type StorePurchaseOrderDocument = {
     receivedQuantity: string
     typeCode: string
     unit: string
-    unitPrice: string
+    unitPrice: string | null
   }>
   order: {
     id: string
@@ -583,6 +583,8 @@ type StoreReceiptLineInput = {
   manufacturerSerialNumbers?: string[]
   purchaseOrderLineId: string
   quantity: number | "remaining"
+  /** Price actually paid per unit; defaults to the PO price. */
+  unitPrice?: string | null
   unitDetails?: {
     installedOn?: string | null
     manufacturerMake?: string | null
@@ -685,7 +687,7 @@ async function receiveStockWithClient(
     supplier_id: string
     tracking_mode: StoreTrackingMode
     type_code: string
-    unit_price: string
+    unit_price: string | null
   }>(
     `
       SELECT line.id, line.purchase_order_id, line.item_type_id,
@@ -761,7 +763,14 @@ async function receiveStockWithClient(
     if (lineInput.unitDetails && (row.tracking_mode !== "SERIALIZED" || quantity !== 1)) {
       throw new Error("Individual Unit ID details require a single Non Consumable unit.")
     }
-    return { ...row, lineInput, quantity }
+    const unitPrice = lineInput.unitPrice?.trim() || row.unit_price
+    if (unitPrice === null) {
+      throw new Error(`Enter the received price for ${row.type_code}; its Purchase Order has no price.`)
+    }
+    if (!/^\d+(?:\.\d{1,2})?$/.test(unitPrice)) {
+      throw new Error(`Received price for ${row.type_code} must be a number with up to 2 decimals.`)
+    }
+    return { ...row, lineInput, quantity, unit_price: unitPrice }
   })
   const lineLocations = new Map<string, Awaited<ReturnType<typeof resolveStoreStorageLocation>>>()
   for (const line of preparedLines) {
@@ -3614,10 +3623,11 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             })),
           }
         }
+        // A chosen Supplier without a quote orders the line with no price.
         const prices = await client.query<{
           item_type_id: string
-          supplier_id: string
-          unit_price: string
+          supplier_id: string | null
+          unit_price: string | null
         }>(
           `
             WITH requested AS (
@@ -3625,10 +3635,14 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
               FROM unnest($2::uuid[], $4::uuid[])
                 AS selection(item_type_id, supplier_id)
             )
-            SELECT requested.item_type_id, chosen.supplier_id,
+            SELECT requested.item_type_id,
+              COALESCE(chosen.supplier_id, supplier.id) AS supplier_id,
               chosen.unit_price
             FROM requested
-            JOIN LATERAL (
+            LEFT JOIN store.suppliers supplier
+              ON supplier.id = requested.supplier_id
+              AND supplier.organization_id = $1 AND supplier.active
+            LEFT JOIN LATERAL (
               SELECT price.supplier_id, price.unit_price::text
               FROM store.supplier_prices price
               JOIN store.item_types item ON item.id = price.item_type_id
@@ -3657,13 +3671,13 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             [...selections.values()].map(({ supplierId }) => supplierId),
           ]
         )
-        if (prices.rows.length !== selections.size) {
-          throw new Error(
-            "Every selected Store item needs an active Supplier Price for the chosen Supplier."
-          )
-        }
         const bySupplier = new Map<string, typeof prices.rows>()
         for (const price of prices.rows) {
+          if (!price.supplier_id) {
+            throw new Error(
+              "Choose a Supplier for every selected Store item that has no Supplier Price."
+            )
+          }
           const supplierLines = bySupplier.get(price.supplier_id) ?? []
           supplierLines.push(price)
           bySupplier.set(price.supplier_id, supplierLines)
@@ -3843,7 +3857,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         trackingMode: StoreTrackingMode | null
         typeCode: string
         unit: string
-        unitPrice: string
+        unitPrice: string | null
       }>(
         `
           SELECT COALESCE(line.id, repair_item.id, purchase_order.id) AS id,
@@ -5027,6 +5041,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       quantity: number
       receivedBy?: string | null
       unitDetails?: StoreReceiptLineInput["unitDetails"]
+      unitPrice?: string | null
       warrantyPeriod?: string | null
       warrantyUntil?: string | null
     }) {
@@ -5041,6 +5056,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
               purchaseOrderLineId: input.purchaseOrderLineId,
               quantity: input.quantity,
               unitDetails: input.unitDetails,
+              unitPrice: input.unitPrice,
             },
           ],
           locationId: input.locationId,

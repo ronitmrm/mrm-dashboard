@@ -1,5 +1,8 @@
 import type { ComponentProps, ComponentType, ReactNode } from "react"
 import type { LucideProps } from "lucide-react"
+import Link from "next/link"
+
+import { Button } from "@workspace/ui/components/button"
 
 import {
   CardContent,
@@ -127,6 +130,39 @@ function ActionToolbar({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+/** Pill-style view switch, as used for Job Card sections. Each view is a link, so it works on server pages. */
+function ViewTabs({
+  active,
+  label,
+  views,
+}: {
+  active: string
+  label: string
+  views: ReadonlyArray<{ count?: number; href: string; key: string; label: string }>
+}) {
+  return (
+    <nav aria-label={label} className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border bg-muted/30 p-1">
+      {views.map((view) => (
+        <Button
+          aria-current={view.key === active ? "page" : undefined}
+          asChild
+          className="shrink-0"
+          key={view.key}
+          size="sm"
+          variant={view.key === active ? "default" : "ghost"}
+        >
+          <Link href={view.href} scroll={false}>
+            {view.label}
+            {view.count === undefined ? null : (
+              <span className="text-xs tabular-nums opacity-80">{view.count}</span>
+            )}
+          </Link>
+        </Button>
+      ))}
+    </nav>
+  )
+}
+
 function FormSection({
   children,
   className,
@@ -241,4 +277,5 @@ export {
   StandardDrawerContent,
   StandardState,
   type StandardStateVariant,
+  ViewTabs,
 }
