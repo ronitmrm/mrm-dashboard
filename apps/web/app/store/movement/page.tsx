@@ -14,7 +14,6 @@ import { getWebPostgresPool } from "@/lib/postgres-runtime"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { CardContent, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
-import { Input } from "@workspace/ui/components/input"
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 
 function firstValue(value: string | string[] | undefined) {
@@ -165,12 +164,6 @@ export default async function StoreMovementPage({
           </p> : null}
         </CardHeader>
         <CardContent className="min-w-0">
-          {canViewStock ? <form action="/store/movement" className="mb-4 flex flex-wrap items-center gap-2">
-            <Input aria-label="Find Asset Code or Unit ID" className="w-64 max-w-full"
-              defaultValue={code} name="code" placeholder="Find Asset Code or Unit ID" />
-            <Button type="submit" variant="outline">Find</Button>
-            {code ? <Button asChild variant="ghost"><Link href="/store/movement">Clear</Link></Button> : null}
-          </form> : null}
           <OperationalTable filterStorageKey={canViewStock
             ? `store-company-movement-${code || "all"}-${page}`
             : "store-movement-unit-v3"}>
@@ -230,7 +223,7 @@ export default async function StoreMovementPage({
             </TableBody>
           </OperationalTable>
           {canViewStock ? <p className="mt-2 text-xs text-muted-foreground">
-            Column filters apply to this page only. Find searches the full history.
+            Column filters search the movements on this page. Use Next for older movements.
           </p> : null}
           {canViewStock ? <nav aria-label="Company movement pages"
             className="mt-4 flex items-center justify-end gap-2">

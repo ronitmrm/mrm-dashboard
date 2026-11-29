@@ -8,6 +8,7 @@ import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRo
 
 import { DepartmentStoreForms, type DepartmentStoreAction } from "@/components/store/department-store-forms"
 import { DepartmentRepairCompletion } from "@/components/store/department-repair-completion"
+import { StoreActionMenu } from "@/components/store/store-action-menu"
 import { StoreLocationCsvControls } from "@/components/store/store-location-csv-controls"
 import { StoreVendorCsvControls } from "@/components/store/store-vendor-csv-controls"
 import { TableExcelDownloadButton } from "@/components/table-excel-download-button"
@@ -102,15 +103,15 @@ export function DepartmentStoreRegister({ action, basePath, canRepair, canWrite,
             Set a storage location for units assigned here. Their Responsible Store controls movements and return.
           </p> : null}
           {canWrite ? <div className="flex flex-wrap gap-2">
-            <Button asChild size="sm" variant="outline"><Link href={`${basePath}?action=quantity`}>Transfer consumable stock</Link></Button>
+            <StoreActionMenu label="Transfer" items={[
+              { href: `${basePath}?action=quantity`, label: "Consumable stock" },
+              { href: `${basePath}?action=accountability`, label: "Unit ID responsibility" },
+            ]} />
             <Button asChild size="sm" variant="outline"><Link href={`${basePath}?action=physical`}>Set storage location</Link></Button>
-            <Button asChild size="sm" variant="outline"><Link href={`${basePath}?action=accountability`}>Transfer Unit ID responsibility</Link></Button>
-            {consumables.length ? <>
-              <Button asChild size="sm" variant="outline"><Link href={`${basePath}?action=consume-single`}>Record use</Link></Button>
-              <Button asChild size="sm" variant={selectMode === "use" ? "default" : "outline"}>
-                <Link href={`${basePath}?select=use`}>Record multiple uses</Link>
-              </Button>
-            </> : null}
+            {consumables.length ? <StoreActionMenu active={selectMode === "use"} label="Record use" items={[
+              { href: `${basePath}?action=consume-single`, label: "One item" },
+              { href: `${basePath}?select=use`, label: "Several items (tick them in the list)" },
+            ]} /> : null}
             <Button asChild size="sm" variant="outline"><Link href={`${basePath}?action=adjust`}>Record Unit ID loss</Link></Button>
             {isQuality ? ([
               ["gauge-create", "Combine gauges"], ["gauge-move", "Move gauge set"],
@@ -118,14 +119,10 @@ export function DepartmentStoreRegister({ action, basePath, canRepair, canWrite,
             ] as const).map(([key, label]) => <Button asChild key={key} size="sm" variant="outline">
               <Link href={`${basePath}?action=${key}`}>{label}</Link>
             </Button>) : null}
-            {accountableAssets.length ? <>
-              <Button asChild size="sm" variant={selectMode === "vendor" ? "default" : "outline"}>
-                <Link href={`${basePath}?select=vendor`}>Send to Vendor</Link>
-              </Button>
-              <Button asChild size="sm" variant="outline">
-                <Link href={`/department-store/vendor?store=${encodeURIComponent(store.code)}&direction=return`}>Receive from Vendor</Link>
-              </Button>
-            </> : null}
+            {accountableAssets.length ? <StoreActionMenu active={selectMode === "vendor"} label="Vendor" items={[
+              { href: `${basePath}?select=vendor`, label: "Send to Vendor" },
+              { href: `/department-store/vendor?store=${encodeURIComponent(store.code)}&direction=return`, label: "Receive from Vendor" },
+            ]} /> : null}
             {action ? <Button asChild size="sm" variant="ghost"><Link href={basePath}>Close form</Link></Button> : null}
             {canRepair && accountableAssets.length ? <>
               <Button asChild size="sm" variant={selectMode === "repair" ? "default" : "outline"}>
