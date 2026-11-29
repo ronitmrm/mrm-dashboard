@@ -314,6 +314,8 @@ export function ReferenceFleetHours({
         />
       </ReferenceDetails>
       <p className="text-xs text-muted-foreground">
+        Fleet hours skip the weekly off (Friday) and Planning Calendar
+        holidays, unless the machine recorded a session in that shift.
         Breaks use the configured schedule of each unit and take precedence over
         overlapping recorded stops. Session coverage comes from ERP start and
         close timestamps. Time without session evidence remains unclassified.
