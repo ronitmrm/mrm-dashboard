@@ -67,9 +67,16 @@ function headerLabel(cell: HTMLTableCellElement) {
   return clone.textContent?.trim() ?? ""
 }
 
+const cellTextStripSelector = `${tableFilterIgnoredSelector}, ${tableFilterSecondarySelector}`
+
 function cellFilterValue(cell: HTMLTableCellElement | null) {
   if (!cell) return undefined
   if (cell.dataset.filterValue !== undefined) return cell.dataset.filterValue
+  // Most cells are plain text: read them in place instead of cloning twice.
+  if (!cell.querySelector(cellTextStripSelector)) {
+    const parts = tableFilterTextParts(cell)
+    return resolveTableFilterText(parts, parts)
+  }
 
   const fallbackClone = cell.cloneNode(true) as HTMLTableCellElement
   fallbackClone
@@ -433,6 +440,11 @@ function OperationalTable({
         hydratedFilterSchemaRef.current = schemaKey
       }
     }
+    // An equal-but-new filters object would rebuild refreshTable and rescan
+    // every row a second time on page load.
+    if (JSON.stringify(applicableFilters) === JSON.stringify(filters)) {
+      applicableFilters = filters
+    }
     if (
       applicableSort &&
       !snapshot.columns.some(
@@ -558,11 +570,28 @@ function OperationalTable({
     const table = tableRef.current
     if (!table) return
 
-    const observer = new MutationObserver(
-      excelFilters && filterMode !== "external"
-        ? refreshTable
-        : refreshPhoneCards
-    )
+    const refresh =
+      excelFilters && filterMode !== "external" ? refreshTable : refreshPhoneCards
+    // The filter buttons render inside the header; drawing them is not a
+    // table change and must not rescan every row again.
+    const insideFilterHost = (node: Node) =>
+      (node instanceof Element ? node : node.parentElement)?.closest(
+        '[data-slot="table-column-filter-host"]'
+      )
+    const observer = new MutationObserver((mutations) => {
+      if (
+        mutations.some(
+          (mutation) =>
+            !insideFilterHost(mutation.target) &&
+            (mutation.type !== "childList" ||
+              ![...mutation.addedNodes, ...mutation.removedNodes].every(
+                insideFilterHost
+              ))
+        )
+      ) {
+        refresh()
+      }
+    })
     observer.observe(table, {
       characterData: true,
       childList: true,
