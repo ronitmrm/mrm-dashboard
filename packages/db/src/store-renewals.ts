@@ -2,6 +2,7 @@ import type { PoolClient } from "pg"
 
 import type { ArtifactStorageProviderIdentifier } from "./artifacts"
 import { findStore, moveOwnedAsset } from "./department-stores"
+import { qualityParameterValuePlan } from "./quality-parameter-input"
 import {
   repositoryPool,
   withTransaction,
@@ -21,21 +22,50 @@ export const renewalStatuses = [
 ] as const
 export type RenewalStatus = (typeof renewalStatuses)[number]
 
+export type RenewalInputType = "number" | "text" | "pass_fail"
+
+/** Same fields as a Quality Parameter check row. */
 export type RenewalPointInput = {
   name: string
-  unit: string
-  lowerLimit: string
-  upperLimit: string
+  specification: string
+  instrument: string
+  tolerancePlus: string
+  toleranceMinus: string
+  inputType: string
+  remark: string
 }
 
 export type RenewalReading = {
   pointId: string
   name: string
-  unit: string
-  lowerLimit: number
-  upperLimit: number
-  value: number
+  specification?: string
+  tolerancePlus?: string
+  toleranceMinus?: string
+  inputType?: RenewalInputType
+  /** Present on readings taken before points had a specification. */
+  unit?: string
+  lowerLimit: number | null
+  upperLimit: number | null
+  value: number | string
   withinLimits: boolean
+}
+
+const renewalPointColumns = `id, name, specification, instrument,
+  tolerance_plus AS "tolerancePlus", tolerance_minus AS "toleranceMinus",
+  input_type AS "inputType", remark,
+  lower_limit::text AS "lowerLimit", upper_limit::text AS "upperLimit"`
+
+type RenewalPointRow = {
+  id: string
+  name: string
+  specification: string
+  instrument: string
+  tolerancePlus: string
+  toleranceMinus: string
+  inputType: RenewalInputType
+  remark: string
+  lowerLimit: string | null
+  upperLimit: string | null
 }
 
 type Actor = { organizationId: string; actorUserId: string | null }
@@ -139,21 +169,30 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
     },
 
     async listRenewalPoints(organizationId: string, itemTypeId: string) {
-      const result = await pool.query<{
-        id: string
-        name: string
-        unit: string
-        lowerLimit: string
-        upperLimit: string
-      }>(
-        `SELECT id, name, unit, lower_limit::text AS "lowerLimit",
-           upper_limit::text AS "upperLimit"
+      const result = await pool.query<RenewalPointRow>(
+        `SELECT ${renewalPointColumns}
          FROM store.item_type_renewal_points
          WHERE organization_id = $1 AND item_type_id = $2
          ORDER BY sequence`,
         [organizationId, itemTypeId]
       )
       return result.rows
+    },
+
+    /** Active Parameter and Measuring Instrument master names, as in Quality Parameter checks. */
+    async listRenewalPointOptions(organizationId: string) {
+      const result = await pool.query<{ kind: "parameter" | "instrument"; name: string }>(
+        `SELECT 'parameter' AS kind, name FROM quality.parameter_names
+         WHERE organization_id = $1 AND active
+         UNION ALL
+         SELECT 'instrument', name FROM quality.measuring_instruments
+         WHERE organization_id = $1 AND active
+         ORDER BY name`,
+        [organizationId]
+      )
+      const names = (kind: "parameter" | "instrument") =>
+        result.rows.filter((row) => row.kind === kind).map((row) => row.name)
+      return { instruments: names("instrument"), parameters: names("parameter") }
     },
 
     /** Replaces the Asset Code's measurement points. Past checks keep their own copy. */
@@ -163,21 +202,30 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
       if (input.points.length > 50)
         throw new Error("Use at most 50 measurement points.")
       const points = input.points.map((point, index) => {
-        const label = `Point ${index + 1}`
-        const lowerLimit = decimal(point.lowerLimit, `${label} minimum`)
-        const upperLimit = decimal(point.upperLimit, `${label} maximum`)
-        if (lowerLimit > upperLimit)
-          throw new Error(`${label}: minimum cannot be more than maximum.`)
+        const label = `Parameter ${index + 1}`
+        const plan = (() => {
+          try {
+            return qualityParameterValuePlan(point)
+          } catch (error) {
+            throw new Error(`${label}: ${error instanceof Error ? error.message : String(error)}`)
+          }
+        })()
         return {
           sequence: index + 1,
           name: text(point.name, `${label} name`),
-          unit: point.unit.trim(),
-          lower_limit: lowerLimit,
-          upper_limit: upperLimit,
+          specification: point.specification.trim(),
+          instrument: point.instrument.trim(),
+          tolerance_plus: point.tolerancePlus.trim(),
+          tolerance_minus: point.toleranceMinus.trim(),
+          input_type: plan.inputType,
+          remark: point.remark.trim(),
+          lower_limit: plan.inputType === "number" ? plan.lowerLimit ?? null : null,
+          upper_limit: plan.inputType === "number" ? plan.upperLimit ?? null : null,
         }
       })
-      if (new Set(points.map(({ name }) => name.toLowerCase())).size !== points.length)
-        throw new Error("Each measurement point needs a different name.")
+      const keys = points.map((point) => `${point.name}|${point.specification}`.toLowerCase())
+      if (new Set(keys).size !== keys.length)
+        throw new Error("The same parameter and specification cannot be repeated.")
       return withTransaction(pool, async (client) => {
         const item = await client.query(
           `SELECT 1 FROM store.item_types
@@ -192,11 +240,15 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         )
         await client.query(
           `INSERT INTO store.item_type_renewal_points (organization_id, item_type_id,
-             sequence, name, unit, lower_limit, upper_limit, created_by_user_id)
-           SELECT $1, $2, point.sequence, point.name, point.unit,
-             point.lower_limit, point.upper_limit, $4
+             sequence, name, specification, instrument, tolerance_plus, tolerance_minus,
+             input_type, remark, lower_limit, upper_limit, created_by_user_id)
+           SELECT $1, $2, point.sequence, point.name, point.specification,
+             point.instrument, point.tolerance_plus, point.tolerance_minus,
+             point.input_type, point.remark, point.lower_limit, point.upper_limit, $4
            FROM jsonb_to_recordset($3::jsonb) AS point(sequence integer, name text,
-             unit text, lower_limit numeric, upper_limit numeric)`,
+             specification text, instrument text, tolerance_plus text,
+             tolerance_minus text, input_type text, remark text,
+             lower_limit numeric, upper_limit numeric)`,
           [input.organizationId, input.itemTypeId, JSON.stringify(points), input.actorUserId]
         )
         return { saved: points.length }
@@ -406,31 +458,40 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
           "REQUESTED",
           "RETURNED",
         ])
-        const points = await client.query<{
-          id: string
-          name: string
-          unit: string
-          lowerLimit: string
-          upperLimit: string
-        }>(
-          `SELECT id, name, unit, lower_limit::text AS "lowerLimit", upper_limit::text AS "upperLimit"
+        const points = await client.query<RenewalPointRow>(
+          `SELECT ${renewalPointColumns}
            FROM store.item_type_renewal_points
            WHERE organization_id = $1 AND item_type_id = $2 ORDER BY sequence`,
           [input.organizationId, request.itemTypeId]
         )
         const values = new Map(input.readings.map((reading) => [reading.pointId, reading.value]))
         const readings: RenewalReading[] = points.rows.map((point) => {
-          const value = decimal(values.get(point.id) ?? "", `${point.name} reading`)
-          const lowerLimit = Number(point.lowerLimit)
-          const upperLimit = Number(point.upperLimit)
-          return {
+          const raw = values.get(point.id) ?? ""
+          const lowerLimit = point.lowerLimit === null ? null : Number(point.lowerLimit)
+          const upperLimit = point.upperLimit === null ? null : Number(point.upperLimit)
+          const snapshot = {
             pointId: point.id,
             name: point.name,
-            unit: point.unit,
+            specification: point.specification,
+            tolerancePlus: point.tolerancePlus,
+            toleranceMinus: point.toleranceMinus,
+            inputType: point.inputType,
             lowerLimit,
             upperLimit,
+          }
+          if (point.inputType === "pass_fail") {
+            if (raw !== "OK" && raw !== "NOT_OK")
+              throw new Error(`Choose OK or Not OK for ${point.name}.`)
+            return { ...snapshot, value: raw, withinLimits: raw === "OK" }
+          }
+          if (point.inputType === "text")
+            return { ...snapshot, value: text(raw, `${point.name} reading`), withinLimits: true }
+          const value = decimal(raw, `${point.name} reading`)
+          return {
+            ...snapshot,
             value,
-            withinLimits: value >= lowerLimit && value <= upperLimit,
+            withinLimits: (lowerLimit === null || value >= lowerLimit) &&
+              (upperLimit === null || value <= upperLimit),
           }
         })
         if (input.result === "OK" && readings.some((reading) => !reading.withinLimits))

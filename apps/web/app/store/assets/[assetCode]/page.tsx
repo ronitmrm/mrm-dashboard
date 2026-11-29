@@ -111,9 +111,8 @@ export default async function StoreAssetWorkspacePage({
       return {
         kind: "item" as const,
         renewalPoints: itemWorkspace
-          ? await createStoreRenewalRepository({ pool: getWebPostgresPool() })
-              .listRenewalPoints(organizationId, itemWorkspace.item.id)
-          : [],
+          ? await renewalPointsData(organizationId, itemWorkspace.item.id)
+          : { instruments: [], parameters: [], points: [] },
         workspace: itemWorkspace,
       }
     }
@@ -765,7 +764,7 @@ function StoreItemWorkspace({
   canEditUnitDetails: boolean
   canUploadDrawing: boolean
   canUploadQuote: boolean
-  renewalPoints: React.ComponentProps<typeof RenewalPointsForm>["points"]
+  renewalPoints: Awaited<ReturnType<typeof renewalPointsData>>
   workspace: StoreItemWorkspaceData
 }) {
   const { assets, drawing, item, supplierPrices } = workspace
@@ -1057,9 +1056,11 @@ function StoreItemWorkspace({
         </StoreItemWorkspacePane>
         <StoreItemWorkspacePane tab="renewal-points">
           <RenewalPointsForm
+            {...renewalPoints}
             canEdit={canEditRenewalPoints}
             itemTypeId={item.id}
-            points={renewalPoints}
+            // Remount after a save so the rows show the saved list.
+            key={renewalPoints.points.map((point) => point.id).join("|")}
             typeCode={item.typeCode}
           />
         </StoreItemWorkspacePane>
@@ -1067,6 +1068,15 @@ function StoreItemWorkspace({
     </div>
   )
 }
+async function renewalPointsData(organizationId: string, itemTypeId: string) {
+  const renewals = createStoreRenewalRepository({ pool: getWebPostgresPool() })
+  const [points, options] = await Promise.all([
+    renewals.listRenewalPoints(organizationId, itemTypeId),
+    renewals.listRenewalPointOptions(organizationId),
+  ])
+  return { ...options, points }
+}
+
 function Info({ label, value }: { label: string; value: string }) {
   return (
  <SectionCard>

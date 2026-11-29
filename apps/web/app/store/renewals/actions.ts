@@ -226,20 +226,22 @@ export async function saveRenewalPointsAction(data: FormData) {
   const session = await requireAuthenticatedSession(`/store/assets/${encodeURIComponent(typeCode)}`)
   if (!(await readRenewalAccess(session.user.id, null)).canInspect) redirect("/unauthorized")
   const column = (key: string) => data.getAll(key).map((value) => value.toString())
-  const [names, units, minimums, maximums] = [
-    column("point_name"),
-    column("point_unit"),
-    column("point_min"),
-    column("point_max"),
-  ]
-  const points = names
+  const [names, specifications, instruments, plus, minus, inputTypes, remarks] = [
+    "point_name", "point_specification", "point_instrument", "point_tolerance_plus",
+    "point_tolerance_minus", "point_input_type", "point_remark",
+  ].map(column)
+  const points = (names ?? [])
     .map((name, index) => ({
-      lowerLimit: minimums[index] ?? "",
+      inputType: inputTypes?.[index] ?? "number",
+      instrument: instruments?.[index] ?? "",
       name,
-      unit: units[index] ?? "",
-      upperLimit: maximums[index] ?? "",
+      remark: remarks?.[index] ?? "",
+      specification: specifications?.[index] ?? "",
+      toleranceMinus: minus?.[index] ?? "",
+      tolerancePlus: plus?.[index] ?? "",
     }))
-    .filter((point) => [point.name, point.unit, point.lowerLimit, point.upperLimit].some((value) => value.trim()))
+    .filter((point) => [point.name, point.specification, point.tolerancePlus, point.toleranceMinus]
+      .some((value) => value.trim()))
   const renewals = repository()
   await renewals.saveRenewalPoints({
     actorUserId: session.user.id,
