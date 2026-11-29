@@ -18,6 +18,7 @@ This is the mandatory UI contract for `apps/web`. Start at the canonical primiti
 | Labelled record facts | `RecordDetails`                                  | `apps/web/components/ui/golden-patterns.tsx`    |
 | Empty/loading/error   | `StandardState`                                  | `packages/ui/src/components/standard-state.tsx` |
 | Simple overlay        | `StandardDialogContent`, `StandardDrawerContent` | `apps/web/components/ui/golden-patterns.tsx`    |
+| Pending/Completed views | `ViewTabs` (Job Card pill style, link per view) | `apps/web/components/ui/golden-patterns.tsx`    |
 
 The authenticated living reference is `/ui-reference`. Check it in light and dark themes and at desktop and narrow widths.
 

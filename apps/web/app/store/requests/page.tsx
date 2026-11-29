@@ -34,7 +34,7 @@ import { readAuthEnvironment } from "@/lib/auth/auth"
 import { BulkAllocationButton } from "@/components/store/bulk-allocation-button"
 import { StoreTransferRequests } from "@/components/store/store-transfer-requests"
 import { StoreStorageLocationField } from "@/components/store/store-storage-location-field"
-import { MetricSummary, PageHeader } from "@/components/ui/golden-patterns"
+import { MetricSummary, PageHeader, ViewTabs } from "@/components/ui/golden-patterns"
 import { requireCapability } from "@/lib/auth/require-capability"
 import { listGrantedStoreActions } from "@/lib/auth/store-action-access"
 import { formatIstDateTime } from "@/lib/date-time"
@@ -52,7 +52,7 @@ import {
 const bulkAllocationFormId = "store-bulk-allocation-form"
 
 export default async function StoreRequestsPage({ searchParams }: {
-  searchParams: Promise<{ review?: string }>
+  searchParams: Promise<{ review?: string; view?: string }>
 }) {
   const session = await requireCapability(
     "store.requests.read",
@@ -61,7 +61,9 @@ export default async function StoreRequestsPage({ searchParams }: {
   const canManage = (await listGrantedStoreActions(session.user.id)).has(
     "store.requests.issue"
   )
-  const reviewRequestNumber = (await searchParams).review
+  const query = await searchParams
+  const reviewRequestNumber = query.review
+  const view = query.view === "completed" ? "completed" : "pending"
   const repository = createStoreRepository({
     connectionString: readAuthEnvironment().connectionString,
   })
@@ -94,6 +96,11 @@ export default async function StoreRequestsPage({ searchParams }: {
     group.push(request)
     transferGroups.set(request.requestNumber, group)
   }
+  const isOpenRequest = (request: (typeof requests)[number]) =>
+    request.status === "Pending" || request.status === "Partially Issued"
+  const pendingRequests = requests.filter(isOpenRequest)
+  const completedRequests = requests.filter((request) => !isOpenRequest(request))
+  const visibleRequests = view === "pending" ? pendingRequests : completedRequests
 
   return (
     <div className="flex flex-col gap-6">
@@ -158,12 +165,16 @@ export default async function StoreRequestsPage({ searchParams }: {
         open={!canManage || transferGroups.size === 0}
       >
         <summary className="mb-4 cursor-pointer font-medium">
-          All Request Lines &amp; History ({requests.length}) · Consumables,
+          Request Lines · Consumables,
           Department and personal allocations
         </summary>
         <SectionCard>
-          <CardHeader>
+          <CardHeader className="gap-3">
             <CardTitle>Request Allocation Queue</CardTitle>
+            <ViewTabs active={view} label="Request views" views={[
+              { count: pendingRequests.length, href: "/store/requests", key: "pending", label: "Pending" },
+              { count: completedRequests.length, href: "/store/requests?view=completed", key: "completed", label: "Completed" },
+            ]} />
           </CardHeader>
           <CardContent className="grid min-w-0 gap-4">
             {canManage ? (
@@ -173,10 +184,12 @@ export default async function StoreRequestsPage({ searchParams }: {
               />
             ) : null}
             <OperationalTable
-              filterStorageKey="store-request-allocation-lines"
-              state={requests.length ? "ready" : "empty"}
-              stateTitle="No request lines"
-              stateDescription="Submitted requests and their issue history will appear here."
+              filterStorageKey={`store-request-allocation-lines-${view}`}
+              state={visibleRequests.length ? "ready" : "empty"}
+              stateTitle={view === "pending" ? "Nothing pending" : "No completed request lines"}
+              stateDescription={view === "pending"
+                ? "Request lines waiting to be issued or transferred appear here."
+                : "Fulfilled, cancelled and closed request lines appear here."}
               filteredSelection={
                 canManage
                   ? {
@@ -208,7 +221,7 @@ export default async function StoreRequestsPage({ searchParams }: {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {requests.map((request) => {
+                {visibleRequests.map((request) => {
                   const isOpen = ["Pending", "Partially Issued"].includes(
                     request.status
                   )

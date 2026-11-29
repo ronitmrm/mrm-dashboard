@@ -799,6 +799,7 @@ export async function requestMissingStoreCodeAction(formData: FormData) {
     }
   )
   revalidateStore()
+  redirect("/store/new-item-requests")
 }
 
 export async function resolveMissingStoreCodeAction(formData: FormData) {
@@ -1176,6 +1177,7 @@ export async function receiveStoreStockAction(formData: FormData) {
         quantity: positiveNumber(formData, "quantity"),
         receivedBy: storeRequestFormPolicy(requestContext).requestedBy,
         unitDetails: Object.values(unitDetails).some(Boolean) ? unitDetails : undefined,
+        unitPrice: optionalText(formData, "unit_price"),
         warrantyPeriod: optionalText(formData, "warranty_period"),
         warrantyUntil: optionalText(formData, "warranty_until"),
       })

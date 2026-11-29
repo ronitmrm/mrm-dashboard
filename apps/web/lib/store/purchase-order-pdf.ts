@@ -13,7 +13,8 @@ export type StorePurchaseOrderDocument = {
     orderedQuantity: string
     typeCode: string
     unit: string
-    unitPrice: string
+    /** Null when the PO was placed before a price was agreed. */
+    unitPrice: string | null
   }>
   orderDate: string
   orderNumber: string
@@ -74,8 +75,8 @@ function number(value: string) {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
-function lineAmount(quantity: string, unitPrice: string) {
-  return number(quantity) * number(unitPrice)
+function lineAmount(quantity: string, unitPrice: string | null) {
+  return unitPrice === null ? 0 : number(quantity) * number(unitPrice)
 }
 
 function formatNumber(value: number, maximumFractionDigits = 2) {
@@ -393,8 +394,8 @@ function drawTableRow(
     "MRMPL",
     purchaseOrderItemDescription(line),
     formatNumber(number(line.orderedQuantity), 3),
-    formatNumber(number(line.unitPrice)),
-    formatNumber(lineAmount(line.orderedQuantity, line.unitPrice)),
+    line.unitPrice === null ? "—" : formatNumber(number(line.unitPrice)),
+    line.unitPrice === null ? "—" : formatNumber(lineAmount(line.orderedQuantity, line.unitPrice)),
   ]
   let x = MARGIN
   doc.lineWidth(0.55)

@@ -117,14 +117,15 @@ export default async function StoreStockPage({
   })
   const data = await (async () => {
     const organizationId = await repository.organizationIdForCode("MRMPL")
-    const [items, supplierPrices, physicalUnits] = await Promise.all(
+    const [items, supplierPrices, physicalUnits, suppliers] = await Promise.all(
       [
         repository.listItemTypes(organizationId),
         repository.listSupplierPrices(organizationId),
         repository.listStockPhysicalUnits(organizationId, "COMPANY"),
+        mode === "order" ? repository.listSuppliers(organizationId) : Promise.resolve([]),
       ]
     )
-    return { items, supplierPrices, physicalUnits }
+    return { items, supplierPrices, physicalUnits, suppliers }
   })().finally(() => repository.close())
   const showItemCatalog = mode === "order" || mode === "request"
   const mainUnits = data.physicalUnits.filter((unit) =>
@@ -246,7 +247,7 @@ export default async function StoreStockPage({
                   : mode === "transfer"
                     ? "Select Consumable Asset Codes or Unit IDs, then choose the receiving Store and quantities."
                   : mode === "order"
-                    ? "Select Asset Codes and quantities. The cheapest active Supplier quote is selected by default."
+                    ? "Select Asset Codes and quantities. The cheapest Supplier quote is selected by default; pick any Supplier to order without a price."
                   : mode === "request"
                     ? "Select active Asset Codes to request, including items not yet in Main Store stock."
                   : mode === "vendor"
@@ -394,6 +395,10 @@ export default async function StoreStockPage({
                       )
                   : []
                 const hasPrice = supplierOptions.length > 0
+                const pricedSupplierIds = new Set(supplierOptions.map((price) => price.supplierId))
+                const unpricedSuppliers = data.suppliers.filter(
+                  (supplier) => !pricedSupplierIds.has(supplier.id)
+                )
                 const displayedPrice = item.physicalUnit
                   ? item.physicalUnit.unitPrice
                   : item.currentUnitPrice
@@ -447,7 +452,6 @@ export default async function StoreStockPage({
                             className="size-4 accent-primary"
                             defaultChecked={item.id === orderItemId}
                             data-asset-code={item.typeCode}
-                            disabled={mode === "order" && !hasPrice}
                             form={actionFormId}
                             name={
                               mode === "request" ? "itemTypeId" : "item_type_id"
@@ -534,21 +538,27 @@ export default async function StoreStockPage({
                         ? (item.physicalUnit.supplierName ?? "Not recorded")
                         : (item.currentSupplierName ?? "No current quote")}
                     >
-                      {mode === "order" &&
-                      item.actionItem &&
-                      supplierOptions.length ? (
+                      {mode === "order" && item.actionItem ? (
                         <NativeSelect
                           aria-label={`Supplier for ${item.typeCode}`}
-                          defaultValue={item.currentSupplierId ?? undefined}
+                          defaultValue={item.currentSupplierId ?? ""}
                           form={actionFormId}
                           name={`supplier_${item.id}`}
                         >
+                          {hasPrice ? null : (
+                            <NativeSelectOption value="">Select Supplier</NativeSelectOption>
+                          )}
                           {supplierOptions.map((price) => (
                             <NativeSelectOption
                               key={price.id}
                               value={price.supplierId}
                             >
                               {price.supplierName} — ₹ {price.unitPrice}
+                            </NativeSelectOption>
+                          ))}
+                          {unpricedSuppliers.map((supplier) => (
+                            <NativeSelectOption key={supplier.id} value={supplier.id}>
+                              {supplier.name} — no price
                             </NativeSelectOption>
                           ))}
                         </NativeSelect>
@@ -580,7 +590,6 @@ export default async function StoreStockPage({
                             defaultValue={
                               item.id === orderItemId ? orderQuantity : ""
                             }
-                            disabled={!hasPrice}
                             form={actionFormId}
                             min="0.001"
                             name={`quantity_${item.id}`}

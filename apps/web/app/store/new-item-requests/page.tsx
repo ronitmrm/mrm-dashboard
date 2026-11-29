@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { createStoreRepository } from "@workspace/db"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -25,7 +26,7 @@ import {
 
 import { StoreRequestIdentityFields } from "@/components/store/store-request-identity-fields"
 import { readAuthEnvironment } from "@/lib/auth/auth"
-import { MetricSummary, PageHeader } from "@/components/ui/golden-patterns"
+import { MetricSummary, PageHeader, ViewTabs } from "@/components/ui/golden-patterns"
 import { requireCapability } from "@/lib/auth/require-capability"
 import { listGrantedStoreActions } from "@/lib/auth/store-action-access"
 import { formatIstDateTime } from "@/lib/date-time"
@@ -36,7 +37,12 @@ import {
   resolveMissingStoreCodeAction,
 } from "../actions"
 
-export default async function NewItemRequestsPage() {
+export default async function NewItemRequestsPage({ searchParams }: {
+  searchParams: Promise<{ new?: string; view?: string }>
+}) {
+  const query = await searchParams
+  const view = query.view === "completed" ? "completed" : "pending"
+  const viewHref = view === "completed" ? "/store/new-item-requests?view=completed" : "/store/new-item-requests"
   const session = await requireCapability(
     "store.new_item_requests.read",
     "/store/new-item-requests"
@@ -61,10 +67,19 @@ export default async function NewItemRequestsPage() {
     return { items, masters, requestContext, requests }
   })().finally(() => repository.close())
   const requestPolicy = storeRequestFormPolicy(data.requestContext)
+  const showForm = canSubmitRequests && query.new === "1"
+  const pendingRequests = data.requests.filter((row) => row.status === "Pending")
+  const completedRequests = data.requests.filter((row) => row.status !== "Pending")
+  const visibleRequests = view === "pending" ? pendingRequests : completedRequests
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
+        actions={canSubmitRequests && !showForm ? (
+          <Button asChild>
+            <Link href={`${viewHref}${view === "completed" ? "&" : "?"}new=1`}>Request a New Item</Link>
+          </Button>
+        ) : undefined}
         title="New Item Requests"
         description={
           <>
@@ -91,7 +106,7 @@ export default async function NewItemRequestsPage() {
         ]}
       />
 
-      {canSubmitRequests ? (
+      {showForm ? (
         <SectionCard width="standard">
           <CardHeader>
             <CardTitle>Request a New Item</CardTitle>
@@ -143,24 +158,29 @@ export default async function NewItemRequestsPage() {
                 <StoreRequestIdentityFields policy={requestPolicy} />
                 <TextField label="Reason / Use" name="reason" />
               </FieldGroup>
-              <Button
-                className="mt-5"
-                disabled={requestPolicy.submitDisabled}
-                type="submit"
-              >
-                Send New Item Request
-              </Button>
+              <div className="mt-5 flex flex-wrap gap-2">
+                <Button disabled={requestPolicy.submitDisabled} type="submit">
+                  Send New Item Request
+                </Button>
+                <Button asChild type="button" variant="outline">
+                  <Link href={viewHref}>Close</Link>
+                </Button>
+              </div>
             </form>
           </CardContent>
         </SectionCard>
       ) : null}
 
       <SectionCard>
-        <CardHeader>
+        <CardHeader className="gap-3">
           <CardTitle>New Item Request Register</CardTitle>
+          <ViewTabs active={view} label="New item request views" views={[
+            { count: pendingRequests.length, href: "/store/new-item-requests", key: "pending", label: "Pending" },
+            { count: completedRequests.length, href: "/store/new-item-requests?view=completed", key: "completed", label: "Completed" },
+          ]} />
         </CardHeader>
         <CardContent className="min-w-0">
-          <OperationalTable>
+          <OperationalTable filterStorageKey={`store-new-item-requests-${view}`}>
             <TableHeader>
               <TableRow>
                 <TableHead>Request</TableHead>
@@ -174,7 +194,7 @@ export default async function NewItemRequestsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.requests.map((request) => (
+              {visibleRequests.map((request) => (
                 <TableRow key={request.id}>
                   <TableCell className="font-medium">
                     {request.requestNumber}
@@ -270,13 +290,13 @@ export default async function NewItemRequestsPage() {
                   ) : null}
                 </TableRow>
               ))}
-              {!data.requests.length ? (
+              {!visibleRequests.length ? (
                 <TableRow>
                   <TableCell
                     className="h-24 text-center text-muted-foreground"
                     colSpan={canResolveRequests ? 8 : 7}
                   >
-                    No New Item Requests.
+                    {view === "pending" ? "No pending New Item Requests." : "No completed New Item Requests."}
                   </TableCell>
                 </TableRow>
               ) : null}

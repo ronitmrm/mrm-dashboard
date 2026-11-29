@@ -31,7 +31,6 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/table"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
 
 import { AttachmentViewerLink } from "@/components/attachment-viewer-link"
 import { BulkReceiveButton } from "@/components/store/bulk-receive-button"
@@ -40,7 +39,7 @@ import { StoreReceiptUnitFields } from "@/components/store/store-receipt-unit-fi
 import { StoreStorageLocationField } from "@/components/store/store-storage-location-field"
 import { DepartmentRepairCompletion } from "@/components/store/department-repair-completion"
 import { readAuthEnvironment } from "@/lib/auth/auth"
-import { MetricSummary, PageHeader } from "@/components/ui/golden-patterns"
+import { MetricSummary, PageHeader, ViewTabs } from "@/components/ui/golden-patterns"
 import {
   listGrantedCapabilities,
   requireAuthenticatedSession,
@@ -55,7 +54,10 @@ import {
 
 const bulkReceiptFormId = "store-bulk-receipt-form"
 
-export default async function StoreOrdersPage() {
+export default async function StoreOrdersPage({ searchParams }: {
+  searchParams: Promise<{ view?: string }>
+}) {
+  const view = (await searchParams).view === "completed" ? "completed" : "pending"
   const session = await requireAuthenticatedSession("/store/orders")
   const [grantedReads, capabilities] = await Promise.all([
     listGrantedCapabilities(session.user.id, ["store.purchase_register.read"]),
@@ -214,7 +216,7 @@ export default async function StoreOrdersPage() {
                   </div>
                 ) : "—"}
               </TableCell>
-              <TableCell>₹ {order.unitPrice}</TableCell>
+              <TableCell>{order.unitPrice ? `₹ ${order.unitPrice}` : "Not set"}</TableCell>
               <TableCell>
                 <Badge variant="outline">{order.status}</Badge>
               </TableCell>
@@ -282,6 +284,21 @@ export default async function StoreOrdersPage() {
                               remainingQuantity={order.remainingQuantity}
                               serialized={order.trackingMode === "SERIALIZED"}
                             />
+                            <Field>
+                              <FieldLabel htmlFor={`receipt-unit-price-${order.id}`}>
+                                Received Price (₹ per {order.unit})
+                              </FieldLabel>
+                              <Input
+                                defaultValue={order.unitPrice ?? ""}
+                                id={`receipt-unit-price-${order.id}`}
+                                min="0"
+                                name="unit_price"
+                                placeholder={order.unitPrice ? undefined : "PO has no price"}
+                                required
+                                step="0.01"
+                                type="number"
+                              />
+                            </Field>
                             <Field>
                               <FieldLabel
                                 htmlFor={`receipt-bill-number-${order.id}`}
@@ -494,15 +511,12 @@ export default async function StoreOrdersPage() {
         <CardHeader>
           <CardTitle>Purchase Orders, Receipts and Returns</CardTitle>
         </CardHeader>
-        <CardContent className="min-w-0">
-          <Tabs defaultValue="pending" className="min-w-0">
-            <TabsList>
-              <TabsTrigger value="pending">Pending ({pending.length})</TabsTrigger>
-              <TabsTrigger value="completed">Completed ({completed.length})</TabsTrigger>
-            </TabsList>
-            <TabsContent value="pending">{ordersTable(pending, canManage)}</TabsContent>
-            <TabsContent value="completed">{ordersTable(completed, false)}</TabsContent>
-          </Tabs>
+        <CardContent className="grid min-w-0 gap-4">
+          <ViewTabs active={view} label="Purchase Register views" views={[
+            { count: pending.length, href: "/store/orders", key: "pending", label: "Pending" },
+            { count: completed.length, href: "/store/orders?view=completed", key: "completed", label: "Completed" },
+          ]} />
+          {view === "pending" ? ordersTable(pending, canManage) : ordersTable(completed, false)}
         </CardContent>
       </SectionCard>
     </div>
