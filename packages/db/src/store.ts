@@ -5870,6 +5870,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         orderNumber: string | null
         ratedLoad: string | null
         receiptLineId: string | null
+        runningIssue: string | null
         stabilizerUnitId: string | null
         status: string
         subcategory: string
@@ -5910,7 +5911,10 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             asset.receipt_line_id AS "receiptLineId",
             COALESCE(supplier.name, legacy_supplier.name) AS "supplierName",
             COALESCE(receipt_line.unit_price,
-              asset.acquisition_unit_price)::text AS "unitPrice"
+              asset.acquisition_unit_price)::text AS "unitPrice",
+            (SELECT issue.issue_description FROM store.asset_breakdowns issue
+              WHERE issue.asset_id = asset.id AND issue.status = 'Running Issue'
+              ORDER BY issue.issue_reported_at DESC LIMIT 1) AS "runningIssue"
           FROM store.assets asset
           JOIN store.item_types item ON item.id = asset.item_type_id
           JOIN store.make_models make_model ON make_model.id = item.make_model_id
@@ -6596,7 +6600,73 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           [organizationId]
         ),
       ])
-      return { assets: assets.rows, breakdowns: breakdowns.rows }
+      const runningIssues = await pool.query<{
+        assetCode: string
+        id: string
+        issue: string
+        priority: "Urgent" | "Normal"
+        remark: string | null
+        reportedAt: Date
+        reportedBy: string | null
+      }>(
+        `SELECT issue.id, asset.asset_code AS "assetCode",
+            issue.issue_description AS issue, issue.issue_priority AS priority,
+            issue.remark, issue.issue_reported_at AS "reportedAt",
+            issue.issue_reported_by AS "reportedBy"
+          FROM store.asset_breakdowns issue
+          JOIN store.assets asset ON asset.id = issue.asset_id
+          WHERE issue.organization_id = $1 AND issue.status = 'Running Issue'
+          ORDER BY issue.issue_reported_at DESC`,
+        [organizationId]
+      )
+      return {
+        assets: assets.rows,
+        breakdowns: breakdowns.rows,
+        runningIssues: runningIssues.rows,
+      }
+    },
+
+    async raiseAssetRunningIssue(input: {
+      actorUserId: string
+      assetCode: string
+      issue: string
+      organizationId: string
+      priority: "Urgent" | "Normal"
+      remark?: string | null
+      reportedAt: string
+      reportedBy: string
+    }) {
+      return withTransaction(pool, async (client) => {
+        const asset = await client.query<{ id: string; status: string }>(
+          `SELECT id, status FROM store.assets
+            WHERE organization_id = $1 AND lower(asset_code) = lower($2)
+            FOR UPDATE`,
+          [input.organizationId, requiredText(input.assetCode, "Unit ID")]
+        )
+        if (!asset.rows[0]) throw new Error("Unit ID was not found.")
+        if (asset.rows[0].status === "SCRAPPED" || asset.rows[0].status === "LOST") {
+          throw new Error("A scrapped or lost unit cannot have a running issue.")
+        }
+        const reportedAt = new Date(input.reportedAt)
+        if (!Number.isFinite(reportedAt.getTime())) throw new Error("Reported time is invalid.")
+        if (reportedAt > new Date()) throw new Error("Reported time cannot be in the future.")
+        const issue = await client.query<{ id: string }>(
+          `INSERT INTO store.asset_breakdowns (
+              organization_id, asset_id, started_at, status, remark,
+              issue_description, issue_priority, issue_reported_at,
+              issue_reported_by, created_by_user_id
+            ) VALUES ($1, $2, $3, 'Running Issue', $4, $5, $6, $3, $7, $8)
+            RETURNING id`,
+          [input.organizationId, asset.rows[0].id, reportedAt,
+            input.remark?.trim() || null,
+            requiredText(input.issue, "Issue"),
+            input.priority,
+            requiredText(input.reportedBy, "Reported by"),
+            input.actorUserId]
+        )
+        await queueDashboardRefresh(client, input.organizationId)
+        return issue.rows[0]
+      })
     },
 
     async startAssetBreakdown(input: {
@@ -6606,6 +6676,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       reasonCode: string
       reasonName: string
       remark?: string | null
+      runningIssueId?: string | null
       startedAt: string
     }) {
       return withTransaction(pool, async (client) => {
@@ -6628,17 +6699,41 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         if (open.rowCount) throw new Error("This unit already has an open breakdown.")
         const startedAt = new Date(input.startedAt)
         if (!Number.isFinite(startedAt.getTime())) throw new Error("Start time is invalid.")
-        const breakdown = await client.query<{ id: string }>(
-          `INSERT INTO store.asset_breakdowns (
-              organization_id, asset_id, started_at, reason_code,
-              reason_name, remark, created_by_user_id
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-            RETURNING id`,
-          [input.organizationId, asset.rows[0].id, startedAt,
-            requiredText(input.reasonCode, "Reason code"),
-            requiredText(input.reasonName, "Reason"),
-            input.remark?.trim() || null, input.actorUserId]
-        )
+        const reasonCode = requiredText(input.reasonCode, "Reason code")
+        const reasonName = requiredText(input.reasonName, "Reason")
+        const remark = input.remark?.trim() || null
+        if (input.runningIssueId) {
+          const issue = await client.query<{ reportedAt: Date }>(
+            `SELECT issue_reported_at AS "reportedAt" FROM store.asset_breakdowns
+              WHERE organization_id = $1 AND id = $2 AND asset_id = $3
+                AND status = 'Running Issue'
+              FOR UPDATE`,
+            [input.organizationId, input.runningIssueId, asset.rows[0].id]
+          )
+          if (!issue.rows[0]) throw new Error("Open running issue was not found for this unit.")
+          if (startedAt < issue.rows[0].reportedAt) {
+            throw new Error("Breakdown cannot start before the running issue was reported.")
+          }
+        }
+        const breakdown = input.runningIssueId
+          ? await client.query<{ id: string }>(
+            `UPDATE store.asset_breakdowns SET status = 'In Progress',
+                started_at = $3, reason_code = $4, reason_name = $5,
+                remark = COALESCE($6, remark)
+              WHERE organization_id = $1 AND id = $2
+              RETURNING id`,
+            [input.organizationId, input.runningIssueId, startedAt,
+              reasonCode, reasonName, remark]
+          )
+          : await client.query<{ id: string }>(
+            `INSERT INTO store.asset_breakdowns (
+                organization_id, asset_id, started_at, reason_code,
+                reason_name, remark, created_by_user_id
+              ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+              RETURNING id`,
+            [input.organizationId, asset.rows[0].id, startedAt,
+              reasonCode, reasonName, remark, input.actorUserId]
+          )
         await client.query(
           `UPDATE store.assets SET status = 'BROKEN', updated_at = now(),
               updated_by_user_id = $2 WHERE id = $1`,
@@ -6663,16 +6758,18 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       return withTransaction(pool, async (client) => {
         const breakdown = await client.query<{
           assetId: string
+          breakdownStatus: string
           holderType: string
           startedAt: Date
           status: string
         }>(
           `SELECT breakdown.asset_id AS "assetId", breakdown.started_at AS "startedAt",
+              breakdown.status AS "breakdownStatus",
               asset.current_holder_type AS "holderType", asset.status
             FROM store.asset_breakdowns breakdown
             JOIN store.assets asset ON asset.id = breakdown.asset_id
             WHERE breakdown.organization_id = $1 AND breakdown.id = $2
-              AND breakdown.status = 'In Progress'
+              AND breakdown.status IN ('In Progress', 'Running Issue')
             FOR UPDATE OF breakdown, asset`,
           [input.organizationId, input.breakdownId]
         )
@@ -6711,6 +6808,11 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             workDone, JSON.stringify(input.changedItems.map((item) => item.trim()).filter(Boolean)),
             record.rows[0].id, input.actorUserId]
         )
+        if (row.breakdownStatus === "Running Issue") {
+          // The unit stayed usable, so its status never changed.
+          await queueDashboardRefresh(client, input.organizationId)
+          return record.rows[0]
+        }
         const serviceHold = await client.query(
           `SELECT 1 FROM store.calibration_visits visit
            WHERE visit.organization_id = $1 AND visit.asset_id = $2

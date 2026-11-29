@@ -83,6 +83,23 @@ and optional changed items. A shared Asset Code cannot own a breakdown.
 An Asset breakdown does not open machine Production Session downtime.
 Its work photos follow the same limit and retention as machine breakdown photos.
 
+## Running Issue
+
+A fault on a machine or physical Unit ID that can still be used. Only
+Mechanical users (`maintenance.tasks.write`) record it, with the issue, the
+time it was noticed, and Urgent or Normal priority. It opens no Production
+Session downtime, does not block starting production, and does not mark a Unit
+ID Broken. Production Sessions and the Unit ID page show it to everyone.
+
+When the machine is stopped for repair, **Start Breakdown** converts the same
+record into a Machine or Physical Asset Breakdown, which then follows that
+lifecycle; only the stopped time counts as downtime. If it is fixed without
+stopping, **Mark Fixed** completes it into maintenance history as a Running
+Issue repair.
+
+_Avoid_: opening a breakdown for a machine that is still running, unlinked
+Maintenance Requests for machine faults.
+
 ## Legacy Machine Maintenance History
 
 A migrated completed record preserves the machine, maintenance type, recorded

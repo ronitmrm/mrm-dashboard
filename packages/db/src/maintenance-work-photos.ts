@@ -56,7 +56,8 @@ export function createMaintenanceWorkPhotoRepository(options: RepositoryPoolOpti
       if (target.kind === "machine") {
         const result = await pool.query<{ id: string }>(
           `SELECT id FROM maintenance.tasks WHERE organization_id = $1
-            AND lower(task_key) = lower($2) AND lower(task_type) IN ('planned', 'breakdown')`,
+            AND lower(task_key) = lower($2)
+            AND lower(task_type) IN ('planned', 'breakdown', 'running issue')`,
           [organizationId, target.taskKey]
         )
         return result.rows[0] ? { id: result.rows[0].id, schema: "maintenance", table: "tasks" } : null

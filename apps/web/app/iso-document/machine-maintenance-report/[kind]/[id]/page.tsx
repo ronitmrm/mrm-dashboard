@@ -108,6 +108,8 @@ export default async function MachineMaintenanceReportPage({ params }: {
             ? <ReportField label="Next Due" value={formatIstDate(report.nextDueOn)} /> : null}
           {report.breakdownReason
             ? <ReportField label="Breakdown Reason" value={report.breakdownReason} /> : null}
+          {report.runningIssue
+            ? <ReportField label="Running Issue" value={report.runningIssue} /> : null}
           <ReportField label="Work Done" value={report.workDone} />
           {report.remark && report.remark !== report.workDone
             ? <ReportField label="Remark" value={report.remark} /> : null}
@@ -134,8 +136,8 @@ export default async function MachineMaintenanceReportPage({ params }: {
             <TableCell>{step.result ? <StatusBadge value={step.result} /> : "-"}</TableCell>
           </TableRow>)}</TableBody>
         </OperationalTable> : <StandardState
-          title={report.taskType.toLowerCase() === "breakdown"
-            ? "No checklist for this breakdown" : "No checklist answers recorded"}
+          title={report.taskType.toLowerCase() !== "planned"
+            ? "No checklist for this repair" : "No checklist answers recorded"}
           description="The saved work details above are available for this completed job."
         />}
       </CardContent>

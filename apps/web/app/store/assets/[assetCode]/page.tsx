@@ -4,6 +4,7 @@ import { PendingRetainedUploadForm } from "@/components/pending-retained-upload-
 import { createStoreRenewalRepository, createStoreRepository, storeUnitId } from "@workspace/db"
 import Link from "next/link"
 import { notFound } from "next/navigation"
+import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -197,6 +198,11 @@ export default async function StoreAssetWorkspacePage({
           >
             {asset.status}
           </Badge>
+          {asset.runningIssue ? (
+            <Badge title={asset.runningIssue} variant="outline">
+              Running Issue
+            </Badge>
+          ) : null}
           <RenewalRequestButton assetCode={asset.assetCode} userId={session.user.id} />
           <Button asChild size="sm" variant="outline">
             <Link href="/store/stock">Back to Stock</Link>
@@ -209,6 +215,14 @@ export default async function StoreAssetWorkspacePage({
         showLifecycle={canManageLifecycle && isMainAccountable}
       >
         <StoreAssetWorkspacePane tab="overview">
+          {asset.runningIssue ? (
+            <Alert>
+              <AlertTitle>Running Issue</AlertTitle>
+              <AlertDescription>
+                {asset.runningIssue} · Unit can still be used. Maintenance will fix it.
+              </AlertDescription>
+            </Alert>
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <Info label="Asset Code" value={asset.typeCode} />
             <Info label="Unit ID" value={asset.assetCode} />

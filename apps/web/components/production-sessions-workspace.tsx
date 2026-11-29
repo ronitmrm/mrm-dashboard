@@ -364,6 +364,14 @@ export function ProductionSessionsWorkspace({
     () => machineOptions.find(({ machineNumber }) => machineNumber.toLowerCase() === selectedMachine.toLowerCase()),
     [machineOptions, selectedMachine]
   )
+  const selectedRunningIssues = useMemo(
+    () => rows(control.maintenanceTaskRows).filter((row) =>
+      text(row.maintenanceType).toLowerCase() === "running issue" &&
+      text(row.status).toLowerCase() === "open" &&
+      text(row.machineNo).toLowerCase() === selectedMachine.toLowerCase()
+    ).map((row) => text(row.runningIssue)),
+    [control.maintenanceTaskRows, selectedMachine]
+  )
 
   function openAction(next: Action, row: Row) {
     const carriedStartCount = next === "start"
@@ -440,7 +448,7 @@ export function ProductionSessionsWorkspace({
           <CardContent>
             {error || sessionDelivery.error ? <div className="mb-3 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error || sessionDelivery.error}</div> : null}
             {message ? <div className="mb-3 rounded-md border bg-muted p-3 text-sm">{message}</div> : null}
-            {(initialLoading && !sessionDelivery.error) ? <StandardState variant="loading" title="Loading sessions…" description="Pick an earlier date to see older sessions." /> : view === "start" ? <StartSessionLookup options={machineOptions} selected={selectedOption} shift={shift} floor={floor} breakSchedule={breakSchedule} now={now} onSelect={setSelectedMachine} onAction={openAction} onDetail={(row) => void openDetail(row)} /> : view === "register" ? visibleSessions === null ? <StandardState variant="loading" title="Searching all sessions…" description="Looking through every date, not just the loaded ones." /> : <Register rows={visibleSessions} floor={floor} now={now} onAction={openAction} onDetail={(row) => void openDetail(row)} /> : <EventLog rows={eventRows.filter((row) => !query || Object.values(row).some((value) => text(value).toLowerCase().includes(query.toLowerCase())))} />}
+            {(initialLoading && !sessionDelivery.error) ? <StandardState variant="loading" title="Loading sessions…" description="Pick an earlier date to see older sessions." /> : view === "start" ? <StartSessionLookup options={machineOptions} selected={selectedOption} runningIssues={selectedRunningIssues} shift={shift} floor={floor} breakSchedule={breakSchedule} now={now} onSelect={setSelectedMachine} onAction={openAction} onDetail={(row) => void openDetail(row)} /> : view === "register" ? visibleSessions === null ? <StandardState variant="loading" title="Searching all sessions…" description="Looking through every date, not just the loaded ones." /> : <Register rows={visibleSessions} floor={floor} now={now} onAction={openAction} onDetail={(row) => void openDetail(row)} /> : <EventLog rows={eventRows.filter((row) => !query || Object.values(row).some((value) => text(value).toLowerCase().includes(query.toLowerCase())))} />}
           </CardContent>
  </SectionCard>
       {!initialLoading && view === "start" ? <CarriedDowntimeTable rows={carriedDowntime} sessions={sessions} options={machineOptions} onSelect={setSelectedMachine} onAction={openAction} /> : null}
@@ -593,7 +601,7 @@ function CarriedDowntimeTable({ rows: carriedRows, sessions, options, onSelect, 
   })}</ScrollableTable></CardContent></SectionCard>
 }
 
-function StartSessionLookup({ options, selected, shift, floor, breakSchedule, now, onSelect, onAction, onDetail }: { options: ProductionSessionMachineOption[]; selected?: ProductionSessionMachineOption; shift: ReturnType<typeof productionShiftAt>; floor: ProductionFloorCode; breakSchedule: ProductionBreak[] | null; now: Date; onSelect: (machineNumber: string) => void; onAction: (action: Action, row: Row) => void; onDetail: (row: Row) => void }) {
+function StartSessionLookup({ options, selected, runningIssues, shift, floor, breakSchedule, now, onSelect, onAction, onDetail }: { options: ProductionSessionMachineOption[]; selected?: ProductionSessionMachineOption; runningIssues: string[]; shift: ReturnType<typeof productionShiftAt>; floor: ProductionFloorCode; breakSchedule: ProductionBreak[] | null; now: Date; onSelect: (machineNumber: string) => void; onAction: (action: Action, row: Row) => void; onDetail: (row: Row) => void }) {
   const plan = selected?.plan
   const session = selected?.session
   const pieceWeight = plan ? productionPieceWeightGrams(plan) : 0
@@ -620,6 +628,7 @@ function StartSessionLookup({ options, selected, shift, floor, breakSchedule, no
       </div>
       <div className="mt-4 flex flex-wrap gap-2">{session ? <><Button className="h-11" variant="outline" onClick={() => onDetail(session)}><History />View Session</Button><Button className="h-11" variant="outline" disabled={session.hasOpenDowntime === true && session.hasOpenBreakdownDowntime !== true} title={session.hasOpenDowntime && !session.hasOpenBreakdownDowntime ? "Close the open downtime before ending this session." : session.hasOpenBreakdownDowntime ? "Shift Ends will carry the open breakdown into Maintenance." : undefined} onClick={() => onAction("end", session)}><Square />End</Button>{session.hasOpenDowntime ? session.hasOpenBreakdownDowntime ? null : <Button className="h-11" variant="destructive" onClick={() => onAction("downtimeEnd", session)}><Clock3 />Close downtime</Button> : <><Button className="h-11" variant="outline" onClick={() => onAction("downtime", session)}><Clock3 />Start downtime</Button><Button className="h-11" variant="outline" onClick={() => onAction("accident", session)}><TriangleAlert />Record accident</Button></>}<Button className="h-11" variant="outline" onClick={() => onAction("rejection", session)}><TriangleAlert />Rejection</Button></> : <Button className="h-11" disabled={!shift || !pieceWeight} onClick={() => onAction("start", plan)}><Play />Enter start details</Button>}</div>
  {session?.hasOpenDowntime ? <p className="mt-2 text-sm text-[var(--color-warning-text)] ">{session.hasOpenBreakdownDowntime ? "End with Shift Ends to carry this breakdown; Maintenance completes it after repair." : "Close the open downtime before ending this production session."}</p> : null}
+      {runningIssues.length ? <p className="mt-2 text-sm text-[var(--color-warning-text)]">Running issue (machine can run, Maintenance will fix): {runningIssues.join(" · ")}</p> : null}
       {!session && !shift ? <p className="mt-2 text-sm text-destructive">A session can be started only during the Production Unit&apos;s configured shift.</p> : null}
       {!session && !pieceWeight ? <p className="mt-2 text-sm text-destructive">A positive piece weight is required in the Route or Cycle Time Master.</p> : null}
     </div> : null}

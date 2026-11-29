@@ -12991,6 +12991,15 @@ function MaintenancePanel({
   const [assetBreakdownData, setAssetBreakdownData] = useState<{
     assets: Array<{ assetCode: string; assetName: string; holderName: string | null; itemCode: string; status: string }>
     breakdowns: Array<{ assetCode: string; id: string; reasonName: string; startedAt: string }>
+    runningIssues: Array<{
+      assetCode: string
+      id: string
+      issue: string
+      priority: string
+      remark: string | null
+      reportedAt: string
+      reportedBy: string | null
+    }>
     schedules: Array<{
       assetCode: string
       assetName: string
@@ -13009,7 +13018,13 @@ function MaintenancePanel({
       taskStatus: string | null
       workDone: string | null
     }>
-  }>({ assets: [], breakdowns: [], schedules: [] })
+  }>({ assets: [], breakdowns: [], runningIssues: [], schedules: [] })
+  const [entryKind, setEntryKind] = useState<"breakdown" | "running-issue">("breakdown")
+  const [convertingIssue, setConvertingIssue] = useState<
+    | { kind: "machine"; equipment: string; issue: string; key: string }
+    | { kind: "asset"; equipment: string; issue: string; key: string }
+    | null
+  >(null)
   const [changedItems, setChangedItems] = useState([""])
   const [selectedSchedule, setSelectedSchedule] =
     useState<DashboardPayload | null>(null)
@@ -13114,12 +13129,25 @@ function MaintenancePanel({
   const openBreakdownRows = breakdownRows.filter(
     (row) => str(row.status).toLowerCase() === "in progress"
   )
-  const selectedBreakdown = openBreakdownRows.find(
+  const openRunningIssueRows = completionRows.filter(
+    (row) =>
+      str(row.maintenanceType).toLowerCase() === "running issue" &&
+      str(row.status).toLowerCase() === "open"
+  )
+  const selectedBreakdown = [...openBreakdownRows, ...openRunningIssueRows].find(
     (row) => str(row.taskId) === selectedBreakdownTaskKey
   )
+  const selectedIsRunningIssue =
+    str(selectedBreakdown?.maintenanceType).toLowerCase() === "running issue"
   const selectedAssetBreakdown = assetBreakdownData.breakdowns.find(
     (row) => row.id === selectedAssetBreakdownId
   )
+  const selectedAssetIssue = assetBreakdownData.runningIssues.find(
+    (row) => row.id === selectedAssetBreakdownId
+  )
+  const runningIssueCount =
+    openRunningIssueRows.length + assetBreakdownData.runningIssues.length
+  const raisingRunningIssue = entryKind === "running-issue" && !convertingIssue
   const downtimeReasons = useMemo(() => {
     const byCode = new Map<string, { code: string; name: string }>()
     for (const row of asArray(productionControl.rejectionReasonMasterRows)) {
@@ -13414,6 +13442,20 @@ function MaintenancePanel({
       const reasonCode = str(formData.get("downtimeReasonCode"))
       const reason = downtimeReasons.find((candidate) => candidate.code === reasonCode)
       try {
+        if (raisingRunningIssue) {
+          if (!startedAt) throw new Error("Select a valid reported time.")
+          await submitAssetMaintenance({
+            action: "raise-issue",
+            assetCode: str(formData.get("assetCode")),
+            issue: str(formData.get("runningIssue")),
+            priority: str(formData.get("priority")),
+            remark: str(formData.get("remark")),
+            reportedAt: startedAt,
+          })
+          setAssetBreakdownStatus({ tone: "default", message: "Asset running issue recorded." })
+          form.reset()
+          return
+        }
         if (!startedAt || !reason) throw new Error("Select a valid start time and reason.")
         await submitAssetMaintenance({
           action: "start",
@@ -13421,9 +13463,11 @@ function MaintenancePanel({
           reasonCode,
           reasonName: reason.name,
           remark: str(formData.get("remark")),
+          runningIssueId: convertingIssue?.kind === "asset" ? convertingIssue.key : null,
           startedAt,
         })
         setAssetBreakdownStatus({ tone: "default", message: "Asset breakdown started." })
+        setConvertingIssue(null)
         form.reset()
       } catch (error) {
         setAssetBreakdownStatus({
@@ -13438,6 +13482,26 @@ function MaintenancePanel({
       (row) => machineKey(row.machineNo) === machineKey(machineNo)
     )
     const startedAt = istDateTimeInputToIso(str(formData.get("startedAt")))
+    if (raisingRunningIssue) {
+      if (!startedAt) throw new Error("Select a valid reported time.")
+      const issuePayload = {
+        taskId: runningIssueTaskId(machineNo, startedAt),
+        maintenanceType: "Running Issue",
+        machineNo,
+        productionFloorCode: str(machine?.productionFloorCode),
+        priority: str(formData.get("priority")),
+        reportedAt: startedAt,
+        runningIssue: str(formData.get("runningIssue")),
+        remark: str(formData.get("remark")),
+      }
+      await submitAction("data-entry", {
+        entryType: "maintenance_task",
+        key: dataEntryKey("maintenance_task", issuePayload),
+        payload: issuePayload,
+      })
+      form.reset()
+      return
+    }
     if (!startedAt) throw new Error("Select a valid breakdown start time.")
     const downtimeReasonCode = str(formData.get("downtimeReasonCode"))
     const downtimeReason = downtimeReasons.find(
@@ -13446,7 +13510,10 @@ function MaintenancePanel({
     if (!downtimeReason) throw new Error("Select a downtime reason.")
     const payload = {
       breakdownAction: "start",
-      taskId: breakdownMaintenanceTaskId(machineNo, startedAt),
+      taskId:
+        convertingIssue?.kind === "machine"
+          ? convertingIssue.key
+          : breakdownMaintenanceTaskId(machineNo, startedAt),
       maintenanceType: "Breakdown",
       machineNo,
       machineType:
@@ -13476,7 +13543,16 @@ function MaintenancePanel({
       key: dataEntryKey("maintenance_task", payload),
       payload,
     })
+    setConvertingIssue(null)
     form.reset()
+  }
+
+  function startBreakdownFromIssue(issue: NonNullable<typeof convertingIssue>) {
+    setConvertingIssue(issue)
+    setBreakdownTarget(issue.kind)
+    setEntryKind("breakdown")
+    setAssetBreakdownStatus(null)
+    document.getElementById("maintenance-entry-form")?.scrollIntoView({ behavior: "smooth" })
   }
 
   async function completeBreakdownMaintenance(
@@ -13490,12 +13566,13 @@ function MaintenancePanel({
     const completedAt = istDateTimeInputToIso(str(formData.get("completedAt")))
     const performer = signedInPerformer
     const payload = {
-      breakdownAction: "complete",
+      ...(selectedIsRunningIssue
+        ? { maintenanceType: "Running Issue", runningIssueAction: "resolve" }
+        : { maintenanceType: "Breakdown", breakdownAction: "complete" }),
       changedItems: changedItems.map(str).filter(Boolean),
       completedAt,
       completedBy: performer?.name ?? "",
       completedByEmployeeCode: performer?.code || null,
-      maintenanceType: "Breakdown",
       result: "Completed",
       taskId,
       workDone: str(formData.get("workDone")),
@@ -13524,7 +13601,8 @@ function MaintenancePanel({
 
   async function completeAssetBreakdownMaintenance(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!selectedAssetBreakdown || isCompletingBreakdown) return
+    const selected = selectedAssetBreakdown ?? selectedAssetIssue
+    if (!selected || isCompletingBreakdown) return
     const formData = new FormData(event.currentTarget)
     setIsCompletingBreakdown(true)
     setBreakdownCompletionStatus(null)
@@ -13535,7 +13613,7 @@ function MaintenancePanel({
       await workPhotosRef.current?.uploadPending()
       await submitAssetMaintenance({
         action: "complete",
-        breakdownId: selectedAssetBreakdown.id,
+        breakdownId: selected.id,
         changedItems: changedItems.map(str).filter(Boolean),
         completedAt,
         remark: str(formData.get("remark")),
@@ -13543,7 +13621,10 @@ function MaintenancePanel({
       })
       setSelectedAssetBreakdownId("")
       setChangedItems([""])
-      setAssetBreakdownStatus({ tone: "default", message: "Asset breakdown completed." })
+      setAssetBreakdownStatus({
+        tone: "default",
+        message: selectedAssetIssue ? "Asset running issue closed." : "Asset breakdown completed.",
+      })
     } catch (error) {
       setBreakdownCompletionStatus({
         tone: "destructive",
@@ -13846,6 +13927,7 @@ function MaintenancePanel({
             tone: "danger",
             value: openBreakdownRows.length + assetBreakdownData.breakdowns.length,
           },
+          { label: "Running issues", tone: "warning", value: runningIssueCount },
         ]}
       />
       <SectionCard
@@ -14142,18 +14224,169 @@ function MaintenancePanel({
           )}
         </CardContent>
       </SectionCard>
+      <SectionCard>
+        <CardHeader>
+          <CardTitle>Running Issues</CardTitle>
+          <CardDescription>
+            Faults on machines and Unit IDs that can still be used. Start a
+            breakdown when the machine is stopped for repair.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {runningIssueCount ? (
+            <OperationalTable>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Machine / Unit ID</TableHead>
+                  <TableHead>Reported</TableHead>
+                  <TableHead>Issue</TableHead>
+                  <TableHead>Priority</TableHead>
+                  <TableHead>Reported By</TableHead>
+                  {canRecordMaintenanceWork ? <TableHead>Action</TableHead> : null}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {openRunningIssueRows.map((row) => (
+                  <TableRow key={str(row.taskId)}>
+                    <TableCell className="font-medium">{displayValue(row.machineNo)}</TableCell>
+                    <TableCell>{formatIstDateTime(str(row.reportedAt))}</TableCell>
+                    <TableCell className="max-w-96 whitespace-normal">
+                      {displayValue(row.runningIssue)}
+                      {str(row.remark) ? (
+                        <div className="text-xs text-muted-foreground">{str(row.remark)}</div>
+                      ) : null}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge tone={row.priority === "Urgent" ? "danger" : "neutral"} value={displayValue(row.priority)} />
+                    </TableCell>
+                    <TableCell>{displayValue(row.reportedBy)}</TableCell>
+                    {canRecordMaintenanceWork ? (
+                      <TableCell>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            onClick={() => startBreakdownFromIssue({
+                              kind: "machine",
+                              equipment: str(row.machineNo),
+                              issue: str(row.runningIssue),
+                              key: str(row.taskId),
+                            })}
+                            size="sm"
+                            type="button"
+                            variant="destructive"
+                          >
+                            <Wrench className="size-4" /> Start Breakdown
+                          </Button>
+                          <Button
+                            onClick={() => {
+                              setSelectedBreakdownTaskKey(str(row.taskId))
+                              setSelectedAssetBreakdownId("")
+                              setBreakdownCompletionStatus(null)
+                              setChangedItems([""])
+                            }}
+                            size="sm"
+                            type="button"
+                            variant="outline"
+                          >
+                            Mark Fixed
+                          </Button>
+                        </div>
+                      </TableCell>
+                    ) : null}
+                  </TableRow>
+                ))}
+                {assetBreakdownData.runningIssues.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell className="font-medium">
+                      <Link className="underline underline-offset-4" href={`/store/assets/${encodeURIComponent(row.assetCode)}`}>{row.assetCode}</Link>
+                      <span className="ml-2 text-xs text-muted-foreground">Asset</span>
+                    </TableCell>
+                    <TableCell>{formatIstDateTime(row.reportedAt)}</TableCell>
+                    <TableCell className="max-w-96 whitespace-normal">
+                      {row.issue}
+                      {row.remark ? <div className="text-xs text-muted-foreground">{row.remark}</div> : null}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge tone={row.priority === "Urgent" ? "danger" : "neutral"} value={row.priority} />
+                    </TableCell>
+                    <TableCell>{row.reportedBy ?? "-"}</TableCell>
+                    {canRecordMaintenanceWork ? (
+                      <TableCell>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            onClick={() => startBreakdownFromIssue({
+                              kind: "asset",
+                              equipment: row.assetCode,
+                              issue: row.issue,
+                              key: row.id,
+                            })}
+                            size="sm"
+                            type="button"
+                            variant="destructive"
+                          >
+                            <Wrench className="size-4" /> Start Breakdown
+                          </Button>
+                          <Button
+                            onClick={() => {
+                              setSelectedAssetBreakdownId(row.id)
+                              setSelectedBreakdownTaskKey("")
+                              setBreakdownCompletionStatus(null)
+                              setChangedItems([""])
+                            }}
+                            size="sm"
+                            type="button"
+                            variant="outline"
+                          >
+                            Mark Fixed
+                          </Button>
+                        </div>
+                      </TableCell>
+                    ) : null}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </OperationalTable>
+          ) : (
+            <EmptyRowsMessage>No running issues.</EmptyRowsMessage>
+          )}
+        </CardContent>
+      </SectionCard>
       {canRecordMaintenanceWork ? (
-        <SectionCard width="wide">
+        <SectionCard id="maintenance-entry-form" width="wide">
           <CardHeader>
-            <CardTitle>Start Breakdown</CardTitle>
+            <CardTitle>
+              {convertingIssue
+                ? `Start Breakdown · ${convertingIssue.equipment}`
+                : "Record Breakdown or Running Issue"}
+            </CardTitle>
             <CardDescription>
-              Machine breakdowns start Production Session downtime when running.
-              Asset breakdowns track the selected physical Unit ID.
+              {convertingIssue
+                ? `Running issue: ${convertingIssue.issue}. The machine is now stopped for repair.`
+                : "Breakdown: machine or Unit ID has stopped. Running Issue: it has a fault but can still be used."}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form className="grid gap-3" onSubmit={startBreakdownMaintenance}>
+            <form className="grid gap-3" key={convertingIssue?.key ?? entryKind} onSubmit={startBreakdownMaintenance}>
               <div className="grid gap-3 md:grid-cols-2 @5xl/main:grid-cols-3">
+                {convertingIssue ? (
+                  <Field label={convertingIssue.kind === "machine" ? "Machine No." : "Asset Unit ID"}>
+                    <Input readOnly value={convertingIssue.equipment} />
+                    <input
+                      name={convertingIssue.kind === "machine" ? "machineNo" : "assetCode"}
+                      type="hidden"
+                      value={convertingIssue.equipment}
+                    />
+                  </Field>
+                ) : <>
+                <Field label="Entry Type">
+                  <SearchableSelect
+                    className="h-9 rounded-md border bg-background px-3 text-sm"
+                    onChange={(event) => setEntryKind(event.target.value as "breakdown" | "running-issue")}
+                    value={entryKind}
+                  >
+                    <option value="breakdown">Breakdown (stopped)</option>
+                    <option value="running-issue">Running Issue (still working)</option>
+                  </SearchableSelect>
+                </Field>
                 <Field label="Select Machine or Asset">
                   <SearchableSelect
                     className="h-9 rounded-md border bg-background px-3 text-sm"
@@ -14190,7 +14423,8 @@ function MaintenancePanel({
                     ))}
                   </SearchableSelect>
                 </Field>}
-                <Field label="Breakdown Started At">
+                </>}
+                <Field label={raisingRunningIssue ? "Issue Noticed At" : "Breakdown Started At"}>
                   <Input
                     name="startedAt"
                     type="datetime-local"
@@ -14198,7 +14432,21 @@ function MaintenancePanel({
                     required
                   />
                 </Field>
-                <Field label="Defect / Downtime Reason">
+                {raisingRunningIssue ? <>
+                  <Field label="Issue">
+                    <Input name="runningIssue" placeholder="What is wrong?" required />
+                  </Field>
+                  <Field label="Priority">
+                    <SearchableSelect
+                      className="h-9 rounded-md border bg-background px-3 text-sm"
+                      defaultValue="Normal"
+                      name="priority"
+                    >
+                      <option value="Normal">Normal</option>
+                      <option value="Urgent">Urgent</option>
+                    </SearchableSelect>
+                  </Field>
+                </> : <Field label="Defect / Downtime Reason">
                   <SearchableSelect
                     className="h-9 rounded-md border bg-background px-3 text-sm"
                     name="downtimeReasonCode"
@@ -14211,19 +14459,26 @@ function MaintenancePanel({
                       </option>
                     ))}
                   </SearchableSelect>
-                </Field>
+                </Field>}
                 <Field label="Remark">
                   <Input name="remark" />
                 </Field>
               </div>
-              <Button
-                type="submit"
-                className="w-fit"
-                disabled={breakdownTarget === "machine" ? !machineRows.length : !assetBreakdownData.assets.length}
-              >
-                <Wrench className="size-4" />
-                Start Breakdown
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="submit"
+                  className="w-fit"
+                  disabled={breakdownTarget === "machine" ? !machineRows.length : !assetBreakdownData.assets.length}
+                >
+                  <Wrench className="size-4" />
+                  {raisingRunningIssue ? "Record Running Issue" : "Start Breakdown"}
+                </Button>
+                {convertingIssue ? (
+                  <Button onClick={() => setConvertingIssue(null)} type="button" variant="outline">
+                    Cancel
+                  </Button>
+                ) : null}
+              </div>
             </form>
             {assetBreakdownStatus ? <div className="mt-3"><AlertMessage tone={assetBreakdownStatus.tone}>{assetBreakdownStatus.message}</AlertMessage></div> : null}
           </CardContent>
@@ -14233,11 +14488,13 @@ function MaintenancePanel({
         <SectionCard width="wide">
           <CardHeader>
             <CardTitle>
-              Complete Breakdown · {displayValue(selectedBreakdown.machineNo)}
+              {selectedIsRunningIssue ? "Close Running Issue" : "Complete Breakdown"} ·{" "}
+              {displayValue(selectedBreakdown.machineNo)}
             </CardTitle>
             <CardDescription>
-              Started {formatIstDateTime(str(selectedBreakdown.startedAt))} ·{" "}
-              {displayValue(selectedBreakdown.breakdownReason)}
+              {selectedIsRunningIssue
+                ? `Reported ${formatIstDateTime(str(selectedBreakdown.reportedAt))} · ${displayValue(selectedBreakdown.runningIssue)} · Fixed without stopping the machine.`
+                : `Started ${formatIstDateTime(str(selectedBreakdown.startedAt))} · ${displayValue(selectedBreakdown.breakdownReason)}`}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -14337,7 +14594,8 @@ function MaintenancePanel({
               {breakdownCompletionStatus ? <AlertMessage tone={breakdownCompletionStatus.tone}>{breakdownCompletionStatus.message}</AlertMessage> : null}
               <div className="flex flex-wrap gap-2">
                 <Button disabled={!signedInPerformer || isCompletingBreakdown} type="submit">
-                  <CheckCircle2 className="size-4" /> Complete Breakdown
+                  <CheckCircle2 className="size-4" />{" "}
+                  {selectedIsRunningIssue ? "Mark Fixed" : "Complete Breakdown"}
                 </Button>
                 <Button
                   onClick={() => {
@@ -14354,12 +14612,19 @@ function MaintenancePanel({
           </CardContent>
         </SectionCard>
       ) : null}
-      {canRecordMaintenanceWork && selectedAssetBreakdown ? (
+      {canRecordMaintenanceWork && (selectedAssetBreakdown || selectedAssetIssue) ? (
         <SectionCard width="wide">
           <CardHeader>
-            <CardTitle>Complete Asset Breakdown · {selectedAssetBreakdown.assetCode}</CardTitle>
+            <CardTitle>
+              {selectedAssetIssue ? "Close Asset Running Issue" : "Complete Asset Breakdown"} ·{" "}
+              {(selectedAssetBreakdown ?? selectedAssetIssue)?.assetCode}
+            </CardTitle>
             <CardDescription>
-              Started {formatIstDateTime(selectedAssetBreakdown.startedAt)} · {selectedAssetBreakdown.reasonName}
+              {selectedAssetIssue
+                ? `Reported ${formatIstDateTime(selectedAssetIssue.reportedAt)} · ${selectedAssetIssue.issue} · Fixed without stopping the unit.`
+                : selectedAssetBreakdown
+                  ? `Started ${formatIstDateTime(selectedAssetBreakdown.startedAt)} · ${selectedAssetBreakdown.reasonName}`
+                  : null}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -14395,15 +14660,15 @@ function MaintenancePanel({
                 <TabsContent className="data-[state=inactive]:hidden" forceMount value="photos">
                   <MaintenanceWorkPhotos
                     disabled={isCompletingBreakdown}
-                    key={selectedAssetBreakdown.id}
+                    key={selectedAssetBreakdownId}
                     ref={workPhotosRef}
-                    target={{ kind: "asset-breakdown", breakdownId: selectedAssetBreakdown.id }}
+                    target={{ kind: "asset-breakdown", breakdownId: selectedAssetBreakdownId }}
                   />
                 </TabsContent>
               </Tabs>
               {breakdownCompletionStatus ? <AlertMessage tone={breakdownCompletionStatus.tone}>{breakdownCompletionStatus.message}</AlertMessage> : null}
               <div className="flex flex-wrap gap-2">
-                <Button disabled={!signedInPerformer || isCompletingBreakdown} type="submit"><CheckCircle2 className="size-4" /> Complete Breakdown</Button>
+                <Button disabled={!signedInPerformer || isCompletingBreakdown} type="submit"><CheckCircle2 className="size-4" /> {selectedAssetIssue ? "Mark Fixed" : "Complete Breakdown"}</Button>
                 <Button onClick={() => { setSelectedAssetBreakdownId(""); setChangedItems([""]) }} type="button" variant="outline">Cancel</Button>
               </div>
             </form>
@@ -20234,6 +20499,12 @@ function maintenanceTaskId(row: DashboardPayload, completedDate: string) {
     row.maintenanceCode,
     completedDate,
   ]
+    .map((value) => str(value).toLowerCase())
+    .join("|")
+}
+
+function runningIssueTaskId(machineNo: unknown, reportedAt: string) {
+  return ["running-issue", machineNo, reportedAt, Date.now()]
     .map((value) => str(value).toLowerCase())
     .join("|")
 }
