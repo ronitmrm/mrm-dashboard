@@ -964,7 +964,7 @@ export async function readCanonicalPlanningInputs(
       ) as never,
       dataEntries: [...floorDataEntries, ...[...toolingAllocations.values()].map(asset => ({
         entryType: "tooling_availability", createdAt: "",
-        payload: { assetCode: asset.assetCode, totalQuantity: asset.totalQuantity,
+        payload: { assetCode: asset.assetCode, makeModel: asset.makeModel, totalQuantity: asset.totalQuantity,
           storeQuantity: asset.storeQuantity, allocatedQuantity: asset.floors.get(floorCode) ?? 0,
           occupiedQuantity: toolingOccupancy.find(row => row.assetCode === asset.assetCode && row.floorCode === floorCode)?.occupiedQuantity ?? 0 },
       }))],

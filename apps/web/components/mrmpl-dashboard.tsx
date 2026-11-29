@@ -9489,6 +9489,18 @@ function FirstPieceInspectionReport({
   )
 }
 
+function shopFloorToolingLabel(row: DashboardPayload) {
+  const items = asArray(row.toolingItems)
+  const labels = items.length
+    ? items.map((item) =>
+        [str(item.assetCode), str(item.makeModel)].filter(Boolean).join(" · ")
+      )
+    : Array.isArray(row.requiredToolingCodes)
+      ? row.requiredToolingCodes.map(str)
+      : []
+  return labels.join(", ") || "None"
+}
+
 function ShopFloorItemSummary({
   row,
   tone,
@@ -9540,6 +9552,10 @@ function ShopFloorItemSummary({
       </div>
       <div className="text-xs text-muted-foreground">
         Rm: {displayValue(row.rmStatus)}
+      </div>
+      <div className="text-xs text-muted-foreground">
+        Tooling: {shopFloorToolingLabel(row)} | Weight per piece after this
+        setup: {Number(row.stageWeight) > 0 ? `${row.stageWeight} g` : "Not set"}
       </div>
       {tone === "next" && nextShopFloorStage(row)?.id === "raw_material_at_machine" ? (
         <div className="text-sm">
