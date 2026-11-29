@@ -1,3 +1,7 @@
+"use client"
+
+import { useState } from "react"
+import { CheckCircle2, Plus, Trash2 } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import {
   CardContent,
@@ -7,6 +11,7 @@ import {
   SectionCard,
 } from "@workspace/ui/components/card"
 import { Input } from "@workspace/ui/components/input"
+import { SearchableSelect } from "@workspace/ui/components/searchable-select"
 import {
   OperationalTable,
   TableBody,
@@ -18,87 +23,193 @@ import {
 
 import { saveRenewalPointsAction } from "@/app/store/renewals/actions"
 
-type Point = { id: string; name: string; unit: string; lowerLimit: string; upperLimit: string }
+type Point = {
+  id: string
+  name: string
+  specification: string
+  instrument: string
+  tolerancePlus: string
+  toleranceMinus: string
+  inputType: "number" | "text" | "pass_fail"
+  remark: string
+}
 
-const blankRows = 3
+const inputTypeLabels = { number: "Number", text: "Text", pass_fail: "Ok / Not Ok" } as const
 
-/** The fixed points Design & Engineering measures on every renewal sample check. */
+const blankPoint = (): Point => ({
+  id: crypto.randomUUID(),
+  inputType: "number",
+  instrument: "",
+  name: "",
+  remark: "",
+  specification: "",
+  toleranceMinus: "",
+  tolerancePlus: "",
+})
+
+/** Options list that keeps a saved value even if it is no longer in the master. */
+function masterOptions(names: string[], current: string) {
+  return current && !names.includes(current) ? [current, ...names] : names
+}
+
+/** The parameters Design & Engineering checks on every renewal sample, laid out like Quality Parameter checks. */
 export function RenewalPointsForm({
   canEdit,
+  instruments,
   itemTypeId,
+  parameters,
   points,
   typeCode,
 }: {
   canEdit: boolean
+  instruments: string[]
   itemTypeId: string
+  parameters: string[]
   points: Point[]
   typeCode: string
 }) {
-  const rows = canEdit
-    ? [...points, ...Array.from({ length: blankRows }, (_, index) => ({
-        id: `new-${index}`, lowerLimit: "", name: "", unit: "", upperLimit: "",
-      }))]
-    : points
+  const [rows, setRows] = useState(() => (points.length || !canEdit ? points : [blankPoint()]))
+  const update = (id: string, field: keyof Point, value: string) =>
+    setRows((current) => current.map((row) => (row.id === id ? { ...row, [field]: value } : row)))
 
   return (
     <SectionCard>
       <CardHeader>
-        <CardTitle>Renewal Measurement Points</CardTitle>
+        <CardTitle>Renewal Parameter Checks</CardTitle>
         <CardDescription>
-          Measured on the samples at the first and final renewal check of every {typeCode} unit.
-          {canEdit ? " Clear a row to remove it. Save to get more empty rows." : ""}
+          Checked on the samples at the first and final renewal check of every {typeCode} unit.
         </CardDescription>
       </CardHeader>
       <CardContent className="min-w-0">
-        {/* Remount after a save so the inputs show the saved list. */}
-        <form
-          action={saveRenewalPointsAction}
-          className="grid gap-4"
-          key={points.map((point) => `${point.id}:${point.lowerLimit}:${point.upperLimit}`).join("|")}
-        >
+        <form action={saveRenewalPointsAction} className="grid gap-4">
           <input name="item_type_id" type="hidden" value={itemTypeId} />
           <input name="type_code" type="hidden" value={typeCode} />
-          <OperationalTable>
-            <TableHeader>
-              <TableRow>
-                <TableHead>#</TableHead>
-                <TableHead>Point</TableHead>
-                <TableHead>Unit</TableHead>
-                <TableHead>Minimum</TableHead>
-                <TableHead>Maximum</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((point, index) => (
-                <TableRow key={point.id}>
-                  <TableCell>{index + 1}</TableCell>
-                  {canEdit ? (
-                    <>
-                      <TableCell><Input aria-label={`Point ${index + 1} name`} defaultValue={point.name} name="point_name" placeholder="e.g. Bore diameter" /></TableCell>
-                      <TableCell><Input aria-label={`Point ${index + 1} unit`} className="w-24" defaultValue={point.unit} name="point_unit" placeholder="mm" /></TableCell>
-                      <TableCell><Input aria-label={`Point ${index + 1} minimum`} className="w-32" defaultValue={point.lowerLimit} name="point_min" step="any" type="number" /></TableCell>
-                      <TableCell><Input aria-label={`Point ${index + 1} maximum`} className="w-32" defaultValue={point.upperLimit} name="point_max" step="any" type="number" /></TableCell>
-                    </>
-                  ) : (
-                    <>
-                      <TableCell>{point.name}</TableCell>
-                      <TableCell>{point.unit || "—"}</TableCell>
-                      <TableCell>{point.lowerLimit}</TableCell>
-                      <TableCell>{point.upperLimit}</TableCell>
-                    </>
-                  )}
-                </TableRow>
-              ))}
-              {!rows.length ? (
+          <div className="min-w-0 rounded-lg border">
+            <OperationalTable excelFilters={false}>
+              <TableHeader>
                 <TableRow>
-                  <TableCell className="h-24 text-center text-muted-foreground" colSpan={5}>
-                    No measurement points set. Design & Engineering can add them.
-                  </TableCell>
+                  <TableHead className="min-w-16">Seq</TableHead>
+                  <TableHead className="min-w-52">Parameter</TableHead>
+                  <TableHead className="min-w-32">Spec</TableHead>
+                  <TableHead className="min-w-40">Instrument</TableHead>
+                  <TableHead className="min-w-28">Tol +</TableHead>
+                  <TableHead className="min-w-28">Tol -</TableHead>
+                  <TableHead className="min-w-32">Input</TableHead>
+                  <TableHead className="min-w-44">Remark</TableHead>
+                  {canEdit ? <TableHead className="w-12" /> : null}
                 </TableRow>
-              ) : null}
-            </TableBody>
-          </OperationalTable>
-          {canEdit ? <Button className="w-fit" type="submit">Save Points</Button> : null}
+              </TableHeader>
+              <TableBody>
+                {rows.map((row, index) => (
+                  <TableRow key={row.id}>
+                    <TableCell>{index + 1}</TableCell>
+                    {canEdit ? (
+                      <>
+                        <TableCell>
+                          <SearchableSelect
+                            aria-label={`Parameter ${index + 1}`}
+                            className="h-8 min-w-48"
+                            name="point_name"
+                            onChange={(event) => update(row.id, "name", event.target.value)}
+                            value={row.name}
+                          >
+                            <option value="">Select Parameter</option>
+                            {masterOptions(parameters, row.name).map((name) => (
+                              <option key={name} value={name}>{name}</option>
+                            ))}
+                          </SearchableSelect>
+                        </TableCell>
+                        <TableCell>
+                          <Input aria-label={`Spec ${index + 1}`} className="h-8 min-w-28" name="point_specification"
+                            onChange={(event) => update(row.id, "specification", event.target.value)} value={row.specification} />
+                        </TableCell>
+                        <TableCell>
+                          <SearchableSelect
+                            aria-label={`Instrument ${index + 1}`}
+                            className="h-8 min-w-36"
+                            name="point_instrument"
+                            onChange={(event) => update(row.id, "instrument", event.target.value)}
+                            value={row.instrument}
+                          >
+                            <option value="">Select Measuring Instrument</option>
+                            {masterOptions(instruments, row.instrument).map((name) => (
+                              <option key={name} value={name}>{name}</option>
+                            ))}
+                          </SearchableSelect>
+                        </TableCell>
+                        <TableCell>
+                          <Input aria-label={`Tol + ${index + 1}`} className="h-8 min-w-24" name="point_tolerance_plus"
+                            onChange={(event) => update(row.id, "tolerancePlus", event.target.value)} value={row.tolerancePlus} />
+                        </TableCell>
+                        <TableCell>
+                          <Input aria-label={`Tol - ${index + 1}`} className="h-8 min-w-24" name="point_tolerance_minus"
+                            onChange={(event) => update(row.id, "toleranceMinus", event.target.value)} value={row.toleranceMinus} />
+                        </TableCell>
+                        <TableCell>
+                          <SearchableSelect
+                            aria-label={`Input ${index + 1}`}
+                            className="h-8 min-w-28"
+                            name="point_input_type"
+                            onChange={(event) => update(row.id, "inputType", event.target.value)}
+                            value={row.inputType}
+                          >
+                            {Object.entries(inputTypeLabels).map(([value, label]) => (
+                              <option key={value} value={value}>{label}</option>
+                            ))}
+                          </SearchableSelect>
+                        </TableCell>
+                        <TableCell>
+                          <Input aria-label={`Remark ${index + 1}`} className="h-8 min-w-40" name="point_remark"
+                            onChange={(event) => update(row.id, "remark", event.target.value)} value={row.remark} />
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            aria-label="Remove Parameter"
+                            className="size-8 p-0"
+                            onClick={() => setRows((current) => current.filter((item) => item.id !== row.id))}
+                            size="sm"
+                            type="button"
+                            variant="ghost"
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </TableCell>
+                      </>
+                    ) : (
+                      <>
+                        <TableCell>{row.name}</TableCell>
+                        <TableCell>{row.specification || "—"}</TableCell>
+                        <TableCell>{row.instrument || "—"}</TableCell>
+                        <TableCell>{row.tolerancePlus || "—"}</TableCell>
+                        <TableCell>{row.toleranceMinus || "—"}</TableCell>
+                        <TableCell>{inputTypeLabels[row.inputType]}</TableCell>
+                        <TableCell>{row.remark || "—"}</TableCell>
+                      </>
+                    )}
+                  </TableRow>
+                ))}
+                {!rows.length ? (
+                  <TableRow>
+                    <TableCell className="h-24 text-center text-muted-foreground" colSpan={canEdit ? 9 : 8}>
+                      No parameters set. Design & Engineering can add them.
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </TableBody>
+            </OperationalTable>
+          </div>
+          {canEdit ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Button onClick={() => setRows((current) => [...current, blankPoint()])} type="button" variant="outline">
+                <Plus className="size-4" />
+                Add Parameter
+              </Button>
+              <Button type="submit">
+                <CheckCircle2 className="size-4" />
+                Save Parameter Set
+              </Button>
+            </div>
+          ) : null}
         </form>
       </CardContent>
     </SectionCard>

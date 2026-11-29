@@ -135,9 +135,20 @@ export default async function RenewalRequestPage({
                 <FormGrid>
                   {points.map((point) => (
                     <Field key={point.id}>
-                      <FieldLabel htmlFor={`reading-${point.id}`}>{point.name}{point.unit ? ` (${point.unit})` : ""}</FieldLabel>
-                      <Input id={`reading-${point.id}`} name={`reading_${point.id}`} required step="any" type="number" />
-                      <FieldDescription>Allowed {point.lowerLimit} to {point.upperLimit}</FieldDescription>
+                      <FieldLabel htmlFor={`reading-${point.id}`}>{point.name}</FieldLabel>
+                      {point.inputType === "pass_fail" ? (
+                        <NativeSelect defaultValue="" id={`reading-${point.id}`} name={`reading_${point.id}`} required>
+                          <NativeSelectOption value="">Select</NativeSelectOption>
+                          <NativeSelectOption value="OK">OK</NativeSelectOption>
+                          <NativeSelectOption value="NOT_OK">Not OK</NativeSelectOption>
+                        </NativeSelect>
+                      ) : (
+                        <Input id={`reading-${point.id}`} name={`reading_${point.id}`} required
+                          {...(point.inputType === "number" ? { step: "any", type: "number" } : {})} />
+                      )}
+                      <FieldDescription>
+                        {[pointLimits(point), point.instrument, point.remark].filter(Boolean).join(" · ") || "Record the reading"}
+                      </FieldDescription>
                     </Field>
                   ))}
                 </FormGrid>
@@ -280,7 +291,9 @@ export default async function RenewalRequestPage({
                       <ul className="grid gap-0.5">
                         {check.readings.map((reading) => (
                           <li className={reading.withinLimits ? undefined : "font-medium text-destructive"} key={reading.pointId}>
-                            {reading.name}: {reading.value}{reading.unit ? ` ${reading.unit}` : ""} ({reading.lowerLimit}–{reading.upperLimit})
+                            {reading.name}: {reading.value === "OK" ? "OK" : reading.value === "NOT_OK" ? "Not OK" : reading.value}
+                            {reading.unit ? ` ${reading.unit}` : ""}
+                            {pointLimits(reading) ? ` (${pointLimits(reading)})` : ""}
                           </li>
                         ))}
                       </ul>
@@ -321,4 +334,19 @@ export default async function RenewalRequestPage({
       ) : null}
     </div>
   )
+}
+
+/** "Spec 20 (+0.1 / -0.05)", or the old min–max range on early readings. */
+function pointLimits(point: {
+  specification?: string
+  tolerancePlus?: string
+  toleranceMinus?: string
+  lowerLimit: number | string | null
+  upperLimit: number | string | null
+}) {
+  if (point.specification === undefined) return `${point.lowerLimit}–${point.upperLimit}`
+  const tolerance = point.tolerancePlus || point.toleranceMinus
+    ? ` (+${point.tolerancePlus || 0} / -${point.toleranceMinus || 0})`
+    : ""
+  return point.specification ? `Spec ${point.specification}${tolerance}` : ""
 }
