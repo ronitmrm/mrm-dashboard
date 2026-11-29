@@ -42,6 +42,7 @@ import {
   StoreAssetMaintenanceSection,
 } from "@/components/store-item-schedule-section"
 import { StoreItemMaintenanceMasterForm } from "@/components/store-item-maintenance-master-form"
+import { AssetServiceHistory } from "@/components/store/asset-service-history"
 import { StoreAssetCalibrationHistory } from "@/components/store-asset-calibration-history"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { signedInPerformer } from "@/lib/auth/signed-in-machinist"
@@ -62,13 +63,6 @@ import {
   uploadStoreItemDrawingAction,
   uploadStoreSupplierQuoteAction,
 } from "../../actions"
-
-const serviceTypeLabels: Record<string, string> = {
-  BREAKDOWN: "Breakdown",
-  CALIBRATION: "Calibration",
-  MAINTENANCE: "Maintenance",
-  RENEWAL: "Renewal",
-}
 
 export default async function StoreAssetWorkspacePage({
   params,
@@ -641,60 +635,7 @@ export default async function StoreAssetWorkspacePage({
         </StoreAssetWorkspacePane>
 
         <StoreAssetWorkspacePane tab="maintenance">
- <SectionCard>
-        <CardHeader>
-          <CardTitle>Service History</CardTitle>
-        </CardHeader>
-        <CardContent className="min-w-0">
- <OperationalTable>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Completed By</TableHead>
-                <TableHead>Work / Result</TableHead>
-                <TableHead>Vendor</TableHead>
-                <TableHead>Certificate / Bill No</TableHead>
-                <TableHead>Next Due</TableHead>
-                <TableHead>Cost</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {maintenance.map((record) => (
-                <TableRow key={record.id}>
-                  <TableCell>{formatCalendarDate(record.completedOn)}</TableCell>
-                  <TableCell>
-                    {serviceTypeLabels[record.maintenanceType] ??
-                      record.maintenanceType}
-                  </TableCell>
-                  <TableCell>{record.completedBy}</TableCell>
-                  <TableCell>
-                    {record.workDone || record.result || "—"}
-                  </TableCell>
-                  <TableCell>{record.supplierName || "—"}</TableCell>
-                  <TableCell>
-                    {record.certificateNumber || record.billNumber || "—"}
-                  </TableCell>
-                  <TableCell>{formatCalendarDate(record.nextDueOn || "—")}</TableCell>
-                  <TableCell>
-                    {record.cost ? `₹ ${record.cost}` : "—"}
-                  </TableCell>
-                </TableRow>
-              ))}
-              {!maintenance.length ? (
-                <TableRow>
-                  <TableCell
-                    className="h-24 text-center text-muted-foreground"
-                    colSpan={8}
-                  >
-                    No completed service records.
-                  </TableCell>
-                </TableRow>
-              ) : null}
-            </TableBody>
- </OperationalTable>
-        </CardContent>
- </SectionCard>
+          <AssetServiceHistory records={maintenance} />
         </StoreAssetWorkspacePane>
 
         <StoreAssetWorkspacePane tab="suppliers">
