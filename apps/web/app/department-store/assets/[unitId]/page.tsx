@@ -50,16 +50,24 @@ export default async function DepartmentStoreAssetHistoryPage({ params, searchPa
   if (!data) notFound()
   const { asset, movements, schedules, calibrationVisits, maintenance } = data.workspace
   const history = [
-    ...movements.map((movement, index) => ({
+    // A store-to-store move is recorded as a TRANSFER_OUT and TRANSFER_IN pair; show it once.
+    ...movements.filter((movement) => movement.movementType !== "TRANSFER_IN" || !movements.some((other) =>
+      other.movementType === "TRANSFER_OUT" && other.fromHolder === movement.fromHolder &&
+      other.toHolder === movement.toHolder &&
+      Math.abs(other.movedAt.getTime() - movement.movedAt.getTime()) < 60_000)).map((movement, index) => ({
       key: `movement-${index}`,
       at: movement.movedAt,
-      type: movement.movementType,
+      type: movement.movementType === "TRANSFER_OUT" && movement.toHolder?.startsWith("STORE")
+        ? "STORE TRANSFER" : movement.movementType,
       from: movement.fromHolder,
       to: movement.toHolder,
       by: movement.movedBy,
       note: movement.remark,
     })),
-    ...data.transfers.map((transfer, index) => ({
+    // A store transfer that moved the unit already shows as its movement rows.
+    ...data.transfers.filter((transfer) => !movements.some((movement) =>
+      Math.abs(movement.movedAt.getTime() - new Date(transfer.transferredAt).getTime()) < 60_000 &&
+      movement.toHolder?.includes(transfer.toStore))).map((transfer, index) => ({
       key: `transfer-${index}`,
       at: new Date(transfer.transferredAt),
       type: "STORE TRANSFER",
