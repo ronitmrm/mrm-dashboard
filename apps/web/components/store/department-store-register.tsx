@@ -9,6 +9,7 @@ import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRo
 import { DepartmentStoreForms, type DepartmentStoreAction } from "@/components/store/department-store-forms"
 import { DepartmentRepairCompletion } from "@/components/store/department-repair-completion"
 import { StoreLocationCsvControls } from "@/components/store/store-location-csv-controls"
+import { StoreVendorCsvControls } from "@/components/store/store-vendor-csv-controls"
 import { TableExcelDownloadButton } from "@/components/table-excel-download-button"
 import { MetricSummary, PageHeader } from "@/components/ui/golden-patterns"
 import { formatIstDateTime } from "@/lib/date-time"
@@ -140,11 +141,7 @@ export function DepartmentStoreRegister({ action, basePath, canRepair, canWrite,
             </form>
               {(selectMode !== "use" || availableConsumables.length > 0) ?
                 <Button form={selectionFormId} size="sm" type="submit">Continue with selected items</Button> : null}
-              {selectMode === "vendor" ? <Button asChild size="sm" variant="outline">
-                <Link href={`/department-store/vendor?store=${encodeURIComponent(store.code)}`}>
-                  Upload a CSV list instead
-                </Link>
-              </Button> : null}
+              {selectMode === "vendor" ? <StoreVendorCsvControls storeCode={store.code} /> : null}
               <Button asChild size="sm" variant="ghost"><Link href={basePath}>Cancel selection</Link></Button>
             </> : null}
           </div> : null}

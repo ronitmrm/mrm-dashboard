@@ -31,6 +31,7 @@ import { TableExcelDownloadButton } from "@/components/table-excel-download-butt
 import { StorePurchaseOrderForm } from "@/components/store/store-purchase-order-form"
 import { StoreStockLossForm } from "@/components/store/store-stock-loss-form"
 import { StoreLocationCsvControls } from "@/components/store/store-location-csv-controls"
+import { StoreVendorCsvControls } from "@/components/store/store-vendor-csv-controls"
 import {
   listGrantedCapabilities,
   requireCapability,
@@ -308,13 +309,7 @@ export default async function StoreStockPage({
                   <Link href="/store/stock?mode=adjust">Record Unit ID loss</Link>
                 </Button>
               ) : null}
-              {mode === "vendor" ? (
-                <Button asChild variant="outline">
-                  <Link href="/department-store/vendor?store=MAIN">
-                    Upload a CSV list instead
-                  </Link>
-                </Button>
-              ) : null}
+              {mode === "vendor" ? <StoreVendorCsvControls storeCode="MAIN" /> : null}
               {mode !== "view" ? (
                 <Button asChild variant="ghost">
                   <Link href="/store/stock">
