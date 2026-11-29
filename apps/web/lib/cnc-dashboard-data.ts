@@ -18,10 +18,10 @@ import {
 } from "./cnc-dashboard"
 import { formatIstDateTime, istDateValue } from "./date-time"
 import {
+  calendarShiftWindows,
   shiftLabel,
   shiftsOf,
   shiftWindow,
-  shiftWindows,
   unitShifts,
 } from "./dashboard-units"
 
@@ -108,20 +108,6 @@ function topRows(groups: Map<string, number>, limit = 8) {
 }
 
 const hourMs = 3_600_000
-
-/** Elapsed hours of the selected shifts of one unit, up to now. */
-function elapsedShiftHours(
-  floor: ProductionFloorCode,
-  filters: CncDashboardFilters,
-  now: number
-) {
-  return (
-    shiftWindows(floor, filters).reduce(
-      (total, [start, end]) => total + Math.max(0, Math.min(end, now) - start),
-      0
-    ) / hourMs
-  )
-}
 
 function coveredHours(intervals: [number, number][]) {
   let end = 0
@@ -530,35 +516,58 @@ export async function loadCncSessionDashboard(
       if (rows.length < limit) break
     }
 
-    // Elapsed hours and configured breaks differ per unit's shift pattern.
-    const hoursByFloor = new Map(
-      floors.map((floor) => [floor, elapsedShiftHours(floor, filters, now)])
-    )
-    const breaksByFloor = new Map(
-      breakSchedules.map(({ floor, schedule }) => [
-        floor,
-        shiftWindows(floor, filters).flatMap(([start, end]) =>
-          start < now
-            ? productionBreakIntervals(schedule.breaks, {
-                startedAt: new Date(start),
-                endedAt: new Date(Math.min(end, now)),
-              }).map(
-                ({ startedAt, endedAt }): [number, number] => [
+    // Elapsed shift windows (with configured breaks) per unit's shift pattern.
+    // Windows the Planning Calendar closes (weekly off Friday, holidays) count
+    // only for a machine that recorded a session in them.
+    const calendar = showFleet
+      ? await createShiftIdleOperatorRepository({ pool }).readCalendar(
+          organizationId,
+          from,
+          to
+        )
+      : []
+    const windowsByFloor = new Map(
+      floors.map((floor) => {
+        const schedule = breakSchedules.find(
+          (entry) => entry.floor === floor
+        )?.schedule
+        const windows = calendarShiftWindows(floor, filters, calendar)
+          .filter(({ window: [start] }) => start < now)
+          .map(({ window: [start, end], closed }) => {
+            const until = Math.min(end, now)
+            const breaks = schedule
+              ? productionBreakIntervals(schedule.breaks, {
+                  startedAt: new Date(start),
+                  endedAt: new Date(until),
+                }).map(({ startedAt, endedAt }): [number, number] => [
                   startedAt.getTime(),
                   endedAt.getTime(),
-                ]
-              )
-            : []
-        ),
-      ])
+                ])
+              : []
+            return { start, end: until, closed, breaks }
+          })
+        return [floor, windows]
+      })
     )
-    const fleetRows = [...coverage].map(([machine, evidence]) => ({
-      machine,
-      ...evidence,
-      hours: coveredHours(evidence.intervals),
-      elapsed: hoursByFloor.get(evidence.floor) ?? 0,
-      breaks: breaksByFloor.get(evidence.floor) ?? [],
-    }))
+    const fleetRows = [...coverage].map(([machine, evidence]) => {
+      const windows = (windowsByFloor.get(evidence.floor) ?? []).filter(
+        ({ start, end, closed }) =>
+          !closed ||
+          evidence.intervals.some(
+            ([sessionStart, sessionEnd]) =>
+              sessionStart < end && sessionEnd > start
+          )
+      )
+      return {
+        machine,
+        ...evidence,
+        hours: coveredHours(evidence.intervals),
+        elapsed:
+          windows.reduce((sum, { start, end }) => sum + end - start, 0) /
+          hourMs,
+        breaks: windows.flatMap(({ breaks }) => breaks),
+      }
+    })
     const fleetHours = fleetRows.reduce((sum, row) => sum + row.elapsed, 0)
     const timeRows = fleetRows.map(
       ({ machine, intervals, stops, elapsed, breaks }) => {

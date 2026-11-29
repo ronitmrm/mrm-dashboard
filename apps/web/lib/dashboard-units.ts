@@ -1,3 +1,4 @@
+import { isPlanningShiftClosed } from "@workspace/db/planning-rules"
 import {
   productionFloors,
   type ProductionFloorCode,
@@ -69,15 +70,32 @@ function dates(from: string, to: string) {
   return days
 }
 
-/** Every selected shift window of a unit between two production dates. */
-export function shiftWindows(
-  floor: ProductionFloorCode,
-  filters: { from: string; to: string; shift: "all" | DashboardShift }
-) {
+type ShiftFilters = { from: string; to: string; shift: "all" | DashboardShift }
+
+function selectedShifts(floor: ProductionFloorCode, filters: ShiftFilters) {
   const shifts = unitShifts(floor).filter(
     (shift) => filters.shift === "all" || filters.shift === shift
   )
   return dates(filters.from, filters.to).flatMap((date) =>
-    shifts.map((shift) => shiftWindow(floor, date, shift))
+    shifts.map((shift) => ({ date, shift }))
   )
+}
+
+/** Every selected shift window of a unit between two production dates. */
+export function shiftWindows(floor: ProductionFloorCode, filters: ShiftFilters) {
+  return selectedShifts(floor, filters).map(({ date, shift }) =>
+    shiftWindow(floor, date, shift)
+  )
+}
+
+/** Selected shift windows, flagged when the Planning Calendar closes them (weekly off Friday, holidays). */
+export function calendarShiftWindows(
+  floor: ProductionFloorCode,
+  filters: ShiftFilters,
+  calendar: Record<string, unknown>[]
+) {
+  return selectedShifts(floor, filters).map(({ date, shift }) => ({
+    window: shiftWindow(floor, date, shift),
+    closed: isPlanningShiftClosed(calendar, floor, date, shift),
+  }))
 }
