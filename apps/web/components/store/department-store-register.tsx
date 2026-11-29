@@ -3,7 +3,7 @@ import { ArrowRightLeft, Boxes, Wrench } from "lucide-react"
 import { createDepartmentStoreRepository, createStoreRepository } from "@workspace/db"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
-import { CardContent, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
+import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 
 import { DepartmentStoreForms, type DepartmentStoreAction } from "@/components/store/department-store-forms"
@@ -94,50 +94,54 @@ export function DepartmentStoreRegister({ action, basePath, canRepair, canWrite,
         stores={stores} today={today} vendors={vendors} /> : null}
       <SectionCard>
         <CardHeader className="gap-3">
-          <CardTitle>Stock Register</CardTitle>
-          {store.kind === "PRODUCTION" ? <p className="text-sm text-muted-foreground">
-            Set a storage location for units assigned here. Their Responsible Store controls movements and return.
-          </p> : null}
-          {canWrite ? <div className="flex flex-wrap gap-2">
-            <StoreActionMenu label="Transfer" items={[
-              { href: `${basePath}?action=quantity`, label: "Consumable stock" },
-              { href: `${basePath}?action=accountability`, label: "Unit ID responsibility" },
-            ]} />
-            <Button asChild size="sm" variant="outline"><Link href={`${basePath}?action=physical`}>Set storage location</Link></Button>
-            {consumables.length ? <StoreActionMenu active={selectMode === "use"} label="Record use" items={[
-              { href: `${basePath}?action=consume-single`, label: "One item" },
-              { href: `${basePath}?select=use`, label: "Several items (tick them in the list)" },
-            ]} /> : null}
-            <Button asChild size="sm" variant="outline"><Link href={`${basePath}?action=adjust`}>Record Unit ID loss</Link></Button>
-            {isQuality ? ([
-              ["gauge-create", "Combine gauges"], ["gauge-move", "Move gauge set"],
-              ["gauge-replace", "Replace gauge"], ["gauge-disband", "Disband set"],
-            ] as const).map(([key, label]) => <Button asChild key={key} size="sm" variant="outline">
-              <Link href={`${basePath}?action=${key}`}>{label}</Link>
-            </Button>) : null}
-            {accountableAssets.length ? <StoreActionMenu active={selectMode === "vendor"} label="Vendor" items={[
-              { href: `${basePath}?select=vendor`, label: "Send to Vendor" },
-              { href: `/department-store/vendor?store=${encodeURIComponent(store.code)}&direction=return`, label: "Receive from Vendor" },
-            ]} /> : null}
-            {action ? <Button asChild size="sm" variant="ghost"><Link href={basePath}>Close form</Link></Button> : null}
-            {canRepair && accountableAssets.length ? <>
-              <Button asChild size="sm" variant={selectMode === "repair" ? "default" : "outline"}>
-                <Link href={`${basePath}?select=repair`}>Make Repair PO</Link>
-              </Button>
-              <Button asChild size="sm" variant={selectMode === "calibration" ? "default" : "outline"}>
-                <Link href={`${basePath}?select=calibration`}>Calibration service</Link>
-              </Button>
-            </> : null}
-            {selectMode ? <><form action={selectionAction} id={selectionFormId} method="get">
-              <input name={selectMode === "use" ? "action" : "store"} type="hidden"
-                value={selectMode === "use" ? "consume" : store.code} />
-            </form>
-              {(selectMode !== "use" || availableConsumables.length > 0) ?
-                <Button form={selectionFormId} size="sm" type="submit">Continue with selected items</Button> : null}
-              {selectMode === "vendor" ? <StoreVendorCsvControls storeCode={store.code} /> : null}
-              <Button asChild size="sm" variant="ghost"><Link href={basePath}>Cancel selection</Link></Button>
-            </> : null}
-          </div> : null}
+          <div className="flex flex-wrap items-start justify-between gap-3 xl:flex-nowrap">
+            <div className="min-w-0 flex-1">
+              <CardTitle>Stock Register</CardTitle>
+              {store.kind === "PRODUCTION" ? <CardDescription>
+                Set a storage location for units assigned here. Their Responsible Store controls movements and return.
+              </CardDescription> : null}
+            </div>
+            {canWrite ? <div className="flex flex-wrap justify-end gap-2">
+              <StoreActionMenu label="Transfer" size="default" items={[
+                { href: `${basePath}?action=quantity`, label: "Consumable stock" },
+                { href: `${basePath}?action=accountability`, label: "Unit ID responsibility" },
+              ]} />
+              <Button asChild variant="outline"><Link href={`${basePath}?action=physical`}>Set storage location</Link></Button>
+              {consumables.length ? <StoreActionMenu active={selectMode === "use"} label="Record use" size="default" items={[
+                { href: `${basePath}?action=consume-single`, label: "One item" },
+                { href: `${basePath}?select=use`, label: "Several items (tick them in the list)" },
+              ]} /> : null}
+              <Button asChild variant="outline"><Link href={`${basePath}?action=adjust`}>Record Unit ID loss</Link></Button>
+              {isQuality ? ([
+                ["gauge-create", "Combine gauges"], ["gauge-move", "Move gauge set"],
+                ["gauge-replace", "Replace gauge"], ["gauge-disband", "Disband set"],
+              ] as const).map(([key, label]) => <Button asChild key={key} variant="outline">
+                <Link href={`${basePath}?action=${key}`}>{label}</Link>
+              </Button>) : null}
+              {accountableAssets.length ? <StoreActionMenu active={selectMode === "vendor"} label="Vendor" size="default" items={[
+                { href: `${basePath}?select=vendor`, label: "Send to Vendor" },
+                { href: `/department-store/vendor?store=${encodeURIComponent(store.code)}&direction=return`, label: "Receive from Vendor" },
+              ]} /> : null}
+              {action ? <Button asChild variant="ghost"><Link href={basePath}>Close form</Link></Button> : null}
+              {canRepair && accountableAssets.length ? <>
+                <Button asChild variant={selectMode === "repair" ? "default" : "outline"}>
+                  <Link href={`${basePath}?select=repair`}>Make Repair PO</Link>
+                </Button>
+                <Button asChild variant={selectMode === "calibration" ? "default" : "outline"}>
+                  <Link href={`${basePath}?select=calibration`}>Calibration service</Link>
+                </Button>
+              </> : null}
+              {selectMode ? <><form action={selectionAction} id={selectionFormId} method="get">
+                <input name={selectMode === "use" ? "action" : "store"} type="hidden"
+                  value={selectMode === "use" ? "consume" : store.code} />
+              </form>
+                {(selectMode !== "use" || availableConsumables.length > 0) ?
+                  <Button form={selectionFormId} type="submit">Continue with selected items</Button> : null}
+                {selectMode === "vendor" ? <StoreVendorCsvControls storeCode={store.code} /> : null}
+                <Button asChild variant="ghost"><Link href={basePath}>Cancel selection</Link></Button>
+              </> : null}
+            </div> : null}
+          </div>
           {selectMode === "use" && !availableConsumables.length ? <p className="text-sm text-muted-foreground">
             No consumables are available in {store.name}. Company on-hand is stock across all Stores;
             Arrange a transfer into this Store before recording use.
@@ -145,6 +149,8 @@ export function DepartmentStoreRegister({ action, basePath, canRepair, canWrite,
         </CardHeader>
         <CardContent className="min-w-0">
           <OperationalTable
+            fitViewport
+            containerClassName="[--table-viewport-bottom:3.5rem]"
             id="department-store-stock"
             filterStorageKey={`department-store-stock-${store.code}`}
             filteredSelection={selectMode ? { checkboxName: selectingAssets ? "asset_code" : "item_type_id" } : undefined}
