@@ -2,7 +2,7 @@ import { notFound } from "next/navigation"
 import { productionFloors } from "@workspace/db/production-floors"
 
 import { departmentStoreCapability, departmentStoreHref } from "@/lib/auth/department-store-capabilities"
-import { departmentStoreAction, renderDepartmentStoreWorkspace } from "@/lib/department-store-workspace"
+import { departmentStoreAction, departmentStoreSelectMode, renderDepartmentStoreWorkspace } from "@/lib/department-store-workspace"
 
 export default async function ProductionStorePage({
   params,
@@ -22,8 +22,7 @@ export default async function ProductionStorePage({
     saved: query.saved === "1",
     selectedItemIds: Array.isArray(query.item_type_id) ? query.item_type_id
       : query.item_type_id ? [query.item_type_id] : [],
-    selectMode: query.select === "use" || query.select === "repair" || query.select === "calibration"
-      ? query.select : undefined,
+    selectMode: departmentStoreSelectMode(query.select),
     storeCode: floor.code,
     writeCapability: departmentStoreCapability(floor.code, "write"),
   })

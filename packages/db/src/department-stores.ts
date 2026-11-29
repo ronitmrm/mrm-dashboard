@@ -1870,6 +1870,74 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
       })
     },
 
+    /**
+     * Sends Unit IDs to job-work vendors, or receives them back into the
+     * Store when `vendorCode` is null. All rows save together or none do.
+     */
+    async moveAssetsWithVendors(input: MutationIdentity & {
+      rows: Array<{
+        assetCode: string
+        remark?: string | null
+        rowNumber?: number
+        vendorCode: string | null
+      }>
+      storeCode: string
+    }) {
+      if (!input.rows.length || input.rows.length > 500) {
+        throw new Error("Choose 1 to 500 Unit IDs at a time.")
+      }
+      const codes = input.rows.map((row) => requiredText(row.assetCode, "Unit ID").toLowerCase())
+      if (new Set(codes).size !== codes.length) {
+        throw new Error("Each Unit ID can appear only once.")
+      }
+      return withTransaction(pool, async (client) => {
+        await lockToolingAllocation(client, input.organizationId)
+        const store = await findStore(client, input.organizationId, input.storeCode)
+        const [vendors, holders] = await Promise.all([
+          client.query<{ code: string; id: string }>(
+            `SELECT id, code FROM store.vendors WHERE organization_id = $1 AND active`,
+            [input.organizationId]
+          ),
+          client.query<{ assetCode: string; holderType: string }>(
+            `SELECT asset_code AS "assetCode", current_holder_type AS "holderType"
+             FROM store.assets
+             WHERE organization_id = $1 AND lower(asset_code) = ANY($2::text[])`,
+            [input.organizationId, codes]
+          ),
+        ])
+        const vendorIdByCode = new Map(vendors.rows.map((vendor) => [vendor.code.toLowerCase(), vendor.id]))
+        const holderByCode = new Map(holders.rows.map((asset) => [asset.assetCode.toLowerCase(), asset.holderType]))
+        for (const [index, row] of input.rows.entries()) {
+          try {
+            const vendorCode = row.vendorCode?.trim() || null
+            const vendorId = vendorCode ? vendorIdByCode.get(vendorCode.toLowerCase()) : null
+            if (vendorCode && !vendorId) {
+              throw new Error(`Vendor ${vendorCode} is not in the Vendor master.`)
+            }
+            if (!vendorId && holderByCode.get(codes[index]!) !== "VENDOR") {
+              throw new Error("This Unit ID is not with a vendor.")
+            }
+            await moveOwnedAsset(client, {
+              actorUserId: input.actorUserId,
+              assetCode: row.assetCode,
+              holderReference: vendorId ?? store.defaultLocationId,
+              holderType: vendorId ? "VENDOR" : "STORE",
+              movedBy: input.movedBy,
+              organizationId: input.organizationId,
+              remark: row.remark?.trim() || input.remark,
+              store,
+              vendorId,
+            })
+          } catch (error) {
+            const place = row.rowNumber ? `Row ${row.rowNumber} (${row.assetCode})` : row.assetCode
+            throw new Error(`${place}: ${error instanceof Error ? error.message : "Could not be moved."}`)
+          }
+        }
+        await queueDashboardRefresh(client, input.organizationId)
+        return { moved: input.rows.length }
+      })
+    },
+
     async createGaugeSet(input: {
       actorUserId?: string | null
       assetCodes: [string, string]
