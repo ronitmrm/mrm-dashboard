@@ -221,7 +221,7 @@ export default async function RenewalRequestPage({
         <SectionCard>
           <CardHeader>
             <CardTitle>Complete with vendor bill</CardTitle>
-            <CardDescription>One cost and one bill for the whole renewal. It is added to the Unit ID's Service History.</CardDescription>
+            <CardDescription>One cost and one bill for the whole renewal. It is added to the Unit ID&apos;s Service History.</CardDescription>
           </CardHeader>
           <CardContent>
             <form action={completeRenewalAction} className="grid gap-4">

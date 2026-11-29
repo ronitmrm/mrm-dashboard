@@ -3729,6 +3729,9 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       options: { originStoreId?: string; repairOnly?: boolean } = {}
     ) {
       const result = await pool.query<{
+        assetCategory: string | null
+        assetName: string | null
+        assetSubcategory: string | null
         calibrationVisitId: string | null
         id: string
         itemName: string
@@ -3737,7 +3740,6 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         orderType: "GOODS" | "REPAIR"
         orderedQuantity: string
         orderNumber: string
-        orderTotal: string
         originStoreCode: string | null
         originStoreName: string | null
         purchaseOrderId: string
@@ -3791,12 +3793,9 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
               line.unit_price,
               repair_item.service_price
             )::text AS "unitPrice",
-            CASE WHEN purchase_order.order_type = 'REPAIR'
-              THEN sum(repair_item.service_price)
-                OVER (PARTITION BY purchase_order.id)::text
-              ELSE trim_scale(sum(line.ordered_quantity * line.unit_price)
-                OVER (PARTITION BY purchase_order.id))::text
-            END AS "orderTotal",
+            COALESCE(item.asset_category, repair_type.asset_category) AS "assetCategory",
+            COALESCE(item.asset_subcategory, repair_type.asset_subcategory) AS "assetSubcategory",
+            COALESCE(item.asset_name, repair_type.asset_name) AS "assetName",
             CASE WHEN purchase_order.order_type = 'REPAIR'
               THEN repair_item.status ELSE purchase_order.status END AS status
           FROM store.purchase_orders purchase_order
@@ -3817,6 +3816,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             ON repair_item.purchase_order_id = purchase_order.id
           LEFT JOIN store.assets repair_asset
             ON repair_asset.id = repair_item.asset_id
+          LEFT JOIN store.item_types repair_type
+            ON repair_type.id = repair_asset.item_type_id
           WHERE purchase_order.organization_id = $1
             AND purchase_order.issuance_state = 'issued'
             AND ($2::boolean = false OR

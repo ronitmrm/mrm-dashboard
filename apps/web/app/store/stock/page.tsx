@@ -27,9 +27,9 @@ import {
 
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { MetricSummary, PageHeader } from "@/components/ui/golden-patterns"
-import { TableExcelDownloadButton } from "@/components/table-excel-download-button"
 import { StorePurchaseOrderForm } from "@/components/store/store-purchase-order-form"
 import { StoreStockLossForm } from "@/components/store/store-stock-loss-form"
+import { StoreActionMenu } from "@/components/store/store-action-menu"
 import { StoreLocationCsvControls } from "@/components/store/store-location-csv-controls"
 import { StoreVendorCsvControls } from "@/components/store/store-vendor-csv-controls"
 import { AssetHistoryCsvControls } from "@/components/store/asset-history-csv-controls"
@@ -154,8 +154,6 @@ export default async function StoreStockPage({
       <PageHeader
         title="Stock"
         actions={<>
-          <TableExcelDownloadButton
-            fileName={`main-store-stock-${today}.xlsx`} tableId="main-store-stock" />
           {mode === "view" ? <StoreLocationCsvControls
             canEdit={storeActions.has("store.asset_movement.write")}
             storeCode="MAIN" /> : null}
@@ -296,14 +294,12 @@ export default async function StoreStockPage({
                   <Link href="/store/stock?mode=transfer">Transfer responsibility</Link>
                 </Button>
               ) : null}
-              {storeActions.has("store.asset_movement.write") ? (<>
-                <Button asChild variant={mode === "vendor" ? "default" : "outline"}>
-                  <Link href="/store/stock?mode=vendor">Send to Vendor</Link>
-                </Button>
-                <Button asChild variant="outline">
-                  <Link href="/department-store/vendor?store=MAIN&direction=return">Receive from Vendor</Link>
-                </Button>
-              </>) : null}
+              {storeActions.has("store.asset_movement.write") ? (
+                <StoreActionMenu active={mode === "vendor"} label="Vendor" size="default" items={[
+                  { href: "/store/stock?mode=vendor", label: "Send to Vendor" },
+                  { href: "/department-store/vendor?store=MAIN&direction=return", label: "Receive from Vendor" },
+                ]} />
+              ) : null}
               {storeActions.has("store.asset_movement.write") ? (
                 <Button
                   asChild

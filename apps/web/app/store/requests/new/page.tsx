@@ -11,7 +11,6 @@ import {
 } from "@workspace/ui/components/card"
 import { Field, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
-import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
 import {
  OperationalTable,
   TableBody,
@@ -78,7 +77,6 @@ export default async function NewStoreRequestPage({
     ])
     const itemById = new Map(items.map((item) => [item.id, item]))
     return {
-      allItems: items,
       items: selectedIds.flatMap((id) => {
         const item = itemById.get(id)
         return item ? [item] : []
@@ -117,7 +115,11 @@ export default async function NewStoreRequestPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="New Store Request" />
+      <PageHeader
+        title="New Store Request"
+        description="To request items, tick them on the Stock page and click Request Items."
+        actions={<Button asChild size="sm" variant="outline"><Link href="/store/stock">Go to Stock</Link></Button>}
+      />
 
       {params.saved ? (
         <SectionCard role="status">
@@ -127,31 +129,7 @@ export default async function NewStoreRequestPage({
         </SectionCard>
       ) : null}
 
-      {!data.items.length ? (
- <SectionCard>
-          <CardHeader>
-            <CardTitle>Choose an Asset Code</CardTitle>
-            <CardDescription>
-              Select an item to request from Main Store.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form className="flex max-w-lg flex-wrap gap-3" method="get">
-              <input name="fulfillmentKind" type="hidden" value={initialKind} />
-              <input name="storeCode" type="hidden" value={initialStoreCode} />
-              <NativeSelect aria-label="Asset Code" name="itemTypeId" required>
-                <NativeSelectOption value="">Select Asset Code</NativeSelectOption>
-                {data.allItems.map((item) => (
-                  <NativeSelectOption key={item.id} value={item.id}>
-                    {item.typeCode} — {item.assetName} · {item.makeModel}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-              <Button type="submit">Continue</Button>
-            </form>
-          </CardContent>
- </SectionCard>
-      ) : (
+      {data.items.length ? (
  <SectionCard>
           <CardHeader>
             <CardTitle>Request Details</CardTitle>
@@ -209,14 +187,14 @@ export default async function NewStoreRequestPage({
                   Release Request to Store
                 </Button>
                 <Button asChild variant="outline">
-                  <Link href="/store/requests/new">Choose another item</Link>
+                  <Link href="/store/stock">Choose other items</Link>
                 </Button>
               </div>
             </form>
             </StoreRequestKindProvider>
           </CardContent>
  </SectionCard>
-      )}
+      ) : null}
 
       <SectionCard>
         <CardHeader>
