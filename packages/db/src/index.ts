@@ -158,6 +158,10 @@ export {
 } from "./store"
 export { storeUnitId } from "./store-item-codes"
 export {
+  assetHistoryBatchLimit,
+  type AssetHistoryRow,
+} from "./store-asset-history-batch"
+export {
   createEmployeeDataRepository,
   employeePersonalFields,
   employeeTermFields,

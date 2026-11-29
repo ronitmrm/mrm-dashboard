@@ -4,6 +4,7 @@ import { withMasterSaveFeedback } from "@/lib/master-save-feedback"
 import { withCsvImportTransaction } from "@/lib/csv-import-transaction"
 import { readMasterCsv } from "@/lib/master-data-csv"
 import { existingStockCsvInputs } from "@/lib/store/existing-stock-csv"
+import { assetHistoryCsvRows } from "@/lib/store/asset-history-csv"
 
 import { createHash } from "node:crypto"
 
@@ -1057,6 +1058,36 @@ export async function importExistingStoreStockCsvAction(formData: FormData) {
   }
   revalidateStore()
   revalidatePath("/masters/store/existing-stock")
+}
+
+export async function importAssetHistoryCsvAction(formData: FormData) {
+  const checkOnly = formData.get("check_only") === "1"
+  try {
+    const result = await withStore(
+      "store.asset_maintenance.write",
+      async (repository, actorUserId, organizationId, _email, recordedBy) => {
+        const file = formData.get("master_csv_file")
+        if (file instanceof File && file.size > 2 * 1024 * 1024)
+          throw new Error("CSV must be smaller than 2 MB.")
+        const rows = assetHistoryCsvRows(
+          await readMasterCsv(file, "Asset History CSV")
+        )
+        return repository.recordAssetHistoryBatch(
+          { organizationId, actorUserId, recordedBy, rows },
+          { checkOnly }
+        )
+      }
+    )
+    const summary = `${result.purchaseDates} purchase dates (${result.purchaseDatesChanged} changed), ${result.renewalsAdded} new renewals, ${result.renewalsAlreadySaved} renewals already saved.`
+    if (checkOnly)
+      return { message: `File is OK. Uploading it will save: ${summary} Nothing was saved yet.` }
+    revalidateStore()
+    return { message: `Saved: ${summary}` }
+  } catch (error) {
+    unstable_rethrow(error)
+    const message = error instanceof Error ? error.message : "CSV import failed."
+    return { error: `${message.replace(" No rows were imported.", "")} Nothing was saved.` }
+  }
 }
 
 export async function recordExistingStoreStockAction(_state: { error: string | null }, formData: FormData): Promise<{ error: string | null }> {
