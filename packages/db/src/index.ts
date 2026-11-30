@@ -212,6 +212,7 @@ export {
   type OfferLetterDetails,
   type PreparedEmploymentLetter,
   type RelievingLetterDetails,
+  type IncrementLetterDetails,
 } from "./recruitment-employment-letters"
 export {
   createRecruitmentEmploymentLetterRepository,

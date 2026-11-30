@@ -717,14 +717,30 @@ export async function generateEmploymentLetterAction(formData: FormData) {
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
     const context = { actorUserId: session.user.id, organizationId }
+    const letterType = value(formData, "letter_type")
     const type =
-      value(formData, "letter_type") === "experience"
-        ? "experience"
+      letterType === "experience" || letterType === "increment"
+        ? letterType
         : "appointment"
     const issuedOn = value(formData, "letter_issued_on")
     const postId = value(formData, "post_id")
     const record =
-      type === "appointment"
+      type === "increment"
+        ? await repository.issue({
+            ...context,
+            details: {
+              currentGrossMonthlySalary: Number(value(formData, "current_gross_monthly_salary")),
+              effectiveYear: Number(value(formData, "increment_year")),
+              postalAddress: value(formData, "postal_address"),
+              revisedGrossMonthlySalary: Number(value(formData, "revised_gross_monthly_salary")),
+              signatoryDesignation: value(formData, "letter_signatory_designation"),
+              signatoryName: value(formData, "letter_signatory_name"),
+            },
+            issuedOn,
+            postId,
+            type,
+          })
+        : type === "appointment"
         ? await repository.issue({
             ...context,
             details: appointmentLetterDetails(formData),
@@ -761,7 +777,7 @@ export async function generateEmploymentLetterAction(formData: FormData) {
           })
     await storeEmploymentLetter(repository, record, context)
     outcome = {
-      success: `${type === "appointment" ? "Appointment" : "Experience"} Letter generated.`,
+      success: `${type[0]!.toUpperCase()}${type.slice(1)} Letter generated.`,
     }
   } catch (error) {
     outcome = {

@@ -353,6 +353,11 @@ with exit type Probation Not Confirmed, so the post frees up after that day. A
 Relieving Letter (RL reference) is generated in the same step from the joined
 assignment and its probation end date; the reason is not printed. The record moves
 to the Completion Log, where the letter can be viewed or retried if generation failed.
+An Increment Letter (IL reference) confirms a current employee's annual salary
+increment for anyone who needs written proof. Increments only happen in April, so
+HR picks the year and the letter states the current and new gross monthly salary
+from 1 April of that year, in the Appointment Letter's single-page format. HR can
+generate it from the Employee Master any number of times; each one gets a new reference.
 During a probation review, HR can choose Extend Probation, enter a later end
 date and a required review comment, then save the extension. Probation stays
 pending until completion. Each extension retains the previous end date, new end

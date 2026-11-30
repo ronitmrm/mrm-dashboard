@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg"
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 
 import {
   prepareEmploymentLetter,
@@ -9,6 +9,7 @@ import {
   type ExperienceLetterDetails,
   type OfferLetterDetails,
   type RelievingLetterDetails,
+  type IncrementLetterDetails,
   type PreparedEmploymentLetter,
 } from "./recruitment-employment-letters"
 import {
@@ -229,6 +230,12 @@ export type IssueEmploymentLetterInput =
       issuedOn: string
       postId: string
       type: "relieving"
+    })
+  | (Context & {
+      details: IncrementLetterDetails
+      issuedOn: string
+      postId: string
+      type: "increment"
     })
 
 export type PreparedEmploymentLetterRecord = {
@@ -747,7 +754,8 @@ export function createRecruitmentEmploymentLetterRepository(
             )
           }
           postId = input.postId
-          sourceId = `${input.organizationId}:${input.type}:${row.employee_code.toLowerCase()}`
+          // An employee can receive many Increment Letters (one per April, or a corrected reissue).
+          sourceId = `${input.organizationId}:${input.type}:${row.employee_code.toLowerCase()}${input.type === "increment" ? `:${randomUUID()}` : ""}`
           const currentReference = await existingReference(client, sourceId)
           const combinedIdentity =
             input.type === "appointment"
@@ -795,6 +803,8 @@ export function createRecruitmentEmploymentLetterRepository(
               },
               type: "relieving",
             }
+          } else if (input.type === "increment") {
+            request = { ...common, details: input.details, type: "increment" }
           } else {
             request =
               input.type === "appointment"
