@@ -76,6 +76,69 @@ function text(value: string | null | undefined, label: string) {
   return trimmed
 }
 
+/** Validates points and works out their limits, the same way Quality Parameter checks do. */
+function planRenewalPoints(input: RenewalPointInput[]) {
+  if (input.length > 50) throw new Error("Use at most 50 measurement points.")
+  const points = input.map((point, index) => {
+    const label = `Parameter ${index + 1}`
+    const plan = (() => {
+      try {
+        return qualityParameterValuePlan(point)
+      } catch (error) {
+        throw new Error(`${label}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    })()
+    return {
+      sequence: index + 1,
+      name: requiredText(point.name, `${label}: choose a Parameter, or clear that row`),
+      specification: point.specification.trim(),
+      instrument: point.instrument.trim(),
+      tolerance_plus: point.tolerancePlus.trim(),
+      tolerance_minus: point.toleranceMinus.trim(),
+      input_type: plan.inputType,
+      remark: point.remark.trim(),
+      lower_limit: plan.inputType === "number" ? plan.lowerLimit ?? null : null,
+      upper_limit: plan.inputType === "number" ? plan.upperLimit ?? null : null,
+    }
+  })
+  const keys = points.map((point) => `${point.name}|${point.specification}`.toLowerCase())
+  if (new Set(keys).size !== keys.length)
+    throw new Error("The same parameter and specification cannot be repeated.")
+  return points
+}
+
+async function replaceRenewalPoints(
+  client: PoolClient,
+  actor: Actor,
+  itemTypeId: string,
+  points: ReturnType<typeof planRenewalPoints>
+) {
+  await client.query(
+    `DELETE FROM store.item_type_renewal_points
+     WHERE organization_id = $1 AND item_type_id = $2`,
+    [actor.organizationId, itemTypeId]
+  )
+  await client.query(
+    `INSERT INTO store.item_type_renewal_points (organization_id, item_type_id,
+       sequence, name, specification, instrument, tolerance_plus, tolerance_minus,
+       input_type, remark, lower_limit, upper_limit, created_by_user_id)
+     SELECT $1, $2, point.sequence, point.name, point.specification,
+       point.instrument, point.tolerance_plus, point.tolerance_minus,
+       point.input_type, point.remark, point.lower_limit, point.upper_limit, $4
+     FROM jsonb_to_recordset($3::jsonb) AS point(sequence integer, name text,
+       specification text, instrument text, tolerance_plus text,
+       tolerance_minus text, input_type text, remark text,
+       lower_limit numeric, upper_limit numeric)`,
+    [actor.organizationId, itemTypeId, JSON.stringify(points), actor.actorUserId]
+  )
+}
+
+function requiredText(value: string, message: string) {
+  const trimmed = value.trim()
+  if (!trimmed) throw new Error(`${message}.`)
+  return trimmed
+}
+
 function decimal(value: string, label: string) {
   const parsed = Number(value.trim())
   if (!value.trim() || !Number.isFinite(parsed))
@@ -199,33 +262,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
     async saveRenewalPoints(
       input: Actor & { itemTypeId: string; points: RenewalPointInput[] }
     ) {
-      if (input.points.length > 50)
-        throw new Error("Use at most 50 measurement points.")
-      const points = input.points.map((point, index) => {
-        const label = `Parameter ${index + 1}`
-        const plan = (() => {
-          try {
-            return qualityParameterValuePlan(point)
-          } catch (error) {
-            throw new Error(`${label}: ${error instanceof Error ? error.message : String(error)}`)
-          }
-        })()
-        return {
-          sequence: index + 1,
-          name: text(point.name, `${label} name`),
-          specification: point.specification.trim(),
-          instrument: point.instrument.trim(),
-          tolerance_plus: point.tolerancePlus.trim(),
-          tolerance_minus: point.toleranceMinus.trim(),
-          input_type: plan.inputType,
-          remark: point.remark.trim(),
-          lower_limit: plan.inputType === "number" ? plan.lowerLimit ?? null : null,
-          upper_limit: plan.inputType === "number" ? plan.upperLimit ?? null : null,
-        }
-      })
-      const keys = points.map((point) => `${point.name}|${point.specification}`.toLowerCase())
-      if (new Set(keys).size !== keys.length)
-        throw new Error("The same parameter and specification cannot be repeated.")
+      const points = planRenewalPoints(input.points)
       return withTransaction(pool, async (client) => {
         const item = await client.query(
           `SELECT 1 FROM store.item_types
@@ -233,25 +270,54 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
           [input.organizationId, input.itemTypeId]
         )
         if (!item.rows[0]) throw new Error("Asset Code was not found.")
-        await client.query(
-          `DELETE FROM store.item_type_renewal_points
-           WHERE organization_id = $1 AND item_type_id = $2`,
-          [input.organizationId, input.itemTypeId]
-        )
-        await client.query(
-          `INSERT INTO store.item_type_renewal_points (organization_id, item_type_id,
-             sequence, name, specification, instrument, tolerance_plus, tolerance_minus,
-             input_type, remark, lower_limit, upper_limit, created_by_user_id)
-           SELECT $1, $2, point.sequence, point.name, point.specification,
-             point.instrument, point.tolerance_plus, point.tolerance_minus,
-             point.input_type, point.remark, point.lower_limit, point.upper_limit, $4
-           FROM jsonb_to_recordset($3::jsonb) AS point(sequence integer, name text,
-             specification text, instrument text, tolerance_plus text,
-             tolerance_minus text, input_type text, remark text,
-             lower_limit numeric, upper_limit numeric)`,
-          [input.organizationId, input.itemTypeId, JSON.stringify(points), input.actorUserId]
-        )
+        await replaceRenewalPoints(client, input, input.itemTypeId, points)
         return { saved: points.length }
+      })
+    },
+
+    /** Bulk version of saveRenewalPoints: replaces the points of every listed Asset Code, all or nothing. */
+    async importRenewalPoints(
+      input: Actor & { assets: Array<{ typeCode: string; points: RenewalPointInput[] }> }
+    ) {
+      if (!input.assets.length) throw new Error("The file has no parameter rows.")
+      const options = await this.listRenewalPointOptions(input.organizationId)
+      const masterName = (names: string[], value: string, label: string) => {
+        if (!value.trim()) return ""
+        const match = names.find((name) => name.toLowerCase() === value.trim().toLowerCase())
+        if (!match) throw new Error(`${label} "${value.trim()}" is not in the master.`)
+        return match
+      }
+      const planned = input.assets.map((asset) => {
+        try {
+          return {
+            typeCode: asset.typeCode,
+            points: planRenewalPoints(asset.points.map((point) => ({
+              ...point,
+              instrument: masterName(options.instruments, point.instrument, "Instrument"),
+              name: masterName(options.parameters, point.name, "Parameter"),
+            }))),
+          }
+        } catch (error) {
+          throw new Error(`${asset.typeCode}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      })
+      return withTransaction(pool, async (client) => {
+        const items = await client.query<{ id: string; typeCode: string }>(
+          `SELECT id, type_code AS "typeCode" FROM store.item_types
+           WHERE organization_id = $1 AND lower(type_code) = ANY($2::text[])
+           FOR UPDATE`,
+          [input.organizationId, planned.map((asset) => asset.typeCode.toLowerCase())]
+        )
+        const idByCode = new Map(items.rows.map((row) => [row.typeCode.toLowerCase(), row.id]))
+        const missing = planned.filter((asset) => !idByCode.has(asset.typeCode.toLowerCase()))
+        if (missing.length)
+          throw new Error(`Asset Code not found: ${missing.map((asset) => asset.typeCode).join(", ")}`)
+        for (const asset of planned)
+          await replaceRenewalPoints(client, input, idByCode.get(asset.typeCode.toLowerCase())!, asset.points)
+        return {
+          assetCodes: planned.length,
+          parameters: planned.reduce((total, asset) => total + asset.points.length, 0),
+        }
       })
     },
 

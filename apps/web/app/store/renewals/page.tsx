@@ -3,7 +3,13 @@ import { redirect } from "next/navigation"
 import { createStoreRenewalRepository } from "@workspace/db"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
-import { CardContent, SectionCard } from "@workspace/ui/components/card"
+import {
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  SectionCard,
+} from "@workspace/ui/components/card"
 import {
   OperationalTable,
   TableBody,
@@ -14,13 +20,18 @@ import {
 } from "@workspace/ui/components/table"
 import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 
+import {
+  MasterDataCsvDownloadButton,
+  MasterDataCsvImportButton,
+} from "@/components/master-data-csv-import-button"
 import { MetricSummary, PageHeader } from "@/components/ui/golden-patterns"
 import { accountableStorePermission } from "@/lib/auth/department-store-capabilities"
 import { listGrantedCapabilities, requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { formatIstDate } from "@/lib/date-time"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
 import { readRenewalAccess } from "@/lib/store/renewal-access"
-import { renewalHref, renewalSteps } from "@/lib/store/renewal-labels"
+import { renewalHref, renewalPointColumns, renewalSteps } from "@/lib/store/renewal-labels"
+import { importRenewalPointsAction } from "./actions"
 
 export default async function RenewalRequestsPage() {
   const session = await requireAuthenticatedSession("/store/renewals")
@@ -62,6 +73,30 @@ export default async function RenewalRequestsPage() {
           { label: "Completed", value: rows.filter((row) => row.status === "COMPLETED").length, tone: "positive" },
         ]}
       />
+      {access.canInspect ? (
+        <SectionCard>
+          <CardHeader>
+            <CardTitle>Bulk Update Parameters</CardTitle>
+            <CardDescription>
+              Upload Renewal Parameter Checks for many Asset Codes at once. Each Asset Code in the
+              file gets exactly the rows listed for it; Asset Codes not in the file are not changed.
+              Input is Number, Text or Ok / Not Ok.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center gap-2">
+            <MasterDataCsvDownloadButton
+              columns={renewalPointColumns}
+              fileName="renewal-parameters-template.csv"
+            />
+            <MasterDataCsvImportButton
+              accept=".csv,.xlsx,.xls"
+              action={importRenewalPointsAction}
+              fileField="renewal_points_file"
+              label="Upload Parameters"
+            />
+          </CardContent>
+        </SectionCard>
+      ) : null}
       <SectionCard>
         <CardContent className="min-w-0 pt-5">
           <OperationalTable filterStorageKey="store-renewal-requests">
