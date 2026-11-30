@@ -202,6 +202,7 @@ export default async function StoreStockPage({
 
       <MetricSummary
         scope={`${showItemCatalog ? "Item catalog" : "Main Store stock"} · before table filters`}
+        hideScope
         items={[
           {
             label: "Asset Codes",
@@ -214,7 +215,6 @@ export default async function StoreStockPage({
               (total, item) => total + item.availableUnitIds.length,
               0
             ),
-            description: "Non Consumable physical units available in Main Store",
             tone: "positive",
           },
           {
@@ -224,7 +224,6 @@ export default async function StoreStockPage({
                 ? !item.availableUnitIds.length
                 : Number(item.availableStock) <= 0
             ).length,
-            description: "Asset codes with no stock available to issue from Main Store",
             tone: "warning",
           },
         ]}
@@ -252,9 +251,7 @@ export default async function StoreStockPage({
                     ? "Select active Asset Codes to request, including items not yet in Main Store stock."
                   : mode === "vendor"
                     ? "Select Unit IDs to send to a job-work vendor."
-                  : mode === "view"
-                    ? "All active Asset Codes are listed, including zero stock, so items can be found and requested or ordered. Main Available is stock Main Store can issue; Company On Hand includes every accountable Store."
-                    : "Only stock held by or accountable to Main Store is listed. Main Available is stock Main Store can issue; Company On Hand includes every accountable Store."}
+                  : null}
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">

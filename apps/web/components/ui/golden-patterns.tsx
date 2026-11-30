@@ -38,6 +38,7 @@ const summaryNumberFormat = new Intl.NumberFormat("en-IN")
 function MetricSummary({
   items,
   scope,
+  hideScope = false,
   className,
 }: {
   items: readonly Pick<
@@ -45,6 +46,8 @@ function MetricSummary({
     "label" | "value" | "description" | "tone" | "icon" | "action" | "onClick"
   >[]
   scope: string
+  /** Keeps the scope for screen readers only. */
+  hideScope?: boolean
   className?: string
 }) {
   return (
@@ -70,7 +73,7 @@ function MetricSummary({
           />
         ))}
       </div>
-      <p className="text-xs text-muted-foreground">{scope}</p>
+      {hideScope ? null : <p className="text-xs text-muted-foreground">{scope}</p>}
     </section>
   )
 }
