@@ -110,15 +110,10 @@ export async function applyReplacementAssignment(
     const employeeName = directJoin ? input.employeeName?.trim() : replacement?.employee_name
     if (!employeeName) throw new Error("Replacement employee name is required.")
     const joiningDate = input.joiningDate?.trim() || null
-    // The same person (same Employee ID and name) can rejoin after leaving.
-    const isOutgoing = (post: AssignmentTarget) => post.employee_code === employeeCode
-    const sameName = (post: AssignmentTarget) =>
-      post.employee_name?.trim().toLowerCase() === employeeName.toLowerCase()
-    const rejoining = targets.some(isOutgoing)
-    if (rejoining && !targets.every((post) => isOutgoing(post) && sameName(post))) {
-      throw new Error(
-        "This Employee ID belongs to the outgoing employee. If they are rejoining, enter their same name."
-      )
+    // The outgoing employee's own Employee ID means they are rejoining after leaving.
+    const rejoining = targets.some((post) => post.employee_code === employeeCode)
+    if (rejoining && !targets.every((post) => post.employee_code === employeeCode)) {
+      throw new Error("Combined posts have different outgoing employees. Resolve them separately first.")
     }
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())
     if (rejoining && targets.some((post) => (joiningDate ?? today) <= post.last_working_date!)) {
