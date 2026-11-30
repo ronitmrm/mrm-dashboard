@@ -170,6 +170,33 @@ export function IncrementLetterDialog({
           </FormGrid>
           <FormGrid className="xl:grid-cols-2">
             <Field>
+              <FieldLabel htmlFor={`${id}-annual-percent`}>Yearly Increase % (Optional)</FieldLabel>
+              <Input
+                id={`${id}-annual-percent`}
+                max="100"
+                min="0.01"
+                name="annual_increment_percent"
+                step="0.01"
+                type="number"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-annual-years`}>For Next (Years)</FieldLabel>
+              <Input
+                id={`${id}-annual-years`}
+                max="10"
+                min="1"
+                name="annual_increment_years"
+                step="1"
+                type="number"
+              />
+            </Field>
+          </FormGrid>
+          <FieldDescription>
+            Fill both to add a line promising this yearly increase every April. Leave both empty for a salary-only letter.
+          </FieldDescription>
+          <FormGrid className="xl:grid-cols-2">
+            <Field>
               <FieldLabel htmlFor={`${id}-signatory-name`}>Signatory Name</FieldLabel>
               <Input
                 defaultValue={saved("signatoryName") || "Ankit Khattar"}

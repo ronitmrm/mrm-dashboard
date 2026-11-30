@@ -729,6 +729,13 @@ export async function generateEmploymentLetterAction(formData: FormData) {
         ? await repository.issue({
             ...context,
             details: {
+              annualIncrement:
+                value(formData, "annual_increment_percent") || value(formData, "annual_increment_years")
+                  ? {
+                      percent: Number(value(formData, "annual_increment_percent")),
+                      years: Number(value(formData, "annual_increment_years")),
+                    }
+                  : null,
               currentGrossMonthlySalary: Number(value(formData, "current_gross_monthly_salary")),
               effectiveYear: Number(value(formData, "increment_year")),
               postalAddress: value(formData, "postal_address"),

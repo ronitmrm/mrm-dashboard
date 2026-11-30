@@ -357,7 +357,9 @@ An Increment Letter (IL reference) confirms a current employee's annual salary
 increment for anyone who needs written proof. Increments only happen in April, so
 HR picks the year and the letter states the current and new gross monthly salary
 from 1 April of that year, in the Appointment Letter's single-page format. HR can
-generate it from the Employee Master any number of times; each one gets a new reference.
+generate it from the Employee Master any number of times; each one gets a new reference. Optionally, HR can
+add a yearly increase percentage and a number of years; the letter then promises that
+percentage every April for those years. Left empty, the letter covers only the salary change.
 During a probation review, HR can choose Extend Probation, enter a later end
 date and a required review comment, then save the extension. Probation stays
 pending until completion. Each extension retains the previous end date, new end
