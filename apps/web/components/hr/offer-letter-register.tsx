@@ -16,6 +16,7 @@ export function OfferLetterRegister({ rows, canViewOfferLetters }: {
 }) {
   return (
     <OperationalTable
+      fitViewport
       filterStorageKey="iso-offer-letter-register"
       containerClassName="rounded-md border"
       toolbarStart={<span className="font-medium">Offer Letters And Joining</span>}

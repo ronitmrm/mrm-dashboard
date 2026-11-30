@@ -48,6 +48,7 @@ export default async function AppointmentLetterRegisterPage() {
         ]}
       />
       <OperationalTable
+        fitViewport
         filterStorageKey="iso-appointment-letter-register"
         containerClassName="rounded-md border"
         toolbarStart={<span className="font-medium">Appointment Letters</span>}
