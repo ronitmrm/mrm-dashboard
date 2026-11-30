@@ -107,14 +107,25 @@ export async function applyReplacementAssignment(
         "A numeric Employee ID is required for the replacement to join."
       )
     }
-    if (targets.some((post) => post.employee_code === employeeCode)) {
-      throw new Error(
-        "The replacement must have a different Employee ID from the outgoing employee."
-      )
-    }
     const employeeName = directJoin ? input.employeeName?.trim() : replacement?.employee_name
     if (!employeeName) throw new Error("Replacement employee name is required.")
     const joiningDate = input.joiningDate?.trim() || null
+    // The same person (same Employee ID and name) can rejoin after leaving.
+    const isOutgoing = (post: AssignmentTarget) => post.employee_code === employeeCode
+    const sameName = (post: AssignmentTarget) =>
+      post.employee_name?.trim().toLowerCase() === employeeName.toLowerCase()
+    const rejoining = targets.some(isOutgoing)
+    if (rejoining && !targets.every((post) => isOutgoing(post) && sameName(post))) {
+      throw new Error(
+        "This Employee ID belongs to the outgoing employee. If they are rejoining, enter their same name."
+      )
+    }
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())
+    if (rejoining && targets.some((post) => (joiningDate ?? today) <= post.last_working_date!)) {
+      throw new Error(
+        "A rejoining employee's joining date must be after their last working date. To keep them without a break, use Resignation Withdrawn."
+      )
+    }
     if (directJoin) {
       const date = new Date(`${joiningDate}T00:00:00Z`)
       if (!joiningDate || !/^\d{4}-\d{2}-\d{2}$/.test(joiningDate) || Number.isNaN(date.getTime()) ||
@@ -133,6 +144,14 @@ export async function applyReplacementAssignment(
          AND post.organization_id = $1 AND post.id = ANY($2::uuid[])
          AND replacement.status = 'Pending'`,
         [input.organizationId, ids, employeeCode, input.actorUserId ?? null]
+      )
+    }
+    if (rejoining) {
+      // Close the earlier stint first so the rejoin starts a new assignment.
+      await client.query(
+        `UPDATE recruitment.posts SET status = 'Vacant', joining_date = NULL, last_working_date = NULL
+         WHERE organization_id = $1 AND id = ANY($2::uuid[])`,
+        [input.organizationId, ids]
       )
     }
     await client.query(
