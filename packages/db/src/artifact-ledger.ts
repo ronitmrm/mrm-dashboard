@@ -161,8 +161,9 @@ export function createArtifactLedgerRepository(options: RepositoryPoolOptions) {
           "Artifact ledger Organization is ambiguous for this user."
         )
       }
+      // Unlinked accounts (e.g. the admin) use the home Organization, like the rest of the app.
       const organizations = await pool.query<{ id: string }>(
-        `SELECT id FROM core.organizations ORDER BY id LIMIT 2`
+        `SELECT id FROM core.organizations WHERE lower(code) = 'mrmpl'`
       )
       if (organizations.rows.length === 1) return organizations.rows[0]!.id
       throw new Error(

@@ -30,21 +30,31 @@ export function StorePurchaseOrderForm({
       return
     }
 
+    const assetCode = (id: string) =>
+      Array.from(form.elements).find(
+        (element): element is HTMLInputElement =>
+          element instanceof HTMLInputElement &&
+          element.name === "item_type_id" &&
+          element.value === id
+      )?.dataset.assetCode ?? "each selected Asset Code"
+
     const missingQuantityId = selectedIds.find((id) => {
       const quantity = Number(values.get(`quantity_${id}`)?.toString())
       return !Number.isFinite(quantity) || quantity <= 0
     })
     if (missingQuantityId) {
       event.preventDefault()
-      const checkbox = Array.from(form.elements).find(
-        (element): element is HTMLInputElement =>
-          element instanceof HTMLInputElement &&
-          element.name === "item_type_id" &&
-          element.value === missingQuantityId
-      )
-      setError(
-        `Enter an order quantity for ${checkbox?.dataset.assetCode ?? "each selected Asset Code"}.`
-      )
+      setError(`Enter an order quantity for ${assetCode(missingQuantityId)}.`)
+      return
+    }
+
+    // Unpriced items offer an empty "Select Supplier" option; priced ones never do.
+    const missingSupplierId = selectedIds.find(
+      (id) => !values.get(`supplier_${id}`)?.toString()
+    )
+    if (missingSupplierId) {
+      event.preventDefault()
+      setError(`Choose a Supplier for ${assetCode(missingSupplierId)}.`)
       return
     }
 
