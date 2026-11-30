@@ -14,6 +14,26 @@ export const machineMaintenancePlan = {
   href: "/iso-document/machine-maintenance-plan",
 } as const
 
+// Letter registers open for anyone who can open these HR pages.
+export const offerLetterRegister = {
+  title: "Offer Letter Register",
+  href: "/iso-document/offer-letters",
+  hrHrefs: ["/hr?panel=employeeMasterPanel", "/hr?panel=interviewWorkspacePanel"],
+} as const
+
+export const appointmentLetterRegister = {
+  title: "Appointment Letter Register",
+  href: "/iso-document/appointment-letters",
+  hrHrefs: ["/hr?panel=employeeMasterPanel"],
+} as const
+
+export function canOpenLetterRegister(
+  register: { hrHrefs: readonly string[] },
+  hrHrefs: readonly string[]
+) {
+  return register.hrHrefs.some((href) => hrHrefs.includes(href))
+}
+
 export const calibrationPlan = {
   title: "Calibration Plan",
   href: "/iso-document/calibration-plan",

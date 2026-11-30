@@ -15,7 +15,6 @@ import {
   type RecruitmentEmployeeAssignmentRow,
   type RecruitmentInterviewRow,
   type RecruitmentPendingOfferRow,
-  type RecruitmentOfferOutcomeRow,
   type RecruitmentInterviewRecordRow,
   type RecruitmentJobRow,
   type RecruitmentMasterSnapshot,
@@ -84,7 +83,6 @@ import {
   InterviewScheduleBoard,
 } from "@/components/hr/interview-workspace"
 import { InterviewScheduleForm } from "@/components/hr/interview-schedule-form"
-import { OfferJoiningRegister } from "@/components/hr/offer-joining-register"
 import { JobTemplatesTable } from "@/components/hr/job-templates-table"
 import { JobTemplatePreviewLink, JobTemplatePreviewProvider } from "@/components/hr/job-template-preview"
 import { MasterDataViewTabs } from "@/components/master-data-view-tabs"
@@ -120,7 +118,6 @@ type RecruitmentPanelProps = {
   interviews: RecruitmentInterviewRow[]
   interviewRecords: RecruitmentInterviewRecordRow[]
   pendingOffers: RecruitmentPendingOfferRow[]
-  offerOutcomes: RecruitmentOfferOutcomeRow[]
   jobs: RecruitmentJobRow[]
   masters: RecruitmentMasterSnapshot
   masterView?: "dataEntry" | "masterTables"
@@ -1207,13 +1204,10 @@ function RecruitmentPanelContent(props: RecruitmentPanelProps) {
       )
     case "interviewWorkspacePanel":
       return (
-        <>
-          <InterviewResultsWorkspace
-            records={props.interviewRecords}
-            pendingOffers={props.pendingOffers}
-          />
-          <OfferJoiningRegister rows={props.offerOutcomes} canViewOfferLetters={props.canViewOfferLetters} />
-        </>
+        <InterviewResultsWorkspace
+          records={props.interviewRecords}
+          pendingOffers={props.pendingOffers}
+        />
       )
     case "probationRemindersPanel":
       return (
