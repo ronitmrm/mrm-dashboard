@@ -68,7 +68,7 @@ import {
 import { APPROVED_POST_FILTER_COLUMNS } from "@/components/hr/approved-post-filter-columns"
 import { CandidateApplicationActions } from "@/components/hr/candidate-application-actions"
 import { SingleEmployeeAssignmentFields } from "@/components/hr/single-employee-assignment-fields"
-import { EmployeeLetterDialog } from "@/components/hr/employee-letter-dialog"
+import { EmployeeLetterDialog, IncrementLetterDialog } from "@/components/hr/employee-letter-dialog"
 import { EmployeeAppointmentLetters } from "@/components/hr/employee-appointment-letters"
 import { MetricSummary, StandardDialogContent } from "@/components/ui/golden-patterns"
 import { employeeAssignmentForPost, employeeHandoverRows, employeeLettersForPost } from "@/lib/employee-handover-rows"
@@ -637,7 +637,7 @@ export function ApprovedPostsTable({
               <div>
                 <p className="font-medium">Employment Letters</p>
                 <p className="text-sm text-muted-foreground">
-                  View And Download Offer, Appointment, And
+                  View And Download Offer, Appointment, Increment, And
                   Experience Letters Here.
                 </p>
               </div>
@@ -656,7 +656,9 @@ export function ApprovedPostsTable({
                           ? "Offer"
                           : letter.letterType === "relieving"
                             ? "Relieving"
-                            : "Experience"}
+                            : letter.letterType === "increment"
+                              ? `Increment · ${letter.referenceNumber}`
+                              : "Experience"}
                       </AttachmentViewerLink>
                     </Button>
                   ))}
@@ -671,6 +673,12 @@ export function ApprovedPostsTable({
                   <EmployeeLetterDialog
                     post={selectedEmployeePost}
                     type="appointment"
+                  />
+                ) : null}
+                {selectedEmployeePost.status === "Occupied" ? (
+                  <IncrementLetterDialog
+                    letters={selectedEmployeeLetters}
+                    post={selectedEmployeePost}
                   />
                 ) : null}
                 {selectedEmployeePost.status === "Resigned" &&

@@ -9,13 +9,13 @@ export const LETTER_BODY_WIDTH = LETTER_WIDTH - LETTER_LEFT * 2
 export const LETTER_GREEN = "#006B4A"
 
 export async function createEmploymentLetterPdf(
-  type: "offer" | "appointment" | "relieving",
+  type: "offer" | "appointment" | "relieving" | "increment",
   employeeName: string
 ) {
-  // Title fonts are subsets from the supplied templates; relieving uses Outfit Medium.
-  const titleFont = type === "relieving"
-    ? "lib/pricing/assets/Outfit-Medium.ttf"
-    : `lib/hr/assets/${type}-title.ttf`
+  // Title fonts are subsets from the supplied templates; newer letters use Outfit Medium.
+  const titleFont = type === "offer" || type === "appointment"
+    ? `lib/hr/assets/${type}-title.ttf`
+    : "lib/pricing/assets/Outfit-Medium.ttf"
   const [regular, medium, title, header, footer] = await Promise.all([
     readFile(path.join(process.cwd(), "lib/pricing/assets/Outfit-Regular.ttf")),
     readFile(path.join(process.cwd(), "lib/pricing/assets/Outfit-Medium.ttf")),

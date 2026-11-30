@@ -3,6 +3,7 @@ export const employmentLetterTypes = [
   "appointment",
   "experience",
   "relieving",
+  "increment",
 ] as const
 export type EmploymentLetterType = (typeof employmentLetterTypes)[number]
 
@@ -51,6 +52,14 @@ export type RelievingLetterDetails = Signatory & {
   title: "Mr." | "Ms." | "Mx."
 }
 
+// Increments are only given in April, so the letter carries the April year.
+export type IncrementLetterDetails = Signatory & {
+  currentGrossMonthlySalary: number
+  effectiveYear: number
+  postalAddress: string
+  revisedGrossMonthlySalary: number
+}
+
 type BaseRequest = {
   identity: EmploymentLetterIdentity
   issuedOn: string
@@ -79,6 +88,11 @@ export type EmploymentLetterRequest =
       postStatus: string
       type: "relieving"
     })
+  | (BaseRequest & {
+      details: IncrementLetterDetails
+      postStatus: string
+      type: "increment"
+    })
 export type PreparedEmploymentLetter<
   Request extends EmploymentLetterRequest = EmploymentLetterRequest,
 > = Request & { reference: string }
@@ -94,6 +108,10 @@ type ExperienceLetterRequest = Extract<
 type RelievingLetterRequest = Extract<
   EmploymentLetterRequest,
   { type: "relieving" }
+>
+type IncrementLetterRequest = Extract<
+  EmploymentLetterRequest,
+  { type: "increment" }
 >
 
 function text(value: string, label: string) {
@@ -133,7 +151,7 @@ function reference(
 ) {
   const year = Number(issuedOn.slice(0, 4))
   const start = Number(issuedOn.slice(5, 7)) >= 4 ? year : year - 1
-  const code = ({ offer: "OL", appointment: "AL", experience: "EL", relieving: "RL" } as const)[type]
+  const code = ({ offer: "OL", appointment: "AL", experience: "EL", relieving: "RL", increment: "IL" } as const)[type]
   return `MRMPL-HR-${start}${String(start + 1).slice(-2)}-${code}-${ordinal}`
 }
 
@@ -163,6 +181,9 @@ export function prepareEmploymentLetter(
 export function prepareEmploymentLetter(
   request: RelievingLetterRequest
 ): PreparedEmploymentLetter<RelievingLetterRequest>
+export function prepareEmploymentLetter(
+  request: IncrementLetterRequest
+): PreparedEmploymentLetter<IncrementLetterRequest>
 export function prepareEmploymentLetter(
   request: EmploymentLetterRequest
 ): PreparedEmploymentLetter
@@ -283,6 +304,37 @@ export function prepareEmploymentLetter(
           request.details.probationEndedOn,
           "Probation end date"
         ),
+      },
+      identity: person,
+      issuedOn,
+      reference: letterReference,
+    }
+  }
+  if (request.type === "increment") {
+    if (request.postStatus !== "Occupied")
+      throw new Error("An Increment Letter requires a current employee.")
+    const effectiveYear = request.details.effectiveYear
+    if (!Number.isInteger(effectiveYear) || effectiveYear < 2000 || effectiveYear > 2100)
+      throw new Error("Increment year must be a valid year.")
+    const current = positive(
+      request.details.currentGrossMonthlySalary,
+      "Current gross monthly salary"
+    )
+    const revised = positive(
+      request.details.revisedGrossMonthlySalary,
+      "Revised gross monthly salary"
+    )
+    if (revised <= current)
+      throw new Error("Revised salary must be more than the current salary.")
+    return {
+      ...request,
+      details: {
+        ...request.details,
+        ...signer,
+        currentGrossMonthlySalary: current,
+        effectiveYear,
+        postalAddress: text(request.details.postalAddress, "Postal address"),
+        revisedGrossMonthlySalary: revised,
       },
       identity: person,
       issuedOn,

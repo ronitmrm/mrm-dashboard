@@ -2,6 +2,7 @@ import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 import { buildOfferLetterPdf } from "./offer-letter-pdf"
 import { buildAppointmentLetterPdf } from "./appointment-letter-pdf"
 import { buildRelievingLetterPdf } from "./relieving-letter-pdf"
+import { buildIncrementLetterPdf } from "./increment-letter-pdf"
 import type { PreparedEmploymentLetter } from "@workspace/db"
 import {
   PDFDocument,
@@ -204,6 +205,7 @@ export async function buildEmploymentLetterPdf(
   if (letter.type === "offer") return buildOfferLetterPdf(letter)
   if (letter.type === "appointment") return buildAppointmentLetterPdf(letter)
   if (letter.type === "relieving") return buildRelievingLetterPdf(letter)
+  if (letter.type === "increment") return buildIncrementLetterPdf(letter)
 
   const pdf = await PDFDocument.create()
   const regular = await pdf.embedFont(StandardFonts.Helvetica)

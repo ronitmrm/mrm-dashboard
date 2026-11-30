@@ -69,6 +69,134 @@ export function EmployeeLetterDialog({
   )
 }
 
+// Increments happen only in April: default to the next April (this year until April ends).
+function nextIncrementYear() {
+  const today = new Date()
+  return today.getMonth() > 3 ? today.getFullYear() + 1 : today.getFullYear()
+}
+
+export function IncrementLetterDialog({
+  post,
+  letters,
+}: {
+  post: EmployeeLetterPost
+  letters: RecruitmentEmploymentLetterRow[]
+}) {
+  const id = useId()
+  const latest = (type: RecruitmentEmploymentLetterRow["letterType"]) =>
+    letters
+      .filter((letter) => letter.letterType === type && letter.fileAvailable)
+      .sort((a, b) => b.issuedOn.localeCompare(a.issuedOn))[0]?.details
+  const lastIncrement = latest("increment")
+  const appointment = latest("appointment")
+  const saved = (key: string) => {
+    const value = lastIncrement?.[key] ?? appointment?.[key]
+    return typeof value === "string" || typeof value === "number" ? value : ""
+  }
+  const currentSalary =
+    lastIncrement?.revisedGrossMonthlySalary ?? appointment?.grossMonthlySalary
+
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button size="sm" type="button" variant="outline">
+          <FilePlus2 data-icon="inline-start" />
+          Generate Increment Letter
+        </Button>
+      </DialogTrigger>
+      <StandardDialogContent
+        className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
+        title="Generate Increment Letter"
+        description={`${post.employeeName} · ${post.employeeCode} · ${post.designation}. Confirms the April salary increment in the Appointment Letter format.`}
+      >
+        <form action={generateEmploymentLetterAction} className="grid gap-4">
+          <input name="panel" type="hidden" value="employeeMasterPanel" />
+          <input name="post_id" type="hidden" value={post.id} />
+          <input name="letter_type" type="hidden" value="increment" />
+          <FormGrid className="xl:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor={`${id}-issued-on`}>Letter Date</FieldLabel>
+              <Input id={`${id}-issued-on`} name="letter_issued_on" required type="date" />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-year`}>Increment From April Of</FieldLabel>
+              <Input
+                defaultValue={nextIncrementYear()}
+                id={`${id}-year`}
+                max="2100"
+                min="2000"
+                name="increment_year"
+                required
+                type="number"
+              />
+              <FieldDescription>The letter says the increment applies from 1 April of this year.</FieldDescription>
+            </Field>
+          </FormGrid>
+          <Field>
+            <FieldLabel htmlFor={`${id}-address`}>Employee Postal Address</FieldLabel>
+            <Textarea
+              defaultValue={saved("postalAddress")}
+              id={`${id}-address`}
+              name="postal_address"
+              placeholder="House / Street&#10;City, District&#10;State - PIN"
+              required
+              rows={3}
+            />
+          </Field>
+          <FormGrid className="xl:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor={`${id}-current-salary`}>Current Gross Monthly Salary (₹)</FieldLabel>
+              <Input
+                defaultValue={typeof currentSalary === "number" ? currentSalary : ""}
+                id={`${id}-current-salary`}
+                min="1"
+                name="current_gross_monthly_salary"
+                required
+                step="0.01"
+                type="number"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-revised-salary`}>New Gross Monthly Salary (₹)</FieldLabel>
+              <Input
+                id={`${id}-revised-salary`}
+                min="1"
+                name="revised_gross_monthly_salary"
+                required
+                step="0.01"
+                type="number"
+              />
+            </Field>
+          </FormGrid>
+          <FormGrid className="xl:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor={`${id}-signatory-name`}>Signatory Name</FieldLabel>
+              <Input
+                defaultValue={saved("signatoryName") || "Ankit Khattar"}
+                id={`${id}-signatory-name`}
+                name="letter_signatory_name"
+                required
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-signatory-designation`}>Signatory Designation</FieldLabel>
+              <Input
+                defaultValue={saved("signatoryDesignation")}
+                id={`${id}-signatory-designation`}
+                name="letter_signatory_designation"
+                required
+              />
+            </Field>
+          </FormGrid>
+          <DialogFooter>
+            <Button type="submit">Generate And Store Letter</Button>
+          </DialogFooter>
+        </form>
+      </StandardDialogContent>
+    </Dialog>
+  )
+}
+
 export function AppointmentLetterEditDialog({
   letter,
   returnPanel = "employeeMasterPanel",
