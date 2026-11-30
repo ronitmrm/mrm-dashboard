@@ -84,6 +84,18 @@ export async function buildIncrementLetterPdf(letter: Increment) {
     { bold: rupees(details.revisedGrossMonthlySalary) }, " per month with effect from ",
     { bold: formatCalendarDate(effectiveOn) }, ".",
   ], y + 16)
+  const annual = details.annualIncrement
+  if (annual) {
+    const first = details.effectiveYear + 1
+    const last = details.effectiveYear + annual.years
+    y = paragraph([
+      "Further, your gross salary will be increased by ", { bold: `${annual.percent}%` },
+      annual.years === 1
+        ? " in "
+        : ` every April for the next ${annual.years} years, from April ${first} to `,
+      { bold: `April ${last}` }, ".",
+    ], y + 16)
+  }
   y = text("All other terms and conditions of your employment remain unchanged.", y + 16)
   y = text(
     "We appreciate your contribution and look forward to your continued growth with us.",

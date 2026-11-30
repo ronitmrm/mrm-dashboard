@@ -54,6 +54,8 @@ export type RelievingLetterDetails = Signatory & {
 
 // Increments are only given in April, so the letter carries the April year.
 export type IncrementLetterDetails = Signatory & {
+  // Optional promise of a yearly percentage increase over the following Aprils.
+  annualIncrement?: { percent: number; years: number } | null
   currentGrossMonthlySalary: number
   effectiveYear: number
   postalAddress: string
@@ -326,11 +328,19 @@ export function prepareEmploymentLetter(
     )
     if (revised <= current)
       throw new Error("Revised salary must be more than the current salary.")
+    const annual = request.details.annualIncrement
+    if (annual) {
+      if (!Number.isFinite(annual.percent) || annual.percent <= 0 || annual.percent > 100)
+        throw new Error("Yearly increase must be more than 0% and at most 100%.")
+      if (!Number.isInteger(annual.years) || annual.years < 1 || annual.years > 10)
+        throw new Error("Enter the number of years (1 to 10) for the yearly increase.")
+    }
     return {
       ...request,
       details: {
         ...request.details,
         ...signer,
+        annualIncrement: annual ?? null,
         currentGrossMonthlySalary: current,
         effectiveYear,
         postalAddress: text(request.details.postalAddress, "Postal address"),
