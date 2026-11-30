@@ -7,7 +7,6 @@ import {
   type RecruitmentEmployeeAssignmentRow,
   type RecruitmentInterviewRow,
   type RecruitmentPendingOfferRow,
-  type RecruitmentOfferOutcomeRow,
   type RecruitmentInterviewRecordRow,
   type RecruitmentJobRow,
   type RecruitmentMasterSnapshot,
@@ -92,7 +91,6 @@ export default async function HrRecruitmentPage({
   let employeeAssignments: RecruitmentEmployeeAssignmentRow[] = []
   let interviews: RecruitmentInterviewRow[] = []
   let pendingOffers: RecruitmentPendingOfferRow[] = []
-  let offerOutcomes: RecruitmentOfferOutcomeRow[] = []
   let interviewRecords: RecruitmentInterviewRecordRow[] = []
   let jobs: RecruitmentJobRow[] = []
   let posts: RecruitmentPostRow[] = []
@@ -158,7 +156,6 @@ export default async function HrRecruitmentPage({
       loadedCandidateEvents,
       loadedEmploymentLetters,
       loadedEmployeeAssignments,
-      loadedOfferOutcomes,
     ] = await Promise.all([
       repository.count(organizationId),
       needsMasters
@@ -195,9 +192,6 @@ export default async function HrRecruitmentPage({
       ["employeeMasterPanel", "employeeDataPanel", "probationRemindersPanel", "employeeAssignmentHistoryPanel"].includes(panelId)
         ? repository.listEmployeeAssignments(organizationId)
         : Promise.resolve(employeeAssignments),
-      panelId === "interviewWorkspacePanel"
-        ? repository.listOfferOutcomes(organizationId)
-        : Promise.resolve(offerOutcomes),
     ])
     stats = loadedStats
     masters = loadedMasters
@@ -212,7 +206,6 @@ export default async function HrRecruitmentPage({
     candidateEvents = loadedCandidateEvents
     employmentLetters = loadedEmploymentLetters
     employeeAssignments = loadedEmployeeAssignments
-    offerOutcomes = loadedOfferOutcomes
   } finally {
     await Promise.all([repository.close(), letterRepository.close()])
   }
@@ -326,7 +319,6 @@ export default async function HrRecruitmentPage({
         interviews={interviews}
         interviewRecords={interviewRecords}
         pendingOffers={pendingOffers}
-        offerOutcomes={offerOutcomes}
         canViewOfferLetters={rawGrants.includes(masterCapability("employee_assignments", "read"))}
         jobs={jobs}
         masters={masters}

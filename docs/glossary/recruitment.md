@@ -177,7 +177,7 @@ cannot be overwritten. Combined posts are reserved together.
 
 An existing Offer Letter receives a new immutable revision; earlier PDFs remain
 available. Appointments without an earlier offer retain their agreed terms.
-The Offer & Joining Register returns to Awaiting Joining with the new date.
+The Offer Letter Register returns to Awaiting Joining with the new date.
 A candidate applying to a different job uses a new application cycle.
 
 ## Pending Replacement Appointment
@@ -373,11 +373,13 @@ completion; the exit remains in Employee Assignment History.
 Assignment history includes departures recorded as Left Without Process as
 well as formal resignations, with the actual last working date and exit note.
 
-The Offer and Joining Register follows each candidate application through final
+The Offer Letter Register (ISO Document) follows each candidate application through final
 HR approval, response, Offer Letter issuance, joining or Did Not Join. A declined
 response is shown even when no formal Offer Letter was generated. Joining is
 derived from the retained employee assignment so vacating the post never changes
-the historical Joined outcome.
+the historical Joined outcome. It replaced the Offer and Joining Register that
+was shown in the Interview Workspace. The Appointment Letter Register (ISO Document)
+lists every Appointment Letter given, including ones replaced by a revision.
 
 ## Interview Assessment Correction
 

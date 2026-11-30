@@ -55,6 +55,11 @@ import { departmentStoreHref } from "@/lib/auth/department-store-capabilities"
 import { masterDataNavigationLinks } from "@/lib/master-data-navigation"
 import { sidebarModuleLabels } from "@/lib/sidebar-module-labels"
 import {
+  appointmentLetterRegister,
+  canOpenLetterRegister,
+  offerLetterRegister,
+} from "@/lib/iso-documents"
+import {
   expandedSidebarSections,
   storedSidebarSections,
   type ExpandedSidebarSections,
@@ -287,6 +292,10 @@ export function UnifiedSidebarNavigation({
           ? navigationAccess.qualityControlHrefs?.includes(item.href)
           : item.href === "/iso-document/calibration-plan"
             ? navigationAccess.isoCalibrationPlan
+          : item.href === offerLetterRegister.href
+            ? canOpenLetterRegister(offerLetterRegister, navigationAccess.hrHrefs)
+          : item.href === appointmentLetterRegister.href
+            ? canOpenLetterRegister(appointmentLetterRegister, navigationAccess.hrHrefs)
           : item.href.startsWith("/iso-document/machine-maintenance")
             ? navigationAccess.maintenanceHrefs?.includes(
                 "/?tab=maintenanceTab"
