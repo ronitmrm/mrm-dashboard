@@ -13000,12 +13000,22 @@ function MaintenancePanel({
   const [requestReloadKey, setRequestReloadKey] = useState(0)
   const [selectedBreakdownTaskKey, setSelectedBreakdownTaskKey] = useState("")
   const [breakdownTarget, setBreakdownTarget] = useState<"machine" | "asset">("machine")
+  const [assetCategoryFilter, setAssetCategoryFilter] = useState("")
+  const [assetSubcategoryFilter, setAssetSubcategoryFilter] = useState("")
   const [selectedAssetBreakdownId, setSelectedAssetBreakdownId] = useState("")
   const [assetBreakdownReloadKey, setAssetBreakdownReloadKey] = useState(0)
   const [assetBreakdownStatus, setAssetBreakdownStatus] = useState<ActionStatus>(null)
   const [assetLoadError, setAssetLoadError] = useState("")
   const [assetBreakdownData, setAssetBreakdownData] = useState<{
-    assets: Array<{ assetCode: string; assetName: string; holderName: string | null; itemCode: string; status: string }>
+    assets: Array<{
+      assetCategory: string
+      assetCode: string
+      assetName: string
+      assetSubcategory: string
+      holderName: string | null
+      itemCode: string
+      status: string
+    }>
     breakdowns: Array<{ assetCode: string; id: string; reasonName: string; startedAt: string }>
     runningIssues: Array<{
       assetCode: string
@@ -13155,6 +13165,17 @@ function MaintenancePanel({
   )
   const selectedIsRunningIssue =
     str(selectedBreakdown?.maintenanceType).toLowerCase() === "running issue"
+  const assetsWithoutBreakdown = assetBreakdownData.assets.filter((asset) =>
+    !assetBreakdownData.breakdowns.some((breakdown) => breakdown.assetCode === asset.assetCode)
+  )
+  const assetCategories = [...new Set(assetsWithoutBreakdown.map((asset) => asset.assetCategory))].sort()
+  const assetSubcategories = [...new Set(assetsWithoutBreakdown
+    .filter((asset) => !assetCategoryFilter || asset.assetCategory === assetCategoryFilter)
+    .map((asset) => asset.assetSubcategory))].sort()
+  const selectableAssets = assetsWithoutBreakdown.filter((asset) =>
+    (!assetCategoryFilter || asset.assetCategory === assetCategoryFilter) &&
+    (!assetSubcategoryFilter || asset.assetSubcategory === assetSubcategoryFilter)
+  )
   const selectedAssetBreakdown = assetBreakdownData.breakdowns.find(
     (row) => row.id === selectedAssetBreakdownId
   )
@@ -14404,16 +14425,45 @@ function MaintenancePanel({
                       </option>
                     ))}
                   </SearchableSelect>
-                </Field> : <Field label="Asset Unit ID">
+                </Field> : <>
+                <Field label="Category">
+                  <SearchableSelect
+                    className="h-9 rounded-md border bg-background px-3 text-sm"
+                    onChange={(event) => {
+                      setAssetCategoryFilter(event.target.value)
+                      setAssetSubcategoryFilter("")
+                    }}
+                    value={assetCategoryFilter}
+                  >
+                    <option value="">All Categories</option>
+                    {assetCategories.map((category) => (
+                      <option key={category} value={category}>{category}</option>
+                    ))}
+                  </SearchableSelect>
+                </Field>
+                <Field label="Subcategory">
+                  <SearchableSelect
+                    className="h-9 rounded-md border bg-background px-3 text-sm"
+                    onChange={(event) => setAssetSubcategoryFilter(event.target.value)}
+                    value={assetSubcategoryFilter}
+                  >
+                    <option value="">All Subcategories</option>
+                    {assetSubcategories.map((subcategory) => (
+                      <option key={subcategory} value={subcategory}>{subcategory}</option>
+                    ))}
+                  </SearchableSelect>
+                </Field>
+                <Field label="Asset Unit ID">
                   <SearchableSelect className="h-9 rounded-md border bg-background px-3 text-sm" name="assetCode" required>
                     <option value="">Select Asset Unit ID</option>
-                    {assetBreakdownData.assets.filter((asset) => !assetBreakdownData.breakdowns.some((breakdown) => breakdown.assetCode === asset.assetCode)).map((asset) => (
+                    {selectableAssets.map((asset) => (
                       <option key={asset.assetCode} value={asset.assetCode}>
                         {asset.assetCode} · {asset.assetName}{asset.holderName ? ` · ${asset.holderName}` : ""}
                       </option>
                     ))}
                   </SearchableSelect>
-                </Field>}
+                </Field>
+                </>}
                 </>}
                 <Field label={raisingRunningIssue ? "Issue Noticed At" : "Breakdown Started At"}>
                   <Input

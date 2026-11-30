@@ -6568,14 +6568,18 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
     async listBreakdownAssets(organizationId: string) {
       const [assets, breakdowns] = await Promise.all([
         pool.query<{
+          assetCategory: string
           assetCode: string
           assetName: string
+          assetSubcategory: string
           holderName: string | null
           itemCode: string
           status: string
         }>(
           `SELECT asset.asset_code AS "assetCode", item.type_code AS "itemCode",
               item.asset_name AS "assetName", asset.current_holder_name AS "holderName",
+              item.asset_category AS "assetCategory",
+              item.asset_subcategory AS "assetSubcategory",
               asset.status
             FROM store.assets asset
             JOIN store.item_types item ON item.id = asset.item_type_id
