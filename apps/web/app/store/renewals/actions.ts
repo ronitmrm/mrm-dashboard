@@ -1,13 +1,15 @@
 "use server"
 
 import { createHash } from "node:crypto"
-import { createArtifactService, createStoreRenewalRepository } from "@workspace/db"
+import { createArtifactService, createStoreRenewalRepository, type RenewalPointInput } from "@workspace/db"
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
+import * as XLSX from "xlsx"
 
 import { createArtifactStorage } from "@/lib/artifact-storage-providers"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { requireAuthenticatedSession } from "@/lib/auth/require-capability"
+import { withCsvImportFeedback } from "@/lib/csv-import-action-feedback"
 import {
   consumePendingArtifactUpload,
   pendingUploadAuthorizationForUser,
@@ -18,6 +20,7 @@ import {
 import type { PendingUploadIntent } from "@/lib/artifact-upload-contract"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
 import { readRenewalAccess } from "@/lib/store/renewal-access"
+import { renewalPointColumns } from "@/lib/store/renewal-labels"
 
 const listPath = "/store/renewals"
 const maximumPhotoCount = 8
@@ -242,12 +245,61 @@ export async function saveRenewalPointsAction(data: FormData) {
     }))
     .filter((point) => [point.name, point.specification, point.tolerancePlus, point.toleranceMinus]
       .some((value) => value.trim()))
-  const renewals = repository()
-  await renewals.saveRenewalPoints({
-    actorUserId: session.user.id,
-    itemTypeId: required(data, "item_type_id"),
-    organizationId: await renewals.organizationIdForCode("MRMPL"),
-    points,
-  })
-  revalidatePath(`/store/assets/${encodeURIComponent(typeCode)}`)
+  return withCsvImportFeedback(async () => {
+    const renewals = repository()
+    const result = await renewals.saveRenewalPoints({
+      actorUserId: session.user.id,
+      itemTypeId: required(data, "item_type_id"),
+      organizationId: await renewals.organizationIdForCode("MRMPL"),
+      points,
+    })
+    revalidatePath(`/store/assets/${encodeURIComponent(typeCode)}`)
+    return { message: `Saved ${result.saved} parameters.` }
+  }, "Parameters were not saved.")
+}
+
+/** Bulk update: every Asset Code in the file gets exactly the parameter rows listed for it. */
+export async function importRenewalPointsAction(data: FormData) {
+  const session = await requireAuthenticatedSession(listPath)
+  if (!(await readRenewalAccess(session.user.id, null)).canInspect) redirect("/unauthorized")
+  return withCsvImportFeedback(async () => {
+    const file = data.get("renewal_points_file")
+    if (!(file instanceof File) || !file.size) throw new Error("Choose a CSV or Excel file.")
+    if (!/\.(csv|xlsx|xls)$/i.test(file.name)) throw new Error("Only CSV, XLSX or XLS files are accepted.")
+    const workbook = XLSX.read(Buffer.from(await file.arrayBuffer()), { type: "buffer" })
+    const sheet = workbook.Sheets[workbook.SheetNames[0] ?? ""]
+    const rows = sheet
+      ? XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "", raw: false })
+      : []
+    const cell = (row: Record<string, unknown>, column: (typeof renewalPointColumns)[number]) =>
+      String(row[column] ?? "").trim()
+    const assets = new Map<string, { typeCode: string; points: RenewalPointInput[] }>()
+    rows.forEach((row, index) => {
+      if (renewalPointColumns.every((column) => !cell(row, column))) return
+      const typeCode = cell(row, "Asset Code")
+      if (!typeCode) throw new Error(`Row ${index + 2}: Asset Code is required.`)
+      const asset = assets.get(typeCode.toLowerCase()) ?? { typeCode, points: [] }
+      asset.points.push({
+        inputType: cell(row, "Input"),
+        instrument: cell(row, "Instrument"),
+        name: cell(row, "Parameter"),
+        remark: cell(row, "Remark"),
+        specification: cell(row, "Spec"),
+        toleranceMinus: cell(row, "Tol -"),
+        tolerancePlus: cell(row, "Tol +"),
+      })
+      assets.set(typeCode.toLowerCase(), asset)
+    })
+    const renewals = repository()
+    const result = await renewals.importRenewalPoints({
+      actorUserId: session.user.id,
+      assets: [...assets.values()],
+      organizationId: await renewals.organizationIdForCode("MRMPL"),
+    })
+    for (const asset of assets.values())
+      revalidatePath(`/store/assets/${encodeURIComponent(asset.typeCode)}`)
+    return {
+      message: `Saved ${result.parameters} parameters for ${result.assetCodes} Asset Code${result.assetCodes === 1 ? "" : "s"}.`,
+    }
+  }, "Parameter upload failed.")
 }

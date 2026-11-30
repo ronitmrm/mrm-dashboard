@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useActionState, useState } from "react"
 import { CheckCircle2, Plus, Trash2 } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -12,6 +12,7 @@ import {
 } from "@workspace/ui/components/card"
 import { Input } from "@workspace/ui/components/input"
 import { SearchableSelect } from "@workspace/ui/components/searchable-select"
+import { StandardState } from "@workspace/ui/components/standard-state"
 import {
   OperationalTable,
   TableBody,
@@ -69,6 +70,11 @@ export function RenewalPointsForm({
   typeCode: string
 }) {
   const [rows, setRows] = useState(() => (points.length || !canEdit ? points : [blankPoint()]))
+  const [result, saveAction, saving] = useActionState(
+    (_: Awaited<ReturnType<typeof saveRenewalPointsAction>> | null, data: FormData) =>
+      saveRenewalPointsAction(data),
+    null
+  )
   const update = (id: string, field: keyof Point, value: string) =>
     setRows((current) => current.map((row) => (row.id === id ? { ...row, [field]: value } : row)))
 
@@ -81,7 +87,7 @@ export function RenewalPointsForm({
         </CardDescription>
       </CardHeader>
       <CardContent className="min-w-0">
-        <form action={saveRenewalPointsAction} className="grid gap-4">
+        <form action={saveAction} className="grid gap-4">
           <input name="item_type_id" type="hidden" value={itemTypeId} />
           <input name="type_code" type="hidden" value={typeCode} />
           <div className="min-w-0 rounded-lg border">
@@ -204,11 +210,16 @@ export function RenewalPointsForm({
                 <Plus className="size-4" />
                 Add Parameter
               </Button>
-              <Button type="submit">
+              <Button disabled={saving} type="submit">
                 <CheckCircle2 className="size-4" />
-                Save Parameter Set
+                {saving ? "Saving..." : "Save Parameter Set"}
               </Button>
             </div>
+          ) : null}
+          {result && "error" in result ? (
+            <StandardState variant="error" title="Not saved" description={result.error} />
+          ) : result ? (
+            <p role="status" aria-live="polite" className="text-sm">{result.message}</p>
           ) : null}
         </form>
       </CardContent>

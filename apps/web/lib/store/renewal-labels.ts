@@ -15,3 +15,8 @@ export const renewalSteps: Record<RenewalStatus, { label: string; next: string; 
 export function renewalHref(requestId: string) {
   return `/store/renewals/${encodeURIComponent(requestId)}`
 }
+
+/** Columns of the bulk Renewal Parameter Checks upload. */
+export const renewalPointColumns = [
+  "Asset Code", "Parameter", "Spec", "Instrument", "Tol +", "Tol -", "Input", "Remark",
+] as const
