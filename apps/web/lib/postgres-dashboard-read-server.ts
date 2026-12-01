@@ -170,6 +170,10 @@ export async function readPostgresDashboard(
   )
 }
 
+// Latest published payload per floor: the usual base for the next version's
+// changes, so a publish doesn't re-read the previous payload from Postgres.
+const latestPayloads = new Map<string, { version: number; payload: Record<string, unknown> }>()
+
 // Version pair → row changes, shared by every open tab moving between the same
 // two published versions. Small: only the latest few pairs are ever requested.
 const payloadChangesCache = new Map<string, Promise<PayloadChanges | null>>()
@@ -229,6 +233,8 @@ export async function readPostgresDashboardState(
         }
       }
       if (state.dashboard) {
+        const floorKey = `${organizationId}:${productionFloorCode}`
+        const latest = latestPayloads.get(floorKey)
         const changes =
           scope !== "maintenance" &&
           knownVersion !== undefined &&
@@ -236,11 +242,16 @@ export async function readPostgresDashboardState(
           state.version !== null &&
           state.version > knownVersion
             ? await cachedPayloadChanges(
-                `${organizationId}:${productionFloorCode}:${knownVersion}:${state.version}`,
+                `${floorKey}:${knownVersion}:${state.version}`,
                 state.payload,
-                () => repository.payloadAtVersion(organizationId, productionFloorCode, knownVersion)
+                () => latest?.version === knownVersion
+                  ? Promise.resolve(latest.payload)
+                  : repository.payloadAtVersion(organizationId, productionFloorCode, knownVersion)
               )
             : null
+        if (state.payload && state.version !== null && state.version > (latest?.version ?? -1)) {
+          latestPayloads.set(floorKey, { version: state.version, payload: state.payload })
+        }
         if (changes && state.payload && knownVersion !== undefined) {
           return {
             ...envelope,
