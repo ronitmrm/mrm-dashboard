@@ -115,6 +115,10 @@ export {
   type MaintenanceReportKind,
 } from "./maintenance-report-corrections"
 export {
+  createMaintenanceFollowUpRepository,
+  type MaintenanceFollowUp,
+} from "./maintenance-follow-ups"
+export {
   authorizeMaintenanceWorkPhotoTarget,
   createMaintenanceWorkPhotoRepository,
   type MaintenanceWorkPhotoTarget,
