@@ -17,6 +17,7 @@ test("shows the resignation and its cancellation as separate history rows withou
     id: "assignment", postCode: "HR-AS-1", employeeName: "Test Employee", employeeCode: "65",
     department: "HR", designation: "Assistant", combinedVacancyCode: null,
     personalDetailsSaved: false, termDetailsSaved: false, employeePhone: null,
+    postChangedOn: null, probationStartedOn: null,
     joinedOn: "2026-09-01", probationDueOn: "2026-11-01", probationRemark: null,
     plannedEndOn: null, endedOn: null, exitType: null, exitNote: null,
     legacyProbationCompleted: false, legacyProbationRecordedOn: null,

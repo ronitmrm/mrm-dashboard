@@ -17,6 +17,7 @@ const assignment: RecruitmentEmployeeAssignmentRow = {
     id: "assignment", postCode: post.postCode, employeeName: "Test Employee", employeeCode: "65",
     department: "HR", designation: "Assistant", combinedVacancyCode: null,
     personalDetailsSaved: false, termDetailsSaved: false, employeePhone: null,
+    postChangedOn: null, probationStartedOn: null,
     joinedOn: post.joiningDate, probationDueOn: "2026-12-15", probationRemark: null,
     plannedEndOn: null, endedOn: null, exitType: null, exitNote: null,
     legacyProbationCompleted: false, legacyProbationRecordedOn: null,

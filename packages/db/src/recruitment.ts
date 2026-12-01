@@ -229,6 +229,10 @@ export type RecruitmentEmployeeAssignmentRow = {
   offerLetterId: string | null
   offerLetterReference: string | null
   joinedOn: string | null
+  /** Set by a transfer; the joining date stays the original one. */
+  postChangedOn: string | null
+  /** Set when a new probation started on the post change date. */
+  probationStartedOn: string | null
   probationDueOn: string | null
   probationRemark: string | null
   legacyProbationCompleted: boolean
@@ -373,6 +377,20 @@ function required(value: unknown, label: string) {
   const normalized = String(value ?? "").trim()
   if (!normalized) throw new Error(`${label} is required.`)
   return normalized
+}
+
+function postChangeDates(input: { postChangedOn: string; newProbationDueOn?: string | null }) {
+  const postChangedOn = required(input.postChangedOn, "Post change date")
+  const newProbationDueOn = input.newProbationDueOn?.trim() || null
+  const isoDate = /^\d{4}-\d{2}-\d{2}$/
+  if (!isoDate.test(postChangedOn)) throw new Error("Enter a valid post change date.")
+  if (newProbationDueOn && !isoDate.test(newProbationDueOn)) {
+    throw new Error("Enter a valid new probation end date.")
+  }
+  if (newProbationDueOn && newProbationDueOn <= postChangedOn) {
+    throw new Error("The new probation must end after the post change date.")
+  }
+  return { postChangedOn, newProbationDueOn }
 }
 
 function requiredShiftType(value: unknown): RecruitmentShiftType {
@@ -3684,6 +3702,8 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
         offer_letter_id: string | null
         offer_letter_reference: string | null
         joined_on: string | null
+        post_changed_on: string | null
+        probation_started_on: string | null
         probation_due_on: string | null
         probation_remark: string | null
         legacy_probation_completed: boolean
@@ -3709,6 +3729,7 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
            END AS employee_phone,
            assignment.employee_code, assignment.joined_on::text,
            offer.id AS offer_letter_id, offer.reference_number AS offer_letter_reference,
+           assignment.post_changed_on::text, assignment.probation_started_on::text,
            assignment.probation_due_on::text, remark_event.reason AS probation_remark,
            legacy.id IS NOT NULL AS legacy_probation_completed,
            legacy.recorded_on AS legacy_probation_recorded_on,
@@ -3747,7 +3768,8 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
            ORDER BY letter.created_at DESC, letter.id DESC LIMIT 1
          ) offer ON true
          -- Legacy completion belongs to the employee, so later posts (added role,
-         -- department move) inherit it, like the Appointment Letter does.
+         -- department move) inherit it, like the Appointment Letter does,
+         -- unless a new probation started on a post change.
          LEFT JOIN LATERAL (
            SELECT legacy.id, (
              SELECT event.occurred_at::date::text
@@ -3761,6 +3783,7 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
            FROM recruitment.employee_post_assignments legacy
            WHERE legacy.organization_id = assignment.organization_id
              AND legacy.legacy_probation_completed
+             AND assignment.probation_started_on IS NULL
              AND (legacy.id = assignment.id OR legacy.employee_code = assignment.employee_code)
            ORDER BY legacy.id = assignment.id DESC, legacy.created_at LIMIT 1
          ) legacy ON true
@@ -3781,6 +3804,7 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
              AND letter.letter_type = 'appointment'
              AND letter.employee_code = assignment.employee_code
              AND letter.pdf_bytes IS NOT NULL
+             AND letter.issued_on >= COALESCE(assignment.probation_started_on, '-infinity'::date)
              AND NOT EXISTS (
                SELECT 1 FROM recruitment.employment_letters revision
                WHERE revision.organization_id = letter.organization_id
@@ -3868,6 +3892,8 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
         offerLetterId: row.offer_letter_id,
         offerLetterReference: row.offer_letter_reference,
         joinedOn: row.joined_on,
+        postChangedOn: row.post_changed_on,
+        probationStartedOn: row.probation_started_on,
         probationDueOn: row.probation_due_on,
         probationRemark: row.probation_remark,
         legacyProbationCompleted: row.legacy_probation_completed,
@@ -3918,6 +3944,7 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
                SELECT 1 FROM recruitment.employee_post_assignments legacy
                WHERE legacy.organization_id = assignment.organization_id
                  AND legacy.legacy_probation_completed
+                 AND assignment.probation_started_on IS NULL
                  AND (legacy.id = assignment.id OR legacy.employee_code = assignment.employee_code)
              ) AS legacy_probation_completed,
              EXISTS (
@@ -3925,6 +3952,7 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
                WHERE letter.organization_id = assignment.organization_id
                  AND letter.employee_code = assignment.employee_code
                  AND letter.letter_type = 'appointment' AND letter.pdf_bytes IS NOT NULL
+                 AND letter.issued_on >= COALESCE(assignment.probation_started_on, '-infinity'::date)
                  AND NOT EXISTS (
                    SELECT 1 FROM recruitment.employment_letters revision
                    WHERE revision.organization_id = letter.organization_id
@@ -3989,12 +4017,14 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
                SELECT 1 FROM recruitment.employee_post_assignments legacy
                WHERE legacy.organization_id = assignment.organization_id
                  AND legacy.legacy_probation_completed
+                 AND assignment.probation_started_on IS NULL
                  AND (legacy.id = assignment.id OR legacy.employee_code = assignment.employee_code)
              ) OR EXISTS (
                SELECT 1 FROM recruitment.employment_letters letter
                WHERE letter.organization_id = assignment.organization_id
                  AND letter.employee_code = assignment.employee_code
                  AND letter.letter_type = 'appointment' AND letter.pdf_bytes IS NOT NULL
+                 AND letter.issued_on >= COALESCE(assignment.probation_started_on, '-infinity'::date)
              ) AS probation_completed
            FROM recruitment.employee_post_assignments assignment
            WHERE assignment.id = $1 AND assignment.organization_id = $2
@@ -4130,11 +4160,15 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
       destinationPostId: string
       expectedEmployeeCode: string
       reason: string
+      postChangedOn: string
+      /** When set, a new probation starts on postChangedOn and ends on this date. */
+      newProbationDueOn?: string | null
     }) {
       const postId = required(input.postId, "Current approved post")
       const destinationPostId = required(input.destinationPostId, "Destination approved post")
       const employeeCode = required(input.expectedEmployeeCode, "Employee ID")
       const reason = required(input.reason, "Transfer reason")
+      const { postChangedOn, newProbationDueOn } = postChangeDates(input)
       if (postId === destinationPostId) throw new Error("Choose a different approved post.")
       if (reason.length > 1000) throw new Error("Keep the transfer reason within 1,000 characters.")
       const actor = input.actorUserId ?? null
@@ -4204,6 +4238,9 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
         )
         const assignment = assignments[0]
         if (assignments.length !== 1 || !assignment) throw new Error("A single current joined assignment is required for transfer.")
+        if (assignment.joined_on && postChangedOn < assignment.joined_on) {
+          throw new Error("The post change date cannot be before the joining date.")
+        }
 
         const employeeName = source.employee_name ?? assignment.employee_name
         const resignedIds = destinations.filter((post) => post.status === "Resigned").map((post) => post.id)
@@ -4212,20 +4249,25 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
         }
         const transferred = await client.query<{ snapshot: Record<string, unknown> }>(
           `UPDATE recruitment.employee_post_assignments assignment
-           SET post_id = $1, post_code = $2, updated_at = now()
+           SET post_id = $1, post_code = $2, post_changed_on = $5::date,
+             probation_started_on = CASE WHEN $6::date IS NULL THEN probation_started_on ELSE $5::date END,
+             probation_due_on = COALESCE($6::date, probation_due_on), updated_at = now()
            WHERE id = $3 AND organization_id = $4
            RETURNING to_jsonb(assignment) AS snapshot`,
-          [destination.id, destination.post_code, assignment.id, input.organizationId]
+          [destination.id, destination.post_code, assignment.id, input.organizationId,
+            postChangedOn, newProbationDueOn]
         )
         const secondaryIds = destinationIds.filter((id) => id !== destination.id)
         if (secondaryIds.length) {
           await client.query(
             `INSERT INTO recruitment.employee_post_assignments
                (organization_id, post_id, post_code, application_id, employee_name,
-                 employee_code, joined_on, probation_due_on, legacy_probation_completed)
+                 employee_code, joined_on, probation_due_on, legacy_probation_completed,
+                 post_changed_on, probation_started_on)
              SELECT assignment.organization_id, post.id, post.post_code, assignment.application_id,
                assignment.employee_name, assignment.employee_code, assignment.joined_on,
-               assignment.probation_due_on, assignment.legacy_probation_completed
+               assignment.probation_due_on, assignment.legacy_probation_completed,
+               assignment.post_changed_on, assignment.probation_started_on
              FROM recruitment.employee_post_assignments assignment
              JOIN recruitment.posts post ON post.organization_id = assignment.organization_id
              WHERE assignment.id = $1 AND post.id = ANY($2::uuid[])`,
@@ -4259,6 +4301,57 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
           targetId: assignment.id, targetTable: "employee_post_assignments",
         })
         return { id: destination.id }
+      })
+    },
+
+    // Corrects the post change date of a transfer already saved, and may start a new probation.
+    async updateEmployeePostChange(input: MutationContext & {
+      assignmentId: string
+      postChangedOn: string
+      newProbationDueOn?: string | null
+      reason: string
+    }) {
+      const { postChangedOn, newProbationDueOn } = postChangeDates(input)
+      const reason = required(input.reason, "Reason")
+      if (reason.length > 1000) throw new Error("Keep the reason within 1,000 characters.")
+      return transaction(pool, async (client) => {
+        const before = await client.query<{
+          id: string; employee_code: string | null; joined_on: string | null
+          post_changed_on: string; snapshot: Record<string, unknown>
+        }>(
+          `SELECT assignment.id, assignment.employee_code, assignment.joined_on::text,
+             assignment.post_changed_on::text, to_jsonb(assignment) AS snapshot
+           FROM recruitment.employee_post_assignments assignment
+           WHERE assignment.id = $1 AND assignment.organization_id = $2
+             AND assignment.ended_on IS NULL AND assignment.post_changed_on IS NOT NULL
+           FOR UPDATE`,
+          [required(input.assignmentId, "Employee assignment"), input.organizationId]
+        )
+        const assignment = before.rows[0]
+        if (!assignment) throw new Error("Only a current transferred employee can be updated here.")
+        if (assignment.joined_on && postChangedOn < assignment.joined_on) {
+          throw new Error("The post change date cannot be before the joining date.")
+        }
+        // Combined-job transfers copy the assignment to each member post; keep them together.
+        const after = await client.query<{ id: string; snapshot: Record<string, unknown> }>(
+          `UPDATE recruitment.employee_post_assignments assignment
+           SET post_changed_on = $1::date,
+             probation_started_on = CASE WHEN $2::date IS NULL THEN NULL ELSE $1::date END,
+             probation_due_on = COALESCE($2::date, probation_due_on), updated_at = now()
+           WHERE assignment.organization_id = $3 AND assignment.ended_on IS NULL
+             AND (assignment.id = $4 OR (assignment.employee_code = $5
+               AND assignment.post_changed_on = $6::date))
+           RETURNING assignment.id, to_jsonb(assignment) AS snapshot`,
+          [postChangedOn, newProbationDueOn, input.organizationId, assignment.id,
+            assignment.employee_code, assignment.post_changed_on]
+        )
+        await audit(client, {
+          ...input, eventType: "recruitment.employee.post_change_updated", reason,
+          beforeState: assignment.snapshot,
+          afterState: after.rows.find((row) => row.id === assignment.id)?.snapshot,
+          targetId: assignment.id, targetTable: "employee_post_assignments",
+        })
+        return { id: assignment.id }
       })
     },
 

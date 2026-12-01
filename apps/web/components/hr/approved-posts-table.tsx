@@ -334,7 +334,14 @@ export function ApprovedPostsTable({
                             </Link>
                           ) : row.employeeCode ?? "—"}
                         </TableCell>
-                        <TableCell>{formatCalendarDate(row.joiningDate ?? "—")}</TableCell>
+                        <TableCell>
+                          {formatCalendarDate(row.joiningDate ?? "—")}
+                          {employeeAssignment?.postChangedOn ? (
+                            <p className="text-xs text-muted-foreground">
+                              Post changed {formatCalendarDate(employeeAssignment.postChangedOn)}
+                            </p>
+                          ) : null}
+                        </TableCell>
                         <TableCell>{formatCalendarDate(row.lastWorkingDate ?? "—")}</TableCell>
                         <TableCell>
                           <PostStatusBadge status={row.status} />

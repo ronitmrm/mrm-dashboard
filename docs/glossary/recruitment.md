@@ -328,6 +328,15 @@ resolved first. When a transfer takes place during notice, Employee Master shows
 both employees under the same post code through the outgoing employee's last
 working day.
 
+Each transfer records a Post Changed On date; the original joining date stays,
+and Employee Master shows both. HR may start a new probation from the post
+change date (for example worker to staff) with a new probation end date. That
+probation reopens the probation task: legacy completions and Appointment Letters
+issued before the post change no longer complete it, and a new Appointment
+Letter can be issued for the new post. HR can later correct the post change date
+or new probation with a reason, which is kept in the audit history. Transfers
+recorded before this date use the day HR saved them as the post change date.
+
 For each joined assignment, HR sees a reminder as probation end approaches.
 Employee Master shows the probation end date saved for that employee's joined
 assignment. The date comes from the accepted Offer Letter probation period when

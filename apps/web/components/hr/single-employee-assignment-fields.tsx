@@ -41,6 +41,43 @@ function resignedAssignment(
   ) : undefined
 }
 
+// Transfers keep the original joining date; the post change date may start a new probation.
+function PostChangeDateFields({ joinedOn, saved }: {
+  joinedOn?: string | null
+  /** The saved post change, when correcting it. */
+  saved?: RecruitmentEmployeeAssignmentRow
+}) {
+  const [newProbation, setNewProbation] = useState(Boolean(saved?.probationStartedOn))
+  return (
+    <>
+      <Field className="w-full min-w-0">
+        <FieldLabel htmlFor="post-changed-on">Post Changed On</FieldLabel>
+        <Input defaultValue={saved?.postChangedOn ?? istDateValue()} id="post-changed-on"
+          min={joinedOn ?? undefined} name="post_changed_on" required type="date" />
+        <FieldDescription>
+          The joining date stays {formatCalendarDate(joinedOn ?? "as recorded")}. Both dates are kept.
+        </FieldDescription>
+      </Field>
+      <Field className="w-full min-w-0" orientation="horizontal">
+        <input checked={newProbation} className="size-4 accent-primary" id="new-probation"
+          name="new_probation" onChange={(change) => setNewProbation(change.target.checked)} type="checkbox" />
+        <FieldLabel htmlFor="new-probation">Start a new probation from the post change date</FieldLabel>
+      </Field>
+      {newProbation ? (
+        <Field className="w-full min-w-0">
+          <FieldLabel htmlFor="new-probation-due-on">New Probation Ends On</FieldLabel>
+          <Input defaultValue={saved?.probationStartedOn ? saved.probationDueOn ?? "" : ""}
+            id="new-probation-due-on" name="new_probation_due_on" required type="date" />
+          <FieldDescription>
+            The probation task opens again. Earlier Appointment Letters no longer complete it;
+            a new Appointment Letter does.
+          </FieldDescription>
+        </Field>
+      ) : null}
+    </>
+  )
+}
+
 function initialEmploymentEvent(
   status?: string,
   allowIdentityCorrection = false,
@@ -421,6 +458,9 @@ export function SingleEmployeeAssignmentFields({
                   <NativeSelectOption value="Transferred">Transfer Employee</NativeSelectOption>
                 </>
               ) : null}
+              {selected?.post.status === "Occupied" && selectedAssignment?.postChangedOn ? (
+                <NativeSelectOption value="Post Change Updated">Update Post Change Date & Probation</NativeSelectOption>
+              ) : null}
               {appointed || pendingReplacement ? (
                 <NativeSelectOption
                   value={pendingReplacement ? "Cancel Replacement" : "Removed"}
@@ -552,9 +592,20 @@ export function SingleEmployeeAssignmentFields({
                 : "No approved post or combined job is available for transfer."}
             </FieldDescription>
           </Field>
+          <PostChangeDateFields key={postId} joinedOn={selectedAssignment?.joinedOn} />
           <Field className="w-full min-w-0">
             <FieldLabel htmlFor="employee-transfer-reason">Transfer Reason</FieldLabel>
             <Input id="employee-transfer-reason" name="exit_note" maxLength={1000} required />
+          </Field>
+        </>
+      ) : null}
+      {event === "Post Change Updated" && selectedAssignment ? (
+        <>
+          <input name="assignment_id" type="hidden" value={selectedAssignment.id} />
+          <PostChangeDateFields key={postId} joinedOn={selectedAssignment.joinedOn} saved={selectedAssignment} />
+          <Field className="w-full min-w-0">
+            <FieldLabel htmlFor="post-change-reason">Reason</FieldLabel>
+            <Input id="post-change-reason" name="exit_note" maxLength={1000} required />
           </Field>
         </>
       ) : null}
