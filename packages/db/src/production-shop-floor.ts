@@ -269,12 +269,27 @@ function productionSessionTiming(input: {
   return {
     additionalBreakMinutes,
     breakMinutes,
+    // Shown downtime leaves out scheduled break minutes it overlaps.
+    downtimeMinutes: Math.max(
+      input.downtimeMinutes - (breakMinutes - additionalBreakMinutes), 0
+    ),
     elapsedMinutes,
     runtimeMinutes,
     targetPieces: input.cycleTimeSeconds > 0
       ? Math.floor((runtimeMinutes * 60) / input.cycleTimeSeconds)
       : 0,
   }
+}
+
+/** Closed-session downtime minus the break overlap saved at close. */
+function closedSessionDowntimeMinutes(
+  recordedMinutes: number,
+  payload: Record<string, unknown>
+) {
+  const breakMinutes = Number(payload.breakMinutes ?? 0)
+  const overlap = breakMinutes -
+    Number(payload.additionalBreakMinutes ?? breakMinutes)
+  return Math.max(recordedMinutes - Math.max(overlap, 0), 0)
 }
 
 function savedBreaks(payload: Record<string, unknown>) {
@@ -2255,7 +2270,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
         const downtimePayload = {
           correctionReason,
           downtimeCode: input.reasonCode,
-          downtimeMinutes: Number(totalDowntime.rows[0]!.minutes),
+          downtimeMinutes: timing?.downtimeMinutes ?? Number(totalDowntime.rows[0]!.minutes),
           downtimeReason: input.reasonName,
           ...(timing ? {
             additionalBreakMinutes: timing.additionalBreakMinutes,
@@ -3063,7 +3078,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           additionalBreakMinutes: timing.additionalBreakMinutes,
           breakMinutes: timing.breakMinutes,
           breakSchedule: breaks,
-          downtimeMinutes,
+          downtimeMinutes: timing.downtimeMinutes,
           endTime: endedAt.toISOString(),
           measurementMethod: current.measurement_method,
           outputPending,
@@ -3319,7 +3334,8 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           productionDate: shift.productionDate, prodDate: shift.productionDate, shift: shift.shift,
           dailySequence, correctionReason: reason, correctedAt: new Date().toISOString(),
           ...(timing ? { runtimeMinutes: timing.runtimeMinutes, targetQty: timing.targetPieces,
-            breakMinutes: timing.breakMinutes, additionalBreakMinutes: timing.additionalBreakMinutes } : {}),
+            breakMinutes: timing.breakMinutes, additionalBreakMinutes: timing.additionalBreakMinutes,
+            downtimeMinutes: timing.downtimeMinutes } : {}),
         }
         await client.query(`UPDATE manufacturing.production_entries
           SET started_at = $1, production_date = $2::date, shift = $3, source_payload = $4
@@ -3634,7 +3650,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           breakMinutes: timing.breakMinutes,
           correctionReason,
           correctedAt: new Date().toISOString(),
-          downtimeMinutes,
+          downtimeMinutes: timing.downtimeMinutes,
           endTime: endedAt.toISOString(),
           measurementMethod: current.measurement_method,
           outputPending,
@@ -4543,9 +4559,16 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
         }
       }
       const now = new Date()
-      const sessions = sessionsResult.rows.map((row) => {
+      const sessions = sessionsResult.rows.map((row): Record<string, unknown> => {
         const { sessionPayload, downtimeIntervals: events, ...session } = row
-        if (row.status !== "open") return session
+        if (row.status !== "open") {
+          return {
+            ...session,
+            downtime_minutes: closedSessionDowntimeMinutes(
+              Number(row.downtime_minutes ?? 0), objectRecord(sessionPayload)
+            ),
+          }
+        }
         const startedAt = new Date(String(row.started_at))
         const timing = productionSessionTiming({
           breaks: savedBreaks(objectRecord(sessionPayload)) ?? currentBreaks,
@@ -4555,7 +4578,11 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           endedAt: now,
           startedAt,
         })
-        return { ...session, runtime_minutes: timing.runtimeMinutes }
+        return {
+          ...session,
+          downtime_minutes: timing.downtimeMinutes,
+          runtime_minutes: timing.runtimeMinutes,
+        }
       })
       const sessionRows = sessions.map((row) => ({
         ...row,
@@ -5068,6 +5095,9 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           }
           if (row.status === "closed") {
             mapped.breakMinutes = Number(payload.breakMinutes ?? 0)
+            mapped.downtimeMinutes = closedSessionDowntimeMinutes(
+              Number(row.downtimeMinutes), payload
+            )
             if (payload.runtimeMinutes !== undefined) {
               mapped.runtimeMinutes = Number(payload.runtimeMinutes)
             }
@@ -5082,6 +5112,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
               startedAt,
             })
             mapped.breakMinutes = timing.breakMinutes
+            mapped.downtimeMinutes = timing.downtimeMinutes
             mapped.elapsedMinutes = timing.elapsedMinutes
             mapped.runtimeMinutes = timing.runtimeMinutes
             Object.assign(mapped, productionSessionShiftTarget({
