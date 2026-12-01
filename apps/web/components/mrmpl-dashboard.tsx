@@ -47,7 +47,8 @@ import {
 
 import { Badge, StatusBadge } from "@workspace/ui/components/badge"
 import type { MaintenanceRequestRow } from "@workspace/db"
-import type { MaintenanceWorkPhotoTarget } from "@workspace/db"
+import type { MaintenanceFollowUp, MaintenanceWorkPhotoTarget } from "@workspace/db"
+import { MaintenanceFollowUpCell } from "@/components/maintenance/maintenance-follow-up-cell"
 import { rawMaterialRejectionBalance } from "@workspace/db/rejection-domain"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -13045,6 +13046,30 @@ function MaintenancePanel({
       workDone: string | null
     }>
   }>({ assets: [], breakdowns: [], runningIssues: [], schedules: [] })
+  const [followUps, setFollowUps] = useState<MaintenanceFollowUp[]>([])
+  const [followUpReloadKey, setFollowUpReloadKey] = useState(0)
+  const followUpsByKey = useMemo(
+    () => {
+      const byKey = new Map<string, MaintenanceFollowUp[]>()
+      for (const followUp of followUps) {
+        byKey.set(followUp.targetKey, [...(byKey.get(followUp.targetKey) ?? []), followUp])
+      }
+      return byKey
+    },
+    [followUps]
+  )
+  const followUpCell = (kind: "machine" | "asset", targetKey: string, equipment: string) => (
+    <TableCell>
+      <MaintenanceFollowUpCell
+        canAdd={canRecordMaintenanceWork}
+        equipment={equipment}
+        followUps={followUpsByKey.get(targetKey.toLowerCase()) ?? []}
+        kind={kind}
+        onSaved={() => setFollowUpReloadKey((key) => key + 1)}
+        targetKey={targetKey}
+      />
+    </TableCell>
+  )
   const [entryKind, setEntryKind] = useState<"breakdown" | "running-issue">("breakdown")
   const [convertingIssue, setConvertingIssue] = useState<
     | { kind: "machine"; equipment: string; issue: string; key: string }
@@ -13234,6 +13259,18 @@ function MaintenancePanel({
       })
     return () => { active = false }
   }, [assetBreakdownReloadKey])
+
+  // Follow-ups of closed records drop out, so reload when either list changes.
+  useEffect(() => {
+    let active = true
+    void fetch("/api/maintenance/follow-ups", { cache: "no-store" })
+      .then(async (response) =>
+        response.ok ? ((await response.json()) as { rows: MaintenanceFollowUp[] }).rows : []
+      )
+      .then((rows) => { if (active) setFollowUps(rows) })
+      .catch(() => { if (active) setFollowUps([]) })
+    return () => { active = false }
+  }, [followUpReloadKey, assetBreakdownReloadKey])
 
   async function submitAssetMaintenance(body: Record<string, unknown>) {
     const response = await fetch("/api/maintenance/assets", {
@@ -14206,6 +14243,7 @@ function MaintenancePanel({
                   <TableHead>Started / Reported</TableHead>
                   <TableHead>Reason / Issue</TableHead>
                   <TableHead>Priority</TableHead>
+                  <TableHead>Follow-up</TableHead>
                   {canRecordMaintenanceWork ? <TableHead>Action</TableHead> : null}
                 </TableRow>
               </TableHeader>
@@ -14221,6 +14259,7 @@ function MaintenancePanel({
                     </TableCell>
                     <TableCell>{displayValue(row.breakdownReason)}</TableCell>
                     <TableCell>-</TableCell>
+                    {followUpCell("machine", str(row.taskId), displayValue(row.machineNo))}
                     {canRecordMaintenanceWork ? (
                       <TableCell>
                         <Button
@@ -14249,6 +14288,7 @@ function MaintenancePanel({
                     <TableCell>{formatIstDateTime(row.startedAt)}</TableCell>
                     <TableCell>{row.reasonName}</TableCell>
                     <TableCell>-</TableCell>
+                    {followUpCell("asset", row.id, row.assetCode)}
                     {canRecordMaintenanceWork ? (
                       <TableCell>
                         <Button onClick={() => { setSelectedAssetBreakdownId(row.id); setSelectedBreakdownTaskKey(""); setBreakdownCompletionStatus(null); setChangedItems([""]) }} size="sm" type="button">Complete</Button>
@@ -14270,6 +14310,7 @@ function MaintenancePanel({
                     <TableCell>
                       <StatusBadge tone={row.priority === "Urgent" ? "danger" : "neutral"} value={displayValue(row.priority)} />
                     </TableCell>
+                    {followUpCell("machine", str(row.taskId), displayValue(row.machineNo))}
                     {canRecordMaintenanceWork ? (
                       <TableCell>
                         <div className="flex flex-wrap gap-2">
@@ -14321,6 +14362,7 @@ function MaintenancePanel({
                     <TableCell>
                       <StatusBadge tone={row.priority === "Urgent" ? "danger" : "neutral"} value={row.priority} />
                     </TableCell>
+                    {followUpCell("asset", row.id, row.assetCode)}
                     {canRecordMaintenanceWork ? (
                       <TableCell>
                         <div className="flex flex-wrap gap-2">
