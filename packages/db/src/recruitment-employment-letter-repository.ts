@@ -724,19 +724,22 @@ export function createRecruitmentEmploymentLetterRepository(
             employee_name: string | null
             joining_date: string | null
             last_working_date: string | null
+            probation_started_on: string | null
             status: string
           }>(
             // Recording a departure clears the post's joining date; the assignment keeps it.
             `SELECT post.employee_name, post.employee_code, post.status,
                coalesce(post.joining_date, assignment.joined_on)::text AS joining_date,
                post.last_working_date::text,
+               assignment.probation_started_on::text,
                designation.name AS designation,
                coalesce(department.name, '') AS department
              FROM recruitment.posts post
              LEFT JOIN recruitment.departments department ON department.id = post.department_id
              JOIN recruitment.designations designation ON designation.id = post.designation_id
              LEFT JOIN LATERAL (
-               SELECT joined_on FROM recruitment.employee_post_assignments assignment
+               SELECT joined_on, probation_started_on
+               FROM recruitment.employee_post_assignments assignment
                WHERE assignment.organization_id = post.organization_id
                  AND assignment.post_id = post.id
                  AND assignment.employee_code = post.employee_code
@@ -754,8 +757,11 @@ export function createRecruitmentEmploymentLetterRepository(
             )
           }
           postId = input.postId
-          // An employee can receive many Increment Letters (one per April, or a corrected reissue).
-          sourceId = `${input.organizationId}:${input.type}:${row.employee_code.toLowerCase()}${input.type === "increment" ? `:${randomUUID()}` : ""}`
+          // An employee can receive many Increment Letters (one per April, or a corrected reissue),
+          // and a new Appointment Letter for a probation restarted on a post change.
+          const suffix = input.type === "increment" ? `:${randomUUID()}`
+            : input.type === "appointment" && row.probation_started_on ? `:${row.probation_started_on}` : ""
+          sourceId = `${input.organizationId}:${input.type}:${row.employee_code.toLowerCase()}${suffix}`
           const currentReference = await existingReference(client, sourceId)
           const combinedIdentity =
             input.type === "appointment"

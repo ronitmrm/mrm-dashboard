@@ -381,7 +381,8 @@ test("transfer to a combined job keeps the original assignment and records each 
   const client = { query, release: vi.fn() } as unknown as PoolClient
   const repository = createRecruitmentRepository({ pool: { connect: async () => client } as unknown as Pool })
   const input = { organizationId: "org-1", postId: source.id, destinationPostId: primary.id,
-    expectedEmployeeCode: "65", reason: "Department transfer" }
+    expectedEmployeeCode: "65", reason: "Department transfer",
+    postChangedOn: "2026-12-01", newProbationDueOn: "2027-05-31" }
 
   await expect(repository.transferEmployee(input)).rejects.toThrow("Every destination post")
   expect(query).not.toHaveBeenCalledWith(expect.stringContaining("UPDATE recruitment.posts"), expect.anything())
@@ -391,7 +392,7 @@ test("transfer to a combined job keeps the original assignment and records each 
   expect(query).toHaveBeenCalledWith(expect.stringContaining("to_jsonb(post), 'Joined'"),
     ["org-1", [primary.id, secondary.id], source.employee_name, "65", null])
   expect(query).toHaveBeenCalledWith(expect.stringContaining("SET post_id = $1, post_code = $2"),
-    [primary.id, primary.post_code, assignment.id, "org-1"])
+    [primary.id, primary.post_code, assignment.id, "org-1", "2026-12-01", "2027-05-31"])
   expect(query).toHaveBeenCalledWith(expect.stringContaining("INSERT INTO recruitment.employee_post_assignments"),
     [assignment.id, [secondary.id]])
 })

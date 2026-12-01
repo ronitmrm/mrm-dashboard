@@ -346,7 +346,14 @@ export function ProbationEndReminders({
                       </TableCell>
                       <TableCell>{assignment.department ?? "—"}</TableCell>
                       <TableCell>{assignment.designation ?? "—"}</TableCell>
-                      <TableCell>{formatCalendarDate(assignment.joinedOn ?? "Date needed")}</TableCell>
+                      <TableCell>
+                        {formatCalendarDate(assignment.joinedOn ?? "Date needed")}
+                        {assignment.probationStartedOn ? (
+                          <span className="block text-xs text-muted-foreground">
+                            New probation from post change {formatCalendarDate(assignment.probationStartedOn)}
+                          </span>
+                        ) : null}
+                      </TableCell>
                       <TableCell>{formatCalendarDate(assignment.probationDueOn ?? "Date needed")}</TableCell>
                       <TableCell><StatusBadge value={reminderStatus} tone={reminderStatus === "Scheduled" ? "information" : "warning"} /></TableCell>
                       <TableCell>{assignment.probationRemark ?? "—"}</TableCell>

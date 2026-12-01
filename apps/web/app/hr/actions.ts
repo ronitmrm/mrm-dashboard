@@ -332,6 +332,12 @@ export async function updateCombinedRoleAction(formData: FormData) {
 
 export async function assignEmployeeAction(formData: FormData) {
   const employeeEvent = value(formData, "employee_event")
+  const postChangeFields = (form: FormData) => {
+    const newProbation = value(form, "new_probation") === "on"
+    const newProbationDueOn = value(form, "new_probation_due_on")
+    if (newProbation && !newProbationDueOn) throw new Error("Enter the new probation end date.")
+    return { postChangedOn: value(form, "post_changed_on"), newProbationDueOn: newProbation ? newProbationDueOn : null }
+  }
   await mutate(
     formData,
     masterCapability("employee_assignments", "save"),
@@ -345,8 +351,16 @@ export async function assignEmployeeAction(formData: FormData) {
           reason: value(formData, "exit_note"),
         }
         return employeeEvent === "Transferred"
-          ? repository.transferEmployee(input)
+          ? repository.transferEmployee({ ...input, ...postChangeFields(formData) })
           : repository.correctEmployeeDesignation(input)
+      }
+      if (employeeEvent === "Post Change Updated") {
+        return repository.updateEmployeePostChange({
+          ...context,
+          ...postChangeFields(formData),
+          assignmentId: value(formData, "assignment_id"),
+          reason: value(formData, "exit_note"),
+        })
       }
       return repository.assignEmployee({
         ...context,
