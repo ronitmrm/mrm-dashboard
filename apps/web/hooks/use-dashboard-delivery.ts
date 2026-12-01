@@ -102,12 +102,19 @@ export function useDashboardDelivery({
     try {
       const liveVersion = stateRef.current.data?.liveVersion
       const sourceRevision = stateRef.current.data?.sourceRevision
+      const liveTokens = stateRef.current.data?.liveTokens
       const response = await fetch(
         dashboardCanonicalRequestUrl(
           {
             ...request,
             knownLiveVersion:
               typeof liveVersion === "string" ? liveVersion : null,
+            knownLiveTokens:
+              liveTokens && typeof liveTokens === "object"
+                ? Object.entries(liveTokens)
+                    .map(([key, token]) => `${key}:${String(token)}`)
+                    .join(",")
+                : null,
             knownSourceRevision:
               typeof sourceRevision === "string" ? sourceRevision : null,
           },

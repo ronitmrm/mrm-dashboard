@@ -14,9 +14,11 @@ import {
 import { telemetryRequestId } from "./request-telemetry"
 import {
   dashboardStateDelta,
+  liveControlPatch,
   payloadChanges,
   type PayloadChanges,
 } from "./dashboard-state-delta"
+import { liveControlChanges, parseLiveTokens } from "./dashboard-live-delta"
 import { hasProductionFloorAccess } from "./auth/production-floor-capabilities"
 
 export class DashboardReadError extends Error {
@@ -203,8 +205,20 @@ export async function readPostgresDashboardState(
   requestedProductionFloor?: string | null,
   knownVersion?: number,
   scope?: "maintenance",
-  knownLiveVersion?: string
+  knownLiveVersion?: string,
+  // Sent only by clients that understand row patches ("key:token,...").
+  knownLiveTokensParam?: string
 ) {
+  const knownLiveTokens = parseLiveTokens(knownLiveTokensParam ?? null)
+  const patchable = scope !== "maintenance" && knownLiveTokens !== undefined
+  const liveChanges = (value: unknown, keys?: readonly string[]) => {
+    if (!patchable || !value || typeof value !== "object" || Array.isArray(value)) return null
+    const control = value as Record<string, unknown>
+    return {
+      control,
+      ...liveControlChanges(control, keys ?? Object.keys(control), knownLiveTokens),
+    }
+  }
   return withDashboardReadRepository(
     request,
     async ({ organizationId, repository }) => {
@@ -235,8 +249,12 @@ export async function readPostgresDashboardState(
       if (state.dashboard) {
         const floorKey = `${organizationId}:${productionFloorCode}`
         const latest = latestPayloads.get(floorKey)
+        const live = liveChanges(
+          (state.dashboard as Record<string, unknown>).productionControl,
+          dashboardLiveOverlayControlKeys
+        )
         const changes =
-          scope !== "maintenance" &&
+          live &&
           knownVersion !== undefined &&
           state.payload &&
           state.version !== null &&
@@ -252,7 +270,7 @@ export async function readPostgresDashboardState(
         if (state.payload && state.version !== null && state.version > (latest?.version ?? -1)) {
           latestPayloads.set(floorKey, { version: state.version, payload: state.payload })
         }
-        if (changes && state.payload && knownVersion !== undefined) {
+        if (live && changes && state.payload && knownVersion !== undefined) {
           return {
             ...envelope,
             coverage: state.coverage,
@@ -261,9 +279,11 @@ export async function readPostgresDashboardState(
               baseVersion: knownVersion,
               changes,
               dashboard: state.dashboard,
+              liveChanges: live.changes,
               liveControlKeys: dashboardLiveOverlayControlKeys,
               payload: state.payload,
             }),
+            liveTokens: live.tokens,
             notModified: false,
           }
         }
@@ -274,12 +294,24 @@ export async function readPostgresDashboardState(
             scope === "maintenance"
               ? maintenanceDashboard(state.dashboard)
               : state.dashboard,
+          ...(live ? { liveTokens: live.tokens } : {}),
           notModified: false,
         }
       }
       if (state.patch) {
-        return { ...envelope, coverage: null, dashboard: null,
-          ...(scope === "maintenance" ? { notModified: true } : { patch: state.patch, notModified: false }) }
+        if (scope === "maintenance") {
+          return { ...envelope, coverage: null, dashboard: null, notModified: true }
+        }
+        const live = liveChanges(state.patch.productionControl)
+        return {
+          ...envelope,
+          coverage: null,
+          dashboard: null,
+          ...(live
+            ? { liveTokens: live.tokens, patch: liveControlPatch(live.control, live.changes) }
+            : { patch: state.patch }),
+          notModified: false,
+        }
       }
       await repository.requestRefresh(organizationId)
       return {

@@ -25,6 +25,7 @@ type DashboardRequest = {
 export type DashboardRequestDescriptor = DashboardRequest & {
   knownSourceRevision?: string | null
   knownLiveVersion?: string | null
+  knownLiveTokens?: string | null
   knownVersion: number | null
 }
 

@@ -9,7 +9,7 @@ import {
   type SourceCoverage,
 } from "@workspace/db/dashboard-coverage";
 import { tableFilterDate } from "@workspace/ui/lib/table-date-filter";
-import { applyDashboardStateDelta } from "./dashboard-state-delta";
+import { applyDashboardStateDelta, applyLiveControlPatch } from "./dashboard-state-delta";
 
 export type DashboardRecord = Record<string, unknown>;
 
@@ -88,13 +88,21 @@ export function mergeDashboardStateResponse(
     if (!currentDashboard || currentFloor !== expectedFloor || nextVersion !== currentVersion) {
       throw new DashboardStateNormalizationError("Live status requires the retained published floor version.");
     }
-    const patchControl = asPatchRecord(nextState.patch.productionControl);
+    const currentControl = asPatchRecord(currentDashboard.productionControl);
+    const patchControl = "controlKeys" in nextState.patch
+      ? applyLiveControlPatch(currentControl, nextState.patch)
+      : asPatchRecord(nextState.patch.productionControl);
+    if (!patchControl) {
+      throw new DashboardStateNormalizationError("Live changes did not match the retained payload.");
+    }
     return {
       ...currentState, ...nextState, patch: undefined,
+      // Tokens describe the client's live lists; lists outside the patch keep theirs.
+      liveTokens: isRecord(nextState.liveTokens)
+        ? { ...asPatchRecord(currentState?.liveTokens), ...nextState.liveTokens }
+        : undefined,
       coverage: dashboardCoverageFromState(currentState),
-      dashboard: { ...currentDashboard, productionControl: {
-        ...asPatchRecord(currentDashboard.productionControl), ...patchControl,
-      } },
+      dashboard: { ...currentDashboard, productionControl: { ...currentControl, ...patchControl } },
     };
   }
 

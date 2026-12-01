@@ -26,6 +26,7 @@ vi.mock("@workspace/db", () => ({
     reverseEntry: mocks.reverseEntry,
     state: mocks.state,
   }),
+  dashboardLiveOverlayControlKeys: [],
 }))
 
 vi.mock("@/lib/auth/auth", () => ({

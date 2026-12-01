@@ -1090,7 +1090,8 @@ async function get(request: NextRequest, context: RouteContext) {
             return Number.isSafeInteger(value) && value > 0 ? value : undefined
           })(),
           search.get("scope") === "maintenance" ? "maintenance" : undefined,
-          search.get("knownLiveVersion") || undefined
+          search.get("knownLiveVersion") || undefined,
+          search.get("knownLiveTokens") ?? undefined
         )
       )
     }

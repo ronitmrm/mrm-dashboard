@@ -19,45 +19,59 @@ export type DashboardStateDelta = {
   control: SectionDelta
 }
 
-type Change = { kind: "same" } | { kind: "value" } | { kind: "rows"; patch: RowPatch }
+export type Change = { kind: "same" } | { kind: "value" } | { kind: "rows"; patch: RowPatch }
 
 export type PayloadChanges = {
   top: Map<string, Change>
   control: Map<string, Change> | null
 }
 
+// Serialised rows of an array the client holds, for matching against the next one.
+export type RowIndex = { length: number; positions: Map<string, number[]> }
+
 const isRecord = (value: unknown): value is JsonRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
+export const serializeRows = (rows: unknown[]) =>
+  rows.map((row) => JSON.stringify(row) ?? "null")
+
+export function indexRows(serialized: string[]): RowIndex {
+  const positions = new Map<string, number[]>()
+  serialized.forEach((row, index) => {
+    const indexes = positions.get(row)
+    if (indexes) indexes.push(index)
+    else positions.set(row, [index])
+  })
+  return { length: serialized.length, positions }
+}
+
+export function patchRows(base: RowIndex, next: unknown[], serialized: string[]): Change {
+  if (next.some((item) => typeof item === "number")) return { kind: "value" }
+  const used = new Map<string, number>()
+  let reused = 0
+  let unchanged = base.length === next.length
+  const items = next.map((row, position) => {
+    const indexes = base.positions.get(serialized[position]!)
+    const nth = used.get(serialized[position]!) ?? 0
+    const index = indexes?.[nth]
+    if (index === undefined) {
+      unchanged = false
+      return row
+    }
+    used.set(serialized[position]!, nth + 1)
+    reused += 1
+    if (index !== position) unchanged = false
+    return index
+  })
+  if (unchanged) return { kind: "same" }
+  return reused * 2 >= next.length
+    ? { kind: "rows", patch: { baseLength: base.length, items } }
+    : { kind: "value" }
+}
+
 function change(base: unknown, next: unknown): Change {
-  if (
-    Array.isArray(base) &&
-    Array.isArray(next) &&
-    next.every((item) => typeof item !== "number")
-  ) {
-    const indexesByRow = new Map<string, number[]>()
-    base.forEach((row, index) => {
-      const key = JSON.stringify(row)
-      const indexes = indexesByRow.get(key)
-      if (indexes) indexes.push(index)
-      else indexesByRow.set(key, [index])
-    })
-    let reused = 0
-    let unchanged = base.length === next.length
-    const items = next.map((row, position) => {
-      const index = indexesByRow.get(JSON.stringify(row))?.shift()
-      if (index === undefined) {
-        unchanged = false
-        return row
-      }
-      reused += 1
-      if (index !== position) unchanged = false
-      return index
-    })
-    if (unchanged) return { kind: "same" }
-    return reused * 2 >= next.length
-      ? { kind: "rows", patch: { baseLength: base.length, items } }
-      : { kind: "value" }
+  if (Array.isArray(base) && Array.isArray(next)) {
+    return patchRows(indexRows(serializeRows(base)), next, serializeRows(next))
   }
   return JSON.stringify(base) === JSON.stringify(next)
     ? { kind: "same" }
@@ -85,10 +99,17 @@ function sectionDelta(
   sent: JsonRecord,
   published: JsonRecord,
   sectionChanges: Map<string, Change>,
-  alwaysSend: ReadonlySet<string>
+  alwaysSend: ReadonlySet<string>,
+  // Changes measured against the client's own copy (see dashboard-live-delta).
+  clientChanges: Map<string, Change> = new Map()
 ): SectionDelta {
   const delta: SectionDelta = { values: {}, rows: {} }
   for (const [key, value] of Object.entries(sent)) {
+    const measured = clientChanges.get(key)
+    if (measured) {
+      addChange(delta, key, value, measured)
+      continue
+    }
     const known = sectionChanges.get(key)
     // Only objects passed through untouched (same reference) from the
     // published payload are safe to diff. Rewritten values, and primitives
@@ -110,18 +131,40 @@ function sectionDelta(
   return delta
 }
 
+function addChange(delta: SectionDelta, key: string, value: unknown, known: Change) {
+  if (known.kind === "rows") delta.rows[key] = known.patch
+  else if (known.kind === "value") delta.values[key] = value
+}
+
 const noKeys: ReadonlySet<string> = new Set()
+
+// Live control lists measured against the client's copy; keys left out of
+// both `values` and `rows` are unchanged.
+export type LiveControlPatch = { controlKeys: string[]; control: SectionDelta }
+
+export function liveControlPatch(
+  control: JsonRecord,
+  liveChanges: Map<string, Change>
+): LiveControlPatch {
+  const delta: SectionDelta = { values: {}, rows: {} }
+  for (const [key, value] of Object.entries(control)) {
+    addChange(delta, key, value, liveChanges.get(key) ?? { kind: "value" })
+  }
+  return { controlKeys: Object.keys(control), control: delta }
+}
 
 export function dashboardStateDelta({
   baseVersion,
   changes: payloadChanges,
   dashboard,
+  liveChanges = new Map(),
   liveControlKeys,
   payload,
 }: {
   baseVersion: number
   changes: PayloadChanges
   dashboard: JsonRecord
+  liveChanges?: Map<string, Change>
   liveControlKeys: readonly string[]
   payload: JsonRecord
 }): DashboardStateDelta {
@@ -156,7 +199,8 @@ export function dashboardStateDelta({
       sentControl,
       publishedControl,
       payloadChanges.control!,
-      new Set(liveControlKeys)
+      new Set(liveControlKeys),
+      liveChanges
     ),
   }
 }
@@ -187,6 +231,26 @@ function applySection(keys: string[], current: JsonRecord, delta: SectionDelta) 
       return [key, current[key]]
     })
   )
+}
+
+// Applies a live control patch to the client's productionControl; null when it
+// doesn't fit that copy.
+export function applyLiveControlPatch(current: JsonRecord, patch: unknown): JsonRecord | null {
+  if (
+    !isRecord(patch) ||
+    !Array.isArray(patch.controlKeys) ||
+    !isRecord(patch.control) ||
+    !isRecord(patch.control.values) ||
+    !isRecord(patch.control.rows)
+  ) {
+    return null
+  }
+  try {
+    return applySection(patch.controlKeys, current, patch.control as SectionDelta)
+  } catch (error) {
+    if (error instanceof DeltaMismatch) return null
+    throw error
+  }
 }
 
 function isDelta(value: unknown): value is DashboardStateDelta {
