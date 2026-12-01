@@ -37,14 +37,14 @@ describe("dashboard delivery client", () => {
         knownVersion: 42,
         requestId: 1,
       })
-    ).toBe("/api/dashboard-state?floor=cnc&knownVersion=42")
+    ).toBe("/api/dashboard-state?floor=cnc&knownVersion=42&knownLiveTokens=")
     expect(
       dashboardCanonicalRequestUrl({
         floor: "forging",
         knownVersion: null,
         requestId: 2,
       })
-    ).toBe("/api/dashboard-state?floor=forging")
+    ).toBe("/api/dashboard-state?floor=forging&knownLiveTokens=")
     expect(
       dashboardCanonicalRequestUrl({
         floor: "cnc",
@@ -52,7 +52,7 @@ describe("dashboard delivery client", () => {
         knownLiveVersion: "2026-10-03 12:01:00+00",
         requestId: 3,
       })
-    ).toBe("/api/dashboard-state?floor=cnc&knownVersion=42&knownLiveVersion=2026-10-03+12%3A01%3A00%2B00")
+    ).toBe("/api/dashboard-state?floor=cnc&knownVersion=42&knownLiveVersion=2026-10-03+12%3A01%3A00%2B00&knownLiveTokens=")
   })
 
   it("normalizes changed responses into delivery state and partial coverage", () => {

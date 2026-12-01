@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest"
 
+import { liveControlChanges } from "./dashboard-live-delta"
 import {
   applyDashboardStateDelta,
+  applyLiveControlPatch,
   dashboardStateDelta,
+  liveControlPatch,
   payloadChanges,
 } from "./dashboard-state-delta"
 
@@ -67,5 +70,20 @@ describe("dashboard state delta", () => {
 
     expect(applyDashboardStateDelta(sent(base, 1, "live"), 0, delta)).toBeNull()
     expect(applyDashboardStateDelta(sent(published(1, rows(99)), 1, "live"), 1, delta)).toBeNull()
+  })
+
+  it("sends only changed live rows, measured against the tokens the client holds", () => {
+    const keys = ["hourlyQualityCheckRows", "plannerActionLog", "workOrders"]
+    const first = { hourlyQualityCheckRows: rows(50), plannerActionLog: rows(10), workOrders: rows(8, "a") }
+    const { tokens } = liveControlChanges(first, keys)
+    const next = { hourlyQualityCheckRows: [...rows(50), { id: 50, tag: "new" }], plannerActionLog: rows(10), workOrders: rows(8, "b") }
+
+    const { changes } = liveControlChanges(next, keys, tokens)
+    const patch = JSON.parse(JSON.stringify(liveControlPatch(next, changes)))
+
+    expect(applyLiveControlPatch(JSON.parse(JSON.stringify(first)), patch)).toEqual(next)
+    expect(Object.keys(patch.control.values)).toEqual(["workOrders"])
+    expect(Object.keys(patch.control.rows)).toEqual(["hourlyQualityCheckRows"])
+    expect(liveControlChanges(next, keys, { workOrders: "unknown" }).changes.get("workOrders")).toEqual({ kind: "value" })
   })
 })

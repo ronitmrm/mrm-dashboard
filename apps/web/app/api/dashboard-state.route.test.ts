@@ -215,7 +215,8 @@ describe("dashboard-state route", () => {
       "cnc",
       7,
       "maintenance",
-      "revision-1"
+      "revision-1",
+      undefined
     )
     expect(
       (telemetryLog.mock.calls as Array<[unknown, ...unknown[]]>)

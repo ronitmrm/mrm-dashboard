@@ -64,6 +64,8 @@ export function dashboardCanonicalRequestUrl(
     query.set("knownLiveVersion", request.knownLiveVersion)
   }
   if (request.knownSourceRevision) query.set("knownSourceRevision", request.knownSourceRevision)
+  // Always sent (even empty): tells the server this client applies row patches.
+  query.set("knownLiveTokens", request.knownVersion === null ? "" : (request.knownLiveTokens ?? ""))
   return `${path}?${query.toString()}`
 }
 
