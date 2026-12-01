@@ -169,10 +169,15 @@ type RouteContext = {
 }
 
 function json(payload: unknown, status = 200) {
-  return NextResponse.json(payload, {
+  const body = JSON.stringify(payload) ?? ""
+  // Content-Length lets response telemetry read the size instead of copying
+  // the body (full dashboard states are tens of MB).
+  return new NextResponse(body, {
     status,
     headers: {
       "Cache-Control": "no-store",
+      "Content-Length": String(Buffer.byteLength(body)),
+      "Content-Type": "application/json",
     },
   })
 }
@@ -2908,6 +2913,7 @@ const knownDashboardApiPaths = new Set([
   "data-import",
   "data-template",
   "dispatch-approval",
+  "employee-master",
   "hourly-quality",
   "job-card-delivery-target",
   "job-card-dispatch-commitment",
@@ -2926,6 +2932,7 @@ const knownDashboardApiPaths = new Set([
   "rm-inward-delete",
   "rm-inward-location",
   "production-sessions",
+  "production-accident-store-options",
   "production-break-schedule",
   "quality-measuring-program",
   "quality-parameter-set",

@@ -71,14 +71,21 @@ export function JobCardRegister({
       const good = numeric(row.actualQty) || Math.max(numeric(row.outputQty) - numeric(row.rejectQty), 0)
       goodBySetup.set(setupKey, (goodBySetup.get(setupKey) ?? 0) + good)
     }
+    // Index routes once; matching every row against every route froze the page.
+    const routesByPartOption = new Map<string, Row[]>()
+    for (const route of routeRows) {
+      const routeKey = key(route.partNo ?? route.partCode, route.optionNumber)
+      const routes = routesByPartOption.get(routeKey) ?? []
+      routes.push(route)
+      routesByPartOption.set(routeKey, routes)
+    }
     const executions = rows.map<Row>((row) => {
       const part = first(row, ["partCode", "itemCode", "PART CODE"])
       const jobCard = first(row, ["jcNo", "JobCardNo", "jobCard"])
       const option = first(row, ["optionNumber", "selectedOption"])
       const ordered = numeric(row.orderPcs ?? row.orderedQty ?? row["ORD. PCS."])
       const setups = new Map<string, number>()
-      for (const route of routeRows) {
-        if (key(route.partNo ?? route.partCode, route.optionNumber) !== key(part, option)) continue
+      for (const route of routesByPartOption.get(key(part, option)) ?? []) {
         const rawSetup = text(route.setupNo)
         const prefixed = rawSetup.match(/^(\d+)\.(\d+)$/)
         const setup = text(route.displaySetupNo) || (prefixed?.[1] === option ? prefixed[2] : rawSetup)
