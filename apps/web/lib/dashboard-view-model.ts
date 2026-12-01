@@ -9,6 +9,7 @@ import {
   type SourceCoverage,
 } from "@workspace/db/dashboard-coverage";
 import { tableFilterDate } from "@workspace/ui/lib/table-date-filter";
+import { applyDashboardStateDelta } from "./dashboard-state-delta";
 
 export type DashboardRecord = Record<string, unknown>;
 
@@ -95,6 +96,23 @@ export function mergeDashboardStateResponse(
         ...asPatchRecord(currentDashboard.productionControl), ...patchControl,
       } },
     };
+  }
+
+  if (nextState.delta !== undefined) {
+    const dashboard =
+      currentDashboard && currentFloor === expectedFloor
+        ? applyDashboardStateDelta(currentDashboard, currentVersion, nextState.delta)
+        : null;
+    if (!dashboard) {
+      throw new DashboardStateNormalizationError(
+        "Dashboard changes did not match the retained payload.",
+      );
+    }
+    return mergeDashboardStateResponse(
+      currentState,
+      { ...nextState, delta: undefined, dashboard },
+      requestedFloor,
+    );
   }
 
   if (!nextDashboard) {

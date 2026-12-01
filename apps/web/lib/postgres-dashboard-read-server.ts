@@ -1,4 +1,7 @@
-import { createDashboardReadModelRepository } from "@workspace/db"
+import {
+  createDashboardReadModelRepository,
+  dashboardLiveOverlayControlKeys,
+} from "@workspace/db"
 import { normalizeProductionFloorCode } from "@workspace/db/production-floors"
 import type { NextRequest } from "next/server"
 
@@ -9,6 +12,11 @@ import {
   readRequestGrantedCapabilitySet,
 } from "./auth/request-authorization"
 import { telemetryRequestId } from "./request-telemetry"
+import {
+  dashboardStateDelta,
+  payloadChanges,
+  type PayloadChanges,
+} from "./dashboard-state-delta"
 import { hasProductionFloorAccess } from "./auth/production-floor-capabilities"
 
 export class DashboardReadError extends Error {
@@ -162,6 +170,29 @@ export async function readPostgresDashboard(
   )
 }
 
+// Version pair → row changes, shared by every open tab moving between the same
+// two published versions. Small: only the latest few pairs are ever requested.
+const payloadChangesCache = new Map<string, Promise<PayloadChanges | null>>()
+
+function cachedPayloadChanges(
+  key: string,
+  payload: Record<string, unknown>,
+  readBase: () => Promise<Record<string, unknown> | null>
+) {
+  const cached = payloadChangesCache.get(key)
+  if (cached) return cached
+  const pending = readBase()
+    .then((base) => (base ? payloadChanges(base, payload) : null))
+    // Any failure here just means the client gets the full payload.
+    .catch(() => null)
+  payloadChangesCache.set(key, pending)
+  for (const oldest of payloadChangesCache.keys()) {
+    if (payloadChangesCache.size <= 4) break
+    payloadChangesCache.delete(oldest)
+  }
+  return pending
+}
+
 export async function readPostgresDashboardState(
   request: NextRequest,
   filters: Record<string, string | undefined>,
@@ -198,6 +229,33 @@ export async function readPostgresDashboardState(
         }
       }
       if (state.dashboard) {
+        const changes =
+          scope !== "maintenance" &&
+          knownVersion !== undefined &&
+          state.payload &&
+          state.version !== null &&
+          state.version > knownVersion
+            ? await cachedPayloadChanges(
+                `${organizationId}:${productionFloorCode}:${knownVersion}:${state.version}`,
+                state.payload,
+                () => repository.payloadAtVersion(organizationId, productionFloorCode, knownVersion)
+              )
+            : null
+        if (changes && state.payload && knownVersion !== undefined) {
+          return {
+            ...envelope,
+            coverage: state.coverage,
+            dashboard: null,
+            delta: dashboardStateDelta({
+              baseVersion: knownVersion,
+              changes,
+              dashboard: state.dashboard,
+              liveControlKeys: dashboardLiveOverlayControlKeys,
+              payload: state.payload,
+            }),
+            notModified: false,
+          }
+        }
         return {
           ...envelope,
           coverage: state.coverage,
