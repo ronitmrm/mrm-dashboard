@@ -59,6 +59,22 @@ function setupKey(row: JsonRecord, machine: string) {
   ].map((value) => text(value).toLowerCase()).join("|")
 }
 
+const liveControlKeys = [
+  "setupChecklistSessionRows",
+  "firstPieceInspectionReportRows",
+  "hourlyQualityCheckRows",
+  "plannerActionLog",
+] as const
+
+// productionControl keys rewritten from live facts on every read, so a client's
+// copy of them never equals the published payload.
+export const dashboardLiveOverlayControlKeys: readonly string[] = [
+  ...liveControlKeys,
+  "machinePlanDetailRows",
+  "workOrders",
+  "rmInwardRows",
+]
+
 function withLiveSetupStages(
   dashboard: JsonRecord,
   states: LiveSetupStage[] | null
@@ -452,8 +468,7 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
           )
         : null
       const liveControl = liveFacts ? Object.fromEntries(
-        ["setupChecklistSessionRows", "firstPieceInspectionReportRows", "hourlyQualityCheckRows", "plannerActionLog"]
-          .map(key => [key, payloadRecord(liveFacts.productionControl)[key]])
+        liveControlKeys.map(key => [key, payloadRecord(liveFacts.productionControl)[key]])
       ) : {}
       const liveDashboard = row.model_payload
         ? withLiveRawMaterialLocations(withLiveSetupStages({ ...row.model_payload, productionControl: {
@@ -465,6 +480,8 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
       return {
         coverage,
         patch,
+        // Published payload before live overlays; lets callers diff against an older version.
+        payload: patch ? null : row.model_payload,
         dashboard:
           !patch && row.model_version && liveDashboard && row.model_created_at
             ? {
@@ -509,6 +526,23 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
             },
         version,
       }
+    },
+
+    // A retained published floor payload; null once that version is no longer kept.
+    async payloadAtVersion(
+      organizationId: string,
+      productionFloorCode: ProductionFloorCode,
+      version: number
+    ) {
+      const result = await pool.query<{ payload: JsonRecord }>(
+        `
+          SELECT payload FROM derived.dashboard_floor_read_models
+          WHERE organization_id = $1 AND production_floor_code = $2 AND version = $3
+          ORDER BY publication_version DESC LIMIT 1
+        `,
+        [organizationId, productionFloorCode, version]
+      )
+      return result.rows[0]?.payload ?? null
     },
 
     async requestRefresh(organizationId: string, options: { force?: boolean } = {}) {
