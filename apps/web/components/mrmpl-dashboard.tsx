@@ -4952,7 +4952,7 @@ function ParallelMachinePlannerForm({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [parallelCalculation, setParallelCalculation] = useState<{ key: string; review: ParallelMachineReview } | null>(null)
   const [calculationBusy, setCalculationBusy] = useState(false)
-  const [calculationError, setCalculationError] = useState("")
+  const [calculationError, setCalculationError] = useState<{ title: string; message: string } | null>(null)
   const [parallelDecision, setParallelDecision] = useState<ParallelWipDecision | "">("")
   const itemOptions = useMemo(
     () =>
@@ -5084,16 +5084,17 @@ function ParallelMachinePlannerForm({
   async function calculateReadiness() {
     if (calculationBusy) return
     setCalculationBusy(true)
-    setCalculationError("")
+    setCalculationError(null)
     setParallelCalculation(null)
     setParallelDecision("")
     try {
       const response = await fetch("/api/plan-override", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...parallelCandidate, preview: true }) })
-      const result: { review?: ParallelMachineReview; error?: string } = await response.json()
-      if (!response.ok || !result.review) throw new Error(result.error || "Unable to calculate start readiness.")
+      // A gateway timeout returns an HTML page, not JSON.
+      const result: { review?: ParallelMachineReview; error?: string } = await response.json().catch(() => ({}))
+      if (!response.ok || !result.review) throw new Error(result.error || `The server did not finish the calculation (status ${response.status}). Try again.`)
       setParallelCalculation({ key: calculationKey, review: result.review })
     } catch (error) {
-      setCalculationError(error instanceof Error ? error.message : "Unable to calculate start readiness.")
+      setCalculationError({ title: "Unable to calculate start readiness", message: error instanceof Error ? error.message : "Unable to calculate start readiness." })
     } finally { setCalculationBusy(false) }
   }
 
@@ -5119,7 +5120,7 @@ function ParallelMachinePlannerForm({
     setReviewReady(false)
     setParallelCalculation(null)
     setParallelDecision("")
-    setCalculationError("")
+    setCalculationError(null)
     setQueueReviewConfirmed(false)
     setSelectedTargetInterruptions({})
     setQueueAfterByRow({})
@@ -5156,7 +5157,7 @@ function ParallelMachinePlannerForm({
       setReason("")
       resetReview()
     } catch (error) {
-      setCalculationError(error instanceof Error ? error.message : 'Unable to save the parallel plan.')
+      setCalculationError({ title: "Unable to save the parallel plan", message: error instanceof Error ? error.message : "Unable to save the parallel plan." })
       setParallelCalculation(null)
     } finally {
       setIsSubmitting(false)

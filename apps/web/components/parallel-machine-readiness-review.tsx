@@ -23,7 +23,7 @@ export function ParallelMachineReadinessReview({
 }: {
   review: ParallelMachineReview | null
   busy: boolean
-  error: string
+  error: { title: string; message: string } | null
   decision: ParallelWipDecision | ""
   onCalculate: () => void
   onDecision: (decision: ParallelWipDecision | "") => void
@@ -46,8 +46,8 @@ export function ParallelMachineReadinessReview({
       {error ? (
         <StandardState
           variant="error"
-          title="Unable to calculate start readiness"
-          description={error}
+          title={error.title}
+          description={error.message}
         />
       ) : null}
       {review ? (
