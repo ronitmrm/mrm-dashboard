@@ -110,6 +110,8 @@ function csvHeader(entryType: string, header: string) {
     const alias = machineMasterCsvAliases.get(normalized)
     if (alias) return alias
   }
+  // Downloads label RM Inward's Job Card column with its form label.
+  if (entryType === "rm_inward" && normalized === "jobcardrevisionactivity") return "jcNo"
   return csvFieldsByEntryType.get(entryType)
     ?.find((field) => field.toLowerCase() === normalized) ?? trimmed
 }
