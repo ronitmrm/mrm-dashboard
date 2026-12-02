@@ -5131,15 +5131,21 @@ function calculateRefreshSetupDependencyReadyDates(details: Array<Record<string,
       .sort((a, b) => numericSort(a.setup, b.setup));
 
     let operationReadyDate = "";
-    let previousSetupEndDate = "";
+    const previousSetupEnds: Array<{ machine: string; endDate: string }> = [];
     for (const [index, group] of setupGroups.entries()) {
       const baseReadyDate = maxDateValue(...group.rows.map((row) => planningMeta(row).baseReadyDate ?? ""));
       const earlyGroup = group.rows.some((row) => row.earlyDownstreamWipException);
       const groupReadyDate = earlyGroup ? baseReadyDate : maxDateValue(operationReadyDate, baseReadyDate);
       for (const row of group.rows) {
+        const machine = canonicalKey(rowText(row, "machine"));
         setPlanningMetaField(row, "readyDate", groupReadyDate);
         setPlanningMetaField(row, "earlyProductionReadyDate", earlyGroup ? operationReadyDate : "");
-        setPlanningMetaField(row, "minimumProductionEndDate", previousSetupEndDate);
+        // The machine queue already orders upstream work on this same machine.
+        // When that work is queued behind this row, waiting for it can never
+        // settle: each pass pushes both rows a day later.
+        setPlanningMetaField(row, "minimumProductionEndDate", maxDateValue(
+          ...previousSetupEnds.filter((end) => end.machine !== machine).map((end) => end.endDate),
+        ));
       }
 
       const nextGroup = setupGroups[index + 1];
@@ -5169,7 +5175,10 @@ function calculateRefreshSetupDependencyReadyDates(details: Array<Record<string,
       operationReadyDate = nextGroup?.rows.some((row) => planningMeta(row).canPullForward)
         ? currentPlanningProductionDate(planningCalendar)
         : maxDateValue(groupReadyDate, earlyReadyDate || bufferReadyDate || groupEndDate);
-      previousSetupEndDate = maxDateValue(previousSetupEndDate, groupEndDate);
+      for (const row of group.rows) {
+        const endDate = parseDate(rowText(row, "plannedProductionEndDate"));
+        if (endDate) previousSetupEnds.push({ machine: canonicalKey(rowText(row, "machine")), endDate });
+      }
     }
   }
 }
