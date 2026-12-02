@@ -23,7 +23,7 @@ test("parallel review shows calculated blocker and requires an explicit queue or
       <ParallelMachineReadinessReview
         review={value}
         busy={false}
-        error=""
+        error={null}
         decision=""
         onCalculate={() => {}}
         onDecision={() => {}}
