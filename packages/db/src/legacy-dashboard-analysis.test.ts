@@ -56,6 +56,9 @@ test("changed-route parallel setup uses carried stock without reclaiming old mac
   expect(() => validateParallelMachineReview(review, "queue", review.fingerprint)).not.toThrow()
   expect(() => validateParallelMachineReview(review, "start_early", review.fingerprint)).not.toThrow()
   expect(() => validateParallelMachineReview(review, "queue", "outdated")).toThrow("changed")
+  // Unrelated new floor data must not void a review whose outcome still holds.
+  const unrelatedChange = calculateParallelMachineReview({ ...forecastInput, dataEntries: [...forecastInput.dataEntries, entry("machine_master", { machineNo: "SPARE-1", machineType: "CNC", machineFamily: "SPARE", status: "Active" })] }, { jobCardNumber: "P1264", setupNumber: 2, toMachineNumber: "NEXT-2" }, Date.parse("2026-11-04T10:00:00Z"))
+  expect(() => validateParallelMachineReview(unrelatedChange, "queue", review.fingerprint)).not.toThrow()
   const noStock = calculateParallelMachineReview({ ...forecastInput, productionEntries: [...forecastInput.productionEntries.filter(row => row.setupNo === "1"), production("2", "2", "NEXT-1", 28011)] }, { jobCardNumber: "P1264", setupNumber: 2, toMachineNumber: "NEXT-2" }, Date.parse("2026-11-04T10:00:00Z"))
   expect(noStock.earlyStartAllowed).toBe(false)
   expect(() => validateParallelMachineReview(noStock, "start_early")).toThrow("requires recorded WIP")
