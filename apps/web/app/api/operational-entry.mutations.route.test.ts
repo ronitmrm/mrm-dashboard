@@ -600,7 +600,7 @@ describe("production entry mutation API authorization", () => {
     dependencies.upsertRawMaterialReceipts.mockClear()
     dependencies.requestRefresh.mockClear()
     dependencies.updateRawMaterialLocations.mockResolvedValue({ updated: 1 })
-    const locations = await post("data-import", { ...importBody('Jc No.,Rm Inward Kg,Rm Inward Date,RM Location\nP1479,"1,015.90",09-09-2026,001\n'), importMode: "update_locations" })
+    const locations = await post("data-import", { ...importBody('Job Card / Revision / Activity,Rm Inward Kg,Rm Inward Date,RM Location\nP1479,"1,015.90",09-09-2026,001\n'), importMode: "update_locations" })
     expect(locations.status).toBe(200)
     expect(await locations.json()).toMatchObject({ ok: true, rowsUpdated: 1 })
     expect(dependencies.updateRawMaterialLocations).toHaveBeenCalledWith({
