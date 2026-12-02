@@ -197,7 +197,18 @@ function routeErrorStatus(err: unknown) {
         : 500
 }
 
+const uniqueViolationMessages: Record<string, string> = {
+  production_session_one_open_downtime_unique: "Downtime is already open for this session. Refresh and close it first.",
+  parameter_definitions_active_name_spec_unique: "A quality parameter with the same name and specification already exists for this setup.",
+}
+
 function dashboardRouteError(err: unknown) {
+  // A double tap or stale form can hit a unique constraint; that is a conflict, not a crash.
+  if (err && typeof err === "object" && "code" in err && err.code === "23505") {
+    const constraint = "constraint" in err ? String(err.constraint) : ""
+    console.warn("Dashboard API request rejected", 409, constraint)
+    return json({ error: uniqueViolationMessages[constraint] ?? new DuplicateMasterError().message }, 409)
+  }
   const status = routeErrorStatus(err)
   if (status >= 500) console.error("Dashboard API request failed", err)
   else console.warn("Dashboard API request rejected", status, err instanceof Error ? err.message : err)
