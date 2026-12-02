@@ -2,6 +2,8 @@ import { assertMasterAvailable } from "./master-duplicate"
 import { assertSettingChecklistComplete, resolveSetupChecklistTemplate } from "./setup-checklist-validation"
 import { randomUUID } from "node:crypto"
 import { queueDashboardRefresh } from "./dashboard-refresh-queue"
+// Quality errors are user-facing checks; 409 lets the route show their message.
+import { ShopFloorConflictError } from "./production-shop-floor"
 
 import type { PoolClient } from "pg"
 
@@ -141,7 +143,7 @@ type ResultInput = {
 
 function requiredText(value: unknown, label: string) {
   const result = String(value ?? "").trim()
-  if (!result) throw new Error(`${label} is required.`)
+  if (!result) throw new ShopFloorConflictError(`${label} is required.`)
   return result
 }
 
@@ -176,7 +178,7 @@ async function generatedQualityMasterCode(
          AND production_floor_id <> $3 LIMIT 1`,
       [organizationId, cleaned, productionFloorId]
     )
-    if (owner.rows.length) throw new Error("This checklist code belongs to another production unit. Create a new checklist to receive a unique code.")
+    if (owner.rows.length) throw new ShopFloorConflictError("This checklist code belongs to another production unit. Create a new checklist to receive a unique code.")
     return cleaned
   }
   const identity = dedupeValue?.trim()
@@ -306,7 +308,7 @@ async function routeAndSetupFor(
     ]
   )
   if (!result.rows[0]) {
-    throw new Error(
+    throw new ShopFloorConflictError(
       "The quality item, route, or operation setup was not found."
     )
   }
@@ -414,7 +416,7 @@ async function qualityContextFor(
     ]
   )
   if (!result.rows[0]) {
-    throw new Error("The selected quality work-order setup was not found.")
+    throw new ShopFloorConflictError("The selected quality work-order setup was not found.")
   }
   return result.rows[0]
 }
@@ -437,7 +439,7 @@ async function machineIdFor(
     `,
     [organizationId, machineNumber, productionFloorCode]
   )
-  if (!result.rows[0]) throw new Error("Machine was not found.")
+  if (!result.rows[0]) throw new ShopFloorConflictError("Machine was not found.")
   return result.rows[0].id
 }
 
@@ -464,7 +466,7 @@ async function parameterFor(
     [organizationId, operationSetupId, parameterCode, parameterName ?? null]
   )
   if (!result.rows[0]) {
-    throw new Error(`Quality parameter ${parameterCode} was not found.`)
+    throw new ShopFloorConflictError(`Quality parameter ${parameterCode} was not found.`)
   }
   return result.rows[0]
 }
@@ -487,7 +489,7 @@ async function replaceFirstPieceReadings(
   if (input.correcting && (new Set(input.dimensions.map((dimension) =>
     dimension.parameterCode.toLowerCase())).size !== saved.size ||
     input.dimensions.some((dimension) => !saved.has(dimension.parameterCode.toLowerCase())))) {
-    throw new Error("A correction must keep the saved inspection parameters.")
+    throw new ShopFloorConflictError("A correction must keep the saved inspection parameters.")
   }
   const dimensions = []
   await client.query(
@@ -633,7 +635,7 @@ async function replaceHourlyReadings(
   if (input.correcting && (new Set(input.readings.map((reading) =>
     reading.parameterCode.toLowerCase())).size !== saved.size ||
     input.readings.some((reading) => !saved.has(reading.parameterCode.toLowerCase())))) {
-    throw new Error("A correction must keep the saved inspection parameters.")
+    throw new ShopFloorConflictError("A correction must keep the saved inspection parameters.")
   }
   const readings = []
   await client.query(
@@ -843,7 +845,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
         [input.organizationId, context.operation_setup_id, input.parameterCode]
       )
       if (!existing.rows.length)
-        throw new Error(
+        throw new ShopFloorConflictError(
           "The quality parameter to revise was not found. Reload the form."
         )
     }
@@ -853,7 +855,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
       [input.organizationId, input.name]
     )
     if (!reference.rows[0])
-      throw new Error(
+      throw new ShopFloorConflictError(
         `Parameter "${input.name}" is not an active Parameter in the Universal Parameter Master.`
       )
     const instrumentName = String(input.payload.instrumentUsed ?? "").trim()
@@ -865,7 +867,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
         )
       : null
     if (instrumentName && !instrument?.rows[0]) {
-      throw new Error(
+      throw new ShopFloorConflictError(
         `Measuring Instrument "${instrumentName}" is not active in the Universal Measuring Instrument Master.`
       )
     }
@@ -898,7 +900,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
         ]
       )
       if (duplicate.rows[0]) {
-        throw new Error(
+        throw new ShopFloorConflictError(
           "A quality parameter with the same name and specification already exists for this setup."
         )
       }
@@ -984,7 +986,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
         "SELECT id FROM core.organizations WHERE lower(code) = lower($1)",
         [requiredText(code, "Organization code")]
       )
-      if (!result.rows[0]) throw new Error("Organization was not found.")
+      if (!result.rows[0]) throw new ShopFloorConflictError("Organization was not found.")
       return result.rows[0].id
     },
 
@@ -1342,7 +1344,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
         const floor = normalizeProductionFloorCode(input.productionFloorCode)
         const machineId = await machineIdFor(client, input.organizationId,
           requiredText(input.machineNumber, "Machine"), floor)
-        if (!machineId) throw new Error("Machine was not found.")
+        if (!machineId) throw new ShopFloorConflictError("Machine was not found.")
         await client.query(
           "SELECT pg_advisory_xact_lock(hashtext('quality.machine-setup-checklist'), hashtext($1))",
           [machineId]
@@ -1359,7 +1361,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
           [input.organizationId, floor, code]
         ) : { rows: [] }
         if (code && !template.rows[0]) {
-          throw new Error("Choose an active setup checklist from this production unit.")
+          throw new ShopFloorConflictError("Choose an active setup checklist from this production unit.")
         }
         const templateId = template.rows[0]?.id ?? null
         const previous = await client.query<{ template_id: string | null }>(
@@ -1836,7 +1838,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
              AND lower(btrim(name)) = lower(btrim($3)) FOR UPDATE`,
             [input.organizationId, input.recordId, name]
           )
-          if (!existing.rows.length) throw new Error("Master record was not found or its name was changed.")
+          if (!existing.rows.length) throw new ShopFloorConflictError("Master record was not found or its name was changed.")
         }
         await assertMasterAvailable(client, { ...input, rejectDuplicates: input.rejectDuplicates && !input.recordId }, `quality.${table}`,
           "lower(btrim(name)) = lower(btrim($2))", [name])
@@ -1893,14 +1895,14 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
            RETURNING id`,
           [input.available, input.actorUserId ?? null, context.operation_setup_id, input.organizationId]
         )
-        if (!result.rows[0]) throw new Error("The selected setup is no longer available.")
+        if (!result.rows[0]) throw new ShopFloorConflictError("The selected setup is no longer available.")
         return { ...result.rows[0], available: input.available }
       })
     },
 
     async saveParameterSet(definitions: ParameterDefinitionInput[]) {
       if (!definitions.length)
-        throw new Error("No quality parameter changes were supplied.")
+        throw new ShopFloorConflictError("No quality parameter changes were supplied.")
       const first = definitions[0]!
       return transaction(pool, async (client) => {
         const context = await routeAndSetupFor(
@@ -1960,7 +1962,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
             normalizeProductionFloorCode(definition.productionFloorCode),
           ].map((value) => value.trim().toLowerCase())
           if (definitionScope.some((value, index) => value !== scope[index])) {
-            throw new Error(
+            throw new ShopFloorConflictError(
               "Every parameter must belong to the selected production unit, item, option, and setup."
             )
           }
@@ -1969,21 +1971,21 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
             "Quality parameter code"
           ).toLowerCase()
           if (changedCodes.has(code))
-            throw new Error("A parameter code is repeated in this save.")
+            throw new ShopFloorConflictError("A parameter code is repeated in this save.")
           changedCodes.add(code)
           if (definition.reviseExisting && !existing.has(code)) {
-            throw new Error(
+            throw new ShopFloorConflictError(
               "The quality parameter to revise was not found. Reload the form."
             )
           }
           if (!definition.reviseExisting && existing.get(code)?.active) {
-            throw new Error(
+            throw new ShopFloorConflictError(
               "A quality parameter with this code already exists. Reload the form."
             )
           }
           if (definition.active === false) {
             if (!existing.has(code))
-              throw new Error(
+              throw new ShopFloorConflictError(
                 "The quality parameter to remove was not found. Reload the form."
               )
             proposed.delete(code)
@@ -1999,7 +2001,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
             })
           }
         }
-        if (!proposed.size) throw new Error("Add at least one parameter row.")
+        if (!proposed.size) throw new ShopFloorConflictError("Add at least one parameter row.")
         const sequences = new Set<number>()
         const combinations = new Set<string>()
         for (const row of proposed.values()) {
@@ -2008,14 +2010,14 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
             row.sequence < 1 ||
             sequences.has(row.sequence)
           ) {
-            throw new Error(
+            throw new ShopFloorConflictError(
               "Step numbers must be unique for this item, option, and setup."
             )
           }
           sequences.add(row.sequence)
           const combination = `${row.name.trim().toLowerCase()}|${row.specification.trim().toLowerCase()}`
           if (combinations.has(combination)) {
-            throw new Error(
+            throw new ShopFloorConflictError(
               "The same parameter and specification cannot be repeated for one item, option, and setup."
             )
           }
@@ -2147,7 +2149,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
             [request.rows[0].id, input.inspectedAt, context.work_order_id, context.operation_setup_id]
           )
           if (!open?.rows[0]?.task_open) {
-            throw new Error("This first-piece task is no longer pending. Refresh the Quality tasks before submitting.")
+            throw new ShopFloorConflictError("This first-piece task is no longer pending. Refresh the Quality tasks before submitting.")
           }
         }
         const correctionReason = previous
@@ -2444,7 +2446,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
           [input.organizationId, productionFloorCode]
         )
         const productionFloorId = floor.rows[0]?.id
-        if (!productionFloorId) throw new Error("Setup checklist production unit was not found.")
+        if (!productionFloorId) throw new ShopFloorConflictError("Setup checklist production unit was not found.")
         const code = await generatedQualityMasterCode(
           client,
           input.organizationId,
@@ -2468,7 +2470,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
           [priorTemplate.rows[0].id]
         ) : { rows: [] }
         if (used.rows[0]?.used) {
-          throw new Error("This checklist is already used by setup work. Create a new checklist and assign it to the relevant machines.")
+          throw new ShopFloorConflictError("This checklist is already used by setup work. Create a new checklist and assign it to the relevant machines.")
         }
         await assertMasterAvailable(
           client,
@@ -2546,7 +2548,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
       templateCode: string
     }) {
       if (input.phase === "start") {
-        throw new Error("Use a Setting checklist only. Refresh the checklist page.")
+        throw new ShopFloorConflictError("Use a Setting checklist only. Refresh the checklist page.")
       }
       return transaction(pool, async (client) => {
         const sessionKey = requiredText(
@@ -2570,7 +2572,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
           input.machineNumber,
           normalizeProductionFloorCode(input.productionFloorCode)
         )
-        if (!machineId) throw new Error("A machine is required for the setup checklist.")
+        if (!machineId) throw new ShopFloorConflictError("A machine is required for the setup checklist.")
         await client.query(
           "SELECT pg_advisory_xact_lock(hashtext('quality.machine-setup-checklist'), hashtext($1))",
           [machineId]
@@ -2582,17 +2584,17 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
           operationSetupId: context.operation_setup_id,
         })
         if (!resolved?.pinnedAt) {
-          throw new Error("Record RM at Machine before completing the Setting checklist.")
+          throw new ShopFloorConflictError("Record RM at Machine before completing the Setting checklist.")
         }
         if (resolved.sessionKey !== sessionKey) {
-          throw new Error("This setup task has changed. Reopen its current checklist before saving.")
+          throw new ShopFloorConflictError("This setup task has changed. Reopen its current checklist before saving.")
         }
         if (!resolved.templateId || !resolved.templateCode) {
-          throw new Error("No setup checklist is assigned to this machine. Ask the master-data owner to assign one.")
+          throw new ShopFloorConflictError("No setup checklist is assigned to this machine. Ask the master-data owner to assign one.")
         }
         if (requiredText(input.templateCode, "Setup checklist template").toLowerCase()
           !== resolved.templateCode.toLowerCase()) {
-          throw new Error("This task uses a different checklist. Refresh it before saving.")
+          throw new ShopFloorConflictError("This task uses a different checklist. Refresh it before saving.")
         }
         const template = await client.query<{ id: string }>(
           `
@@ -2611,7 +2613,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
           ]
         )
         if (!template.rows[0]) {
-          throw new Error("Setup checklist template was not found.")
+          throw new ShopFloorConflictError("Setup checklist template was not found.")
         }
         const existing = await client.query<{
           id: string; template_id: string; machine_id: string | null
@@ -2628,12 +2630,12 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
         )
         if (existing.rows[0] && (existing.rows[0].template_id !== resolved.templateId
           || existing.rows[0].machine_id !== machineId)) {
-          throw new Error("A saved checklist cannot be moved to a different template or machine.")
+          throw new ShopFloorConflictError("A saved checklist cannot be moved to a different template or machine.")
         }
         const itemsSnapshot = existing.rows[0]?.items_snapshot.length
           ? existing.rows[0].items_snapshot
           : await setupChecklistSnapshot(client, resolved.templateId)
-        if (!itemsSnapshot.length) throw new Error("The assigned setup checklist has no active points.")
+        if (!itemsSnapshot.length) throw new ShopFloorConflictError("The assigned setup checklist has no active points.")
         const previousItems = payloadRows(payloadRecord(existing.rows[0]?.source_payload).items)
         const previousAnswers = existing.rows[0] ? await client.query<{
           template_item_id: string
@@ -2731,7 +2733,7 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
             ?? itemsSnapshot.find((point) => point.sequence === itemResult.sequence
               && (!itemResult.itemPrompt || point.checkPoint.toLowerCase() === itemResult.itemPrompt.toLowerCase()))
           if (!item) {
-            throw new Error(
+            throw new ShopFloorConflictError(
               `Setup checklist item ${itemResult.itemKey} was not found.`
             )
           }
