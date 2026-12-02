@@ -10,6 +10,7 @@ import {
   type LegacyDashboardInput,
 } from "./legacy-dashboard-analysis"
 import { normalizeProductionFloorCode } from "./production-floors"
+import { ShopFloorConflictError } from "./production-shop-floor"
 
 export type ParallelMachineCandidate = {
   jobCardNumber: string
@@ -107,16 +108,7 @@ export function calculateParallelMachineReview(
     wip && !wip.ready
       ? `Available WIP: ${Math.floor(wip.availableQty).toLocaleString("en-IN")} pcs; required for ${row.parallelMachineCount} machines: ${Math.ceil(wip.requiredQty).toLocaleString("en-IN")} pcs (${wip.bufferDays}-day buffer); short by ${Math.ceil(Math.max(0, wip.requiredQty - wip.availableQty)).toLocaleString("en-IN")} pcs.`
       : ""
-  return {
-    fingerprint: createHash("sha256")
-      .update(
-        JSON.stringify({
-          source,
-          candidate,
-          date: new Date(now).toISOString().slice(0, 10),
-        })
-      )
-      .digest("hex"),
+  const review = {
     ready: row.shopFloorTaskReady === true,
     blocker: [wipBlocker, text(row.shopFloorTaskBlocker)]
       .filter(Boolean)
@@ -135,6 +127,20 @@ export function calculateParallelMachineReview(
         : "Early WIP approval does not override machine, tooling or planned-date blockers.",
     earlyPlannedStart: text(early?.setupPlannedDate),
     earlyPlannedFinish: text(early?.plannedProductionEndDate),
+  }
+  // Fingerprint what the planner reviewed, not every planning input: the shop
+  // floor records production every few seconds, which must not void a review
+  // whose readiness and dates still hold.
+  const { ready, plannedStart, plannedFinish, machineCount, earlyStartAllowed, earlyPlannedStart, earlyPlannedFinish } = review
+  return {
+    ...review,
+    fingerprint: createHash("sha256")
+      .update(JSON.stringify({
+        candidate,
+        date: new Date(now).toISOString().slice(0, 10),
+        outcome: { ready, plannedStart, plannedFinish, machineCount, earlyStartAllowed, earlyPlannedStart, earlyPlannedFinish },
+      }))
+      .digest("hex"),
   }
 }
 
@@ -167,17 +173,17 @@ export function validateParallelMachineReview(
   fingerprint?: string
 ) {
   if (fingerprint && fingerprint !== review.fingerprint)
-    throw new Error(
+    throw new ShopFloorConflictError(
       "Production or queue details changed. Calculate and review the parallel plan again."
     )
   if (decision === "start_early" && !review.earlyStartAllowed)
-    throw new Error(
+    throw new ShopFloorConflictError(
       review.earlyStartBlocker ||
         review.blocker ||
         "Early start is unavailable."
     )
   if (!review.ready && !decision)
-    throw new Error(
+    throw new ShopFloorConflictError(
       `${review.blocker} Choose Queue for calculated start or explicitly approve an early start.`
     )
 }
