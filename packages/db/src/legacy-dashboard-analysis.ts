@@ -284,7 +284,7 @@ function routeSelectionDecisionKey(row: ActionRow) {
 function priorityDecisionKey(row: ActionRow) {
   return [
     canonicalKey(rowText(row, "target", "TARGET")),
-    canonicalKey(rowText(row, "jcNo", "JC NO.", "JC NO")),
+    canonicalKey(rowText(row, "jcNo", "jobCardNumber", "JC NO.", "JC NO")),
     canonicalKey(rowText(row, "partCode", "PART CODE", "PART NO")),
     canonicalKey(rowText(row, "priority", "PRIORITY")),
   ].join("|");
@@ -3326,7 +3326,7 @@ function latestPlannerPriorityByTarget(rows: Array<Record<string, unknown>>) {
   const byTarget = new Map<string, Record<string, unknown>>();
   for (const row of rows) {
     if (!isActivePlannerDecision(rowText(row, "status", "STATUS"))) continue;
-    const jcNo = canonicalKey(rowText(row, "jcNo", "JC NO.", "JC NO"));
+    const jcNo = canonicalKey(rowText(row, "jcNo", "jobCardNumber", "JC NO.", "JC NO"));
     const partCode = canonicalKey(rowText(row, "partCode", "PART CODE", "PART NO"));
     const target = canonicalKey(rowText(row, "target", "TARGET"));
     const keys = [
