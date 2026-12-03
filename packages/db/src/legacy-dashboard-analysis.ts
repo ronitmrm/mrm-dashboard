@@ -3770,7 +3770,12 @@ function initializeMachinePlanDetails(
         partCode,
         setupNo: displaySetupNo,
       }) : undefined;
-      const parallelPlanOverridePlacements = parallelOverrides
+      // A planner-added parallel machine is only a request to share remaining
+      // work. Once the setup is done, drop it unless that machine actually ran it.
+      const executedMachineKeys = new Set([...productionActualMachines, ...lockedShopFloorMachines].map(canonicalKey));
+      const liveParallelOverrides = setupRemainingQty > 0 ? parallelOverrides : parallelOverrides.filter((parallelOverride) =>
+        executedMachineKeys.has(canonicalKey(rowText(parallelOverride, "toMachine", "TO MACHINE", "PLAN ON MACHINE", "TARGET MACHINE"))));
+      const parallelPlanOverridePlacements = liveParallelOverrides
         .map((parallelOverride) => planOverrideQueuePlacementForSetup(parallelOverride, {
           jcNo: rowText(row, "jcNo"),
           partCode,
@@ -3799,7 +3804,7 @@ function initializeMachinePlanDetails(
         readyDate: readyDateForAssignment,
         deadlineDate: dispatchDeadlineDate,
         override: interruptedLockedMachines.size ? override : queuePlacementOverride ?? override,
-        additionalMachines: parallelOverrides.map((parallelOverride) => rowText(parallelOverride, "toMachine", "TO MACHINE", "PLAN ON MACHINE", "TARGET MACHINE")),
+        additionalMachines: liveParallelOverrides.map((parallelOverride) => rowText(parallelOverride, "toMachine", "TO MACHINE", "PLAN ON MACHINE", "TARGET MACHINE")),
         productionActualMachines: releasedSetup
           ? lockedShopFloorMachines.size ? lockedShopFloorMachines : undefined
           : productionActualMachines.size ? productionActualMachines : undefined,
@@ -3830,7 +3835,7 @@ function initializeMachinePlanDetails(
           readyDate: maxDateValue(readyDateForAssignment, setupInterruption.window.fromDate),
           deadlineDate: dispatchDeadlineDate,
           override: queuePlacementOverride ?? override,
-          additionalMachines: parallelOverrides.map((parallelOverride) => rowText(parallelOverride, "toMachine", "TO MACHINE", "PLAN ON MACHINE", "TARGET MACHINE")),
+          additionalMachines: liveParallelOverrides.map((parallelOverride) => rowText(parallelOverride, "toMachine", "TO MACHINE", "PLAN ON MACHINE", "TARGET MACHINE")),
           previousMachines: previousMachines?.size ? previousMachines : undefined,
           awaitingMaterialMachines,
           planningCalendar,
@@ -3847,7 +3852,7 @@ function initializeMachinePlanDetails(
         operationReadyCanPullForward = false;
         continue;
       }
-      const appliedParallelOverrides = parallelOverrides.filter((parallelOverride) => {
+      const appliedParallelOverrides = liveParallelOverrides.filter((parallelOverride) => {
         const targetMachine = canonicalKey(rowText(parallelOverride, "toMachine", "TO MACHINE", "PLAN ON MACHINE", "TARGET MACHINE"));
         return assignedMachines.some((machine) => canonicalKey(machine) === targetMachine);
       });
