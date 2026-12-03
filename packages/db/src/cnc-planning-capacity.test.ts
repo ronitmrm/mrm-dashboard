@@ -358,9 +358,9 @@ test("newer urgent request precedes older urgent unstarted work on the same mach
       { jcNo: "P2258", partCode: "M2102", optionNumber: "1", setupNo: "1", routeMachine: "HX", machine: "HX-01" },
     ],
     plannerPriorities: [
-      { jobCardNumber: "P1413", partCode: "M1368B", priority: "Urgent", approvalMode: "allow_started_not_running", createdAt: "2026-10-11T10:23:35.478Z",
+      { jobCardNumber: "P2134", partCode: "M1368B", priority: "Urgent", approvalMode: "allow_started_not_running", createdAt: "2026-10-11T10:23:35.478Z",
         interruptedSetups: [{ jobCardNumber: "P2057", machineNumber: "HX-01", setupNumber: 1, finishedQuantity: 0 }] },
-      { jobCardNumber: "P3335", partCode: "M2102", priority: "Urgent", approvalMode: "idle_queue_only", createdAt: "2026-10-22T06:54:51.162Z" },
+      { jobCardNumber: "P2258", partCode: "M2102", priority: "Urgent", approvalMode: "idle_queue_only", createdAt: "2026-10-22T06:54:51.162Z" },
     ],
   }
   const plan = (prepared = false) => buildLegacyDashboardSnapshot({
@@ -488,4 +488,22 @@ test("revised cycle time forecasts only the remaining quantity after recorded pr
       plannedProductionStartDate: "07/09/2026",
     }),
   ]))
+})
+
+test("job-card priority saved as jobCardNumber stays on that job card, not every job of the part", () => {
+  const createdAt = "2026-10-01T06:00:00Z"
+  const entry = (entryType: string, payload: Record<string, unknown>) => ({ entryType, payload, createdAt })
+  const rows = buildLegacyDashboardSnapshot({
+    productionFloorCode: "cnc", workbookName: "PostgreSQL", productionEntries: [],
+    dataEntries: [
+      ...["P2230", "P3365"].map(jcNo => entry("work_order", { jcNo, partCode: "M356B", optionNumber: "1", orderPcs: 100, rmInwardDate: "2026-10-01", rmInwardKg: 1 })),
+      entry("route", { partNo: "M356B", optionNumber: "1", setupNo: "1", machineType: "CNC", machineFamily: "JT" }),
+      entry("cycle", { partNo: "M356B", optionNumber: "1", setupNo: "1", cycleTime: 60 }),
+      entry("machine_master", { machineNo: "CNC-4", machineType: "CNC", machineFamily: "JT", status: "Active" }),
+    ],
+    plannerPriorities: [{ jobCardNumber: "P2230", partCode: "M356B", priority: "Urgent", approvalMode: "idle_queue_only", createdAt: "2026-10-21T12:58:00Z" }],
+  }).productionControl.machinePlanDetailRows
+
+  expect(rows.find(row => row.jcNo === "P2230")?.plannerPriority).toBe("Urgent")
+  expect(rows.find(row => row.jcNo === "P3365")?.plannerPriority).not.toBe("Urgent")
 })
