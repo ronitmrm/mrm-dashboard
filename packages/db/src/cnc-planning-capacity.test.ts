@@ -134,10 +134,7 @@ test("planner can add an idle parallel machine without stopping current machines
       createdAt,
     })),
   ]
-  const productionEntries = [
-    { machine: "CNC-01", actualQty: 20_000 },
-    { machine: "CNC-02", actualQty: 1_000 },
-  ].map(({ machine, actualQty }) => ({
+  const productionFor = (rows: { machine: string; actualQty: number }[]) => rows.map(({ machine, actualQty }) => ({
     jobCard: "PARALLEL-CHECK",
     partCode: "PARALLEL-PART",
     setupNo: "1",
@@ -150,11 +147,15 @@ test("planner can add an idle parallel machine without stopping current machines
     rejectQty: 0,
     targetQty: 25_000,
   }))
-  const plan = (planOverrides: Record<string, unknown>[] = []) =>
+  const productionEntries = productionFor([
+    { machine: "CNC-01", actualQty: 20_000 },
+    { machine: "CNC-02", actualQty: 1_000 },
+  ])
+  const plan = (planOverrides: Record<string, unknown>[] = [], entries = productionEntries) =>
     buildLegacyDashboardSnapshot({
       productionFloorCode: "cnc",
       workbookName: "PostgreSQL",
-      productionEntries,
+      productionEntries: entries,
       dataEntries,
       planOverrides,
     }).productionControl.machinePlanDetailRows.filter(
@@ -188,6 +189,18 @@ test("planner can add an idle parallel machine without stopping current machines
   ]))
   expect(replanned.reduce((total, row) => total + Number(row.pendingGoodQty), 0))
     .toBe(29_001)
+
+  // Setup finished on the original machines: the unused parallel machine drops off.
+  const finished = plan([{
+    assignmentMode: "add_parallel_machine",
+    target: "PARALLEL-CHECK",
+    setupNo: "1",
+    toMachine: "CNC-05",
+    reason: "Use idle capacity",
+    status: "Active",
+    createdAt,
+  }], productionFor([{ machine: "CNC-01", actualQty: 50_000 }]))
+  expect(finished.map((row) => row.machine)).toEqual(["CNC-01"])
 })
 
 test("planner-added first-position parallel work is ready today ahead of older unstarted work", () => {
