@@ -118,9 +118,9 @@ const actionChoices = [
   },
   {
     key: "early-downstream",
-    title: "Plan Setup 2 Early",
-    description: "Reserve another machine for Setup 2 before the normal WIP buffer is ready.",
-    detail: "Production can begin as recorded Setup 1 WIP becomes available.",
+    title: "Plan Next Setup Early",
+    description: "Reserve another machine for the next setup before the normal WIP buffer is ready.",
+    detail: "Production can begin as recorded WIP from the previous setup becomes available.",
     icon: ArrowRight,
   },
   {

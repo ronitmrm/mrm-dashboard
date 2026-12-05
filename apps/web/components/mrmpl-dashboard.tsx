@@ -5377,35 +5377,62 @@ function EarlyDownstreamPlannerForm({
 }) {
   const plannedRows = asArray(productionControl.machinePlanDetailRows)
   const machineRows = asArray(productionControl.machinePlanningRows)
-  const routeRows = [...asArray(productionControl.routeMasterRows), ...asArray(productionControl.jobReworkRouteRows)]
-  const setupNumber = (value: unknown) =>
-    Number(str(value).match(/^(?:setup\s*|p)?(\d+)$/i)?.[1])
-  const setupOneRows = plannedRows.filter(
-    (row) =>
-      setupNumber(row.setupNo) === 1 &&
-      !shopFloorItemIsFinished(row) &&
-      !plannedRows.some(
-        (other) =>
-          jobCardNumber(other) === jobCardNumber(row) &&
-          setupNumber(other.setupNo) === 2
+  // One candidate per Job Card: the first route setup not yet in the plan
+  // whose previous setup is planned and still running.
+  const candidates = useMemo(() => {
+    const routeRows = [
+      ...asArray(productionControl.routeMasterRows),
+      ...asArray(productionControl.jobReworkRouteRows),
+    ]
+    const byJobCard = new Map<
+      string,
+      { row: DashboardPayload; setup: number; route: DashboardPayload }
+    >()
+    const sorted = [...plannedRows].sort(
+      (a, b) => plannerSetupNumber(a.setupNo) - plannerSetupNumber(b.setupNo)
+    )
+    for (const row of sorted) {
+      const jobCard = jobCardNumber(row)
+      const setup = plannerSetupNumber(row.setupNo) + 1
+      if (
+        byJobCard.has(jobCard) ||
+        !Number.isFinite(setup) ||
+        shopFloorItemIsFinished(row) ||
+        plannedRows.some(
+          (other) =>
+            jobCardNumber(other) === jobCard &&
+            plannerSetupNumber(other.setupNo) === setup
+        )
       )
-  )
+        continue
+      const route = routeRows.find(
+        (candidate) =>
+          machineKey(str(candidate.partNo)) === machineKey(itemCode(row)) &&
+          str(candidate.optionNumber) === str(row.optionNumber) &&
+          plannerSetupNumber(candidate.setupNo) === setup
+      )
+      if (route) byJobCard.set(jobCard, { row, setup, route })
+    }
+    return byJobCard
+    // plannedRows is derived from productionControl.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productionControl])
   const [target, setTarget] = useState("")
   const [toMachine, setToMachine] = useState("")
   const [reason, setReason] = useState("")
   const [reviewReady, setReviewReady] = useState(false)
   const [queueReviewed, setQueueReviewed] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const selected = setupOneRows.find((row) => jobCardNumber(row) === target)
-  const setupTwo = routeRows.find(
-    (row) =>
-      machineKey(str(row.partNo)) === machineKey(itemCode(selected ?? {})) &&
-      str(row.optionNumber) === str(selected?.optionNumber) &&
-      setupNumber(row.setupNo) === 2
-  )
+  const selected = candidates.get(target)
+  const nextSetup = selected?.route
+  const setupLabel = selected ? `Setup ${selected.setup}` : "Setup"
   const upstreamMachines = new Set(
-    setupOneRows
-      .filter((row) => jobCardNumber(row) === target)
+    plannedRows
+      .filter(
+        (row) =>
+          jobCardNumber(row) === target &&
+          plannerSetupNumber(row.setupNo) === (selected?.setup ?? 0) - 1
+      )
       .map((row) => machineKey(machineValue(row, "machine")))
   )
   const occupied = new Set(
@@ -5420,12 +5447,12 @@ function EarlyDownstreamPlannerForm({
       (row) => machineKey(displayValue(row.machineNo || row.machine))
     )
   )
-  const machineOptions = setupTwo
+  const machineOptions = nextSetup
     ? compatibleDestinationMachineOptions({
         affectedRows: [
           {
-            routeMachine: setupTwo.machineUsed || setupTwo.machineFamily,
-            machineType: setupTwo.machineType,
+            routeMachine: nextSetup.machineUsed || nextSetup.machineFamily,
+            machineType: nextSetup.machineType,
           },
         ],
         machineRows,
@@ -5445,7 +5472,7 @@ function EarlyDownstreamPlannerForm({
     )
     .sort(machinePlanDisplaySort)
   const canReview = Boolean(
-    target && setupTwo && machineOptions.includes(toMachine)
+    selected && machineOptions.includes(toMachine)
   )
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -5454,13 +5481,13 @@ function EarlyDownstreamPlannerForm({
       setReviewReady(true)
       return
     }
-    if (!canReview || !queueReviewed || !reason.trim() || isSubmitting) return
+    if (!selected || !canReview || !queueReviewed || !reason.trim() || isSubmitting) return
     setIsSubmitting(true)
     try {
       await submitAction("plan-override", {
         assignmentMode: "early_downstream",
         target,
-        setupNo: "2",
+        setupNo: String(selected.setup),
         toMachine,
         reason,
       })
@@ -5494,14 +5521,14 @@ function EarlyDownstreamPlannerForm({
               }}
             >
               <option value="">Select Job Card</option>
-              {uniqueValues(setupOneRows.map(jobCardNumber)).map((jobCard) => (
+              {[...candidates].map(([jobCard, { setup }]) => (
                 <option key={jobCard} value={jobCard}>
-                  {jobCard}
+                  {`${jobCard} · Setup ${setup}`}
                 </option>
               ))}
             </SearchableSelect>
           </Field>
-          <Field label="Setup 2 Machine">
+          <Field label={`${setupLabel} Machine`}>
             <SearchableSelect
               className="h-9 rounded-md border bg-background px-3 text-sm"
               value={toMachine}
@@ -5529,12 +5556,7 @@ function EarlyDownstreamPlannerForm({
             />
           </Field>
         </div>
-        {target && !setupTwo ? (
-          <div className="text-sm text-muted-foreground">
-            This Job Card has no selected Setup 2 route.
-          </div>
-        ) : null}
-        {target && setupTwo && !machineOptions.length ? (
+        {selected && !machineOptions.length ? (
           <div className="text-sm text-muted-foreground">
             No idle compatible machine is available.
           </div>
@@ -5544,7 +5566,7 @@ function EarlyDownstreamPlannerForm({
         <div className="grid gap-3 rounded-md border bg-muted/15 p-3 text-sm">
           <div className="flex flex-wrap gap-2">
             <StatusBadge
-              value={`${target} · ${itemCode(selected ?? {})} · Setup 2`}
+              value={`${target} · ${itemCode(selected?.row ?? {})} · ${setupLabel}`}
             />
             <StatusBadge value={`Reserve ${toMachine}`} tone="information" />
             <StatusBadge value="WIP pending" tone="warning" />
@@ -5556,7 +5578,8 @@ function EarlyDownstreamPlannerForm({
           />
           <div>
             Setup preparation may proceed. Machine start waits for recorded
-            Setup 1 WIP; output cannot exceed the remaining WIP.
+            Setup {(selected?.setup ?? 1) - 1} WIP; output cannot exceed the
+            remaining WIP.
           </div>
           <Button
             type="button"
@@ -5583,7 +5606,7 @@ function EarlyDownstreamPlannerForm({
           }
         >
           <ArrowRight className="size-4" />
-          {reviewReady ? "Reserve Setup 2" : "Review Early Plan"}
+          {reviewReady ? `Reserve ${setupLabel}` : "Review Early Plan"}
         </Button>
         {reviewReady ? (
           <Button
@@ -19108,6 +19131,11 @@ function shopFloorDisplayBucket(row: DashboardPayload) {
   if (shopFloorItemIsFinished(row)) return 2
   if (shopFloorItemIsCurrent(row)) return 0
   return 1
+}
+
+// Accepts "2", "Setup 2" and "P2"; NaN for anything else.
+function plannerSetupNumber(value: unknown) {
+  return Number(str(value).match(/^(?:setup\s*|p)?(\d+)$/i)?.[1])
 }
 
 function shopFloorItemIsFinished(row: DashboardPayload) {

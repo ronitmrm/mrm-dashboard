@@ -1562,7 +1562,7 @@ async function post(request: NextRequest, context: RouteContext) {
             body.assignmentMode === "add_parallel_machine"
               ? "Parallel machine added and planning recalculated."
               : body.assignmentMode === "early_downstream"
-                ? "Setup 2 reserved for early production; recorded WIP still limits output."
+                ? `Setup ${planningSetupNumber(body.setupNo)} reserved for early production; recorded WIP still limits output.`
                 : "Plan override saved.",
         })
       )
