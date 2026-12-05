@@ -170,7 +170,7 @@ function machineSwitchHistoryRow(
     text(row.toMachineNumber) || text(row.toMachine) || emptyValue
   return historyRow(
     row,
-    isEarlyDownstream ? "Plan Setup 2 Early" : isParallelMachine ? "Add Parallel Machine" : "Move Setup",
+    isEarlyDownstream ? "Plan Next Setup Early" : isParallelMachine ? "Add Parallel Machine" : "Move Setup",
     {
       "Job Card": jobCards.join(", ") || emptyValue,
       "Part Code": partCodes.join(", ") || emptyValue,

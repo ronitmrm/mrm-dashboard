@@ -39,7 +39,7 @@ The handbook covers Conventional-01, Conventional-02, CNC-01, and Forging. Each 
 | Master Data | Correct the underlying production masters. Fix an incorrect source record instead of compensating with a planner decision. |
 | Machine Detail / machine plan | Review assigned machines, sequence, quantity, dates, load, and constraints. |
 | Job Cards → selected activity | Review full-route progress, material, current finish, history, production, and delivery. |
-| Planner Actions | Review and save a priority change, machine issue, move, parallel machine, early Setup 2, route change, RM rejection, release, or reopening. |
+| Planner Actions | Review and save a priority change, machine issue, move, parallel machine, early next setup, route change, RM rejection, release, or reopening. |
 | Planning Control / Planning Review | Resolve planning gaps, RM shortage reviews, workflow exceptions, session flags, and delivery reminders. |
 | Production Sessions / Shop Floor | Record actual setup execution, output, downtime, quality, and completion. Planner approval does not replace these steps. |
 
@@ -216,11 +216,11 @@ Before this gate is met, compatible machines remain available to other RM-ready 
 
 Once the normal actual buffer is met, a downstream setup may start even if later upstream production will still be needed. Its finish forecast must account for that supply. If every upstream stream is Item Complete below order quantity, plan the stock that actually exists; do not wait for hypothetical additional output from a completed setup. Customer shortfall remains visible separately.
 
-### Early Setup 2 exception
+### Early next setup exception
 
-Planner Actions → Plan Setup 2 Early can reserve a separate idle compatible machine before the normal buffer is recorded, with an explicit reason. It applies to the selected Job Card's Setup 2, not every downstream operation or other Job Cards.
+Planner Actions → Plan Next Setup Early can reserve a separate idle compatible machine before the normal buffer is recorded, with an explicit reason. It applies to the selected Job Card's next unplanned setup (Setup 2 or later) whose previous setup is planned and still running, not every downstream operation or other Job Cards.
 
-Preparation may proceed, but machine start requires positive recorded Setup 1 good output. Setup 2 cumulative processed pieces cannot exceed recorded upstream supply. When WIP runs out, production waits. The exception does not create WIP or bypass setup/quality steps.
+Preparation may proceed, but machine start requires positive recorded good output from the previous setup. The early setup's cumulative processed pieces cannot exceed recorded upstream supply. When WIP runs out, production waits. The exception does not create WIP or bypass setup/quality steps.
 
 ## 9. Queue order, continuity, and parallel machines
 
@@ -267,7 +267,7 @@ Planner decisions do not perform these shop-floor tasks. Closing a session for S
 | Move Setup | One setup should use another compatible physical machine. | Settle running source output first. Review destination queue. Keep its current setup running, or explicitly stop it after settlement. Existing completed work stays historical. |
 | Add Parallel Machine | Another machine can improve the remaining setup plan. | Review remaining quantity, WIP buffer, tooling, destination ownership, and queue position. Approval does not start production automatically. |
 | Machine Unavailable | Breakdown, maintenance, or a machine quality hold affects work. | Record machine, period, reason, and whether to delay, shift compulsory work, or shift the full queue. The active window is a hard constraint. |
-| Plan Setup 2 Early | Preparation/overlap is justified before the normal recorded buffer. | Separate idle compatible machine, selected Job Card, reason, and actual positive WIP before machine start. |
+| Plan Next Setup Early | Preparation/overlap is justified before the normal recorded buffer. | Separate idle compatible machine, selected Job Card, reason, and actual positive WIP before machine start. |
 | Change Route | Remaining production needs another route. | Select one Job Card, settle open sessions, review each remaining setup quantity. The new route must be ready. Old output remains history; setup/quality/start workflow is required again. |
 | Reject Raw Material | Actual rejected RM is returned. | Record kilograms and choose the valid continuation/replacement action. Preserve receipts and production history. |
 | Release machine — awaiting material | A setup should free its machine while waiting for RM/WIP. | Close its session with actual output first. Only the selected assignment releases. Setup returns to Planned, with outstanding work preserved. |
@@ -353,7 +353,7 @@ The quantities below demonstrate rules. Actual dates must come from the current 
 | 5. Partial-shift holiday | A CNC date has Shift B closed. | That date provides 15 productive hours per machine. It still counts as a working date where capacity remains. Do not treat it as either a full 22.5-hour date or a complete factory shutdown. |
 | 6. Normal WIP buffer | Setup 2 consumes 1,000 pieces/day on one machine; upstream supplies at least that rate; 10,000 pieces remain. | Normal buffer is 2,000 available recorded pieces. At 1,500, retain the forecast but do not normally reserve an unstarted Setup 2 machine. At 2,000, review normal assignment/readiness. |
 | 7. More machines need more WIP | The same Setup 2 would use two 1,000/day machines; upstream provides 1,000/day. | Combined demand is 2,000/day, slower upstream triggers three days, so buffer is 6,000 pieces, capped by planned quantity. Two machines cannot be assumed ready from the original 2,000-piece buffer. |
-| 8. Early Setup 2 | Only 300 good Setup 1 pieces exist, below normal buffer, and a separate compatible idle machine is available. | Record Plan Setup 2 Early with reason. Preparation can proceed; processed Setup 2 output cannot exceed actual supplied good pieces. Pause when supply is exhausted. |
+| 8. Early Setup 2 | Only 300 good Setup 1 pieces exist, below normal buffer, and a separate compatible idle machine is available. | Record Plan Next Setup Early with reason. Preparation can proceed; processed Setup 2 output cannot exceed actual supplied good pieces. Pause when supply is exhausted. |
 | 9. Shared tool bottleneck | Two compatible machines are free but only one required fixture is allocated and available. | Sequence work or obtain a real additional allocation. Merely choosing two machines does not create fixture capacity. |
 | 10. Ready work behind waiting work | The first unstarted queue entry lacks WIP; a later entry has RM and fits the gap. | Automatic planning may bring the ready entry forward, subject to saved queue decisions and physical locks. Review the published sequence. |
 | 11. Urgent job, keep running work | An urgent order needs the same family as a running setup. | Review Change Priority setup by setup without selecting the running blocker for stop. It continues; urgency rearranges eligible future work rather than silently interrupting it. |

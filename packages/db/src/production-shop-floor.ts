@@ -972,7 +972,7 @@ async function assertEarlyDownstreamWip(
   const upstreamSetupId = exception.rows[0]?.upstream_setup_id
   if (!upstreamSetupId) return
   if (exception.rows[0]?.assignment_mode === "early_downstream" && exception.rows[0]?.target_machine_id !== input.machineId) {
-    throw new ShopFloorConflictError("Use the machine reserved by the Planner's early Setup 2 decision.")
+    throw new ShopFloorConflictError("Use the machine reserved by the Planner's early setup decision.")
   }
   await client.query("SELECT id FROM manufacturing.work_orders WHERE id = $1 FOR UPDATE", [input.workOrderId])
   const stock = await client.query<{ upstream_good: string; downstream_processed: string }>(
@@ -991,7 +991,7 @@ async function assertEarlyDownstreamWip(
   const required = input.requestedTotalPieces ?? 1
   if (available < required) {
     throw new ShopFloorConflictError(
-      `Setup 2 has ${Math.max(0, available)} recorded WIP pieces available; ${required} pieces are required. Record more Setup 1 good output first.`
+      `This setup has ${Math.max(0, available)} recorded WIP pieces available; ${required} pieces are required. Record more good output on the previous setup first.`
     )
   }
 }
