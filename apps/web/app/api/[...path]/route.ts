@@ -1,5 +1,5 @@
 import { normalizeProductionFloorCode } from "@workspace/db/production-floors"
-import { DuplicateMasterError, ShopFloorConflictError } from "@workspace/db"
+import { DuplicateMasterError, RouteOptionInputError, ShopFloorConflictError } from "@workspace/db"
 import { CycleStandardInputError } from "@workspace/db/production-cycle"
 import {
   createDashboardPlanningRepository,
@@ -189,6 +189,7 @@ function routeErrorStatus(err: unknown) {
       : err instanceof RouteError ||
           err instanceof ShopFloorConflictError ||
           err instanceof CycleStandardInputError ||
+          err instanceof RouteOptionInputError ||
           err instanceof OperationalEntryAccessError ||
           err instanceof ProductionUnitAccessError ||
           err instanceof OperationalEntryError ||
