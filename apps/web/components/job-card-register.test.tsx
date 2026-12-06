@@ -28,6 +28,7 @@ test("counts every Job Card in one summary bucket, including readiness and parti
   )
   const summary = markup.match(/data-slot="metric-summary"[\s\S]*?<\/section>/)?.[0].replace(/<[^>]*>/g, "")
   expect(summary).toContain("Job Cards8")
+  expect(summary).toContain("Total Order Pcs120")
   expect(summary).toContain("Awaiting RM2")
   expect(summary).toContain("In Production3")
   expect(summary).toContain("Production Complete1")

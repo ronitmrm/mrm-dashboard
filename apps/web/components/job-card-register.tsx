@@ -166,6 +166,12 @@ export function JobCardRegister({
           items={[
             { label: "Job Cards", value: visibleRows.length, tone: "information" },
             {
+              label: "Total Order Pcs",
+              value: visibleRows.reduce((total, row) => total + numeric(row.orderPcs), 0),
+              description: "pcs · current revision qty",
+              tone: "information"
+            },
+            {
               label: "Awaiting RM",
               value: counts.awaitingRm,
               tone: "warning"
