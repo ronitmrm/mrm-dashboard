@@ -288,7 +288,13 @@ test("quantified dispatch stays partial until final production is complete and s
     currentShopFloorStatusRows: [{ ...input.currentShopFloorStatusRows[0]!, stage: "item_complete" }],
     dispatchApprovals: [...input.dispatchApprovals, { jobCardNumber: "P-PARTIAL", decision: "approved", quantity: 60, createdAt: "2026-09-25T10:00:00Z" }],
   }).productionControl
-  expect(overdrawn.productionDashboardRows[0]).toMatchObject({ status: "Partially dispatched", dispatchAvailablePieces: 0 })
+  expect(overdrawn.productionDashboardRows[0]).toMatchObject({ status: "Dispatched", dispatchAvailablePieces: 0 })
+
+  const orderShippedBeforeItemComplete = buildLegacyDashboardSnapshot({
+    ...input,
+    dispatchApprovals: [...input.dispatchApprovals, { jobCardNumber: "P-PARTIAL", decision: "approved", quantity: 70, createdAt: "2026-09-25T10:00:00Z" }],
+  }).productionControl
+  expect(orderShippedBeforeItemComplete.productionDashboardRows[0]).toMatchObject({ status: "Dispatched", actualFinishDate: "", dispatchedPieces: 110 })
 })
 
 test("finished good follows the selected route even without a route change event", () => {
