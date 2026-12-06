@@ -1817,10 +1817,12 @@ describe("production and shop-floor workflows", () => {
 
   test("correcting the last session to Item Complete completes a setup the planner moved off", async () => {
     const jobCardNumber = `MOVED-IC-${suffix}`
-    const [source, target] = [`MOVED-A-${suffix}`, `MOVED-B-${suffix}`]
-    await planning.upsertWorkOrder({ itemUid, jobCardNumber, orderedQuantity: 100, organizationId, workOrderNumber: jobCardNumber })
+    const source = `MOVED-A-${suffix}`
+    await planning.upsertWorkOrder({ itemUid, jobCardNumber, orderedQuantity: 100, organizationId,
+      sourcePayload: { jcNo: jobCardNumber, partCode: itemUid, rmPoNo: rmPoNumber, requiredRmKg: 1 }, workOrderNumber: jobCardNumber })
+    await acceptShortRmFixture(jobCardNumber)
     await planning.selectRoute({ jobCardNumber, organizationId, routeCode: "1" })
-    for (const machineNumber of [source, target]) await planning.upsertMachine({ machineNumber, organizationId })
+    await planning.upsertMachine({ machineNumber: source, organizationId })
     await repository.recordShopFloorStage({ jobCardNumber, machineNumber: source, operationSetupCode: "1",
       organizationId, payload: { doneBy: firstOperator, partCode: itemUid }, stage: "operator_started" })
     const session = await repository.startProductionSession({ jobCardNumber, machineNumber: source,
@@ -1829,8 +1831,14 @@ describe("production and shop-floor workflows", () => {
     const end = { organizationId, sessionId: session.id, endedAt: "2026-11-03T09:30:00+05:30",
       grossWeightKg: 0.064, crateCount: 0, crateWeightKg: 0 }
     await repository.closeProductionSession({ ...end, endReason: "manual_stop" })
-    await planning.recordPlanOverride({ fromMachineNumber: source, jobCardNumber, organizationId,
-      reason: "Need Urgent", setupNumber: 1, toMachineNumber: target })
+    // Same state releasePlannerInterruptedSetups leaves after a planner moves the setup off this machine.
+    await pool.query(
+      `UPDATE manufacturing.shop_floor_setup_state state
+       SET stage = 'planned', active = false, source_payload = state.source_payload || $3::jsonb
+       FROM manufacturing.work_orders work_order, catalog.machines machine
+       WHERE work_order.id = state.work_order_id AND machine.id = state.machine_id
+         AND work_order.job_card_number = $1 AND machine.machine_number = $2`,
+      [jobCardNumber, source, { plannerDecisionId: randomUUID(), status: "stopped", stage: "planned" }])
     const sourceState = async () => (await pool.query<{ stage: string }>(
       `SELECT state.stage FROM manufacturing.shop_floor_setup_state state
        JOIN manufacturing.work_orders work_order ON work_order.id = state.work_order_id
