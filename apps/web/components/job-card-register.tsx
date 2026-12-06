@@ -11,7 +11,7 @@ import { SectionCard, CardContent, CardHeader, CardTitle } from "@workspace/ui/c
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 import { ExternalLink } from "lucide-react"
 import Link from "next/link"
-import { useMemo } from "react"
+import { useCallback, useMemo, useState } from "react"
 
 import { jobCardWorkspaceHref } from "@/lib/unified-navigation"
 import { MetricSummary } from "@/components/ui/golden-patterns"
@@ -24,6 +24,7 @@ const jobCardKey = (row: Row) => [
   first(row, ["jcNo", "JobCardNo", "jobCard"]),
   first(row, ["partCode", "itemCode", "PART CODE"]),
 ].map((value) => value.toUpperCase()).join("|")
+const rootJobCard = (row: Row) => text(row.rootJobCardNumber) || first(row, ["jcNo", "JobCardNo", "jobCard"])
 const key = (...values: unknown[]) => values.map((value) => text(value).replace(/\s+/g, "").toUpperCase()).join("|")
 
 function jobCardProgress(row: Row) {
@@ -107,7 +108,7 @@ export function JobCardRegister({
     })
     const families = new Map<string, Row[]>()
     for (const row of executions) {
-      const root = text(row.rootJobCardNumber) || first(row, ["jcNo", "JobCardNo", "jobCard"])
+      const root = rootJobCard(row)
       const family = families.get(root) ?? []
       family.push(row)
       families.set(root, family)
@@ -132,8 +133,13 @@ export function JobCardRegister({
       }
     })
   }, [rows, routeRows, productionRows])
+  // null until the table reports its filters; then cards follow the visible rows.
+  const [filteredIds, setFilteredIds] = useState<ReadonlySet<string> | null>(null)
+  const onFiltered = useCallback((ids: string[]) => setFilteredIds((previous) =>
+    previous?.size === ids.length && ids.every((id) => previous.has(id)) ? previous : new Set(ids)), [])
+  const visibleRows = filteredIds ? progressRows.filter((row) => filteredIds.has(rootJobCard(row))) : progressRows
   const counts = { awaitingRm: 0, inProduction: 0, productionComplete: 0, dispatched: 0 }
-  for (const row of progressRows) {
+  for (const row of visibleRows) {
     switch (jobCardStage(row)) {
       case "Awaiting RM": counts.awaitingRm++; break
       case "Production complete": counts.productionComplete++; break
@@ -142,7 +148,7 @@ export function JobCardRegister({
     }
   }
   const finishDatesByJobCard = new Map(finishDateRows.map((row) => [jobCardKey(row), row]))
-  const totalDispatchedPieces = rows.reduce((total, row) => total + numeric(row.dispatchedPieces), 0)
+  const totalDispatchedPieces = (filteredIds ? rows.filter((row) => filteredIds.has(rootJobCard(row))) : rows).reduce((total, row) => total + numeric(row.dispatchedPieces), 0)
   return (
  <SectionCard>
       <CardHeader className="gap-3">
@@ -156,9 +162,9 @@ export function JobCardRegister({
       <CardContent>
         <MetricSummary
           className="mb-4"
-          scope="Selected production unit · before table filters"
+          scope="Selected production unit · matching table filters"
           items={[
-            { label: "Job Cards", value: progressRows.length, tone: "information" },
+            { label: "Job Cards", value: visibleRows.length, tone: "information" },
             {
               label: "Awaiting RM",
               value: counts.awaitingRm,
@@ -188,12 +194,12 @@ export function JobCardRegister({
           ]}
         />
         <div className="rounded-md border min-w-0">
- <OperationalTable containerClassName="max-h-[70vh]" excelFilters>
+ <OperationalTable containerClassName="max-h-[70vh]" excelFilters onFilteredRowIdsChange={onFiltered}>
             <TableHeader className="sticky top-0 z-10 bg-background"><TableRow>
               <TableHead data-filterable="true">Job Card</TableHead><TableHead>Part</TableHead><TableHead>Description</TableHead><TableHead>FG PO</TableHead><TableHead>FG PO Date</TableHead><TableHead>RM Received Date</TableHead><TableHead className="text-right">Current Revision Qty</TableHead><TableHead>Current Revision Stage</TableHead><TableHead title="Dispatch date promised for the current Job Card revision, entered in its Delivery tab">Committed Dispatch Date</TableHead><TableHead title="Immutable first valid forecast linked to the first RM receipt; legacy unavailable values are not guessed">Planned Finish Date</TableHead><TableHead title="Latest completion forecast across all route setups; updates after planning recalculates">Current Estimated Finish</TableHead><TableHead title="Recorded Item Complete date of the final route setup">Actual Finish Date</TableHead><TableHead>Production Progress / Outcome</TableHead><TableHead>Route</TableHead><TableHead />
             </TableRow></TableHeader>
             <TableBody>{progressRows.length ? progressRows.map((row) => {
-              const jobCard = text(row.rootJobCardNumber) || first(row, ["jcNo", "JobCardNo", "jobCard"])
+              const jobCard = rootJobCard(row)
               const href = jobCardWorkspaceHref(jobCard, floor)
               const progress = jobCardProgress(row)
               const setupCount = numeric(row.productionSetupCount)
@@ -207,7 +213,7 @@ export function JobCardRegister({
               const finishDates = finishDatesByJobCard.get(jobCardKey(row))
               const plannedFinish = formatCalendarDate(finishDates?.plannedDispatchDateAtRmReceipt)
               const actualFinish = formatCalendarDate(finishDates?.actualFinishDate)
-              return <TableRow key={jobCard}>
+              return <TableRow key={jobCard} data-row-id={jobCard}>
                 <TableCell><Link className="font-semibold text-primary hover:underline" href={href}>{jobCard}</Link><div className="text-xs text-muted-foreground">{text(row.revisionLabel)}{numeric(row.revisionCount) > 1 ? ` · ${row.revisionCount} revisions` : ""}</div>{row.otherRevisionsActive ? <StatusBadge tone="information" value="Other revisions have open work" /> : null}</TableCell>
                 <TableCell>{first(row, ["partCode", "itemCode", "PART CODE"])}</TableCell>
                 <TableCell className="max-w-72 truncate">{first(row, ["description", "DESCRIPTION"])}</TableCell>
