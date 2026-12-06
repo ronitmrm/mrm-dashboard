@@ -9,6 +9,11 @@ export class DuplicateMasterError extends Error {
   }
 }
 
+/** A user-fixable Route Master input problem; the API shows its message. */
+export class RouteOptionInputError extends Error {
+  readonly status = 400
+}
+
 /** Call inside the write transaction so a rejected upsert is rolled back. */
 export function rejectDuplicateMaster(
   rejectDuplicates: boolean | undefined,

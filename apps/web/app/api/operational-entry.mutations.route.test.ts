@@ -39,6 +39,7 @@ const dependencies = vi.hoisted(() => ({
 vi.mock("@workspace/db", async (importOriginal) => ({
   DuplicateMasterError: (await importOriginal<typeof import("@workspace/db")>()).DuplicateMasterError,
   ShopFloorConflictError: (await importOriginal<typeof import("@workspace/db")>()).ShopFloorConflictError,
+  RouteOptionInputError: (await importOriginal<typeof import("@workspace/db")>()).RouteOptionInputError,
   createAuthorizationRepository: () => ({
     listAllGrantedCapabilities: dependencies.listAllGrantedCapabilities,
   }),

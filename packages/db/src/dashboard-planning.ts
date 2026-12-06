@@ -1,4 +1,4 @@
-import { DuplicateMasterError, rejectDuplicateMaster } from "./master-duplicate"
+import { DuplicateMasterError, RouteOptionInputError, rejectDuplicateMaster } from "./master-duplicate"
 import { randomUUID } from "node:crypto"
 import { CycleStandardInputError, isBlastingMachine, weightBatchCycleTimeSeconds } from "./production-cycle"
 
@@ -1554,7 +1554,7 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
           })
           || (used.rows[0]?.used && input.replaceSetups !== false
             && previousSetups.rows.some((row) => !input.setups.some((setup) => setup.setupNumber === row.setup_number)))) {
-          throw new Error("Changing setup sequence or number of setups requires a new route option.")
+          throw new RouteOptionInputError("Changing setup sequence or number of setups requires a new route option.")
         }
         if (previousCount && !declaredCount) Object.assign(sourcePayload, { numberOfSetups: previousCount })
         if (!existing.rows[0]) {
@@ -1598,7 +1598,7 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
             [input.organizationId, productionFloorId, machineFamily]
           )
           const machineType = machineTypeForFamily(machines.rows, machineFamily)
-          if (!machineType) throw new Error(
+          if (!machineType) throw new RouteOptionInputError(
             "Machine Family must have one consistent Machine Type in Machine Master for this Production Unit."
           )
           Object.assign(sourcePayload, { machineFamily, machineUsed: machineFamily, machineType })
@@ -1647,7 +1647,7 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
         for (const setup of input.setups) {
           if (!(setup.setupNumber > 0) || !(setup.sequence > 0)
             || !Number.isInteger(setup.setupNumber) || !Number.isInteger(setup.sequence)) {
-            throw new Error(
+            throw new RouteOptionInputError(
               "Route setup and sequence numbers must be positive."
             )
           }
@@ -1666,7 +1666,7 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
             [input.organizationId, productionFloorId, requestedSetupName]
           )
           if (input.requireSetupNameMaster && !setupName.rows[0]) {
-            throw new Error(
+            throw new RouteOptionInputError(
               "Select a Setup Name that exists in Setup Name Master."
             )
           }
@@ -1683,7 +1683,7 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
           )
           const prior = current.rows[0]
           if (input.recordId && (!prior || ![prior.id, prior.source_id].includes(input.recordId))) {
-            throw new Error("Route setup identity cannot change. Create a new route option.")
+            throw new RouteOptionInputError("Route setup identity cannot change. Create a new route option.")
           }
           rejectDuplicateMaster(input.rejectDuplicates && !input.recordId, !!prior)
           // Revise future planning only. Active assignments and session snapshots
