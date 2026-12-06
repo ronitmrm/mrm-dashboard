@@ -294,7 +294,7 @@ test("quantified dispatch stays partial until final production is complete and s
     ...input,
     dispatchApprovals: [...input.dispatchApprovals, { jobCardNumber: "P-PARTIAL", decision: "approved", quantity: 70, createdAt: "2026-09-25T10:00:00Z" }],
   }).productionControl
-  expect(orderShippedBeforeItemComplete.productionDashboardRows[0]).toMatchObject({ status: "Dispatched", actualFinishDate: "", dispatchedPieces: 110 })
+  expect(orderShippedBeforeItemComplete.productionDashboardRows[0]).toMatchObject({ status: "Partially dispatched", actualFinishDate: "", dispatchedPieces: 110 })
 })
 
 test("finished good follows the selected route even without a route change event", () => {
