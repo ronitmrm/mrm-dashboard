@@ -1825,8 +1825,8 @@ describe("production and shop-floor workflows", () => {
       organizationId, payload: { doneBy: firstOperator, partCode: itemUid }, stage: "operator_started" })
     const session = await repository.startProductionSession({ jobCardNumber, machineNumber: source,
       measurementMethod: "weight", operationSetupCode: "1", operatorCode: firstOperator,
-      organizationId, pieceWeightGrams: 1, startedAt: "2026-11-03T22:05:00+05:30" })
-    const end = { organizationId, sessionId: session.id, endedAt: "2026-11-03T23:35:00+05:30",
+      organizationId, pieceWeightGrams: 1, startedAt: "2026-11-03T08:30:00+05:30" })
+    const end = { organizationId, sessionId: session.id, endedAt: "2026-11-03T09:30:00+05:30",
       grossWeightKg: 0.064, crateCount: 0, crateWeightKg: 0 }
     await repository.closeProductionSession({ ...end, endReason: "manual_stop" })
     await planning.recordPlanOverride({ fromMachineNumber: source, jobCardNumber, organizationId,
