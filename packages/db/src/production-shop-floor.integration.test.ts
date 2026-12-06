@@ -1815,6 +1815,33 @@ describe("production and shop-floor workflows", () => {
     expect(restored.rows.map((row) => row.machine_number)).toEqual(machines)
   })
 
+  test("correcting the last session to Item Complete completes a setup the planner moved off", async () => {
+    const jobCardNumber = `MOVED-IC-${suffix}`
+    const [source, target] = [`MOVED-A-${suffix}`, `MOVED-B-${suffix}`]
+    await planning.upsertWorkOrder({ itemUid, jobCardNumber, orderedQuantity: 100, organizationId, workOrderNumber: jobCardNumber })
+    await planning.selectRoute({ jobCardNumber, organizationId, routeCode: "1" })
+    for (const machineNumber of [source, target]) await planning.upsertMachine({ machineNumber, organizationId })
+    await repository.recordShopFloorStage({ jobCardNumber, machineNumber: source, operationSetupCode: "1",
+      organizationId, payload: { doneBy: firstOperator, partCode: itemUid }, stage: "operator_started" })
+    const session = await repository.startProductionSession({ jobCardNumber, machineNumber: source,
+      measurementMethod: "weight", operationSetupCode: "1", operatorCode: firstOperator,
+      organizationId, pieceWeightGrams: 1, startedAt: "2026-11-03T22:05:00+05:30" })
+    const end = { organizationId, sessionId: session.id, endedAt: "2026-11-03T23:35:00+05:30",
+      grossWeightKg: 0.064, crateCount: 0, crateWeightKg: 0 }
+    await repository.closeProductionSession({ ...end, endReason: "manual_stop" })
+    await planning.recordPlanOverride({ fromMachineNumber: source, jobCardNumber, organizationId,
+      reason: "Need Urgent", setupNumber: 1, toMachineNumber: target })
+    const sourceState = async () => (await pool.query<{ stage: string }>(
+      `SELECT state.stage FROM manufacturing.shop_floor_setup_state state
+       JOIN manufacturing.work_orders work_order ON work_order.id = state.work_order_id
+       JOIN catalog.machines machine ON machine.id = state.machine_id
+       WHERE work_order.job_card_number = $1 AND machine.machine_number = $2`, [jobCardNumber, source])).rows[0]?.stage
+    expect(await sourceState()).toBe("planned")
+
+    await repository.correctProductionSession({ ...end, endReason: "item_complete", correctionReason: "Floor Mistake" })
+    expect(await sourceState()).toBe("item_complete")
+  })
+
   test("undoing a parallel machine frees an RM-only claim and blocks a started one", async () => {
     const jobCardNumber = `PARALLEL-UNDO-${suffix}`
     const [source, target] = [`UNDO-A-${suffix}`, `UNDO-B-${suffix}`]

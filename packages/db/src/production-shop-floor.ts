@@ -1377,7 +1377,7 @@ async function completeProductionSessionSetup(
          SELECT 1 FROM manufacturing.production_sessions later
          WHERE later.machine_id = session.machine_id AND later.reversed_at IS NULL
            -- A released machine may run other jobs; only this setup's later sessions matter.
-           AND (NOT $3 OR (later.work_order_id = session.work_order_id
+           AND (state.active OR (later.work_order_id = session.work_order_id
              AND later.operation_setup_id = session.operation_setup_id))
            AND (later.started_at, later.created_at, later.id)
              > (session.started_at, session.created_at, session.id)
@@ -1388,11 +1388,14 @@ async function completeProductionSessionSetup(
        AND state.route_option_id = session.route_option_id
        AND state.operation_setup_id = session.operation_setup_id
        AND state.machine_id = session.machine_id
-       AND (state.active OR ($3 AND state.stage = 'planned' AND state.source_payload ? 'awaitingMaterial'))
+       AND (state.active OR (state.stage = 'planned' AND (
+         ($3 AND state.source_payload ? 'awaitingMaterial')
+         -- Correcting the last session to Item Complete after a planner moved the setup off this machine.
+         OR ($4 AND state.source_payload ? 'plannerDecisionId'))))
      WHERE session.id = $1 AND session.organization_id = $2
      ORDER BY state.active DESC LIMIT 1
      FOR UPDATE OF state`,
-    [input.sessionId, input.organizationId, input.fromMaterialWait ?? false]
+    [input.sessionId, input.organizationId, input.fromMaterialWait ?? false, Boolean(input.correctionReason)]
   )
   const state = result.rows[0]
   if (input.fromMaterialWait && !state) {
