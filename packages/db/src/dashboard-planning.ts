@@ -1,6 +1,6 @@
 import { DuplicateMasterError, rejectDuplicateMaster } from "./master-duplicate"
 import { randomUUID } from "node:crypto"
-import { isBlastingMachine, weightBatchCycleTimeSeconds } from "./production-cycle"
+import { CycleStandardInputError, isBlastingMachine, weightBatchCycleTimeSeconds } from "./production-cycle"
 
 import type { PoolClient } from "pg"
 
@@ -1877,12 +1877,12 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
             })
           : Number(input.cycleTimeSeconds)
         if (!Number.isFinite(machiningSeconds) || machiningSeconds <= 0) {
-          throw new Error("Cycle time must be greater than zero.")
+          throw new CycleStandardInputError("Cycle time must be greater than zero.")
         }
         const handlingSeconds = (value: unknown) => {
           const seconds = value == null || value === "" ? 0 : Number(value)
           if (!Number.isFinite(seconds) || seconds < 0) {
-            throw new Error("Loading and unloading time must be zero or more seconds.")
+            throw new CycleStandardInputError("Loading and unloading time must be zero or more seconds.")
           }
           return seconds
         }
@@ -1892,7 +1892,7 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
         // Sessions, capacity and planning use the total; cycleTime keeps machining only.
         const cycleTimeSeconds = machiningSeconds + loading + unloading
         if (!blasting && payload.cycleBasis === "weight_batch") {
-          throw new Error("Batch weight and time apply only to Blasting Machines.")
+          throw new CycleStandardInputError("Batch weight and time apply only to Blasting Machines.")
         }
         const existing = await client.query<{
           id: string; source_id: string; pieces_per_cycle: string; setup_time_minutes: string
@@ -1932,7 +1932,7 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
         ]
         if (input.recordId && input.recordId !== existing.rows[0]?.id
           && input.recordId !== existing.rows[0]?.source_id) {
-          throw new Error("The cycle time record to edit was not found for this route setup. Reload the master.")
+          throw new CycleStandardInputError("The cycle time record to edit was not found for this route setup. Reload the master.")
         }
         const result = existing.rows[0]
           ? await client.query<{ id: string }>(
