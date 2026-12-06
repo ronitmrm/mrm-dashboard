@@ -1916,14 +1916,22 @@ function buildProductionDashboardRows({
         canonicalKey(rowText(status, "optionNumber")) === canonicalKey(setup.optionNumber)
         && canonicalKey(setupStepKey(rowText(status, "setupNo"), setup.optionNumber)) === canonicalKey(setup.setupNo)))
         .find((statuses) => statuses.length) ?? [];
-    const completedMachines = new Set(finalSetupStatuses.map((status) => canonicalKey(rowText(status, "machine"))));
-    const finalCompletionDates = finalSetupStatuses.map((status) =>
-      rowText(status, "stage") === "item_complete"
+    const stageByMachine = new Map(finalSetupStatuses.map((status) =>
+      [canonicalKey(rowText(status, "machine")), rowText(status, "stage")]));
+    // A machine the setup was moved off stays "planned"; it is not unfinished work.
+    const finalCompletionDates = finalSetupStatuses
+      .filter((status) => rowText(status, "stage") !== "planned")
+      .map((status) => rowText(status, "stage") === "item_complete"
         ? recordedCompletionDate(rowValue(status, "completedAt"))
         : "");
+    const planMachineFinished = (plan: Record<string, unknown>) => {
+      const stage = stageByMachine.get(canonicalKey(rowText(plan, "machine")));
+      return stage === "item_complete"
+        || (stage === "planned" && rowText(plan, "runningStatus") === "Planner stopped");
+    };
     const actualFinishDate = finalCompletionDates.length
       && finalCompletionDates.every(Boolean)
-      && finalSetupPlans.every((plan) => completedMachines.has(canonicalKey(rowText(plan, "machine"))))
+      && finalSetupPlans.every(planMachineFinished)
       ? dateLabel(maxDateValue(...finalCompletionDates))
       : "";
     const physicalPlanEndDate = latestProductionFinish(plans.map(productionFinishFromPlan));

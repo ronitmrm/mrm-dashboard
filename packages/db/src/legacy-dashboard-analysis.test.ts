@@ -282,6 +282,16 @@ test("quantified dispatch stays partial until final production is complete and s
   expect(shipped.productionDashboardRows[0]).toMatchObject({ status: "Dispatched", actualFinishDate: "24/09/2026", dispatchedPieces: 100, dispatchAvailablePieces: 0, dispatchedDate: "25/09/2026" })
   expect(shipped.productionDashboardRows[0]).toMatchObject({ committedDispatchDate: "2026-09-25" })
 
+  const shippedAfterMachineMove = buildLegacyDashboardSnapshot({
+    ...input,
+    currentShopFloorStatusRows: [
+      { ...input.currentShopFloorStatusRows[0]!, stage: "item_complete" },
+      { ...input.currentShopFloorStatusRows[0]!, machine: "CNC-2", stage: "planned", completedAt: "" },
+    ],
+    dispatchApprovals: [...input.dispatchApprovals, { jobCardNumber: "P-PARTIAL", decision: "approved", quantity: 60, createdAt: "2026-09-25T10:00:00Z" }],
+  }).productionControl
+  expect(shippedAfterMachineMove.productionDashboardRows[0]).toMatchObject({ status: "Dispatched", actualFinishDate: "24/09/2026" })
+
   const overdrawn = buildLegacyDashboardSnapshot({
     ...input,
     productionEntries: [{ ...input.productionEntries[0]!, actualQty: 90, outputQty: 90, quantityGood: 90 }],
