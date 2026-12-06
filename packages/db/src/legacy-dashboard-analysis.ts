@@ -1950,11 +1950,10 @@ function buildProductionDashboardRows({
     const hasQuantifiedDispatch = dispatchedPieces !== null && dispatchedPieces > 0;
     const recordedGoodPieces = safeNumber(rowValue(workOrder, "dispatchRecordedGoodPieces"));
     const orderPcs = safeNumber(rowValue(workOrder, "orderPcs"));
-    // Fully dispatched once the order quantity has shipped, or once the final
-    // setup is Item Complete and its last recorded lot has shipped.
-    const orderQuantityShipped = orderPcs > 0 && dispatchedPieces !== null && dispatchedPieces >= orderPcs;
+    // Fully dispatched once the final setup is Item Complete and its last lot has
+    // shipped, even when more was dispatched than production recorded.
     const lastLotShipped = Boolean(actualFinishDate) && recordedGoodPieces > 0 && availablePieces === 0;
-    const dispatchStatus = legacyDispatched || (hasQuantifiedDispatch && (orderQuantityShipped || lastLotShipped))
+    const dispatchStatus = legacyDispatched || (hasQuantifiedDispatch && lastLotShipped)
       ? "Dispatched" : hasQuantifiedDispatch ? "Partially dispatched" : "Pending";
     const orderKg = safeNumber(rowValue(workOrder, "orderKg"));
 
