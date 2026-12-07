@@ -3112,6 +3112,16 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
         if (input.setupNumber && !operationSetupId && assignmentMode !== "early_downstream") {
           throw new ShopFloorConflictError("Requested setup is not on the current route. Refresh the plan before continuing.")
         }
+        if (sourceMachineId && operationSetupId) {
+          const finished = await client.query(
+            `SELECT 1 FROM manufacturing.shop_floor_setup_state
+             WHERE work_order_id = $1 AND operation_setup_id = $2 AND machine_id = $3 AND stage = 'item_complete'`,
+            [workOrder.id, operationSetupId, sourceMachineId]
+          )
+          if (finished.rows[0]) {
+            throw new ShopFloorConflictError(`Setup ${input.setupNumber} is already Item Complete on ${input.fromMachineNumber}. A finished setup cannot be moved.`)
+          }
+        }
         if (assignmentMode === "early_downstream") {
           const setupLabel = `Setup ${input.setupNumber}`
           if (!operationSetupId) throw new ShopFloorConflictError(`Select a route with ${setupLabel} before planning it early.`)

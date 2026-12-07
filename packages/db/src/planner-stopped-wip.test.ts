@@ -1,12 +1,9 @@
 import { expect, test, vi } from "vitest"
 import { buildLegacyDashboardSnapshot } from "./legacy-dashboard-analysis"
 
-test("replans stopped setup WIP above customer demand and refreshes the existing allocation", () => {
-  vi.useFakeTimers()
-  vi.setSystemTime(new Date("2026-09-19T12:00:00Z"))
-  const createdAt = "2026-09-19T06:00:00Z"
-  const entry = (entryType: string, payload: Record<string, unknown>) => ({ entryType, payload, createdAt })
-  const input: Parameters<typeof buildLegacyDashboardSnapshot>[0] = {
+const createdAt = "2026-09-19T06:00:00Z"
+const entry = (entryType: string, payload: Record<string, unknown>) => ({ entryType, payload, createdAt })
+const stoppedSetupInput = (): Parameters<typeof buildLegacyDashboardSnapshot>[0] => ({
     workbookName: "PostgreSQL",
     productionEntries: [
       { jobCard: "JC-WIP", partCode: "PART", setupNo: "1", machine: "CNC-02", machineType: "CNC", operatorId: "OP", prodDate: "2026-09-19", outputQty: 7313, actualQty: 7313, rejectQty: 0, targetQty: 6000 },
@@ -26,7 +23,34 @@ test("replans stopped setup WIP above customer demand and refreshes the existing
       entry("shop_floor_status", { jcNo: "JC-WIP", partCode: "PART", optionNumber: "1", setupNo: "1", machine: "CNC-02", stage: "operator_started" }),
       entry("shop_floor_status", { jcNo: "JC-WIP", partCode: "PART", optionNumber: "1", setupNo: "2", machine: "CNC-01", stage: "planned" }),
     ],
+})
+
+const stoppedRow = (input: Parameters<typeof buildLegacyDashboardSnapshot>[0]) => {
+  const control = buildLegacyDashboardSnapshot(input).productionControl!
+  if (!("machinePlanDetailRows" in control)) throw new Error("Missing plan")
+  return control.machinePlanDetailRows.find((row) => row.setupNo === "2" && row.machine === "CNC-01")
+}
+
+test("a stopped setup stays complete once finished or once the order is fully dispatched", () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date("2026-09-19T12:00:00Z"))
+  try {
+    const finished = stoppedSetupInput()
+    finished.dataEntries!.splice(-1, 1, entry("shop_floor_status", { jcNo: "JC-WIP", partCode: "PART", optionNumber: "1", setupNo: "2", machine: "CNC-01", stage: "item_complete", completedAt: "2026-09-18T06:00:00Z" }))
+    expect(stoppedRow(finished)).toMatchObject({ runningStatus: "Complete", shopFloorStage: "item_complete" })
+
+    const dispatched = stoppedSetupInput()
+    dispatched.dispatchApprovals = [{ jobCardNumber: "JC-WIP", decision: "approved", quantity: 6000, createdAt }]
+    expect(stoppedRow(dispatched)).toMatchObject({ runningStatus: "Complete", shopFloorStage: "item_complete" })
+  } finally {
+    vi.useRealTimers()
   }
+})
+
+test("replans stopped setup WIP above customer demand and refreshes the existing allocation", () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date("2026-09-19T12:00:00Z"))
+  const input = stoppedSetupInput()
   try {
     const control = buildLegacyDashboardSnapshot(input).productionControl!
     if (!("machinePlanDetailRows" in control)) throw new Error("Missing plan")

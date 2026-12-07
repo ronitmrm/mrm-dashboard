@@ -3615,6 +3615,10 @@ function initializeMachinePlanDetails(
     let operationReadyDate = parseDate(rmInwardDate) || rmInwardDate;
     let operationReadyCanPullForward = true;
     let routePlanningBlocked = false;
+    // Once the customer order is fully dispatched, leftover stopped or planned
+    // rows are not unfinished work.
+    const orderFullyDispatched = safeNumber(rowValue(row, "orderPcs")) > 0
+      && safeNumber(rowValue(row, "dispatchedPieces")) >= safeNumber(rowValue(row, "orderPcs"));
     for (const [routeIndex, route] of routes.entries()) {
       const routeMachine = machineMasterFamily(route) || rowText(route, "MACHINE USED", "machineUsed", "machine", "M/C NO", "MACHINE NO");
       if (!routeMachine) continue;
@@ -3974,7 +3978,8 @@ function initializeMachinePlanDetails(
           || shopFloorStatus?.hasRecordedStart === true;
         const hasCanonicalWorkflow = Boolean(taskWorkflowStage && typeof shopFloorStatus?.hasRecordedStart === "boolean");
         const rawProductionWithoutWorkflow = Boolean(productionActual?.rows && !taskWorkflowStarted && taskWorkflowStage !== "planned" && !hasCanonicalWorkflow);
-        const effectiveStage = effectiveShopFloorStage(shopFloorStatus, productionActual);
+        const savedStage = effectiveShopFloorStage(shopFloorStatus, productionActual);
+        const effectiveStage = orderFullyDispatched && (!savedStage || savedStage === "planned") ? "item_complete" : savedStage;
         const effectiveStageLabel = setupLifecycleStageLabel(effectiveStage);
         const settingDone = setupLifecycleStageRank(effectiveStage) >= setupLifecycleStageRank("setting");
         const machineStarted = setupLifecycleStageRank(effectiveStage) >= setupLifecycleStageRank("operator_started");
@@ -4030,7 +4035,9 @@ function initializeMachinePlanDetails(
           taskReadiness.blocker = [taskReadiness.blocker, "No recorded Setup 1 WIP is available to start production"].filter(Boolean).join("; ");
         }
         const machineUnavailableQueueBeforeSetups = machineUnavailableQueueBeforeSetupsForMachine(assignmentQueuePlacement, machine);
-        const runningStatus = splitRole === "produced_on_unavailable_machine"
+        const runningStatus = orderFullyDispatched && itemComplete
+          ? "Complete"
+          : splitRole === "produced_on_unavailable_machine"
           ? "Breakdown stopped"
           : splitRole === "remaining_moved_to_alternate_machine"
             ? "Plan shifted"
@@ -6484,6 +6491,8 @@ function machineUnavailableQueueBeforeMatchesRow(queueBefore: MachineUnavailable
 function shopFloorSupersedesStop(row: Record<string, unknown>, decisionAt: unknown) {
   const stage = rowText(row, "shopFloorStage");
   if (!stage || stage === "planned") return false;
+  // A finished setup cannot be stopped, however its completion was backdated.
+  if (stage === "item_complete") return true;
   const workflowTime = Date.parse(rowText(row, "shopFloorUpdatedAt"));
   const decisionTime = Date.parse(String(decisionAt ?? ""));
   return Number.isFinite(workflowTime) && Number.isFinite(decisionTime) && workflowTime > decisionTime;
