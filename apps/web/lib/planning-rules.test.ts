@@ -60,6 +60,7 @@ describe("planner source rules", () => {
     expect(normalizeRescheduleAction("shift all")).toBe("shift_all");
     expect(rescheduleActionLabel("delay")).toBe("Delay plan");
     expect(priorityScore("urgent")).toBe(100);
-    expect(priorityScore("low")).toBe(25);
+    expect(priorityScore("normal")).toBe(priorityScore(""));
+    expect(priorityScore("low")).toBeLessThan(priorityScore(""));
   });
 });

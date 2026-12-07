@@ -51,6 +51,7 @@ export const sourcePlannerDecisions = {
 };
 
 const closedPlannerStatuses = new Set(["closed", "resolved", "cancelled", "canceled", "available", "inactive"]);
+// Normal matches a job card with no priority set (0); Low sorts after both.
 const priorityScores = new Map([
   ["urgent", 100],
   ["top", 100],
@@ -59,12 +60,12 @@ const priorityScores = new Map([
   ["now", 100],
   ["high", 75],
   ["h", 75],
-  ["medium", 50],
-  ["med", 50],
-  ["m", 50],
-  ["normal", 50],
-  ["low", 25],
-  ["l", 25],
+  ["medium", 0],
+  ["med", 0],
+  ["m", 0],
+  ["normal", 0],
+  ["low", -25],
+  ["l", -25],
 ]);
 const planningHolidayWeekdays = new Set([5]);
 
