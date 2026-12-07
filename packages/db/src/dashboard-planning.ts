@@ -2693,7 +2693,7 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
           [input.organizationId, jobCardNumber]
         )
         const workOrder = result.rows[0]
-        if (!workOrder) throw new Error("Planning work order was not found.")
+        if (!workOrder) throw new ShopFloorConflictError("Planning work order was not found.")
         if (
           productionFloorCodeForRecord({
             sourcePayload: workOrder.source_payload,
@@ -2704,7 +2704,7 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
           )
         }
         if (workOrder.status === "Cancelled") {
-          throw new Error("This Work Order line is already cancelled.")
+          throw new ShopFloorConflictError("This Work Order line is already cancelled.")
         }
 
         const openSession = await client.query<{
@@ -2722,7 +2722,7 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
         )
         if (openSession.rows[0]) {
           const reference = openSession.rows[0].session_reference
-          throw new Error(
+          throw new ShopFloorConflictError(
             `Close Production Session${reference ? ` ${reference}` : ""} before cancelling the Work Order line.`
           )
         }
@@ -2738,7 +2738,7 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
           [input.organizationId, workOrder.id]
         )
         if (dispatched.rows[0]) {
-          throw new Error("A dispatched Work Order line cannot be cancelled.")
+          throw new ShopFloorConflictError("A dispatched Work Order line cannot be cancelled.")
         }
 
         const cancelledAt = new Date().toISOString()
