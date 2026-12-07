@@ -793,7 +793,7 @@ export async function generateEmploymentLetterAction(formData: FormData) {
               workLocation: value(formData, "work_location"),
             },
             issuedOn,
-            postId,
+            assignmentId: value(formData, "assignment_id"),
             type,
           })
     await storeEmploymentLetter(repository, record, context)
@@ -961,7 +961,7 @@ export async function relieveEmployeeAction(formData: FormData) {
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
     const context = { actorUserId: session.user.id, organizationId }
-    const { postId } = await recruitment.relieveEmployeeOnProbation({
+    const { assignmentId } = await recruitment.relieveEmployeeOnProbation({
       ...context,
       assignmentId: value(formData, "assignment_id"),
       lastWorkingDate: value(formData, "last_working_date"),
@@ -977,7 +977,7 @@ export async function relieveEmployeeAction(formData: FormData) {
         title: title === "Mr." || title === "Mx." ? title : "Ms.",
       },
       issuedOn: value(formData, "letter_issued_on"),
-      postId,
+      assignmentId,
       type: "relieving",
     })
     await storeEmploymentLetter(letters, record, context)

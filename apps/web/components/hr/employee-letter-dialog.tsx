@@ -2,6 +2,7 @@
 
 import type {
   AppointmentLetterDetails,
+  RecruitmentEmployeeAssignmentRow,
   RecruitmentEmploymentLetterRow,
   RecruitmentPostRow,
 } from "@workspace/db"
@@ -35,20 +36,28 @@ type EmployeeLetterPost = Pick<
     RecruitmentPostRow,
     "id" | "employeeName" | "employeeCode" | "designation"
   >
+// Experience Letters come from the assignment, so they still work after the post is released.
+type EmployeeLetterAssignment = Pick<
+    RecruitmentEmployeeAssignmentRow,
+    "id" | "employeeName" | "employeeCode" | "designation"
+  >
+type EmployeeLetterSubject =
+  | { post: EmployeeLetterPost; type: "appointment"; assignment?: never }
+  | { assignment: EmployeeLetterAssignment; type: "experience"; post?: never }
 
 type EmployeeLetterFormProps = {
-  returnPanel?: "employeeMasterPanel" | "probationRemindersPanel"
+  returnPanel?: "employeeMasterPanel" | "probationRemindersPanel" | "employeeAssignmentHistoryPanel"
   probationCompletedOn?: string | null
 } & (
-  | { post: EmployeeLetterPost; type: "appointment" | "experience"; appointmentLetter?: never }
-  | { post?: never; type: "appointment"; appointmentLetter: RecruitmentEmploymentLetterRow }
+  | (EmployeeLetterSubject & { appointmentLetter?: never })
+  | { post?: never; assignment?: never; type: "appointment"; appointmentLetter: RecruitmentEmploymentLetterRow }
 )
 
-export function EmployeeLetterDialog({
-  post,
-  type,
-}: { post: EmployeeLetterPost; type: "appointment" | "experience" }) {
-  const appointment = type === "appointment"
+export function EmployeeLetterDialog(props: EmployeeLetterSubject & {
+  returnPanel?: EmployeeLetterFormProps["returnPanel"]
+}) {
+  const appointment = props.type === "appointment"
+  const person = props.post ?? props.assignment
 
   return (
     <Dialog>
@@ -61,9 +70,9 @@ export function EmployeeLetterDialog({
       <StandardDialogContent
         className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
         title={`Generate ${appointment ? "Appointment" : "Experience"} Letter`}
-        description={`${post.employeeName} · ${post.employeeCode} · ${post.designation}. The Employee Master details are locked into the generated PDF.`}
+        description={`${person.employeeName} · ${person.employeeCode} · ${person.designation}. The Employee Master details are locked into the generated PDF.`}
       >
-        <EmployeeLetterForm post={post} type={type} />
+        <EmployeeLetterForm {...props} />
       </StandardDialogContent>
     </Dialog>
   )
@@ -255,6 +264,7 @@ export function AppointmentLetterEditDialog({
 }
 
 export function EmployeeLetterForm({
+  assignment,
   post,
   type,
   returnPanel = "employeeMasterPanel",
@@ -276,6 +286,7 @@ export function EmployeeLetterForm({
     >
       <input name="panel" type="hidden" value={returnPanel} />
       {post ? <input name="post_id" type="hidden" value={post.id} /> : null}
+      {assignment ? <input name="assignment_id" type="hidden" value={assignment.id} /> : null}
       {appointmentLetter ? (
         <>
           <input name="previous_letter_id" type="hidden" value={appointmentLetter.id} />

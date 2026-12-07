@@ -1224,7 +1224,11 @@ function RecruitmentPanelContent(props: RecruitmentPanelProps) {
       )
     case "employeeAssignmentHistoryPanel":
       return (
-        <EmployeeAssignmentHistory assignments={props.employeeAssignments} />
+        <EmployeeAssignmentHistory
+          assignments={props.employeeAssignments}
+          canManageEmployees={props.canManageEmployees}
+          employmentLetters={props.employmentLetters}
+        />
       )
     case "conversationLogsPanel":
       return (

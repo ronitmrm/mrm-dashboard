@@ -22,7 +22,7 @@ import { useRouter } from "next/navigation"
 
 import { relieveEmployeeAction, updateEmployeeProbationAction } from "@/app/hr/actions"
 import { AttachmentViewerLink } from "@/components/attachment-viewer-link"
-import { EmployeeLetterForm } from "@/components/hr/employee-letter-dialog"
+import { EmployeeLetterDialog, EmployeeLetterForm } from "@/components/hr/employee-letter-dialog"
 import { EmployeeAppointmentLetters } from "@/components/hr/employee-appointment-letters"
 import { formatIstDateTime } from "@/lib/date-time"
 import { probationReminderStatus, splitProbationAssignments } from "@/lib/hr/probation-reminder"
@@ -123,7 +123,7 @@ function RelievingLetterCell({ assignment, canManageEmployees, letters }: {
       </Button>
     )
   }
-  if (!canManageEmployees || assignment.endedOn) return "—"
+  if (!canManageEmployees) return "—"
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -422,10 +422,41 @@ export function ProbationEndReminders({
   )
 }
 
+const experienceLetterExits = new Set(["Resigned", "Left Without Process", relievedExit])
+
+function ExperienceLetterCell({ assignment, canManageEmployees, letters }: {
+  assignment: RecruitmentEmployeeAssignmentRow
+  canManageEmployees: boolean
+  letters: RecruitmentEmploymentLetterRow[]
+}) {
+  const letter = letters.find((item) => item.letterType === "experience" && item.fileAvailable &&
+    item.employeeCode === assignment.employeeCode)
+  if (letter) {
+    return (
+      <Button asChild size="sm" variant="outline">
+        <AttachmentViewerLink
+          fileName={`${letter.referenceNumber}-experience-letter.pdf`}
+          href={`/hr/employment-letters/${letter.id}/download`}
+          mediaType="application/pdf"
+        >{letter.referenceNumber}</AttachmentViewerLink>
+      </Button>
+    )
+  }
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())
+  const lastWorkingDate = assignment.endedOn ?? assignment.plannedEndOn
+  if (!canManageEmployees || !assignment.employeeCode || !assignment.exitType ||
+    !experienceLetterExits.has(assignment.exitType) || !lastWorkingDate || lastWorkingDate > today) return "—"
+  return <EmployeeLetterDialog assignment={assignment} returnPanel="employeeAssignmentHistoryPanel" type="experience" />
+}
+
 export function EmployeeAssignmentHistory({
   assignments,
+  canManageEmployees,
+  employmentLetters,
 }: {
   assignments: RecruitmentEmployeeAssignmentRow[]
+  canManageEmployees: boolean
+  employmentLetters: RecruitmentEmploymentLetterRow[]
 }) {
   const departed = assignments.filter((assignment) => assignment.endedOn && assignment.exitType !== "Role Changed")
   const roleChanges = assignments.filter((assignment) => assignment.exitType === "Role Changed" && assignment.endedOn)
@@ -488,6 +519,7 @@ export function EmployeeAssignmentHistory({
               <TableHead>Department</TableHead><TableHead>Designation</TableHead>
               <TableHead>Joined</TableHead><TableHead>Planned End</TableHead>
               <TableHead>Actual End</TableHead><TableHead>Status</TableHead>
+              <TableHead>Experience Letter</TableHead>
             </TableRow></TableHeader>
             <TableBody>
               {rows.map((row) => {
@@ -507,8 +539,11 @@ export function EmployeeAssignmentHistory({
                     {row.recordedAt ? <span className="block text-xs text-muted-foreground">{formatIstDateTime(row.recordedAt)} IST</span> : null}
                     {row.note ? <span className="block text-xs text-muted-foreground">{row.note}</span> : null}
                   </TableCell>
+                  <TableCell>{row.id === assignment.id
+                    ? <ExperienceLetterCell assignment={assignment} canManageEmployees={canManageEmployees} letters={employmentLetters} />
+                    : null}</TableCell>
                 </TableRow>})}
-              {!assignments.length ? <TableRow><TableCell colSpan={8}>
+              {!assignments.length ? <TableRow><TableCell colSpan={9}>
                 <StandardState title="No Assignment History" description="Joined employees will appear here." />
               </TableCell></TableRow> : null}
             </TableBody>

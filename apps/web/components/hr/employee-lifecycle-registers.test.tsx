@@ -33,7 +33,7 @@ test("shows the resignation and its cancellation as separate history rows withou
       { type: "Resignation Withdrawn", recordedAt: "2026-10-02T10:00:00Z", lastWorkingDate: "2026-10-31", note: "Employee agreed to continue" },
     ],
   }
-  const html = renderToStaticMarkup(<EmployeeAssignmentHistory assignments={[assignment]} />)
+  const html = renderToStaticMarkup(<EmployeeAssignmentHistory assignments={[assignment]} canManageEmployees={false} employmentLetters={[]} />)
   const rows = html.match(/<tbody[^>]*>([\s\S]*?)<\/tbody>/)?.[1]?.match(/<tr\b[\s\S]*?<\/tr>/g)
   expect(rows).toHaveLength(5)
   expect(rows?.[0]).toContain('data-filter-value="Current"')

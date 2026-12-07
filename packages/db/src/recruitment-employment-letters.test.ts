@@ -125,7 +125,7 @@ describe("employment letter lifecycle", () => {
         },
         issuedOn: "2026-04-13",
         ordinal: 8,
-        postStatus: "Resigned",
+        exitType: "Resigned",
         type: "experience",
       })
     ).toThrow(

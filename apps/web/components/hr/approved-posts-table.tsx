@@ -171,9 +171,6 @@ export function ApprovedPostsTable({
   const hasAppointmentLetter = selectedEmployeeLetters.some(
     (letter) => letter.letterType === "appointment" && letter.fileAvailable
   )
-  const hasExperienceLetter = selectedEmployeeLetters.some(
-    (letter) => letter.letterType === "experience" && letter.fileAvailable
-  )
 
   return (
     <>
@@ -686,13 +683,6 @@ export function ApprovedPostsTable({
                   <IncrementLetterDialog
                     letters={selectedEmployeeLetters}
                     post={selectedEmployeePost}
-                  />
-                ) : null}
-                {selectedEmployeePost.status === "Resigned" &&
-                !hasExperienceLetter ? (
-                  <EmployeeLetterDialog
-                    post={selectedEmployeePost}
-                    type="experience"
                   />
                 ) : null}
               </div>
