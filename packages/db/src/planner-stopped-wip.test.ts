@@ -40,8 +40,11 @@ test("a stopped setup stays complete once finished or once the order is fully di
     expect(stoppedRow(finished)).toMatchObject({ runningStatus: "Complete", shopFloorStage: "item_complete" })
 
     const dispatched = stoppedSetupInput()
-    dispatched.dispatchApprovals = [{ jobCardNumber: "JC-WIP", decision: "approved", quantity: 6000, createdAt }]
+    // Like P1264: finished on the other machine, every good piece dispatched.
+    dispatched.dataEntries!.push(entry("shop_floor_status", { jcNo: "JC-WIP", partCode: "PART", optionNumber: "1", setupNo: "2", machine: "CNC-03", stage: "item_complete", completedAt: createdAt }))
+    dispatched.dispatchApprovals = [{ jobCardNumber: "JC-WIP", decision: "approved", quantity: 6085, createdAt }]
     expect(stoppedRow(dispatched)).toMatchObject({ runningStatus: "Complete", shopFloorStage: "item_complete" })
+    expect(buildLegacyDashboardSnapshot(dispatched).productionControl?.productionDashboardRows[0]).toMatchObject({ status: "Dispatched" })
   } finally {
     vi.useRealTimers()
   }

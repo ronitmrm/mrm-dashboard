@@ -1926,7 +1926,7 @@ function buildProductionDashboardRows({
         : "");
     const planMachineFinished = (plan: Record<string, unknown>) => {
       const stage = stageByMachine.get(canonicalKey(rowText(plan, "machine")));
-      return stage === "item_complete"
+      return stage === "item_complete" || shopFloorRowIsComplete(plan)
         || (stage === "planned" && rowText(plan, "runningStatus") === "Planner stopped");
     };
     const actualFinishDate = finalCompletionDates.length
