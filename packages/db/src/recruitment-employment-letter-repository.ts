@@ -220,15 +220,15 @@ export type IssueEmploymentLetterInput =
       type: "appointment"
     })
   | (Context & {
+      assignmentId: string
       details: ExperienceLetterDetails
       issuedOn: string
-      postId: string
       type: "experience"
     })
   | (Context & {
+      assignmentId: string
       details: Omit<RelievingLetterDetails, "probationEndedOn">
       issuedOn: string
-      postId: string
       type: "relieving"
     })
   | (Context & {
@@ -716,6 +716,69 @@ export function createRecruitmentEmploymentLetterRepository(
             type: "offer",
             willingToJoin: row.willing_to_join === true,
           }
+        } else if (input.type === "experience" || input.type === "relieving") {
+          // Departure letters read the assignment: a resigned post is released after the last working day.
+          const result = await client.query<{
+            department: string
+            designation: string | null
+            employee_code: string | null
+            employee_name: string
+            exit_type: string | null
+            joining_date: string | null
+            last_working_date: string | null
+            post_id: string | null
+            probation_due_on: string | null
+          }>(
+            `SELECT assignment.post_id, assignment.employee_name, assignment.employee_code,
+               assignment.exit_type, assignment.joined_on::text AS joining_date,
+               coalesce(assignment.ended_on, assignment.planned_end_on)::text AS last_working_date,
+               assignment.probation_due_on::text,
+               designation.name AS designation,
+               coalesce(department.name, '') AS department
+             FROM recruitment.employee_post_assignments assignment
+             LEFT JOIN recruitment.posts post ON post.id = assignment.post_id
+             LEFT JOIN recruitment.designations designation ON designation.id = post.designation_id
+             LEFT JOIN recruitment.departments department ON department.id = post.department_id
+             WHERE assignment.id = $1 AND assignment.organization_id = $2
+             FOR UPDATE OF assignment`,
+            [required(input.assignmentId, "Employee assignment"), input.organizationId]
+          )
+          const row = result.rows[0]
+          if (!row?.employee_code || !row.joining_date) {
+            throw new Error(
+              "A joined Employee Master record is required before issuing this letter."
+            )
+          }
+          if (!row.designation) {
+            throw new Error(
+              "This employee's approved post was deleted, so the letter cannot show their designation."
+            )
+          }
+          postId = row.post_id
+          sourceId = `${input.organizationId}:${input.type}:${row.employee_code.toLowerCase()}`
+          const currentReference = await existingReference(client, sourceId)
+          const common = {
+            exitType: row.exit_type,
+            identity: {
+              department: row.department,
+              designation: row.designation,
+              employeeCode: row.employee_code,
+              employeeName: row.employee_name,
+              joiningDate: row.joining_date,
+              lastWorkingDate: row.last_working_date,
+            },
+            issuedOn: input.issuedOn,
+            ordinal: currentReference
+              ? ordinal(currentReference)
+              : await nextOrdinal(client),
+          }
+          request = input.type === "relieving"
+            ? {
+                ...common,
+                details: { ...input.details, probationEndedOn: row.probation_due_on ?? "" },
+                type: "relieving",
+              }
+            : { ...common, details: input.details, type: "experience" }
         } else {
           const result = await client.query<{
             department: string
@@ -786,37 +849,9 @@ export function createRecruitmentEmploymentLetterRepository(
               : await nextOrdinal(client),
             postStatus: row.status,
           }
-          if (input.type === "relieving") {
-            // Only an employee relieved for unconfirmed probation gets this letter.
-            const relieved = await client.query<{ probation_due_on: string | null }>(
-              `SELECT probation_due_on::text FROM recruitment.employee_post_assignments
-               WHERE organization_id = $1 AND post_id = $2 AND employee_code = $3
-                 AND ended_on IS NULL AND exit_type = 'Probation Not Confirmed'
-               ORDER BY created_at DESC LIMIT 1`,
-              [input.organizationId, postId, row.employee_code]
-            )
-            const relievedAssignment = relieved.rows[0]
-            if (!relievedAssignment) {
-              throw new Error(
-                "Relieve the employee for unconfirmed probation before issuing a Relieving Letter."
-              )
-            }
-            request = {
-              ...common,
-              details: {
-                ...input.details,
-                probationEndedOn: relievedAssignment.probation_due_on ?? "",
-              },
-              type: "relieving",
-            }
-          } else if (input.type === "increment") {
-            request = { ...common, details: input.details, type: "increment" }
-          } else {
-            request =
-              input.type === "appointment"
-                ? { ...common, details: input.details, type: "appointment" }
-                : { ...common, details: input.details, type: "experience" }
-          }
+          request = input.type === "increment"
+            ? { ...common, details: input.details, type: "increment" }
+            : { ...common, details: input.details, type: "appointment" }
         }
 
         const letter = prepareEmploymentLetter(request)

@@ -82,12 +82,12 @@ export type EmploymentLetterRequest =
     })
   | (BaseRequest & {
       details: ExperienceLetterDetails
-      postStatus: string
+      exitType: string | null
       type: "experience"
     })
   | (BaseRequest & {
       details: RelievingLetterDetails
-      postStatus: string
+      exitType: string | null
       type: "relieving"
     })
   | (BaseRequest & {
@@ -170,6 +170,8 @@ function identity(value: EmploymentLetterIdentity) {
       : null,
   }
 }
+
+const experienceLetterExits = new Set(["Resigned", "Left Without Process", "Probation Not Confirmed"])
 
 export function prepareEmploymentLetter(
   request: OfferLetterRequest
@@ -293,7 +295,7 @@ export function prepareEmploymentLetter(
     }
   }
   if (request.type === "relieving") {
-    if (request.postStatus !== "Resigned" || !person.lastWorkingDate)
+    if (request.exitType !== "Probation Not Confirmed" || !person.lastWorkingDate)
       throw new Error(
         "A Relieving Letter requires an employee relieved with a last working date."
       )
@@ -351,7 +353,7 @@ export function prepareEmploymentLetter(
       reference: letterReference,
     }
   }
-  if (request.postStatus !== "Resigned")
+  if (!request.exitType || !experienceLetterExits.has(request.exitType))
     throw new Error("An Experience Letter requires a resigned employee.")
   if (!person.lastWorkingDate || person.lastWorkingDate > issuedOn)
     throw new Error(

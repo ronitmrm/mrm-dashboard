@@ -4005,14 +4005,17 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
       reason: string
     }) {
       const commandId = randomUUID()
+      const assignmentId = required(input.assignmentId, "Employee assignment")
       return transaction(pool, async (client) => {
         const found = await client.query<{
           post_id: string | null
           employee_code: string | null
+          ended: boolean
           exit_type: string | null
           probation_completed: boolean
         }>(
           `SELECT assignment.post_id, assignment.employee_code, assignment.exit_type,
+             assignment.ended_on IS NOT NULL AS ended,
              EXISTS (
                SELECT 1 FROM recruitment.employee_post_assignments legacy
                WHERE legacy.organization_id = assignment.organization_id
@@ -4028,16 +4031,14 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
              ) AS probation_completed
            FROM recruitment.employee_post_assignments assignment
            WHERE assignment.id = $1 AND assignment.organization_id = $2
-             AND assignment.ended_on IS NULL
            FOR UPDATE OF assignment`,
-          [required(input.assignmentId, "Employee assignment"), input.organizationId]
+          [assignmentId, input.organizationId]
         )
         const assignment = found.rows[0]
-        if (!assignment?.post_id || !assignment.employee_code) {
+        // Already relieved (even if the post has since been released): only the letter is retried.
+        if (assignment?.exit_type === "Probation Not Confirmed") return { assignmentId }
+        if (!assignment?.post_id || !assignment.employee_code || assignment.ended) {
           throw new Error("Only a current employee with an Employee ID can be relieved.")
-        }
-        if (assignment.exit_type === "Probation Not Confirmed") {
-          return { postId: assignment.post_id }
         }
         if (assignment.probation_completed) {
           throw new Error("Probation is already completed for this employee.")
@@ -4054,8 +4055,50 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
           lastWorkingDate: required(input.lastWorkingDate, "Last working date"),
           postId: assignment.post_id,
         }, commandId)
-        return { postId: assignment.post_id }
+        return { assignmentId }
       })
+    },
+
+    // A resigned employee holds the post only until the last working day. After that the
+    // post is vacant; the assignment history keeps the departure and its letters.
+    // A pending replacement keeps the post until it joins or is cancelled.
+    async releasePastDueResignedPosts(organizationId: string) {
+      const result = await pool.query<{ id: string }>(
+        `WITH due AS (
+           SELECT post.id, post.post_code, post.employee_name, post.employee_code,
+             post.last_working_date
+           FROM recruitment.posts post
+           WHERE post.organization_id = $1 AND post.status = 'Resigned'
+             AND post.last_working_date < current_date
+             AND NOT EXISTS (
+               SELECT 1 FROM recruitment.post_replacements replacement
+               WHERE replacement.post_id = post.id AND replacement.status = 'Pending'
+             )
+           FOR UPDATE OF post SKIP LOCKED
+         ), released AS (
+           UPDATE recruitment.posts post
+           SET status = 'Vacant', employee_name = NULL, employee_code = NULL,
+             joining_date = NULL, last_working_date = NULL, appointed_application_id = NULL,
+             updated_at = now(), row_version = post.row_version + 1
+           FROM due WHERE post.id = due.id
+           RETURNING post.id
+         )
+         INSERT INTO audit.events (
+           organization_id, event_type, target_schema, target_table, target_id,
+           reason, before_state, metadata, source_system, source_table, source_id
+         )
+         SELECT $1, 'recruitment.post.released', 'recruitment', 'posts', due.id,
+           'Last working date passed',
+           jsonb_build_object('status', 'Resigned', 'employeeName', due.employee_name,
+             'employeeCode', due.employee_code, 'lastWorkingDate', due.last_working_date),
+           jsonb_build_object('postCode', due.post_code),
+           'mrm-dashboard', 'posts', due.id || ':released:' || due.last_working_date
+         FROM due JOIN released ON released.id = due.id
+         ON CONFLICT (source_system, source_table, source_id) DO NOTHING
+         RETURNING target_id AS id`,
+        [organizationId]
+      )
+      return result.rows.length
     },
 
     async correctEmployeeDesignation(input: MutationContext & {

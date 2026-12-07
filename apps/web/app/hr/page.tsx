@@ -103,6 +103,8 @@ export default async function HrRecruitmentPage({
   try {
     const organizationId = await repository.organizationIdForCode("MRMPL")
     const panelId = activeItem.panelId
+    // Free posts whose resigned employee is past the last working day before anything reads them.
+    await repository.releasePastDueResignedPosts(organizationId)
     const needsMasters = [
       "mastersPanel",
       "postMasterPanel",
@@ -186,7 +188,7 @@ export default async function HrRecruitmentPage({
       panelId === "conversationLogsPanel"
         ? repository.listCandidateEvents(organizationId)
         : Promise.resolve(candidateEvents),
-      ["employeeMasterPanel", "probationRemindersPanel"].includes(panelId)
+      ["employeeMasterPanel", "probationRemindersPanel", "employeeAssignmentHistoryPanel"].includes(panelId)
         ? letterRepository.list(organizationId)
         : Promise.resolve(employmentLetters),
       ["employeeMasterPanel", "employeeDataPanel", "probationRemindersPanel", "employeeAssignmentHistoryPanel"].includes(panelId)
