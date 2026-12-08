@@ -1,4 +1,4 @@
-import { istDateValue } from "./date-time"
+import { isPastOrTodayIstDate, istDateValue } from "./date-time"
 
 type ScheduledWork = Record<string, unknown> & {
   assetCode?: unknown
@@ -96,9 +96,15 @@ export function unifiedMechanicalWorkRows(
   )
 }
 
+/** Today also carries every unfinished overdue row forward; other dates show only that day. */
 export function mechanicalWorkRowsForDate(
   rows: UnifiedMechanicalWorkRow[],
-  date: string
+  date: string,
+  today = istDateValue()
 ): UnifiedMechanicalWorkRow[] {
-  return date ? rows.filter((row) => istDateValue(row.date) === date) : rows
+  if (!date) return rows
+  return rows.filter((row) => {
+    const rowDate = istDateValue(row.date)
+    return date === today ? isPastOrTodayIstDate(rowDate, today) : rowDate === date
+  })
 }

@@ -86,6 +86,7 @@ describe("unified Mechanical work list", () => {
 
     expect(mechanicalWorkRowsForDate(rows, "2026-10-01").map((row) => row.machineOrLocation))
       .toEqual(["CNC-1", "Plant 2"])
+    expect(mechanicalWorkRowsForDate(rows, "2026-10-02", "2026-10-02")).toHaveLength(3)
     expect(mechanicalWorkRowsForDate(rows, "")).toBe(rows)
   })
 })
