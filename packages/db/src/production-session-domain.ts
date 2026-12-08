@@ -133,14 +133,12 @@ export function productionShiftEndInstant(input: {
     if (!shiftEnd) throw new Error("A valid CNC production shift is required.")
     return new Date(`${shiftEnd[0]}T${shiftEnd[1]}:00.000+05:30`)
   }
-  if (
-    ["conventional", "conventional-02", "forging"].includes(floor) &&
-    input.shift === "General"
-  ) {
+  // Every non-CNC unit (including ones added later) runs a General shift
+  // 08:30–20:00 and Night overtime until 08:30 next morning.
+  if (floor && input.shift === "General") {
     return new Date(`${input.productionDate}T20:00:00.000+05:30`)
   }
-  // Forging overtime runs after the General shift until 08:30 next morning.
-  if (floor === "forging" && input.shift === "Night") {
+  if (floor && input.shift === "Night") {
     return new Date(`${nextDate(input.productionDate)}T08:30:00.000+05:30`)
   }
   throw new Error("A valid Production Floor shift is required.")
@@ -219,22 +217,14 @@ export function productionShiftAt(
     }
   }
 
-  if (
-    ["conventional", "conventional-02", "forging"].includes(floor) &&
-    minutes >= 8 * 60 + 30 &&
-    minutes < 20 * 60
-  ) {
+  if (!floor) return null
+  if (minutes >= 8 * 60 + 30 && minutes < 20 * 60) {
     return { productionDate: date, shift: "General" }
   }
-
-  if (floor === "forging") {
-    return {
-      productionDate: minutes < 8 * 60 + 30 ? previousDate(date) : date,
-      shift: "Night",
-    }
+  return {
+    productionDate: minutes < 8 * 60 + 30 ? previousDate(date) : date,
+    shift: "Night",
   }
-
-  return null
 }
 
 export function formatProductionSessionReference(input: {
