@@ -14,12 +14,6 @@ type ProductionSessionActionContext = {
   shift?: string
 }
 
-const generalFloors = new Set([
-  "conventional",
-  "conventional-02",
-  "forging",
-])
-
 function productionClock(instant: Date) {
   if (Number.isNaN(instant.getTime())) {
     throw new Error("Production time is invalid.")
@@ -86,10 +80,11 @@ export function productionSessionActionDefaults(
     }
   }
 
-  const forgingNight = floor === "forging" && (context.shift
+  // Every non-CNC unit runs General 08:30–20:00, then Night overtime.
+  const night = context.shift
     ? context.shift === "Night"
-    : clock.minutes < 8 * 60 + 30 || clock.minutes >= 20 * 60)
-  if (forgingNight) {
+    : clock.minutes < 8 * 60 + 30 || clock.minutes >= 20 * 60
+  if (night) {
     const productionDate = contextualDate ?? (
       clock.minutes < 8 * 60 + 30 ? moveDate(clock.date, -1) : clock.date
     )
@@ -101,15 +96,11 @@ export function productionSessionActionDefaults(
   }
 
   const productionDate = contextualDate ?? clock.date
-  if (generalFloors.has(floor)) {
-    return {
-      endAt: endNoLaterThanNow(`${productionDate}T20:00`),
-      endReason: "shift_end" as const,
-      startAt: context.action === "downtime" ? localNow : `${productionDate}T08:30`,
-    }
+  return {
+    endAt: endNoLaterThanNow(`${productionDate}T20:00`),
+    endReason: "shift_end" as const,
+    startAt: context.action === "downtime" ? localNow : `${productionDate}T08:30`,
   }
-
-  return { endAt: localNow, endReason: "shift_end" as const, startAt: localNow }
 }
 
 function text(value: unknown) {

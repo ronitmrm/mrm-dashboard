@@ -217,22 +217,16 @@ describe("production shift assignment", () => {
     }
   )
 
-  test("puts forging overtime in the Night shift until 08:30 next morning", () => {
-    const night = { productionDate: "2026-08-15", shift: "Night" }
-    expect(productionShiftAt("forging", new Date("2026-08-15T16:00:00.000Z"))).toEqual(night)
-    expect(productionShiftAt("forging", new Date("2026-08-16T02:00:00.000Z"))).toEqual(night)
-    expect(productionShiftEndInstant({ ...night, productionFloorCode: "forging" }))
-      .toEqual(new Date("2026-08-16T03:00:00.000Z"))
-  })
-
-  test("does not invent a conventional shift outside its configured interval", () => {
-    expect(
-      productionShiftAt(
-        "conventional",
-        new Date("2026-08-15T16:00:00.000Z")
-      )
-    ).toBeNull()
-  })
+  test.each(["forging", "conventional", "conventional-02", "new-unit"])(
+    "puts %s overtime in the Night shift until 08:30 next morning",
+    (floor) => {
+      const night = { productionDate: "2026-08-15", shift: "Night" }
+      expect(productionShiftAt(floor, new Date("2026-08-15T16:00:00.000Z"))).toEqual(night)
+      expect(productionShiftAt(floor, new Date("2026-08-16T02:00:00.000Z"))).toEqual(night)
+      expect(productionShiftEndInstant({ ...night, productionFloorCode: floor }))
+        .toEqual(new Date("2026-08-16T03:00:00.000Z"))
+    }
+  )
 })
 
 test("formats a stable machine/date/daily-sequence session reference", () => {
