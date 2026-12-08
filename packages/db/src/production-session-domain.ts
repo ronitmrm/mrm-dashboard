@@ -18,7 +18,7 @@ export type ProductionSessionOperationalStatus =
 
 export type ProductionShiftContext = {
   productionDate: string
-  shift: "A" | "B" | "C" | "General"
+  shift: "A" | "B" | "C" | "General" | "Night"
 }
 
 type ProductionContext = {
@@ -139,6 +139,10 @@ export function productionShiftEndInstant(input: {
   ) {
     return new Date(`${input.productionDate}T20:00:00.000+05:30`)
   }
+  // Forging overtime runs after the General shift until 08:30 next morning.
+  if (floor === "forging" && input.shift === "Night") {
+    return new Date(`${nextDate(input.productionDate)}T08:30:00.000+05:30`)
+  }
   throw new Error("A valid Production Floor shift is required.")
 }
 
@@ -221,6 +225,13 @@ export function productionShiftAt(
     minutes < 20 * 60
   ) {
     return { productionDate: date, shift: "General" }
+  }
+
+  if (floor === "forging") {
+    return {
+      productionDate: minutes < 8 * 60 + 30 ? previousDate(date) : date,
+      shift: "Night",
+    }
   }
 
   return null

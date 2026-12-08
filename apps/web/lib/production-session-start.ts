@@ -86,6 +86,20 @@ export function productionSessionActionDefaults(
     }
   }
 
+  const forgingNight = floor === "forging" && (context.shift
+    ? context.shift === "Night"
+    : clock.minutes < 8 * 60 + 30 || clock.minutes >= 20 * 60)
+  if (forgingNight) {
+    const productionDate = contextualDate ?? (
+      clock.minutes < 8 * 60 + 30 ? moveDate(clock.date, -1) : clock.date
+    )
+    return {
+      endAt: endNoLaterThanNow(`${moveDate(productionDate, 1)}T08:30`),
+      endReason: "shift_end" as const,
+      startAt: context.action === "downtime" ? localNow : `${productionDate}T20:00`,
+    }
+  }
+
   const productionDate = contextualDate ?? clock.date
   if (generalFloors.has(floor)) {
     return {
