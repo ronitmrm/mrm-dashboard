@@ -5,7 +5,9 @@ const plantDate = new Intl.DateTimeFormat("en-CA", {
 });
 
 export function planningProductionDate(productionFloorCode: string | undefined, instant = new Date()) {
-  return productionShiftAt(productionFloorCode ?? "", instant)?.productionDate ?? plantDate.format(instant);
+  const shift = productionShiftAt(productionFloorCode ?? "", instant);
+  // Forging night overtime keeps the calendar date for planning.
+  return shift && shift.shift !== "Night" ? shift.productionDate : plantDate.format(instant);
 }
 
 export function machineTypeForFamily(
