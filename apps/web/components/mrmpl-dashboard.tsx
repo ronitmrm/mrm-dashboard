@@ -14035,7 +14035,7 @@ function MaintenancePanel({
           <CardTitle>Maintenance Pending Tasks</CardTitle>
           <CardDescription>
             {taskDate
-              ? `${taskDate === todayIsoDate() ? "Today's" : formatIstDate(`${taskDate}T00:00:00+05:30`)} tasks · ${visibleWorkRows.length} pending`
+              ? `${taskDate === todayIsoDate() ? "Today's and overdue" : formatIstDate(`${taskDate}T00:00:00+05:30`)} tasks · ${visibleWorkRows.length} pending`
               : `All dates · ${visibleWorkRows.length} pending`}
           </CardDescription>
         </CardHeader>
