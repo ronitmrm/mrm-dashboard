@@ -189,17 +189,19 @@ test("releases a downstream setup when recorded WIP covers its buffer", () => {
   })
 })
 
-test("a WIP-ready Setup 2 keeps its queue place ahead of later-ready Setup 1 work", () => {
+test("WIP-ready Setup 2 goes before all new Setup 1 work, then least spare time first", () => {
   const input = inputFor(10_000)
   vi.setSystemTime(new Date("2026-10-06T06:00:00Z"))
   const entry = (entryType: string, payload: Record<string, unknown>) => ({ entryType, payload, createdAt: "2026-09-25T06:00:00Z" })
-  // Setup 1 ran elsewhere; CNC-2 is busy, so the next slot goes to the earliest-ready job.
+  // Setup 1 ran elsewhere; CNC-2 is busy. B and D got RM before A's WIP, but
+  // A is half-processed; B's big order has less spare time than small D.
   input.dataEntries = input.dataEntries.filter(row => row.payload.machineNo !== "CNC-1")
   input.dataEntries.push(
-    entry("work_order", { jcNo: "B", partCode: "NEXT", optionNumber: "1", orderPcs: 1000, rmInwardDate: "2026-09-25", rmInwardKg: 1 }),
+    entry("work_order", { jcNo: "B", partCode: "NEXT", optionNumber: "1", orderPcs: 20_000, rmInwardDate: "2026-09-10", rmInwardKg: 1 }),
+    entry("work_order", { jcNo: "D", partCode: "SMALL", optionNumber: "1", orderPcs: 100, rmInwardDate: "2026-09-05", rmInwardKg: 1 }),
     entry("work_order", { jcNo: "C", partCode: "BUSY", optionNumber: "1", orderPcs: 5000, rmInwardDate: "2026-09-01", rmInwardKg: 1 }),
     entry("shop_floor_status", { jcNo: "C", partCode: "BUSY", optionNumber: "1", setupNo: "1", machine: "CNC-2", stage: "operator_started", completedAt: "2026-10-05T06:00:00Z" }),
-    ...["NEXT", "BUSY"].flatMap(partNo => [
+    ...["NEXT", "SMALL", "BUSY"].flatMap(partNo => [
       entry("route", { partNo, optionNumber: "1", setupNo: "1", machineType: "CNC", machineFamily: "JT" }),
       entry("cycle", { partNo, optionNumber: "1", setupNo: "1", cycleTime: 60 }),
     ]),
@@ -211,6 +213,17 @@ test("a WIP-ready Setup 2 keeps its queue place ahead of later-ready Setup 1 wor
   const isoStart = (jcNo: string) => start(jcNo).split("/").reverse().join("-")
   expect(isoStart("C") < isoStart("A")).toBe(true)
   expect(isoStart("A") < isoStart("B")).toBe(true)
+  expect(isoStart("B") < isoStart("D")).toBe(true)
+})
+
+test("delays a WIP-ready Setup 2 that a slower Setup 1 would starve mid-run", () => {
+  const input = inputFor(8_100)
+  input.dataEntries.find(row => row.entryType === "work_order")!.payload.orderPcs = 30_000
+  for (const row of input.dataEntries.filter(row => row.entryType === "cycle"))
+    row.payload.cycleTime = row.payload.setupNo === "1" ? 120 : 30
+  const setup2 = buildLegacyDashboardSnapshot(input).productionControl.machinePlanDetailRows.find(row => row.setupNo === "2")
+  // 8,100 recorded covers the 3-day buffer, but Setup 1 adds 675/day against 2,700/day use.
+  expect(String(setup2?.plannedStartDate).split("/").reverse().join("-") > "2026-10-10").toBe(true)
 })
 
 test("reserves Setup 2 early and releases machine start on the first recorded WIP", () => {
