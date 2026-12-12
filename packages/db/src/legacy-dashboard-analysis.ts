@@ -3619,16 +3619,25 @@ function initializeMachinePlanDetails(
     // rows are not unfinished work.
     const orderFullyDispatched = safeNumber(rowValue(row, "orderPcs")) > 0
       && safeNumber(rowValue(row, "dispatchedPieces")) >= safeNumber(rowValue(row, "orderPcs"));
+    const customerOrderPcs = safeNumber(rowValue(row, "orderPcs"));
+    const materialPlanPcsValue = rowValue(row, "materialPlanPcs");
+    const materialPlanPcs = materialPlanPcsValue === undefined || materialPlanPcsValue === null || materialPlanPcsValue === ""
+      ? customerOrderPcs
+      : safeNumber(materialPlanPcsValue);
+    // Latest start that still finishes every remaining setup by the 25-day
+    // target, on one machine each. Earlier means less spare time.
+    const latestStartFrom = (routeIndex: number) => {
+      const workDays = sum(routes.slice(routeIndex).map((route) => {
+        const dailyQty = cycleDailyQty(cycleByKey.get(masterKey(route)), planningCalendar);
+        return dailyQty ? materialPlanPcs / dailyQty : 0;
+      }));
+      return dispatchDeadlineDate ? addDays(dispatchDeadlineDate, -Math.ceil(workDays), planningCalendar) : "";
+    };
     for (const [routeIndex, route] of routes.entries()) {
       const routeMachine = machineMasterFamily(route) || rowText(route, "MACHINE USED", "machineUsed", "machine", "M/C NO", "MACHINE NO");
       if (!routeMachine) continue;
       const setupNo = rowText(route, "SETUP NO.", "SETUP CODE", "setupNo");
       const displaySetupNo = setupStepKey(setupNo, optionNumber) || setupNo;
-      const customerOrderPcs = safeNumber(rowValue(row, "orderPcs"));
-      const materialPlanPcsValue = rowValue(row, "materialPlanPcs");
-      const materialPlanPcs = materialPlanPcsValue === undefined || materialPlanPcsValue === null || materialPlanPcsValue === ""
-        ? customerOrderPcs
-        : safeNumber(materialPlanPcsValue);
       const routeChangeQty = remainingQtyBySetup.get(canonicalKey(displaySetupNo));
       const requestedGoodQty = routeChangeQty === undefined
         ? materialPlanPcs
@@ -4165,6 +4174,8 @@ function initializeMachinePlanDetails(
             baseReadyDate: earlyDownstream ? readyDateForAssignment : maxDateValue(staticBaseReadyDate, moveDecisionDate),
             earlyProductionReadyDate: earlyDownstream ? earlyReadyDate : "",
             canPullForward: operationReadyCanPullForward,
+            queueDeadline: dispatchDeadlineDate,
+            queueLatestStart: latestStartFrom(routeIndex),
             orderPcs: machineOrderPcs,
             totalOrderPcs: setupOrderPcs,
             carriedGoodQty,
@@ -5193,13 +5204,17 @@ function calculateRefreshSetupDependencyReadyDates(details: Array<Record<string,
         actuals,
         planningCalendar,
       }) : "";
-      const earlyReadyDate = nextGroup?.rows.some((row) => row.earlyDownstreamWipException)
-        ? earlyDownstreamWipDate(group.rows, safeNumber(nextGroup.rows[0]?.physicalWipQty), planningCalendar)
+      const nextEarly = nextGroup?.rows.some((row) => row.earlyDownstreamWipException);
+      const earlyReadyDate = nextEarly
+        ? earlyDownstreamWipDate(group.rows, safeNumber(nextGroup!.rows[0]?.physicalWipQty), planningCalendar)
         : "";
       const groupEndDate = maxDateValue(...productionEndDates);
       const pullForward = nextGroup?.rows.some((row) => planningMeta(row).canPullForward);
+      // Recorded stock lets the next setup start today, unless a slower
+      // upstream would starve it mid-run: then start when the run can continue.
+      const today = currentPlanningProductionDate(planningCalendar);
       operationReadyDate = pullForward
-        ? currentPlanningProductionDate(planningCalendar)
+        ? (nextEarly ? today : maxDateValue(today, bufferReadyDate))
         : maxDateValue(groupReadyDate, earlyReadyDate || bufferReadyDate || groupEndDate);
       // Recorded stock lets the next setup start today, but it keeps its place
       // in the queue from the last upstream entry instead of rejoining at today.
@@ -6416,7 +6431,13 @@ function machineQueueSort(a: Record<string, unknown>, b: Record<string, unknown>
   const stateRankDiff = priorityQueueStateRank(a) - priorityQueueStateRank(b);
   if (stateRankDiff) return stateRankDiff;
   const familyTargetDiff = compareFamilyIdleGapSortDates(a, b);
-  return familyTargetDiff ||
+  if (familyTargetDiff) return familyTargetDiff;
+  // Half-processed material goes ahead of new Setup 1 work.
+  const aDownstream = wipReadyDownstreamSetup(a);
+  if (aDownstream !== wipReadyDownstreamSetup(b)) return aDownstream ? -1 : 1;
+  const aUrgency = queueUrgencyDate(a, aDownstream);
+  const bUrgency = queueUrgencyDate(b, aDownstream);
+  return (aUrgency && bUrgency ? aUrgency.localeCompare(bUrgency) : 0) ||
     machineQueueSortDate(a).localeCompare(machineQueueSortDate(b)) ||
     compareNumericText(rowText(a, "jcNo"), rowText(b, "jcNo")) ||
     numericSort(rowText(a, "setupNo"), rowText(b, "setupNo"));
@@ -6776,6 +6797,18 @@ function machineQueueSortDate(row: Record<string, unknown>) {
   return actualProductionStartDate(meta) || parseDate(rowText(row, "familyIdleGapTargetStart")) || queueOrderDate || queueReadyDate(row) || parseDate(rowText(row, "setupPlannedDate")) || "";
 }
 
+// A later setup whose recorded upstream WIP already lets it start.
+function wipReadyDownstreamSetup(row: Record<string, unknown>) {
+  const meta = planningMeta(row);
+  return Boolean(meta.previousSetupNo) && meta.canPullForward === true;
+}
+
+// Later setups: nearest 25-day deadline. Setup 1: least spare time.
+function queueUrgencyDate(row: Record<string, unknown>, downstream: boolean) {
+  const meta = planningMeta(row);
+  return (downstream ? meta.queueDeadline : meta.queueLatestStart) ?? "";
+}
+
 function familyIdleGapSortDate(row: Record<string, unknown>) {
   return parseDate(rowText(row, "familyIdleGapTargetStart")) || "";
 }
@@ -6876,6 +6909,10 @@ function planningMeta(row: Record<string, unknown>) {
     // When the setup's stock became ready; orders the queue while readyDate
     // still lets pulled-forward work start today.
     queueOrderDate?: string;
+    // RM inward + 25 working days, for the whole route.
+    queueDeadline?: string;
+    // queueDeadline minus the remaining route's work days.
+    queueLatestStart?: string;
     baseReadyDate?: string;
     earlyProductionReadyDate?: string;
     minimumProductionEndDate?: string;
