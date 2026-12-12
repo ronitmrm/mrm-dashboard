@@ -5153,14 +5153,17 @@ function calculateRefreshSetupDependencyReadyDates(details: Array<Record<string,
       .sort((a, b) => numericSort(a.setup, b.setup));
 
     let operationReadyDate = "";
+    let operationQueueDate = "";
     const previousSetupEnds: Array<{ machine: string; endDate: string }> = [];
     for (const [index, group] of setupGroups.entries()) {
       const baseReadyDate = maxDateValue(...group.rows.map((row) => planningMeta(row).baseReadyDate ?? ""));
       const earlyGroup = group.rows.some((row) => row.earlyDownstreamWipException);
       const groupReadyDate = earlyGroup ? baseReadyDate : maxDateValue(operationReadyDate, baseReadyDate);
+      const groupQueueDate = earlyGroup || !operationQueueDate ? "" : maxDateValue(operationQueueDate, baseReadyDate);
       for (const row of group.rows) {
         const machine = canonicalKey(rowText(row, "machine"));
         setPlanningMetaField(row, "readyDate", groupReadyDate);
+        setPlanningMetaField(row, "queueOrderDate", groupQueueDate);
         setPlanningMetaField(row, "earlyProductionReadyDate", earlyGroup ? operationReadyDate : "");
         // The machine queue already orders upstream work on this same machine.
         // When that work is queued behind this row, waiting for it can never
@@ -5194,9 +5197,14 @@ function calculateRefreshSetupDependencyReadyDates(details: Array<Record<string,
         ? earlyDownstreamWipDate(group.rows, safeNumber(nextGroup.rows[0]?.physicalWipQty), planningCalendar)
         : "";
       const groupEndDate = maxDateValue(...productionEndDates);
-      operationReadyDate = nextGroup?.rows.some((row) => planningMeta(row).canPullForward)
+      const pullForward = nextGroup?.rows.some((row) => planningMeta(row).canPullForward);
+      operationReadyDate = pullForward
         ? currentPlanningProductionDate(planningCalendar)
         : maxDateValue(groupReadyDate, earlyReadyDate || bufferReadyDate || groupEndDate);
+      // Recorded stock lets the next setup start today, but it keeps its place
+      // in the queue from the last upstream entry instead of rejoining at today.
+      const stockDate = maxDateValue(groupQueueDate || groupReadyDate, ...actuals.map((actual) => actual.latestDate));
+      operationQueueDate = pullForward && stockDate && stockDate < operationReadyDate ? stockDate : "";
       for (const row of group.rows) {
         const endDate = parseDate(rowText(row, "plannedProductionEndDate"));
         if (endDate) previousSetupEnds.push({ machine: canonicalKey(rowText(row, "machine")), endDate });
@@ -6764,7 +6772,8 @@ function liveRunningMinimumEndDate(row: Record<string, unknown>, planningCalenda
 
 function machineQueueSortDate(row: Record<string, unknown>) {
   const meta = planningMeta(row);
-  return actualProductionStartDate(meta) || parseDate(rowText(row, "familyIdleGapTargetStart")) || queueReadyDate(row) || parseDate(rowText(row, "setupPlannedDate")) || "";
+  const queueOrderDate = meta.queueOrderDate && maxDateValue(meta.queueOrderDate, rowText(row, "toolingNextAvailableDate"));
+  return actualProductionStartDate(meta) || parseDate(rowText(row, "familyIdleGapTargetStart")) || queueOrderDate || queueReadyDate(row) || parseDate(rowText(row, "setupPlannedDate")) || "";
 }
 
 function familyIdleGapSortDate(row: Record<string, unknown>) {
@@ -6864,6 +6873,9 @@ function earliestQueueReadyDate(queue: Array<Record<string, unknown>>) {
 function planningMeta(row: Record<string, unknown>) {
   return ((row as Record<string, unknown>).__planningMeta ?? {}) as {
     readyDate?: string;
+    // When the setup's stock became ready; orders the queue while readyDate
+    // still lets pulled-forward work start today.
+    queueOrderDate?: string;
     baseReadyDate?: string;
     earlyProductionReadyDate?: string;
     minimumProductionEndDate?: string;
@@ -9249,13 +9261,13 @@ function refreshSetupDependencyReadyDates(
       if (!output) {
         calculateRefreshSetupDependencyReadyDates(rows, calendar);
         output = rows.map((row) => {
-          const { readyDate, earlyProductionReadyDate, minimumProductionEndDate } = planningMeta(row);
-          return { readyDate, earlyProductionReadyDate, minimumProductionEndDate };
+          const { readyDate, queueOrderDate, earlyProductionReadyDate, minimumProductionEndDate } = planningMeta(row);
+          return { readyDate, queueOrderDate, earlyProductionReadyDate, minimumProductionEndDate };
         });
         kernel.dependencies.set(key, output);
       } else {
         rows.forEach((row, index) => {
-          for (const field of ["readyDate", "earlyProductionReadyDate", "minimumProductionEndDate"] as const) {
+          for (const field of ["readyDate", "queueOrderDate", "earlyProductionReadyDate", "minimumProductionEndDate"] as const) {
             setPlanningMetaField(row, field, output![index]![field]);
           }
         });
@@ -9551,7 +9563,7 @@ function createIncrementalPlanningKernel() {
     dependencies: new PlanningStateMap<
       string,
       Array<
-        Pick<ReturnType<typeof planningMeta>, "readyDate" | "earlyProductionReadyDate" | "minimumProductionEndDate">
+        Pick<ReturnType<typeof planningMeta>, "readyDate" | "queueOrderDate" | "earlyProductionReadyDate" | "minimumProductionEndDate">
       >
     >(),
     compatibleMachines: new Map<string, Set<string>>(),
