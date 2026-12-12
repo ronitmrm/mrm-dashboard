@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest"
+﻿import { afterEach, expect, test, vi } from "vitest"
 import { buildLegacyDashboardSnapshot, stableMachineAssignmentCandidates } from "./legacy-dashboard-analysis"
 import { floorSourceFingerprint } from "./dashboard-floor-segments"
 
@@ -187,6 +187,30 @@ test("releases a downstream setup when recorded WIP covers its buffer", () => {
     machine: "CNC-2", physicalWipQty: 4_218,
     plannedStartDate: "06/10/2026", shopFloorTaskReady: true, shopFloorTaskBlocker: "",
   })
+})
+
+test("a WIP-ready Setup 2 keeps its queue place ahead of later-ready Setup 1 work", () => {
+  const input = inputFor(10_000)
+  vi.setSystemTime(new Date("2026-10-06T06:00:00Z"))
+  const entry = (entryType: string, payload: Record<string, unknown>) => ({ entryType, payload, createdAt: "2026-09-25T06:00:00Z" })
+  // Setup 1 ran elsewhere; CNC-2 is busy, so the next slot goes to the earliest-ready job.
+  input.dataEntries = input.dataEntries.filter(row => row.payload.machineNo !== "CNC-1")
+  input.dataEntries.push(
+    entry("work_order", { jcNo: "B", partCode: "NEXT", optionNumber: "1", orderPcs: 1000, rmInwardDate: "2026-09-25", rmInwardKg: 1 }),
+    entry("work_order", { jcNo: "C", partCode: "BUSY", optionNumber: "1", orderPcs: 5000, rmInwardDate: "2026-09-01", rmInwardKg: 1 }),
+    entry("shop_floor_status", { jcNo: "C", partCode: "BUSY", optionNumber: "1", setupNo: "1", machine: "CNC-2", stage: "operator_started", completedAt: "2026-10-05T06:00:00Z" }),
+    ...["NEXT", "BUSY"].flatMap(partNo => [
+      entry("route", { partNo, optionNumber: "1", setupNo: "1", machineType: "CNC", machineFamily: "JT" }),
+      entry("cycle", { partNo, optionNumber: "1", setupNo: "1", cycleTime: 60 }),
+    ]),
+  )
+  input.productionEntries.push({ jobCard: "C", partCode: "BUSY", setupNo: "1", machine: "CNC-2", machineType: "CNC", operatorId: "OP", prodDate: "2026-10-05", outputQty: 100, actualQty: 100, rejectQty: 0, targetQty: 5_000 })
+  input.previousMachinePlanDetailRows = []
+  const rows = buildLegacyDashboardSnapshot(input).productionControl.machinePlanDetailRows
+  const start = (jcNo: string) => String(rows.find(row => row.jcNo === jcNo && row.machine === "CNC-2")?.plannedStartDate)
+  const isoStart = (jcNo: string) => start(jcNo).split("/").reverse().join("-")
+  expect(isoStart("C") < isoStart("A")).toBe(true)
+  expect(isoStart("A") < isoStart("B")).toBe(true)
 })
 
 test("reserves Setup 2 early and releases machine start on the first recorded WIP", () => {
