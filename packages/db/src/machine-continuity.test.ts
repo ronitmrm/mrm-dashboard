@@ -189,12 +189,12 @@ test("releases a downstream setup when recorded WIP covers its buffer", () => {
   })
 })
 
-test("WIP-ready Setup 2 goes before all new Setup 1 work, then least spare time first", () => {
+test("WIP-ready Setup 2 goes before all new Setup 1 work, then oldest RM first", () => {
   const input = inputFor(10_000)
   vi.setSystemTime(new Date("2026-10-06T06:00:00Z"))
   const entry = (entryType: string, payload: Record<string, unknown>) => ({ entryType, payload, createdAt: "2026-09-25T06:00:00Z" })
   // Setup 1 ran elsewhere; CNC-2 is busy. B and D got RM before A's WIP, but
-  // A is half-processed; B's big order has less spare time than small D.
+  // A is half-processed; D's RM came before B's, even though B is bigger.
   input.dataEntries = input.dataEntries.filter(row => row.payload.machineNo !== "CNC-1")
   input.dataEntries.push(
     entry("work_order", { jcNo: "B", partCode: "NEXT", optionNumber: "1", orderPcs: 20_000, rmInwardDate: "2026-09-10", rmInwardKg: 1 }),
@@ -212,8 +212,8 @@ test("WIP-ready Setup 2 goes before all new Setup 1 work, then least spare time 
   const start = (jcNo: string) => String(rows.find(row => row.jcNo === jcNo && row.machine === "CNC-2")?.plannedStartDate)
   const isoStart = (jcNo: string) => start(jcNo).split("/").reverse().join("-")
   expect(isoStart("C") < isoStart("A")).toBe(true)
-  expect(isoStart("A") < isoStart("B")).toBe(true)
-  expect(isoStart("B") < isoStart("D")).toBe(true)
+  expect(isoStart("A") < isoStart("D")).toBe(true)
+  expect(isoStart("D") < isoStart("B")).toBe(true)
 })
 
 test("delays a WIP-ready Setup 2 that a slower Setup 1 would starve mid-run", () => {
