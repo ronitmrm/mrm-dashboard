@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest"
 
-import { buildLegacyDashboardSnapshot } from "./legacy-dashboard-analysis"
+import { buildLegacyDashboardSnapshot, buildLegacyDashboardSnapshotWithPlanning } from "./legacy-dashboard-analysis"
 
 afterEach(() => {
   vi.useRealTimers()
@@ -519,4 +519,30 @@ test("job-card priority saved as jobCardNumber stays on that job card, not every
 
   expect(rows.find(row => row.jcNo === "P2230")?.plannerPriority).toBe("Urgent")
   expect(rows.find(row => row.jcNo === "P3365")?.plannerPriority).not.toBe("Urgent")
+})
+
+test("a later setup waiting at its machine lets its own earlier setup run there first", () => {
+  const createdAt = "2026-12-01T06:00:00Z"
+  const entry = (entryType: string, payload: Record<string, unknown>) => ({ entryType, payload, createdAt })
+  const rows = buildLegacyDashboardSnapshotWithPlanning({
+    productionFloorCode: "cnc", workbookName: "PostgreSQL",
+    productionEntries: [{ jobCard: "P-LOOP", partCode: "LOOP", optionNumber: "1", setupNo: "1", machine: "AC-01", machineType: "CNC",
+      operatorId: "OP", prodDate: "2026-12-05", outputQty: 2000, actualQty: 2000, rejectQty: 0, targetQty: 2000 }],
+    dataEntries: [
+      entry("work_order", { jcNo: "P-LOOP", partCode: "LOOP", optionNumber: "1", orderPcs: 2000, rmInwardDate: "2026-12-01", rmInwardKg: 1 }),
+      ...[1, 2, 3].flatMap((setupNo) => [
+        entry("route", { partNo: "LOOP", optionNumber: "1", setupNo, machineType: "CNC", machineFamily: setupNo === 1 ? "AC" : "T42" }),
+        entry("cycle", { partNo: "LOOP", optionNumber: "1", setupNo, cycleTime: 60 }),
+      ]),
+      ...["AC-01", "CNC-X"].map((machineNo) => entry("machine_master", { machineNo, machineType: "CNC", machineFamily: machineNo === "AC-01" ? "AC" : "T42", status: "Active" })),
+    ],
+    currentShopFloorStatusRows: [
+      { jcNo: "P-LOOP", partCode: "LOOP", optionNumber: "1", setupNo: "1", machine: "AC-01", stage: "item_complete", hasRecordedStart: true, createdAt },
+      { jcNo: "P-LOOP", partCode: "LOOP", optionNumber: "1", setupNo: "3", machine: "CNC-X", stage: "raw_material_at_machine", hasRecordedStart: false, createdAt },
+    ],
+  }, { calculationTime: Date.parse("2026-12-12T06:30:00Z"), forceFullCalculation: true }).snapshot.productionControl.machinePlanDetailRows
+  const setup = (setupNo: string) => rows.find((row) => row.jcNo === "P-LOOP" && row.setupNo === setupNo)
+  expect(setup("2")).toMatchObject({ machine: "CNC-X", plannedProductionStartDate: "12/12/2026" })
+  // Before: setup 3 held CNC-X waiting for setup 2 behind it, and both drifted months out.
+  expect(setup("3")).toMatchObject({ machine: "CNC-X", plannedProductionStartDate: "14/12/2026" })
 })

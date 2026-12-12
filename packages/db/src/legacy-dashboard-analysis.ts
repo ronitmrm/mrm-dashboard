@@ -4665,35 +4665,55 @@ function settleMachineAndSetupSchedule(
   machineRows: Array<Record<string, unknown>>,
   machineUnavailableWindows: MachineUnavailableWindow[],
 ) {
-  let previousSignature = "";
+  const settle = () => settleMachineQueueDates(details, planningCalendar, machineRows);
+  // A plan that never settles cannot show whether a move helps.
+  if (!settle()) return details;
+  // A re-settled trial can carry moves that no longer finish earlier.
+  if (revertInvalidFamilyIdleGapMoves(details, machineUnavailableWindows) && !settle()) return details;
+  // Each pass tries one move on the settled plan and keeps it only when the
+  // moved setup finishes earlier and no other setup finishes later. A rejected
+  // machine is never retried for that setup, so the passes run out.
   let lastBalancedMachine = "";
-  // Gap balancing moves at most one setup stream per pass. Rotate the next pass
-  // past that machine and scale convergence to the plan so every machine is
-  // reviewed before earlier machine numbers can consume another gap.
   const maximumGapBalancePasses = Math.max(50, details.length);
-  for (let iteration = 0; iteration < maximumGapBalancePasses; iteration += 1) {
-    refreshSetupDependencyReadyDates(details, planningCalendar);
-    rescheduleMachineQueues(details, planningCalendar, machineRows);
-    if (revertInvalidFamilyIdleGapMoves(details, machineUnavailableWindows)) {
-      previousSignature = "";
-      continue;
-    }
-    const balancedMachine = balanceMachineFamilyIdleGaps(details, planningCalendar, machineRows, lastBalancedMachine, machineUnavailableWindows);
-    if (balancedMachine) {
-      lastBalancedMachine = balancedMachine;
-      previousSignature = "";
-      continue;
-    }
-    const signature = planningScheduleSignature(details);
-    if (signature === previousSignature) break;
-    previousSignature = signature;
+  for (let pass = 0; pass < maximumGapBalancePasses; pass += 1) {
+    const plannedEnds = details.map(plannedFinishDate);
+    const move = balanceMachineFamilyIdleGaps(details, planningCalendar, machineRows, lastBalancedMachine, machineUnavailableWindows);
+    if (!move) break;
+    lastBalancedMachine = move.machine;
+    const delaysOtherWork = () =>
+      details.some((row, index) => {
+        const before = plannedEnds[index];
+        if (row === move.row || !before) return false;
+        const end = plannedFinishDate(row);
+        return !end || end > before;
+      });
+    if (settle() && familyIdleGapMoveFinishesEarlier(move.row, machineUnavailableWindows) && !delaysOtherWork()) continue;
+    undoFamilyIdleGapMove(move.row, machineUnavailableWindows);
+    if (!settle()) break;
   }
-  refreshSetupDependencyReadyDates(details, planningCalendar);
-  rescheduleMachineQueues(details, planningCalendar, machineRows);
-  revertInvalidFamilyIdleGapMoves(details, machineUnavailableWindows);
-  refreshSetupDependencyReadyDates(details, planningCalendar);
-  rescheduleMachineQueues(details, planningCalendar, machineRows);
   return details;
+}
+
+function plannedFinishDate(row: Record<string, unknown>) {
+  return parseDate(rowText(row, "plannedProductionEndDate", "setupPlannedDate", "plannedDate"));
+}
+
+// Dependency ready dates and machine queues feed each other: repeat until a
+// refresh changes nothing the queues read. False when it never settles.
+function settleMachineQueueDates(
+  details: Array<Record<string, unknown>>,
+  planningCalendar: PlanningCalendar,
+  machineRows: Array<Record<string, unknown>>,
+) {
+  let settled = "";
+  for (let pass = 0; pass < 50; pass += 1) {
+    refreshSetupDependencyReadyDates(details, planningCalendar);
+    const signature = planningScheduleSignature(details);
+    if (signature === settled) return true;
+    rescheduleMachineQueues(details, planningCalendar, machineRows);
+    settled = planningScheduleSignature(details);
+  }
+  return false;
 }
 
 function calculateBalanceMachineFamilyIdleGaps(
@@ -4703,7 +4723,8 @@ function calculateBalanceMachineFamilyIdleGaps(
   afterMachine: string,
   machineUnavailableWindows: MachineUnavailableWindow[],
 ) {
-  const placementTargets = details.filter(machineUnavailableHasQueuePlacement);
+  // A finished setup no longer holds a queue place.
+  const placementTargets = details.filter((row) => machineUnavailableHasQueuePlacement(row) && !shopFloorRowIsComplete(row));
   const byMachine = new Map<string, Array<Record<string, unknown>>>();
   for (const master of masterRows) {
     const machine = rowText(master, "machine", "machineNo", "MACHINE NO", "M/C NO", "MACHINE NO.");
@@ -4801,7 +4822,7 @@ function calculateBalanceMachineFamilyIdleGaps(
       if (proposal.tail) tailMoves.push({ row, machine, start: proposal.start, end: proposal.end });
       else {
         moveToFamilyIdleGap(row, machine, proposal.start, proposal.end, machineUnavailableWindows);
-        return machine;
+        return { row, machine };
       }
     }
   }
@@ -4815,9 +4836,9 @@ function calculateBalanceMachineFamilyIdleGaps(
   if (earliestTailMove) {
     const { row, machine, start, end } = earliestTailMove;
     moveToFamilyIdleGap(row, machine, start, end, machineUnavailableWindows);
-    return machine;
+    return { row, machine };
   }
-  return "";
+  return undefined;
 }
 
 type FamilyGapProposal = { rowIndex: number; start: string; end: string; tail: boolean };
@@ -4845,11 +4866,13 @@ function calculateMachineFamilyGapProposal(
     );
     return !firstOverlappingMachineUnavailableWindow(targetWindows, start, end);
   };
+  // Gaps are where the machine is really idle, so walk it in planned run order.
   const sorted = machineRows
     .filter((row) => parseDate(rowText(row, "setupPlannedDate", "plannedDate")))
     .sort(
       (a, b) =>
-        machineQueueSortDate(a).localeCompare(machineQueueSortDate(b)) ||
+        parseDate(rowText(a, "setupPlannedDate", "plannedDate")).localeCompare(parseDate(rowText(b, "setupPlannedDate", "plannedDate"))) ||
+        plannedFinishDate(a).localeCompare(plannedFinishDate(b)) ||
         compareNumericText(rowText(a, "jcNo"), rowText(b, "jcNo")),
     );
   const first = sorted[0];
@@ -4876,15 +4899,12 @@ function calculateMachineFamilyGapProposal(
       return { rowIndex: candidateRows.indexOf(leadingCandidate), start: gapStart, end: leadingGapEnd, tail: false };
     }
   }
+  let busyUntil = "";
   for (let index = 0; index < sorted.length - 1; index += 1) {
     const current = sorted[index]!;
     const next = sorted[index + 1]!;
-    const gapStart = maxDateValue(
-      currentPlanningProductionDate(planningCalendar),
-      nextMachineAvailableDate(
-        parseDate(rowText(current, "plannedProductionEndDate", "setupPlannedDate", "plannedDate")) || "",
-      ),
-    );
+    busyUntil = maxDateValue(busyUntil, plannedFinishDate(current));
+    const gapStart = maxDateValue(currentPlanningProductionDate(planningCalendar), nextMachineAvailableDate(busyUntil));
     const nextStart = parseDate(rowText(next, "setupPlannedDate", "plannedDate"));
     const gapEnd = nextStart ? addDays(nextStart, -1, planningCalendar) : "";
     if (!gapStart || !gapEnd || gapEnd < gapStart) continue;
@@ -4928,13 +4948,14 @@ function calculateMachineFamilyGapProposal(
           setupKeys,
           targetMachineType: "",
           gapStart,
-          gapDays: plannedProductionDays(gapStart, gapEnd, planningCalendar),
+          // Nothing follows on the target, so the setup need not fit before its old start.
+          gapDays: Number.POSITIVE_INFINITY,
           excludedKeys: new Set(),
           planningCalendar,
         }) &&
         canUseGap(row, gapStart) &&
         !setupAlreadyOnMachine(setupKeys, row, machine) &&
-        !machineUnavailablePlacementRejectsGapCandidate(placementTargets, row, machine)
+        !machineUnavailablePlacementRejectsGapCandidate(placementTargets, row, machine, gapStart)
       );
     })
     .sort(
@@ -4983,7 +5004,7 @@ function familyIdleGapCandidate(
   return candidates
     .filter((row) => isFamilyIdleGapCandidate(row, gap))
     .filter((row) => !setupAlreadyOnMachine(gap.setupKeys, row, gap.targetMachine))
-    .filter((row) => !machineUnavailablePlacementRejectsGapCandidate(details, row, gap.targetMachine))
+    .filter((row) => !machineUnavailablePlacementRejectsGapCandidate(details, row, gap.targetMachine, gap.gapStart))
     .sort((a, b) =>
       (safeNumber(rowValue(b, "plannerPriorityScore")) - safeNumber(rowValue(a, "plannerPriorityScore"))) ||
       queueReadyDate(a).localeCompare(queueReadyDate(b)) ||
@@ -5001,7 +5022,7 @@ function leadingFamilyIdleGapCandidate(
   return candidates
     .filter((row) => isLeadingFamilyIdleGapCandidate(row, gap))
     .filter((row) => !setupAlreadyOnMachine(gap.setupKeys, row, gap.targetMachine))
-    .filter((row) => !machineUnavailablePlacementRejectsGapCandidate(details, row, gap.targetMachine))
+    .filter((row) => !machineUnavailablePlacementRejectsGapCandidate(details, row, gap.targetMachine, ""))
     .sort((a, b) =>
       (safeNumber(rowValue(b, "plannerPriorityScore")) - safeNumber(rowValue(a, "plannerPriorityScore"))) ||
       queueReadyDate(a).localeCompare(queueReadyDate(b)) ||
@@ -5010,13 +5031,24 @@ function leadingFamilyIdleGapCandidate(
     )[0];
 }
 
-function machineUnavailablePlacementRejectsGapCandidate(details: Array<Record<string, unknown>>, candidate: Record<string, unknown>, targetMachine: string) {
+// A reviewed placement only stops work jumping ahead of the placed setup. Work
+// starting (`start`) after the placed setup finishes is free; no start means
+// the front of the queue.
+function machineUnavailablePlacementRejectsGapCandidate(
+  placementTargets: Array<Record<string, unknown>>,
+  candidate: Record<string, unknown>,
+  targetMachine: string,
+  start: string,
+) {
   const targetMachineKey = canonicalKey(targetMachine);
-  if (!targetMachineKey) return false;
-  const placementTargets = details;
-  if (!placementTargets.length) return false;
+  if (!targetMachineKey || !placementTargets.length) return false;
   const candidateOnTarget = { ...candidate, machine: targetMachine };
-  return placementTargets.some((row) => canonicalKey(rowText(row, "machine")) === targetMachineKey && machineUnavailablePlacesRowBefore(row, candidateOnTarget));
+  return placementTargets.some((row) => {
+    if (canonicalKey(rowText(row, "machine")) !== targetMachineKey) return false;
+    const placedEnd = plannedFinishDate(row);
+    if (start && placedEnd && placedEnd < start) return false;
+    return machineUnavailablePlacesRowBefore(row, candidateOnTarget);
+  });
 }
 function isLeadingFamilyIdleGapCandidate(row: Record<string, unknown>, gap: FamilyIdleGapContext & { gapEnd: string }) {
   if (gap.excludedKeys.has(scheduleRowKey(row))) return false;
@@ -5080,34 +5112,33 @@ function calculateRevertInvalidFamilyIdleGapMoves(
   let reverted = false;
   for (const row of details) {
     if (rowText(row, "machineAssignment") !== "Family idle gap balance") continue;
-    const targetEnd = parseDate(rowText(row, "familyIdleGapTargetEnd"));
-    const finalStart = parseDate(rowText(row, "plannedProductionStartDate", "setupPlannedDate", "plannedDate"));
-    const finalEnd = parseDate(rowText(row, "plannedProductionEndDate", "setupPlannedDate", "plannedDate"));
-    const targetMachine = rowText(row, "machine");
-    if (!targetEnd || !finalStart || !finalEnd) continue;
-    const overlapsUnavailableWindow = Boolean(firstOverlappingMachineUnavailableWindow(
-      machineUnavailableWindowsFor(machineUnavailableWindows, targetMachine),
-      finalStart,
-      finalEnd,
-    ));
-    const originalEnd = parseDate(rowText(row, "familyIdleGapOriginalEnd"));
-    if (finalEnd <= targetEnd && (!originalEnd || finalEnd < originalEnd) && !overlapsUnavailableWindow) continue;
-    const fromMachine = rowText(row, "familyIdleGapFromMachine");
-    if (!fromMachine) continue;
-    setPlanningRowField(row, "machine", fromMachine);
-    setPlanningMetaField(row, "machineUnavailableWindows", machineUnavailableWindowsFor(machineUnavailableWindows, fromMachine));
-    setPlanningRowField(row, "machineAssignment", "Assigned physical machine");
-    const rejectedMachines = new Set(rowText(row, "familyIdleGapRejectedMachines").split(",").map((value) => canonicalKey(value)).filter(Boolean));
-    rejectedMachines.add(canonicalKey(targetMachine));
-    setPlanningRowField(row, "familyIdleGapRejectedMachines", [...rejectedMachines].join(","));
-    setPlanningRowField(row, "familyIdleGapFromMachine", "");
-    setPlanningRowField(row, "familyIdleGapTargetStart", "");
-    setPlanningRowField(row, "familyIdleGapTargetEnd", "");
-    setPlanningRowField(row, "familyIdleGapOriginalEnd", "");
-    setPlanningRowField(row, "familyIdleGapReason", "");
-    reverted = true;
+    if (familyIdleGapMoveFinishesEarlier(row, machineUnavailableWindows)) continue;
+    reverted = undoFamilyIdleGapMove(row, machineUnavailableWindows) || reverted;
   }
   return reverted;
+}
+
+function familyIdleGapMoveFinishesEarlier(row: Record<string, unknown>, machineUnavailableWindows: MachineUnavailableWindow[]) {
+  const start = parseDate(rowText(row, "plannedProductionStartDate", "setupPlannedDate", "plannedDate"));
+  const end = plannedFinishDate(row);
+  const originalEnd = parseDate(rowText(row, "familyIdleGapOriginalEnd"));
+  return Boolean(start && end && (!originalEnd || end < originalEnd) && !row.toolingPlanBlocked &&
+    !firstOverlappingMachineUnavailableWindow(machineUnavailableWindowsFor(machineUnavailableWindows, rowText(row, "machine")), start, end));
+}
+
+function undoFamilyIdleGapMove(row: Record<string, unknown>, machineUnavailableWindows: MachineUnavailableWindow[]) {
+  const fromMachine = rowText(row, "familyIdleGapFromMachine");
+  if (!fromMachine) return false;
+  const targetMachine = rowText(row, "machine");
+  setPlanningRowField(row, "machine", fromMachine);
+  setPlanningMetaField(row, "machineUnavailableWindows", machineUnavailableWindowsFor(machineUnavailableWindows, fromMachine));
+  setPlanningRowField(row, "machineAssignment", "Assigned physical machine");
+  const rejectedMachines = new Set(rowText(row, "familyIdleGapRejectedMachines").split(",").map((value) => canonicalKey(value)).filter(Boolean));
+  rejectedMachines.add(canonicalKey(targetMachine));
+  setPlanningRowField(row, "familyIdleGapRejectedMachines", [...rejectedMachines].join(","));
+  for (const field of ["familyIdleGapFromMachine", "familyIdleGapTargetStart", "familyIdleGapTargetEnd", "familyIdleGapOriginalEnd", "familyIdleGapReason"])
+    setPlanningRowField(row, field, "");
+  return true;
 }
 
 function familyIdleGapRejectedForMachine(row: Record<string, unknown>, machine: string) {
@@ -5267,6 +5298,9 @@ function planningScheduleSignature(details: Array<Record<string, unknown>>) {
     rowText(row, "setupPlannedDate"),
     rowText(row, "plannedProductionEndDate"),
     planningMeta(row).readyDate ?? "",
+    planningMeta(row).queueOrderDate ?? "",
+    planningMeta(row).earlyProductionReadyDate ?? "",
+    planningMeta(row).minimumProductionEndDate ?? "",
   ].join("|")).join("\n");
 }
 
@@ -6836,6 +6870,10 @@ function takeNextMachineQueueRow(queue: Array<Record<string, unknown>>, machineN
   if (shopFloorRowIsComplete(first) && planningMeta(first).continuityProtected) return queue.shift()!;
   const currentSlotDate = machineNextDate || earliestQueueReadyDate(queue) || queueReadyDate(first);
   if (isQueueReady(first, currentSlotDate)) return queue.shift()!;
+  // A waiting setup whose own earlier setup is queued behind it on this
+  // machine can never become ready: run the earlier setup first.
+  const upstreamIndex = queue.findIndex((row, index) => index > 0 && isEarlierSetupOfSameJob(row, first));
+  if (upstreamIndex > 0) return queue.splice(upstreamIndex, 1)[0]!;
   if (shouldReserveMachineQueueSlot(first, queue)) return queue.shift()!;
   const readyIndex = queue.findIndex((row, index) => {
     const meta = planningMeta(row);
@@ -6846,6 +6884,18 @@ function takeNextMachineQueueRow(queue: Array<Record<string, unknown>>, machineN
     return readyRow!;
   }
   return queue.shift()!;
+}
+
+function isEarlierSetupOfSameJob(row: Record<string, unknown>, later: Record<string, unknown>) {
+  return (
+    rowText(row, "jcNo") === rowText(later, "jcNo") &&
+    canonicalKey(rowText(row, "partCode")) === canonicalKey(rowText(later, "partCode")) &&
+    rowText(row, "optionNumber") === rowText(later, "optionNumber") &&
+    numericSort(
+      setupStepKey(rowText(row, "setupNo"), rowText(row, "optionNumber")),
+      setupStepKey(rowText(later, "setupNo"), rowText(later, "optionNumber")),
+    ) < 0
+  );
 }
 
 function shouldReserveMachineQueueSlot(first: Record<string, unknown>, queue: Array<Record<string, unknown>>) {
@@ -6881,7 +6931,12 @@ function isQueueReady(row: Record<string, unknown>, currentSlotDate: string) {
 
 function calculateQueueReadyDate(row: Record<string, unknown>) {
   const meta = planningMeta(row);
-  return maxDateValue(meta.readyDate || parseDate(rowText(row, "setupPlannedDate")) || "", rowText(row, "toolingNextAvailableDate"));
+  // A gap move fills the idle gap only; it must not start ahead of the gap.
+  return maxDateValue(
+    meta.readyDate || parseDate(rowText(row, "setupPlannedDate")) || "",
+    rowText(row, "toolingNextAvailableDate"),
+    parseDate(rowText(row, "familyIdleGapTargetStart")),
+  );
 }
 
 function earliestQueueReadyDate(queue: Array<Record<string, unknown>>) {
