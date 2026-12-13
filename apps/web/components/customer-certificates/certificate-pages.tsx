@@ -14,6 +14,7 @@ import {
   initialCertificateValues,
   type DefinedCertificateKind,
 } from "@/lib/customer-certificates/definitions"
+import { customerOptionsFor } from "@/lib/customer-certificates/customer-options"
 import { istDateValue } from "@/lib/date-time"
 
 // Each certificate kind is its own ISO Documents submodule; these two pages
@@ -57,6 +58,7 @@ export async function CertificateRegisterPage({ kind }: { kind: DefinedCertifica
 export async function NewCertificatePage({ kind }: { kind: DefinedCertificateKind }) {
   const definition = customerCertificateDefinitions[kind]
   await requireCapability(customerCertificatePageAccess.writePermissionKey, definition.href)
+  const customerOptions = await customerOptionsFor(kind)
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader
@@ -66,6 +68,7 @@ export async function NewCertificatePage({ kind }: { kind: DefinedCertificateKin
       <CustomerCertificateForm
         kind={kind}
         initialValues={initialCertificateValues(definition, istDateValue())}
+        customerOptions={customerOptions}
       />
     </div>
   )

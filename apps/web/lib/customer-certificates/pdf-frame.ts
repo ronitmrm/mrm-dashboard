@@ -90,8 +90,8 @@ function createPage(ctx: PdfContext, { stamp, signatures }: Images) {
 
     /**
      * Left-aligned sign-off from the top `y`: signature (or blank signing
-     * space when none is on file), a rule, then name, designation, department
-     * and company. Returns the bottom.
+     * space when none is on file), a rule, then name, designation and company.
+     * Returns the bottom.
      */
     signOff(signatoryId: SignatoryId, y: number, left = x) {
       const person = signatories[signatoryId]
@@ -100,7 +100,6 @@ function createPage(ctx: PdfContext, { stamp, signatures }: Images) {
       const lines = [
         ["Outfit-700", 12, BLACK, person.name],
         ["Outfit-500", 11.25, GREEN, person.designation],
-        ...(person.department ? [["Outfit-400", 9.75, SIGN_GREY, person.department] as const] : []),
         ["Outfit-400", 9.75, SIGN_GREY, COMPANY_NAME],
       ] as const
       const ruleY = y + signatureHeight + 4

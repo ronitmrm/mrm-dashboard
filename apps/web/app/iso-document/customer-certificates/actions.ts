@@ -7,6 +7,7 @@ import { readAuthEnvironment } from "@/lib/auth/auth"
 import { customerCertificatePageAccess } from "@/lib/auth/customer-certificate-capabilities"
 import { requireCapability } from "@/lib/auth/require-capability"
 import { certificateDefinition } from "@/lib/customer-certificates/definitions"
+import { assertCustomersInMaster } from "@/lib/customer-certificates/customer-options"
 import { prepareCustomerCertificate } from "@/lib/customer-certificates/render"
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string }
@@ -18,7 +19,9 @@ async function prepare(kind: string, values: unknown) {
   )
   const definition = certificateDefinition(kind)
   if (!definition) throw new Error("Unknown certificate type.")
-  return { session, definition, prepared: prepareCustomerCertificate(definition.kind, values) }
+  const prepared = prepareCustomerCertificate(definition.kind, values)
+  await assertCustomersInMaster(definition.kind, prepared.values)
+  return { session, definition, prepared }
 }
 
 function failure(error: unknown): { ok: false; error: string } {

@@ -12,8 +12,11 @@ import { isSignatoryId } from "./signatories"
 export type CertificateField = {
   key: string
   label: string
-  /** "signatory": picker over ./signatories.ts; the value is the person's id. */
-  type?: "text" | "textarea" | "date" | "number" | "photo" | "signatory"
+  /**
+   * "signatory": picker over ./signatories.ts; the value is the person's id.
+   * "customer": picker over Customer Master; the value is the company name.
+   */
+  type?: "text" | "textarea" | "date" | "number" | "photo" | "signatory" | "customer"
   required?: boolean
   defaultValue?: string
   /** Date fields: start with today's date. */
@@ -125,7 +128,7 @@ export const pfasCertificate = defineCertificate({
       fields: [
         { key: "partNumber", label: "Part Number", required: true, placeholder: "30270" },
         { key: "partDescription", label: "Part Description", placeholder: "1/4 MIPXFIP FG STREET ELBOW" },
-        { key: "customerName", label: "Customer", placeholder: "Midland Industries" },
+        { key: "customerName", label: "Customer", type: "customer" },
         { key: "poNumber", label: "Purchase Order", required: true, placeholder: "6082892" },
       ],
     },
@@ -153,7 +156,7 @@ export function certificateDefinition(kind: string) {
     : undefined
 }
 
-function fieldsOf(definition: CertificateDefinition) {
+export function fieldsOf(definition: CertificateDefinition) {
   return definition.sections.flatMap((section) => section.fields)
 }
 
@@ -167,7 +170,7 @@ export function initialCertificateValues(definition: CertificateDefinition, toda
   )
 }
 
-const maxLength = { text: 200, textarea: 1000, date: 10, number: 20, signatory: 64 } as const
+const maxLength = { text: 200, textarea: 1000, date: 10, number: 20, signatory: 64, customer: 200 } as const
 
 /** Server-side check of browser input. Returns trimmed values for known fields only. */
 export function normalizeCertificateValues<T extends CertificateDefinition>(

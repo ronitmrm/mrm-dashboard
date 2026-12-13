@@ -419,6 +419,16 @@ export function createCustomerRepository(options: RepositoryPoolOptions) {
         .orderBy(asc(customers.customerUid), asc(customers.id))
     },
 
+    /** Customer Master company names, for pickers on other forms. */
+    async listCompanyNames(organizationId: string) {
+      const rows = await database
+        .selectDistinct({ name: customers.companyName })
+        .from(customers)
+        .where(eq(customers.organizationId, organizationId))
+        .orderBy(asc(customers.companyName))
+      return rows.map((row) => row.name)
+    },
+
     async getForOrganization(organizationId: string, customerId: string) {
       const [customer] = await database.select().from(customers).where(
         and(eq(customers.organizationId, organizationId), eq(customers.id, customerId))

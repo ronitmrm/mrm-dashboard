@@ -1,23 +1,21 @@
 // People who may sign Customer Certificates. A certificate stores the id;
-// the PDF prints the name, titles and (when on file) the signature image
+// the PDF prints the name, designation and (when on file) the signature image
 // from lib/branding/assets. Add a person here to offer them in every form.
 export const signatories = {
   "ankit-khattar": {
     name: "Ankit Khattar",
     designation: "Engineering Head",
-    department: "Design & Engineering Department",
     signatureFile: "signature-ankit-khattar.png",
   },
   "shivam-pansara": {
     name: "Shivam Pansara",
     designation: "Director",
-    department: undefined,
     // Signature image pending: the PDF leaves the signing space blank.
     signatureFile: undefined,
   },
 } as const satisfies Record<
   string,
-  { name: string; designation: string; department?: string; signatureFile?: string }
+  { name: string; designation: string; signatureFile?: string }
 >
 
 export type SignatoryId = keyof typeof signatories
