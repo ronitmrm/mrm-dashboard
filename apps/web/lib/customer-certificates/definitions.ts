@@ -106,8 +106,35 @@ export const cocCertificate = defineCertificate({
   ],
 })
 
+export const pfasCertificate = defineCertificate({
+  kind: "pfas",
+  title: "PFAS-Free Declaration",
+  formNumber: "MRM-QA-123",
+  sections: [
+    {
+      title: "Part And Order Details",
+      fields: [
+        { key: "partNumber", label: "Part Number", required: true, placeholder: "30270" },
+        { key: "partDescription", label: "Part Description", placeholder: "1/4 MIPXFIP FG STREET ELBOW" },
+        { key: "customerName", label: "Customer", placeholder: "Midland Industries" },
+        { key: "poNumber", label: "Purchase Order", required: true, perOrder: true, placeholder: "6082892" },
+      ],
+    },
+    {
+      title: "Sign-Off",
+      description: "The declaration wording is fixed. The company's authorized signatory stamp is printed as the signature.",
+      fields: [
+        { key: "signatoryName", label: "Signed By", required: true, defaultValue: "Shivam Pansara" },
+        { key: "signatoryDesignation", label: "Designation", required: true, defaultValue: "Director" },
+        { key: "declarationDate", label: "Declaration Date", type: "date", required: true, today: true, perOrder: true },
+      ],
+    },
+  ],
+})
+
 export const customerCertificateDefinitions = {
   coc: cocCertificate,
+  pfas: pfasCertificate,
 } satisfies Partial<Record<CustomerCertificateKind, CertificateDefinition>>
 
 export type DefinedCertificateKind = keyof typeof customerCertificateDefinitions
