@@ -27,6 +27,7 @@ import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 
 import { AttachmentViewerLink } from "@/components/attachment-viewer-link"
 import { PendingRetainedUploadForm } from "@/components/pending-retained-upload-form"
+import { RenewalReadingsTable } from "@/components/store/renewal-readings-table"
 import { FormGrid, PageHeader, RecordDetails } from "@/components/ui/golden-patterns"
 import { requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { formatIstDate, formatIstDateTime, istDateValue } from "@/lib/date-time"
@@ -119,12 +120,19 @@ export default async function RenewalRequestPage({
               {firstCheck
                 ? "Record the readings, then approve the renewal (die goes to the vendor) or reject it (die is used as it is). Readings outside limits do not block approval."
                 : "OK lets the store close the request with the bill. Not OK sends the die back for renewal."}
+              {" "}Not ready to decide? Save Progress keeps the readings and remark; attach the report and photos when you decide.
             </CardDescription>
+            {request.draft ? (
+              <p className="text-sm font-medium" role="status">
+                Progress saved by {request.draft.savedBy} on {formatIstDateTime(request.draft.savedAt)}.
+              </p>
+            ) : null}
           </CardHeader>
           <CardContent>
             <PendingRetainedUploadForm
               action={recordRenewalCheckAction}
-              className="grid w-full max-w-5xl gap-4"
+              className="grid w-full min-w-0 gap-4"
+              key={request.draft?.savedAt.toISOString() ?? "new"}
               encType="multipart/form-data"
               uploads={[
                 { field: "renewal_report", intent: { kind: "store-renewal-report", requestId: request.id } },
@@ -133,26 +141,7 @@ export default async function RenewalRequestPage({
             >
               {hidden}
               {points.length ? (
-                <FormGrid>
-                  {points.map((point) => (
-                    <Field key={point.id}>
-                      <FieldLabel htmlFor={`reading-${point.id}`}>{point.name}</FieldLabel>
-                      {point.inputType === "pass_fail" ? (
-                        <NativeSelect defaultValue="" id={`reading-${point.id}`} name={`reading_${point.id}`} required>
-                          <NativeSelectOption value="">Select</NativeSelectOption>
-                          <NativeSelectOption value="OK">OK</NativeSelectOption>
-                          <NativeSelectOption value="NOT_OK">Not OK</NativeSelectOption>
-                        </NativeSelect>
-                      ) : (
-                        <Input id={`reading-${point.id}`} name={`reading_${point.id}`} required
-                          {...(point.inputType === "number" ? { step: "any", type: "number" } : {})} />
-                      )}
-                      <FieldDescription>
-                        {[pointLimits(point), point.instrument, point.remark].filter(Boolean).join(" · ") || "Record the reading"}
-                      </FieldDescription>
-                    </Field>
-                  ))}
-                </FormGrid>
+                <RenewalReadingsTable points={points} saved={request.draft?.readings ?? {}} />
               ) : (
                 <p className="text-sm text-muted-foreground">
                   No measurement points are set for {request.typeCode}. Add them on the{" "}
@@ -183,17 +172,20 @@ export default async function RenewalRequestPage({
               </FormGrid>
               <Field className="max-w-xl">
                 <FieldLabel htmlFor="renewal-remark">Remark</FieldLabel>
-                <Textarea id="renewal-remark" name="remark"
+                <Textarea defaultValue={request.draft?.remark ?? ""} id="renewal-remark" name="remark"
                   placeholder={firstCheck ? "Needed when rejecting" : "Needed when the result is Not OK"} />
               </Field>
-              {firstCheck ? (
-                <div className="flex flex-wrap gap-2">
-                  <Button name="result" type="submit" value="OK">Approve Renewal</Button>
-                  <Button name="result" type="submit" value="NOT_OK" variant="destructive">Reject Renewal</Button>
-                </div>
-              ) : (
-                <Button className="w-fit" type="submit">Save Check</Button>
-              )}
+              <div className="flex flex-wrap gap-2">
+                {firstCheck ? (
+                  <>
+                    <Button name="result" type="submit" value="OK">Approve Renewal</Button>
+                    <Button name="result" type="submit" value="NOT_OK" variant="destructive">Reject Renewal</Button>
+                  </>
+                ) : (
+                  <Button type="submit">Save Check</Button>
+                )}
+                <Button formNoValidate name="intent" type="submit" value="draft" variant="outline">Save Progress</Button>
+              </div>
             </PendingRetainedUploadForm>
           </CardContent>
         </SectionCard>

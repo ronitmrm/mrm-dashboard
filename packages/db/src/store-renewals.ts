@@ -322,12 +322,17 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
     },
 
     async listRenewalRequests(organizationId: string) {
+      type CheckSummary = { checkedAt: string; checkedBy: string; result: "OK" | "NOT_OK"; remark: string | null }
       const result = await pool.query<{
         assetCode: string
         assetName: string
+        billDate: string | null
+        billNumber: string | null
         completedOn: string | null
         cost: string | null
         createdAt: Date
+        finalCheck: CheckSummary | null
+        firstCheck: CheckSummary | null
         id: string
         reason: string
         requestedBy: string
@@ -341,14 +346,29 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         `SELECT request.id, request.status, request.reason,
            request.requested_by AS "requestedBy", request.created_at AS "createdAt",
            request.trips, request.cost::text, request.completed_on::text AS "completedOn",
+           request.bill_number AS "billNumber", request.bill_date::text AS "billDate",
            asset.asset_code AS "assetCode", item.type_code AS "typeCode",
            item.asset_name AS "assetName", accountable.code AS "storeCode",
-           accountable.name AS "storeName", vendor.name AS "vendorName"
+           accountable.name AS "storeName", vendor.name AS "vendorName",
+           first_check.summary AS "firstCheck", final_check.summary AS "finalCheck"
          FROM store.renewal_requests request
          JOIN store.assets asset ON asset.id = request.asset_id
          JOIN store.item_types item ON item.id = asset.item_type_id
          JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
          LEFT JOIN store.vendors vendor ON vendor.id = request.vendor_id
+         LEFT JOIN LATERAL (
+           SELECT jsonb_build_object('checkedAt', checked_at, 'checkedBy', checked_by,
+             'result', result, 'remark', remark) AS summary
+           FROM store.renewal_checks
+           WHERE request_id = request.id AND stage = 'FIRST'
+         ) first_check ON true
+         LEFT JOIN LATERAL (
+           SELECT jsonb_build_object('checkedAt', checked_at, 'checkedBy', checked_by,
+             'result', result, 'remark', remark) AS summary
+           FROM store.renewal_checks
+           WHERE request_id = request.id AND stage = 'FINAL'
+           ORDER BY trip DESC LIMIT 1
+         ) final_check ON true
          WHERE request.organization_id = $1
          ORDER BY request.created_at DESC
          LIMIT 1000`,
@@ -398,7 +418,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         [organizationId, requestId]
       )
       if (!request.rows[0]) return null
-      const [checks, files] = await Promise.all([
+      const [checks, files, draft] = await Promise.all([
         pool.query<{
           checkedAt: Date
           checkedBy: string
@@ -433,9 +453,21 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
            ORDER BY link.purpose`,
           [organizationId, requestId]
         ),
+        // Only the draft of the check now due: first check, or the final check of this trip.
+        pool.query<{ readings: Record<string, string>; remark: string | null; savedAt: Date; savedBy: string }>(
+          `SELECT draft.readings, draft.remark, draft.saved_by AS "savedBy", draft.saved_at AS "savedAt"
+           FROM store.renewal_check_drafts draft
+           JOIN store.renewal_requests request ON request.id = draft.request_id
+           WHERE draft.organization_id = $1 AND draft.request_id = $2
+             AND (draft.stage, draft.trip) = (
+               CASE WHEN request.status = 'REQUESTED' THEN 'FIRST' ELSE 'FINAL' END,
+               CASE WHEN request.status = 'REQUESTED' THEN 0 ELSE request.trips END)`,
+          [organizationId, requestId]
+        ),
       ])
       return {
         ...request.rows[0],
+        draft: draft.rows[0] ?? null,
         checks: checks.rows.map((check) => ({
           ...check,
           files: files.rows.filter((file) => file.checkId === check.id),
@@ -509,6 +541,40 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
       })
     },
 
+    /** Readings and remark kept while Design & Engineering has not decided yet. */
+    async saveRenewalCheckDraft(
+      input: Actor & {
+        requestId: string
+        readings: Array<{ pointId: string; value: string }>
+        remark: string | null
+        savedBy: string
+      }
+    ) {
+      return withTransaction(pool, async (client) => {
+        const request = await lockRequest(client, input.organizationId, input.requestId, [
+          "REQUESTED",
+          "RETURNED",
+        ])
+        const first = request.status === "REQUESTED"
+        const readings = Object.fromEntries(
+          input.readings
+            .map((reading) => [reading.pointId, reading.value.trim()] as const)
+            .filter(([, value]) => value)
+        )
+        await client.query(
+          `INSERT INTO store.renewal_check_drafts (request_id, organization_id, stage, trip,
+             readings, remark, saved_by, saved_by_user_id)
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)
+           ON CONFLICT (request_id) DO UPDATE SET stage = EXCLUDED.stage, trip = EXCLUDED.trip,
+             readings = EXCLUDED.readings, remark = EXCLUDED.remark, saved_by = EXCLUDED.saved_by,
+             saved_by_user_id = EXCLUDED.saved_by_user_id, saved_at = now()`,
+          [input.requestId, input.organizationId, first ? "FIRST" : "FINAL", first ? 0 : request.trips,
+            JSON.stringify(readings), input.remark?.trim() || null, text(input.savedBy, "Saved by"),
+            input.actorUserId]
+        )
+      })
+    },
+
     /** Sample check by Design & Engineering, before approval or after a vendor trip. */
     async recordRenewalCheck(
       input: Actor & {
@@ -577,6 +643,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
             input.remark?.trim() || null, text(input.checkedBy, "Checked by"),
             input.actorUserId]
         )
+        await client.query(`DELETE FROM store.renewal_check_drafts WHERE request_id = $1`, [input.requestId])
         const status: RenewalStatus = first
           ? input.result === "OK" ? "APPROVED" : "REJECTED"
           : input.result === "OK" ? "PASSED" : "APPROVED"

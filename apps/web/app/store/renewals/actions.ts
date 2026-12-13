@@ -98,6 +98,20 @@ export async function createRenewalRequestAction(data: FormData) {
 
 export async function recordRenewalCheckAction(data: FormData) {
   return withCsvImportFeedback(() => withRequest(data, "canInspect", async ({ actorName, actorUserId, organizationId, renewals, requestId }) => {
+    const readings = [...data.entries()]
+      .filter(([key]) => key.startsWith("reading_"))
+      .map(([key, value]) => ({ pointId: key.slice("reading_".length), value: value.toString() }))
+    if (data.get("intent") === "draft") {
+      await renewals.saveRenewalCheckDraft({
+        actorUserId,
+        organizationId,
+        readings,
+        remark: optional(data, "remark"),
+        requestId,
+        savedBy: actorName,
+      })
+      return
+    }
     const reportId = pendingUploadId(data, "renewal_report")
     const photoIds = pendingUploadIds(data, "renewal_photos")
     if (photoIds.length > maximumPhotoCount) {
@@ -125,9 +139,6 @@ export async function recordRenewalCheckAction(data: FormData) {
     }
     const result = required(data, "result")
     if (result !== "OK" && result !== "NOT_OK") throw new Error("Choose OK or Not OK.")
-    const readings = [...data.entries()]
-      .filter(([key]) => key.startsWith("reading_"))
-      .map(([key, value]) => ({ pointId: key.slice("reading_".length), value: value.toString() }))
     const { checkId } = await renewals.recordRenewalCheck({
       actorUserId,
       checkedBy: actorName,

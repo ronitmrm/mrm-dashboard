@@ -38,7 +38,7 @@ import {
 } from "lucide-react"
 import type { ProductionFloorCode } from "@workspace/db/production-floors"
 import { customerCertificateDefinitions } from "./customer-certificates/definitions"
-import { appointmentLetterRegister, calibrationPlan, machineMaintenancePlan, machineMaintenanceRegister, measuringInstrumentRegister, offerLetterRegister } from "./iso-documents"
+import { appointmentLetterRegister, calibrationPlan, machineMaintenancePlan, machineMaintenanceRegister, measuringInstrumentRegister, offerLetterRegister, renewalRegister } from "./iso-documents"
 
 export type DashboardTabId =
   | "productionDashboardTab"
@@ -133,6 +133,7 @@ export const isoDocumentNavigation = [
   { href: machineMaintenanceRegister.href, icon: Wrench, label: machineMaintenanceRegister.title },
   { href: machineMaintenancePlan.href, icon: CalendarDays, label: machineMaintenancePlan.title },
   { href: calibrationPlan.href, icon: Gauge, label: calibrationPlan.title },
+  { href: renewalRegister.href, icon: RefreshCw, label: renewalRegister.title },
   ...Object.values(customerCertificateDefinitions).map(
     (definition) => ({ href: definition.href, icon: FileBadge, label: definition.registerTitle }) as const
   ),
