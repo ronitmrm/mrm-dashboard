@@ -17944,6 +17944,10 @@ function MachinePlannedPartsPanel({
                     numeric
                   />
                   <TileField
+                    label="Tooling Code · Make/Model"
+                    value={shopFloorToolingLabel(row)}
+                  />
+                  <TileField
                     label="Tooling availability"
                     value={row.toolingAvailability || "Not required"}
                   />
