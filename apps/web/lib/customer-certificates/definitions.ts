@@ -122,10 +122,8 @@ export const pfasCertificate = defineCertificate({
     },
     {
       title: "Sign-Off",
-      description: "The declaration wording is fixed. The company's authorized signatory stamp is printed as the signature.",
+      description: "The declaration wording is fixed. It is always signed by Shivam Pansara, Director.",
       fields: [
-        { key: "signatoryName", label: "Signed By", required: true, defaultValue: "Shivam Pansara" },
-        { key: "signatoryDesignation", label: "Designation", required: true, defaultValue: "Director" },
         { key: "declarationDate", label: "Declaration Date", type: "date", required: true, today: true, perOrder: true },
       ],
     },
