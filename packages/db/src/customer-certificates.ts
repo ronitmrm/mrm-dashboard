@@ -76,18 +76,6 @@ export function createCustomerCertificateRepository(
       return result.rows
     },
 
-    async getValues(id: string, organizationId: string) {
-      const result = await pool.query<{
-        kind: CustomerCertificateKind
-        details: CustomerCertificateValues
-      }>(
-        `SELECT kind, details FROM quality.customer_certificates
-         WHERE id = $1 AND organization_id = $2`,
-        [id, organizationId]
-      )
-      return result.rows[0] ?? null
-    },
-
     async getPdf(id: string, organizationId: string) {
       const result = await pool.query<{ bytes: Buffer; fileName: string }>(
         `SELECT pdf_bytes AS bytes, pdf_file_name AS "fileName"

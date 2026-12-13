@@ -54,7 +54,7 @@ import { availableCncDashboardDepartments } from "@/lib/personal-dashboard"
 import { departmentStoreHref } from "@/lib/auth/department-store-capabilities"
 import { masterDataNavigationLinks } from "@/lib/master-data-navigation"
 import { sidebarModuleLabels } from "@/lib/sidebar-module-labels"
-import { customerCertificatePageAccess } from "@/lib/auth/customer-certificate-capabilities"
+import { customerCertificateDefinitions } from "@/lib/customer-certificates/definitions"
 import {
   appointmentLetterRegister,
   canOpenLetterRegister,
@@ -89,6 +89,10 @@ import {
   universalProductionNavigation,
   type DashboardTabId,
 } from "@/lib/unified-navigation"
+
+const customerCertificateHrefs: readonly string[] = Object.values(customerCertificateDefinitions).map(
+  (definition) => definition.href
+)
 
 const storageKey = "mrmpl:sidebar:expanded-modules"
 const stateChangedEvent = "mrmpl:sidebar:expanded-modules-changed"
@@ -293,7 +297,7 @@ export function UnifiedSidebarNavigation({
           ? navigationAccess.qualityControlHrefs?.includes(item.href)
           : item.href === "/iso-document/calibration-plan"
             ? navigationAccess.isoCalibrationPlan
-          : item.href === customerCertificatePageAccess.href
+          : customerCertificateHrefs.includes(item.href)
             ? navigationAccess.isoCustomerCertificates
           : item.href === offerLetterRegister.href
             ? canOpenLetterRegister(offerLetterRegister, navigationAccess.hrHrefs)

@@ -4,32 +4,31 @@ import {
   OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@workspace/ui/components/table"
 import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
-import { CopyPlus } from "lucide-react"
-import Link from "next/link"
+import { Download } from "lucide-react"
 
 import { AttachmentViewerLink } from "@/components/attachment-viewer-link"
 import { StandardState } from "@/components/ui/golden-patterns"
 import { customerCertificatePageAccess } from "@/lib/auth/customer-certificate-capabilities"
-import { certificateDefinition, certificateKindTitle } from "@/lib/customer-certificates/definitions"
 import { formatIstDateTime } from "@/lib/date-time"
 
-export function CustomerCertificateRegister({ rows, canCreate }: {
+/** One certificate kind's register. Records are never edited or copied. */
+export function CustomerCertificateRegister({ rows, title }: {
   rows: CustomerCertificateRow[]
-  canCreate: boolean
+  title: string
 }) {
   return (
     <OperationalTable
       fitViewport
-      filterStorageKey="iso-customer-certificate-register"
+      filterStorageKey={`iso-certificate-register-${title}`}
       containerClassName="rounded-md border"
-      toolbarStart={<span className="font-medium">Certificates Given To Customers</span>}
+      toolbarStart={<span className="font-medium">{title}</span>}
     >
       <TableHeader><TableRow>
-        <TableHead>Certificate No.</TableHead><TableHead>Type</TableHead>
+        <TableHead>Certificate No.</TableHead>
         <TableHead>Date</TableHead><TableHead>Part Number</TableHead>
         <TableHead>Purchase Order</TableHead><TableHead>Customer</TableHead>
         <TableHead>Created By</TableHead><TableHead>Created On</TableHead>
-        {canCreate ? <TableHead>Actions</TableHead> : null}
+        <TableHead>PDF</TableHead>
       </TableRow></TableHeader>
       <TableBody>
         {rows.map((row) => <TableRow key={row.id}>
@@ -42,25 +41,22 @@ export function CustomerCertificateRegister({ rows, canCreate }: {
               >{row.referenceNumber}</AttachmentViewerLink>
             </Button>
           </TableCell>
-          <TableCell>{certificateKindTitle(row.kind)}</TableCell>
           <TableCell>{formatCalendarDate(row.documentDate)}</TableCell>
           <TableCell className="font-medium">{row.partNumber}</TableCell>
           <TableCell>{row.poNumber || "—"}</TableCell>
           <TableCell>{row.customerName || "—"}</TableCell>
           <TableCell>{row.createdByName ?? "—"}</TableCell>
           <TableCell className="whitespace-nowrap">{formatIstDateTime(row.createdAt)}</TableCell>
-          {canCreate ? <TableCell>
-            {certificateDefinition(row.kind) ? (
-              <Button asChild size="sm" variant="ghost">
-                <Link href={`${customerCertificatePageAccess.href}/new?kind=${row.kind}&from=${row.id}`}>
-                  <CopyPlus /> Create Similar
-                </Link>
-              </Button>
-            ) : null}
-          </TableCell> : null}
+          <TableCell>
+            <Button asChild size="sm" variant="ghost">
+              <a href={`${customerCertificatePageAccess.href}/${row.id}/pdf?download`} download={row.pdfFileName}>
+                <Download /> Download
+              </a>
+            </Button>
+          </TableCell>
         </TableRow>)}
-        {!rows.length ? <TableRow><TableCell colSpan={canCreate ? 9 : 8}>
-          <StandardState title="No Certificates Yet" description="Certificates appear here after they are created." />
+        {!rows.length ? <TableRow><TableCell colSpan={8}>
+          <StandardState title="Nothing Made Yet" description="Documents appear here after they are created." />
         </TableCell></TableRow> : null}
       </TableBody>
     </OperationalTable>

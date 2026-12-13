@@ -6,8 +6,9 @@ import { brandingPictureMaxLength } from "@workspace/db/branding-domain"
 
 import { isSignatoryId } from "./signatories"
 
-// One definition per certificate kind drives the entry form, validation and
-// "Create Similar". Register columns and PDFs are wired in ./render.ts.
+// One definition per certificate kind drives its ISO Documents submodule
+// (menu entry + register), the entry form and validation. PDFs are wired in
+// ./render.ts.
 export type CertificateField = {
   key: string
   label: string
@@ -17,8 +18,6 @@ export type CertificateField = {
   defaultValue?: string
   /** Date fields: start with today's date. */
   today?: true
-  /** Cleared by "Create Similar": it changes with every order. */
-  perOrder?: true
   placeholder?: string
   help?: string
 }
@@ -32,6 +31,9 @@ export type CertificateSection = {
 type CertificateDefinition = {
   kind: CustomerCertificateKind
   title: string
+  /** ISO Documents submodule: menu label and register page. */
+  registerTitle: string
+  href: `/iso-document/${string}`
   /** Form number printed on the PDF (ISO document control). */
   formNumber: string
   sections: readonly CertificateSection[]
@@ -51,6 +53,8 @@ function defineCertificate<const T extends CertificateDefinition>(definition: T)
 export const cocCertificate = defineCertificate({
   kind: "coc",
   title: "Certificate of Conformance",
+  registerTitle: "Certificates of Conformance",
+  href: "/iso-document/certificates-of-conformance",
   formNumber: "MRM-QA-122",
   sections: [
     {
@@ -82,10 +86,10 @@ export const cocCertificate = defineCertificate({
         { key: "customerName", label: "Customer", required: true, defaultValue: "Midland Industries", help: "Printed in the declaration: \"as a supplier to …\"." },
         { key: "supplierName", label: "Supplier Name", defaultValue: "Mayank Raw Mint Pvt. Ltd." },
         { key: "supplierNumber", label: "Supplier Number", defaultValue: "NA" },
-        { key: "poNumber", label: "Purchase Order", required: true, perOrder: true, placeholder: "6083367" },
-        { key: "poDate", label: "Purchase Order Date", type: "date", perOrder: true },
-        { key: "quantity", label: "Quantity", type: "number", required: true, perOrder: true, placeholder: "4800" },
-        { key: "lotNumber", label: "Lot/Heat Number", required: true, perOrder: true, placeholder: "BE-383" },
+        { key: "poNumber", label: "Purchase Order", required: true, placeholder: "6083367" },
+        { key: "poDate", label: "Purchase Order Date", type: "date" },
+        { key: "quantity", label: "Quantity", type: "number", required: true, placeholder: "4800" },
+        { key: "lotNumber", label: "Lot/Heat Number", required: true, placeholder: "BE-383" },
       ],
     },
     {
@@ -103,7 +107,7 @@ export const cocCertificate = defineCertificate({
       fields: [
         { key: "signatoryName", label: "Signed By", required: true, defaultValue: "Jaydip Pala" },
         { key: "signatoryDesignation", label: "Designation", required: true, defaultValue: "Director of Quality" },
-        { key: "completionDate", label: "Completion Date", type: "date", required: true, today: true, perOrder: true },
+        { key: "completionDate", label: "Completion Date", type: "date", required: true, today: true },
       ],
     },
   ],
@@ -112,6 +116,8 @@ export const cocCertificate = defineCertificate({
 export const pfasCertificate = defineCertificate({
   kind: "pfas",
   title: "PFAS-Free Declaration",
+  registerTitle: "PFAS Declarations",
+  href: "/iso-document/pfas-declarations",
   formNumber: "MRM-QA-123",
   sections: [
     {
@@ -120,7 +126,7 @@ export const pfasCertificate = defineCertificate({
         { key: "partNumber", label: "Part Number", required: true, placeholder: "30270" },
         { key: "partDescription", label: "Part Description", placeholder: "1/4 MIPXFIP FG STREET ELBOW" },
         { key: "customerName", label: "Customer", placeholder: "Midland Industries" },
-        { key: "poNumber", label: "Purchase Order", required: true, perOrder: true, placeholder: "6082892" },
+        { key: "poNumber", label: "Purchase Order", required: true, placeholder: "6082892" },
       ],
     },
     {
@@ -128,7 +134,7 @@ export const pfasCertificate = defineCertificate({
       description: "The declaration wording is fixed. The signature on file for the chosen person is printed above their name.",
       fields: [
         { key: "signatory", label: "Signed By", type: "signatory", required: true, defaultValue: "ankit-khattar" },
-        { key: "declarationDate", label: "Declaration Date", type: "date", required: true, today: true, perOrder: true },
+        { key: "declarationDate", label: "Declaration Date", type: "date", required: true, today: true },
       ],
     },
   ],
@@ -147,28 +153,16 @@ export function certificateDefinition(kind: string) {
     : undefined
 }
 
-export function certificateKindTitle(kind: CustomerCertificateKind) {
-  return certificateDefinition(kind)?.title ?? kind.toUpperCase()
-}
-
 function fieldsOf(definition: CertificateDefinition) {
   return definition.sections.flatMap((section) => section.fields)
 }
 
-/** Blank form, or a copy of an earlier certificate minus per-order fields. */
-export function initialCertificateValues(
-  definition: CertificateDefinition,
-  today: string,
-  copyFrom?: CustomerCertificateValues
-) {
+/** Blank form: defaults, with today's date where asked. */
+export function initialCertificateValues(definition: CertificateDefinition, today: string) {
   return Object.fromEntries(
     fieldsOf(definition).map((field) => [
       field.key,
-      field.today
-        ? today
-        : copyFrom && !field.perOrder
-          ? (copyFrom[field.key] ?? "")
-          : (field.defaultValue ?? ""),
+      field.today ? today : (field.defaultValue ?? ""),
     ])
   )
 }

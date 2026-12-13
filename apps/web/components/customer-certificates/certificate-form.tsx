@@ -20,7 +20,6 @@ import {
   FormSection,
   StandardDialogContent,
 } from "@/components/ui/golden-patterns"
-import { customerCertificatePageAccess } from "@/lib/auth/customer-certificate-capabilities"
 import { prepareBrandingPicture } from "@/lib/branding/picture"
 import {
   certificateDefinition,
@@ -117,7 +116,7 @@ export function CustomerCertificateForm({ kind, initialValues }: {
         startTransition(async () => {
           const result = await createCustomerCertificateAction(kind, values)
           if (!result.ok) return setError(result.error)
-          router.push(customerCertificatePageAccess.href)
+          router.push(definition.href)
         })
       }}
     >
@@ -197,11 +196,11 @@ export function CustomerCertificateForm({ kind, initialValues }: {
           <Eye /> Preview PDF
         </Button>
         <Button type="submit" disabled={pending}>
-          <FileCheck2 /> {pending ? "Working…" : `Create ${definition.title}`}
+          <FileCheck2 /> {pending ? "Generating…" : "Generate"}
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        Creating gives the certificate its permanent number and saves the PDF in the register. It cannot be edited afterwards; use Create Similar for a corrected copy.
+        Generating gives it a permanent number and saves the PDF in the register. It cannot be edited afterwards; make a new one if something needs correcting.
       </p>
 
       <Dialog open={Boolean(previewUrl)} onOpenChange={(open) => { if (!open) setPreviewUrl("") }}>

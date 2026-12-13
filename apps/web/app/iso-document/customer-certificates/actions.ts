@@ -18,7 +18,7 @@ async function prepare(kind: string, values: unknown) {
   )
   const definition = certificateDefinition(kind)
   if (!definition) throw new Error("Unknown certificate type.")
-  return { session, prepared: prepareCustomerCertificate(definition.kind, values) }
+  return { session, definition, prepared: prepareCustomerCertificate(definition.kind, values) }
 }
 
 function failure(error: unknown): { ok: false; error: string } {
@@ -50,7 +50,7 @@ export async function createCustomerCertificateAction(
     connectionString: readAuthEnvironment().connectionString,
   })
   try {
-    const { session, prepared } = await prepare(kind, values)
+    const { session, definition, prepared } = await prepare(kind, values)
     const created = await repository.create({
       organizationId: await repository.organizationIdForCode("MRMPL"),
       kind: prepared.kind,
@@ -59,7 +59,7 @@ export async function createCustomerCertificateAction(
       userId: session.user.id,
       renderPdf: prepared.renderPdf,
     })
-    revalidatePath(customerCertificatePageAccess.href)
+    revalidatePath(definition.href)
     return { ok: true, ...created }
   } catch (error) {
     return failure(error)

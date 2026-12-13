@@ -24,14 +24,21 @@ have no persistent server cache or background jobs to flush.
 
 ## Customer Certificates
 
-`/iso-document/customer-certificates` lists every certificate given to a customer
-(`quality.customer_certificates`, migration 0267). Rows are insert-only and keep
-the issued PDF bytes; corrections are new rows via **Create Similar**. Numbers are
-per kind (`COC-0001`, `PFAS-0001`), allocated on create.
+Each certificate kind is its own ISO Documents submodule: **PFAS Declarations**
+(`/iso-document/pfas-declarations`) and **Certificates of Conformance**
+(`/iso-document/certificates-of-conformance`). All kinds share one table,
+`quality.customer_certificates` (migration 0267), which keeps every issued PDF's
+bytes. Rows are insert-only; a correction is a new certificate made from a blank
+form (there is no copy/Create Similar). Numbers are per kind (`COC-0001`,
+`PFAS-0001`), allocated on create.
 
-- `lib/customer-certificates/definitions.ts`: one field definition per kind drives
-  the form, validation and Create Similar (`perOrder` fields are cleared).
+- `lib/customer-certificates/definitions.ts`: one definition per kind gives its
+  menu label, register href, form fields and validation.
+- `components/customer-certificates/certificate-pages.tsx`: register and "new"
+  pages shared by every kind's route folder.
 - `lib/customer-certificates/render.ts`: per-kind register summary + PDF renderer.
 - `lib/customer-certificates/pdf-frame.ts`: shared one-page PDFKit frame (brand
-  header, field tables, declaration text, authorized-signatory stamp, footer).
+  header, sign-off block, authorized-signatory stamp, footer).
+- `lib/customer-certificates/signatories.ts`: people offered by the "Signed By"
+  picker and their signature images in `lib/branding/assets`.
 - Permissions: `iso.customer_certificates.read` / `.write`.
