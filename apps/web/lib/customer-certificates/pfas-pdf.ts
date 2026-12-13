@@ -1,8 +1,20 @@
+import { BLACK, CREAM, GREEN } from "../branding/pdfkit-layout"
 import type { CertificateValues, pfasCertificate } from "./definitions"
-import { printable, printableDate, renderCertificatePdf } from "./pdf-frame"
+import { printable, renderCertificatePdf, type TextRun } from "./pdf-frame"
 
 type PfasValues = CertificateValues<typeof pfasCertificate>
 
+// Brand Guide B: tennis accent, body ink, grey captions; type roles in pt
+// (CSS px × 0.75): lede 17px, body 15px, caption 13px, eyebrow 12px.
+const TENNIS = "#8BC341"
+const TENNIS_TINT = "#F3F9EC"
+const INK = "#2A2A26"
+const GREY = "#6E6E68"
+const RULE = "#D7D9D5"
+const LEDE = 12.75
+const BODY = 11.25
+const CAPTION = 9.75
+const EYEBROW = 9
 const SUPPLIER = "Mayank Raw Mint Pvt. Ltd."
 
 export function renderPfasPdf(
@@ -13,80 +25,131 @@ export function renderPfasPdf(
   return renderCertificatePdf(
     { ...meta, referenceNumber, date: values.declarationDate },
     (page) => {
-      let y = page.sectionHeading("Part And Order Details", page.top)
-      y = page.fieldTable(
-        [
-          ["Part Number", printable(values.partNumber)],
-          ["Part Description", printable(values.partDescription)],
-          ["Purchase Order", printable(values.poNumber)],
-          ["Customer", printable(values.customerName)],
-          ["Supplier", SUPPLIER],
-        ],
-        y,
-        { labelWidth: 170 }
-      )
+      const { doc } = page.ctx
+      const x = page.x + 16
+      const width = page.width - 32
 
-      y = page.sectionHeading("Declaration", y + 16)
+      // Key facts strip: eyebrow label over a large value, per column.
       const customer = values.customerName.trim()
-      y = page.paragraph(
-        [
-          { text: "We hereby declare that part number " },
-          { text: printable(values.partNumber), bold: true },
-          { text: `, supplied by ${SUPPLIER}${customer ? " to " : ""}` },
-          ...(customer ? [{ text: customer, bold: true }] : []),
-          { text: " against purchase order " },
-          { text: printable(values.poNumber), bold: true },
-          {
-            text: ", is free from intentionally added PFAS (Per- and Polyfluoroalkyl Substances).",
-          },
-        ],
-        y,
-        "left"
-      )
-      y = page.paragraph([{ text: "This declaration is based on:" }], y + 10, "left")
+      const facts = [
+        { label: "Part Number", value: printable(values.partNumber), note: values.partDescription.trim() },
+        { label: "Purchase Order", value: printable(values.poNumber), note: "" },
+        ...(customer ? [{ label: "Customer", value: customer, note: "" }] : []),
+      ]
+      const pad = 14
+      const columnWidth = width / facts.length
+      const textWidth = columnWidth - pad * 2
+      const factHeight = (fact: (typeof facts)[number]) => {
+        doc.font("Outfit-700").fontSize(15)
+        let height = 14 + doc.heightOfString(fact.value, { width: textWidth })
+        if (fact.note) {
+          doc.font("Outfit-400").fontSize(CAPTION)
+          height += 3 + doc.heightOfString(fact.note, { width: textWidth })
+        }
+        return height
+      }
+      const panelTop = page.top + 18
+      const panelHeight = Math.max(...facts.map(factHeight)) + pad * 2
+      page.ensureFits(panelTop + panelHeight)
+      doc.roundedRect(x, panelTop, width, panelHeight, 10).fill(CREAM)
+      facts.forEach((fact, index) => {
+        const left = x + index * columnWidth
+        if (index > 0)
+          doc
+            .moveTo(left, panelTop + pad)
+            .lineTo(left, panelTop + panelHeight - pad)
+            .lineWidth(0.75)
+            .stroke(RULE)
+        doc
+          .font("Outfit-600")
+          .fontSize(EYEBROW)
+          .fillColor(GREEN)
+          .text(fact.label.toUpperCase(), left + pad, panelTop + pad, {
+            characterSpacing: 1.4,
+            lineBreak: false,
+            width: textWidth,
+          })
+        doc
+          .font("Outfit-700")
+          .fontSize(15)
+          .fillColor(BLACK)
+          .text(fact.value, left + pad, panelTop + pad + 14, { width: textWidth })
+        if (fact.note)
+          doc
+            .font("Outfit-400")
+            .fontSize(CAPTION)
+            .fillColor(GREY)
+            .text(fact.note, { width: textWidth })
+      })
+
+      // The declaration itself, in the brand "principle" callout.
+      const statement: TextRun[] = [
+        { text: "We hereby declare that part number " },
+        { text: printable(values.partNumber), bold: true },
+        { text: `, supplied by ${SUPPLIER}${customer ? " to " : ""}` },
+        ...(customer ? [{ text: customer, bold: true }] : []),
+        { text: " against purchase order " },
+        { text: printable(values.poNumber), bold: true },
+        { text: ", is free from intentionally added PFAS (Per- and Polyfluoroalkyl Substances)." },
+      ]
+      const calloutTop = panelTop + panelHeight + 26
+      const calloutPad = 18
+      const calloutTextWidth = width - calloutPad * 2 - 4
+      doc.font("Outfit-700").fontSize(LEDE)
+      const statementHeight = doc.heightOfString(statement.map((run) => run.text).join(""), {
+        lineGap: 4,
+        width: calloutTextWidth,
+      })
+      const calloutHeight = statementHeight + calloutPad * 2
+      page.ensureFits(calloutTop + calloutHeight)
+      doc.rect(x, calloutTop, width, calloutHeight).fill(TENNIS_TINT)
+      doc.rect(x, calloutTop, 4, calloutHeight).fill(TENNIS)
+      doc.fillColor(BLACK)
+      statement.forEach((run, index) => {
+        doc.font(run.bold ? "Outfit-700" : "Outfit-500").fontSize(LEDE)
+        const options = { continued: index < statement.length - 1, lineGap: 4, width: calloutTextWidth }
+        if (index === 0) doc.text(run.text, x + calloutPad + 4, calloutTop + calloutPad, options)
+        else doc.text(run.text, options)
+      })
+
+      // Basis and validity, in body type.
+      const body = (text: string, top: number, indent = 0) => {
+        doc.font("Outfit-400").fontSize(BODY)
+        const height = doc.heightOfString(text, { lineGap: 3, width: width - indent })
+        page.ensureFits(top + height)
+        doc.fillColor(INK).text(text, x + indent, top, { lineGap: 3, width: width - indent })
+        return top + height
+      }
+      let y = body("This declaration is based on:", calloutTop + calloutHeight + 24)
       for (const basis of [
         "Raw material specifications",
         "Supplier declarations",
         "Internal material control processes",
-      ])
-        y = page.paragraph([{ text: `•  ${basis}` }], y + 3, "left")
-      y = page.paragraph(
-        [
-          {
-            text: "To the best of our knowledge, this product does not contain PFAS substances above regulatory threshold limits.",
-          },
-        ],
-        y + 10,
-        "left"
+      ]) {
+        doc.rect(x + 2, y + 10, 5, 5).fill(TENNIS)
+        y = body(basis, y + 6, 18)
+      }
+      y = body(
+        "To the best of our knowledge, this product does not contain PFAS substances above regulatory threshold limits.",
+        y + 16
       )
-      y = page.paragraph(
-        [
-          {
-            text: "This declaration is valid unless there are changes in material composition or regulatory requirements.",
-          },
-        ],
-        y + 8,
-        "left"
+      y = body(
+        "This declaration is valid unless there are changes in material composition or regulatory requirements.",
+        y + 10
       )
 
-      const signTop = y + 20
-      const stampWidth = 160
-      const signRowsEnd = page.fieldTable(
-        [
-          ["For", SUPPLIER],
-          ["Signed By", printable(values.signatoryName)],
-          ["Designation", printable(values.signatoryDesignation)],
-          ["Declaration Date", printableDate(values.declarationDate)],
-        ],
-        signTop,
-        { area: { x: page.x, width: page.width - stampWidth }, labelWidth: 170 }
-      )
-      page.stamp({
-        x: page.x + page.width - stampWidth,
-        y: signTop,
-        width: stampWidth,
-        height: Math.max(80, signRowsEnd - signTop),
-      })
+      // Letter sign-off: stamp, then name and designation.
+      const stampTop = y + 28
+      const stampHeight = 96
+      page.stamp({ x, y: stampTop, width: stampHeight * (1000 / 600), height: stampHeight }, { framed: false })
+      y = stampTop + stampHeight + 6
+      page.ensureFits(y + 34)
+      doc.font("Outfit-700").fontSize(12).fillColor(BLACK).text(printable(values.signatoryName), x, y, { lineBreak: false })
+      doc
+        .font("Outfit-400")
+        .fontSize(BODY)
+        .fillColor(GREY)
+        .text(`${printable(values.signatoryDesignation)}, ${SUPPLIER}`, x, y + 17, { lineBreak: false })
     }
   )
 }
