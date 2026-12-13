@@ -54,6 +54,7 @@ import { availableCncDashboardDepartments } from "@/lib/personal-dashboard"
 import { departmentStoreHref } from "@/lib/auth/department-store-capabilities"
 import { masterDataNavigationLinks } from "@/lib/master-data-navigation"
 import { sidebarModuleLabels } from "@/lib/sidebar-module-labels"
+import { customerCertificatePageAccess } from "@/lib/auth/customer-certificate-capabilities"
 import {
   appointmentLetterRegister,
   canOpenLetterRegister,
@@ -292,6 +293,8 @@ export function UnifiedSidebarNavigation({
           ? navigationAccess.qualityControlHrefs?.includes(item.href)
           : item.href === "/iso-document/calibration-plan"
             ? navigationAccess.isoCalibrationPlan
+          : item.href === customerCertificatePageAccess.href
+            ? navigationAccess.isoCustomerCertificates
           : item.href === offerLetterRegister.href
             ? canOpenLetterRegister(offerLetterRegister, navigationAccess.hrHrefs)
           : item.href === appointmentLetterRegister.href

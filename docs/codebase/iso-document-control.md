@@ -21,3 +21,17 @@ and customer-satisfaction upload intent are removed. Migration 0223 removes thei
 permission grants; historical migrations and saved business records remain.
 The root storage cleanup removes only their browser table settings. These modules
 have no persistent server cache or background jobs to flush.
+
+## Customer Certificates
+
+`/iso-document/customer-certificates` lists every certificate given to a customer
+(`quality.customer_certificates`, migration 0267). Rows are insert-only and keep
+the issued PDF bytes; corrections are new rows via **Create Similar**. Numbers are
+per kind (`COC-0001`, `PFAS-0001`), allocated on create.
+
+- `lib/customer-certificates/definitions.ts`: one field definition per kind drives
+  the form, validation and Create Similar (`perOrder` fields are cleared).
+- `lib/customer-certificates/render.ts`: per-kind register summary + PDF renderer.
+- `lib/customer-certificates/pdf-frame.ts`: shared one-page PDFKit frame (brand
+  header, field tables, declaration text, authorized-signatory stamp, footer).
+- Permissions: `iso.customer_certificates.read` / `.write`.

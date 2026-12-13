@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   FileText,
   FileClock,
+  FileBadge,
   Gauge,
   Globe2,
   Palette,
@@ -36,6 +37,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import type { ProductionFloorCode } from "@workspace/db/production-floors"
+import { customerCertificatePageAccess } from "./auth/customer-certificate-capabilities"
 import { appointmentLetterRegister, calibrationPlan, machineMaintenancePlan, machineMaintenanceRegister, measuringInstrumentRegister, offerLetterRegister } from "./iso-documents"
 
 export type DashboardTabId =
@@ -131,6 +133,7 @@ export const isoDocumentNavigation = [
   { href: machineMaintenanceRegister.href, icon: Wrench, label: machineMaintenanceRegister.title },
   { href: machineMaintenancePlan.href, icon: CalendarDays, label: machineMaintenancePlan.title },
   { href: calibrationPlan.href, icon: Gauge, label: calibrationPlan.title },
+  { href: customerCertificatePageAccess.href, icon: FileBadge, label: customerCertificatePageAccess.label },
   { href: offerLetterRegister.href, icon: FileText, label: offerLetterRegister.title },
   { href: appointmentLetterRegister.href, icon: FileText, label: appointmentLetterRegister.title },
 ] as const

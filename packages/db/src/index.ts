@@ -141,6 +141,14 @@ export {
   type SavedEmailSignature,
 } from "./email-signatures"
 export {
+  createCustomerCertificateRepository,
+  customerCertificateKinds,
+  isCustomerCertificateKind,
+  type CustomerCertificateKind,
+  type CustomerCertificateRow,
+  type CustomerCertificateValues,
+} from "./customer-certificates"
+export {
   buildLegacyDrawingBaselinePlan,
   createLegacyDrawingBaselineRepository,
   type LegacyDrawingBaseline,
