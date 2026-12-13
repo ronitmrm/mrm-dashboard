@@ -60,7 +60,7 @@ export default async function RenewalRequestsPage() {
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader
         title="Renewals"
-        description="Renewal requests for dies and other assets: sample checks by Design & Engineering, vendor trips, and the final bill."
+        description="Renewal requests for dies and other assets: sample checks by Design & Engineering, supplier trips, and the final bill."
         actions={access.canHandle ? (
           <Button asChild size="sm"><Link href="/store/renewals/new">New Request</Link></Button>
         ) : null}
@@ -69,7 +69,7 @@ export default async function RenewalRequestsPage() {
         scope="Renewal requests · before table filters"
         items={[
           { label: "Open", value: open.length, tone: "warning" },
-          { label: "At Vendor", value: rows.filter((row) => row.status === "AT_VENDOR").length, tone: "information" },
+          { label: "At Supplier", value: rows.filter((row) => row.status === "AT_VENDOR").length, tone: "information" },
           { label: "Completed", value: rows.filter((row) => row.status === "COMPLETED").length, tone: "positive" },
         ]}
       />
@@ -104,12 +104,16 @@ export default async function RenewalRequestsPage() {
               <TableRow>
                 <TableHead>Raised On</TableHead>
                 <TableHead>Unit ID</TableHead>
-                <TableHead>Asset</TableHead>
+                <TableHead>Asset Code</TableHead>
+                <TableHead>Category</TableHead>
+                <TableHead>Sub Category</TableHead>
+                <TableHead>Name</TableHead>
+                <TableHead>Make/Model</TableHead>
                 <TableHead>Store</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Next Step</TableHead>
                 <TableHead>Reason</TableHead>
-                <TableHead>Vendor</TableHead>
+                <TableHead>Supplier</TableHead>
                 <TableHead>Trips</TableHead>
                 <TableHead>Cost</TableHead>
                 <TableHead>Completed On</TableHead>
@@ -124,7 +128,11 @@ export default async function RenewalRequestsPage() {
                       {row.assetCode}
                     </Link>
                   </TableCell>
-                  <TableCell>{row.typeCode} · {row.assetName}</TableCell>
+                  <TableCell>{row.typeCode}</TableCell>
+                  <TableCell>{row.assetCategory}</TableCell>
+                  <TableCell>{row.assetSubcategory}</TableCell>
+                  <TableCell>{row.assetName}</TableCell>
+                  <TableCell>{row.makeModel}</TableCell>
                   <TableCell>{row.storeName}</TableCell>
                   <TableCell>
                     <StatusBadge tone={renewalSteps[row.status].tone} value={renewalSteps[row.status].label} />
@@ -139,7 +147,7 @@ export default async function RenewalRequestsPage() {
               ))}
               {!rows.length ? (
                 <TableRow>
-                  <TableCell className="h-24 text-center text-muted-foreground" colSpan={11}>
+                  <TableCell className="h-24 text-center text-muted-foreground" colSpan={15}>
                     No renewal requests yet. Raise one from a Unit ID page or with New Request.
                   </TableCell>
                 </TableRow>

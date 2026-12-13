@@ -133,6 +133,41 @@ async function replaceRenewalPoints(
   )
 }
 
+/**
+ * A renewed die goes back to the machine or department that was using it.
+ * If that holder is no longer active, the die simply stays in its store.
+ */
+async function returnToOriginalHolder(
+  client: PoolClient,
+  input: Actor & { requestId: string; completedBy: string; request: Awaited<ReturnType<typeof lockRequest>> }
+) {
+  const holder = await client.query<{ type: "DEPARTMENT" | "MACHINE"; reference: string }>(
+    `SELECT original_holder_type AS type, original_holder_reference AS reference
+     FROM store.renewal_requests
+     WHERE id = $1 AND original_holder_type IN ('DEPARTMENT', 'MACHINE')
+       AND original_holder_reference IS NOT NULL`,
+    [input.requestId]
+  )
+  if (!holder.rows[0]) return
+  await client.query("SAVEPOINT return_to_holder")
+  try {
+    await moveOwnedAsset(client, {
+      actorUserId: input.actorUserId,
+      assetCode: input.request.assetCode,
+      holderReference: holder.rows[0].reference,
+      holderType: holder.rows[0].type,
+      movedBy: input.completedBy,
+      organizationId: input.organizationId,
+      remark: "Back to user after renewal",
+      renewalRequestId: input.requestId,
+      store: await findStore(client, input.organizationId, input.request.storeCode),
+    })
+    await client.query("RELEASE SAVEPOINT return_to_holder")
+  } catch {
+    await client.query("ROLLBACK TO SAVEPOINT return_to_holder")
+  }
+}
+
 function requiredText(value: string, message: string) {
   const trimmed = value.trim()
   if (!trimmed) throw new Error(`${message}.`)
@@ -323,12 +358,15 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
 
     async listRenewalRequests(organizationId: string) {
       const result = await pool.query<{
+        assetCategory: string
         assetCode: string
         assetName: string
+        assetSubcategory: string
         completedOn: string | null
         cost: string | null
         createdAt: Date
         id: string
+        makeModel: string
         reason: string
         requestedBy: string
         status: RenewalStatus
@@ -343,10 +381,13 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
            request.trips, request.cost::text, request.completed_on::text AS "completedOn",
            asset.asset_code AS "assetCode", item.type_code AS "typeCode",
            item.asset_name AS "assetName", accountable.code AS "storeCode",
+           item.asset_category AS "assetCategory", item.asset_subcategory AS "assetSubcategory",
+           make_model.name AS "makeModel",
            accountable.name AS "storeName", vendor.name AS "vendorName"
          FROM store.renewal_requests request
          JOIN store.assets asset ON asset.id = request.asset_id
          JOIN store.item_types item ON item.id = asset.item_type_id
+         JOIN store.make_models make_model ON make_model.id = item.make_model_id
          JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
          LEFT JOIN store.vendors vendor ON vendor.id = request.vendor_id
          WHERE request.organization_id = $1
@@ -359,9 +400,11 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
 
     async getRenewalRequest(organizationId: string, requestId: string) {
       const request = await pool.query<{
+        assetCategory: string
         assetCode: string
         assetName: string
         assetStatus: string
+        assetSubcategory: string
         billDate: string | null
         billNumber: string | null
         completedOn: string | null
@@ -370,6 +413,8 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         holderName: string | null
         id: string
         itemTypeId: string
+        makeModel: string
+        originalHolderName: string | null
         reason: string
         requestedBy: string
         status: RenewalStatus
@@ -388,10 +433,16 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
            asset.asset_code AS "assetCode", asset.status AS "assetStatus",
            COALESCE(asset.current_holder_name, asset.current_holder_reference) AS "holderName",
            item.id AS "itemTypeId", item.type_code AS "typeCode", item.asset_name AS "assetName",
+           item.asset_category AS "assetCategory", item.asset_subcategory AS "assetSubcategory",
+           make_model.name AS "makeModel",
+           CASE WHEN request.original_holder_type IN ('DEPARTMENT', 'MACHINE')
+             THEN COALESCE(request.original_holder_name, request.original_holder_reference) END
+             AS "originalHolderName",
            accountable.code AS "storeCode", accountable.name AS "storeName"
          FROM store.renewal_requests request
          JOIN store.assets asset ON asset.id = request.asset_id
          JOIN store.item_types item ON item.id = asset.item_type_id
+         JOIN store.make_models make_model ON make_model.id = item.make_model_id
          JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
          LEFT JOIN store.vendors vendor ON vendor.id = request.vendor_id
          WHERE request.organization_id = $1 AND request.id = $2`,
@@ -668,6 +719,17 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         await lockToolingAllocation(client, input.organizationId)
         const request = await lockRequest(client, input.organizationId, input.requestId, ["APPROVED"])
         const store = await findStore(client, input.organizationId, request.storeCode)
+        // Remember who was using it on the first trip, so completion can hand it back.
+        await client.query(
+          `UPDATE store.renewal_requests request SET
+             original_holder_type = asset.current_holder_type,
+             original_holder_reference = asset.current_holder_reference,
+             original_holder_name = asset.current_holder_name
+           FROM store.assets asset
+           WHERE request.id = $1 AND asset.id = request.asset_id
+             AND request.original_holder_type IS NULL`,
+          [input.requestId]
+        )
         // Blocked while away and until the final check passes.
         await client.query(
           `UPDATE store.assets SET status = 'UNDER_MAINTENANCE', updated_at = now(),
@@ -730,6 +792,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
       const cost = decimal(input.cost, "Cost")
       if (cost < 0) throw new Error("Cost cannot be negative.")
       return withTransaction(pool, async (client) => {
+        await lockToolingAllocation(client, input.organizationId)
         const request = await lockRequest(client, input.organizationId, input.requestId, ["PASSED"])
         const record = await client.query<{ id: string }>(
           `INSERT INTO store.asset_maintenance_records (organization_id, asset_id,
@@ -743,6 +806,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
             text(input.completedBy, "Completed by"), request.vendorName,
             text(input.billNumber, "Bill number"), cost, input.actorUserId, input.requestId]
         )
+        await returnToOriginalHolder(client, { ...input, request })
         await client.query(
           `UPDATE store.renewal_requests
            SET status = 'COMPLETED', cost = $3, bill_number = $4, bill_date = $5::date,
