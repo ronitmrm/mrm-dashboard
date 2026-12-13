@@ -19,7 +19,6 @@ import {
   machineMaintenancePlan,
   machineMaintenanceRegister,
   measuringInstrumentRegister,
-  renewalRegister,
 } from "../iso-documents"
 import { sidebarModuleLabels } from "../sidebar-module-labels"
 
@@ -32,7 +31,6 @@ const isoSharedPageAccess = (
     [calibrationPlan, "quality.control.calibration.read"],
     [machineMaintenanceRegister, "maintenance.workspace.read"],
     [machineMaintenancePlan, "maintenance.workspace.read"],
-    [renewalRegister, "store.asset_renewal.read"],
   ] as const
 ).map(
   ([document, readPermissionKey]): PageAccessDefinition => ({
