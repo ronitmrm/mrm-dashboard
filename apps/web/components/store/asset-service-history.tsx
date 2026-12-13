@@ -75,7 +75,7 @@ export function AssetServiceHistory({
       key: `record-${record.id}`,
       date: record.completedOn,
       type: serviceTypeLabels[record.maintenanceType] ?? record.maintenanceType,
-      status: "COMPLETED",
+      status: record.result === "REJECTED" ? "REJECTED" : "COMPLETED",
       details: record.workDone || record.result,
       completedBy: record.completedBy,
       vendor: record.supplierName,

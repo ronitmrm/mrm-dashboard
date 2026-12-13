@@ -54,7 +54,8 @@ export default async function RenewalRequestPage({
   if (!request) notFound()
   const access = await readRenewalAccess(session.user.id, request.storeCode)
   if (!access.canView) redirect("/unauthorized")
-  const awaitingCheck = request.status === "REQUESTED" || request.status === "RETURNED"
+  const firstCheck = request.status === "REQUESTED"
+  const awaitingCheck = firstCheck || request.status === "RETURNED"
   const [points, vendors] = await Promise.all([
     awaitingCheck && access.canInspect
       ? renewals.listRenewalPoints(organizationId, request.itemTypeId)
@@ -113,10 +114,10 @@ export default async function RenewalRequestPage({
       {awaitingCheck && access.canInspect ? (
         <SectionCard>
           <CardHeader>
-            <CardTitle>{request.status === "REQUESTED" ? "First sample check" : `Final sample check · trip ${request.trips}`}</CardTitle>
+            <CardTitle>{firstCheck ? "First sample check" : `Final sample check · trip ${request.trips}`}</CardTitle>
             <CardDescription>
-              {request.status === "REQUESTED"
-                ? "OK approves the renewal. Not OK rejects it and the die is used as it is."
+              {firstCheck
+                ? "Record the readings, then approve the renewal (die goes to the vendor) or reject it (die is used as it is). Readings outside limits do not block approval."
                 : "OK lets the store close the request with the bill. Not OK sends the die back for renewal."}
             </CardDescription>
           </CardHeader>
@@ -160,14 +161,16 @@ export default async function RenewalRequestPage({
                 </p>
               )}
               <FormGrid>
-                <Field>
-                  <FieldLabel htmlFor="renewal-result">Result</FieldLabel>
-                  <NativeSelect defaultValue="" id="renewal-result" name="result" required>
-                    <NativeSelectOption value="">Select result</NativeSelectOption>
-                    <NativeSelectOption value="OK">OK</NativeSelectOption>
-                    <NativeSelectOption value="NOT_OK">Not OK</NativeSelectOption>
-                  </NativeSelect>
-                </Field>
+                {firstCheck ? null : (
+                  <Field>
+                    <FieldLabel htmlFor="renewal-result">Result</FieldLabel>
+                    <NativeSelect defaultValue="" id="renewal-result" name="result" required>
+                      <NativeSelectOption value="">Select result</NativeSelectOption>
+                      <NativeSelectOption value="OK">OK</NativeSelectOption>
+                      <NativeSelectOption value="NOT_OK">Not OK</NativeSelectOption>
+                    </NativeSelect>
+                  </Field>
+                )}
                 <Field>
                   <FieldLabel htmlFor="renewal-report">Report (PDF)</FieldLabel>
                   <Input accept="application/pdf" id="renewal-report" name="renewal_report" type="file" />
@@ -180,9 +183,17 @@ export default async function RenewalRequestPage({
               </FormGrid>
               <Field className="max-w-xl">
                 <FieldLabel htmlFor="renewal-remark">Remark</FieldLabel>
-                <Textarea id="renewal-remark" name="remark" placeholder="Needed when the result is Not OK" />
+                <Textarea id="renewal-remark" name="remark"
+                  placeholder={firstCheck ? "Needed when rejecting" : "Needed when the result is Not OK"} />
               </Field>
-              <Button className="w-fit" type="submit">Save Check</Button>
+              {firstCheck ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button name="result" type="submit" value="OK">Approve Renewal</Button>
+                  <Button name="result" type="submit" value="NOT_OK" variant="destructive">Reject Renewal</Button>
+                </div>
+              ) : (
+                <Button className="w-fit" type="submit">Save Check</Button>
+              )}
             </PendingRetainedUploadForm>
           </CardContent>
         </SectionCard>
@@ -284,7 +295,12 @@ export default async function RenewalRequestPage({
                   <TableCell>{formatIstDateTime(check.checkedAt)}</TableCell>
                   <TableCell>{check.stage === "FIRST" ? "First check" : `Final check · trip ${check.trip}`}</TableCell>
                   <TableCell>
-                    <StatusBadge tone={check.result === "OK" ? "positive" : "danger"} value={check.result === "OK" ? "OK" : "Not OK"} />
+                    <StatusBadge
+                      tone={check.result === "OK" ? "positive" : "danger"}
+                      value={check.stage === "FIRST"
+                        ? check.result === "OK" ? "Approved" : "Rejected"
+                        : check.result === "OK" ? "OK" : "Not OK"}
+                    />
                   </TableCell>
                   <TableCell>
                     {check.readings.length ? (

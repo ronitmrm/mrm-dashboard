@@ -97,7 +97,7 @@ export async function createRenewalRequestAction(data: FormData) {
 }
 
 export async function recordRenewalCheckAction(data: FormData) {
-  await withRequest(data, "canInspect", async ({ actorName, actorUserId, organizationId, renewals, requestId }) => {
+  return withCsvImportFeedback(() => withRequest(data, "canInspect", async ({ actorName, actorUserId, organizationId, renewals, requestId }) => {
     const reportId = pendingUploadId(data, "renewal_report")
     const photoIds = pendingUploadIds(data, "renewal_photos")
     if (photoIds.length > maximumPhotoCount) {
@@ -182,7 +182,7 @@ export async function recordRenewalCheckAction(data: FormData) {
     } finally {
       await artifacts.close()
     }
-  })
+  }), "Check was not saved.")
 }
 
 export async function sendRenewalToVendorAction(data: FormData) {
