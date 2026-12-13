@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises"
+import path from "node:path"
+
 import { BLACK, CREAM, GREEN } from "../branding/pdfkit-layout"
 import type { CertificateValues, pfasCertificate } from "./definitions"
 import { printable, renderCertificatePdf, type TextRun } from "./pdf-frame"
@@ -16,12 +19,21 @@ const BODY = 11.25
 const CAPTION = 9.75
 const EYEBROW = 9
 const SUPPLIER = "Mayank Raw Mint Pvt. Ltd."
+// PFAS declarations are always signed by the Director, using the matching signature image.
+const SIGNATORY = { name: "Shivam Pansara", designation: "Director" }
 
-export function renderPfasPdf(
+let signatureImage: Promise<Buffer> | undefined
+const loadSignature = () =>
+  (signatureImage ??= readFile(
+    path.join(process.cwd(), "lib/branding/assets/shivam-pansara-signature.png")
+  ))
+
+export async function renderPfasPdf(
   referenceNumber: string,
   values: PfasValues,
   meta: { title: string; formNumber: string }
 ) {
+  const signature = await loadSignature()
   return renderCertificatePdf(
     { ...meta, referenceNumber, date: values.declarationDate },
     (page) => {
@@ -138,18 +150,27 @@ export function renderPfasPdf(
         y + 10
       )
 
-      // Letter sign-off: stamp, then name and designation.
-      const stampTop = y + 28
-      const stampHeight = 96
-      page.stamp({ x, y: stampTop, width: stampHeight * (1000 / 600), height: stampHeight }, { framed: false })
-      y = stampTop + stampHeight + 6
-      page.ensureFits(y + 34)
-      doc.font("Outfit-700").fontSize(12).fillColor(BLACK).text(printable(values.signatoryName), x, y, { lineBreak: false })
+      // Centred sign-off: signature over a rule, then name, designation, company.
+      const signatureTop = y + 30
+      const signatureHeight = 62
+      page.ensureFits(signatureTop + signatureHeight)
+      doc.image(signature, x, signatureTop, {
+        align: "center",
+        fit: [width, signatureHeight],
+        valign: "bottom",
+      })
+      y = signatureTop + signatureHeight + 6
+      page.ensureFits(y + 52)
+      const ruleWidth = 180
       doc
-        .font("Outfit-400")
-        .fontSize(BODY)
-        .fillColor(GREY)
-        .text(`${printable(values.signatoryDesignation)}, ${SUPPLIER}`, x, y + 17, { lineBreak: false })
+        .moveTo(x + (width - ruleWidth) / 2, y)
+        .lineTo(x + (width + ruleWidth) / 2, y)
+        .lineWidth(0.75)
+        .stroke(RULE)
+      const centred = { align: "center", lineBreak: false, width } as const
+      doc.font("Outfit-700").fontSize(12).fillColor(BLACK).text(SIGNATORY.name, x, y + 8, centred)
+      doc.font("Outfit-500").fontSize(BODY).fillColor(GREEN).text(SIGNATORY.designation, x, y + 25, centred)
+      doc.font("Outfit-400").fontSize(CAPTION).fillColor(GREY).text(SUPPLIER, x, y + 41, centred)
     }
   )
 }
