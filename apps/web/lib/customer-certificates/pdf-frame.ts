@@ -6,16 +6,14 @@ import PDFDocument from "pdfkit"
 import { registerPdfKitBrandFonts } from "../branding/pdfkit-fonts"
 import {
   BLACK,
-  CREAM,
   GREEN,
   drawLogo,
-  drawPicture,
   type Box,
   type PdfContext,
 } from "../branding/pdfkit-layout"
 
 // Shared one-page A4 frame for Customer Certificates (CoC, PFAS, ...):
-// brand header + title band, field tables, declaration text, signature stamp,
+// brand header + title band, signature stamp and
 // green company footer. Content that does not fit one page is rejected.
 const PAGE_WIDTH = 595.28
 const PAGE_HEIGHT = 841.89
@@ -23,7 +21,6 @@ export const CERTIFICATE_MARGIN = 32
 export const CERTIFICATE_CONTENT_WIDTH = PAGE_WIDTH - CERTIFICATE_MARGIN * 2
 const CONTENT_TOP = 132
 const FOOTER_TOP = 800
-const BORDER = "#D7D9D5"
 const WHITE = "#FFFFFF"
 const COMPANY_NAME = "Mayank Raw Mint Pvt. Ltd."
 const COMPANY_ADDRESS =
@@ -60,100 +57,16 @@ function createPage(ctx: PdfContext, stamp: Buffer) {
     return bottom
   }
 
-  function cellHeight(text: string, cellWidth: number, font: string) {
-    doc.font(font).fontSize(9)
-    return Math.max(17, doc.heightOfString(text, { width: cellWidth - 12, lineGap: 1 }) + 5)
-  }
-
-  function cell(box: Box, text: string, label: boolean) {
-    doc.lineWidth(0.5).rect(box.x, box.y, box.width, box.height).fillAndStroke(label ? CREAM : WHITE, BORDER)
-    const font = label ? "Outfit-500" : "Outfit-600"
-    const textHeight = cellHeight(text, box.width, font) - 5
-    doc
-      .font(font)
-      .fontSize(9)
-      .fillColor(BLACK)
-      .text(text, box.x + 6, box.y + (box.height - textHeight) / 2, {
-        align: label ? "left" : "center",
-        lineGap: 1,
-        width: box.width - 12,
-      })
-  }
-
   return {
     ctx,
     x,
     width,
     top: CONTENT_TOP,
 
-    sectionHeading(title: string, y: number) {
-      doc.font("Outfit-700").fontSize(11).fillColor(GREEN).text(title, x, y, { lineBreak: false, width })
-      return ensureFits(y + 18)
-    },
-
-    /**
-     * Label/value rows. `columns: 2` places two pairs side by side.
-     * `area` narrows the table (e.g. beside a photo).
-     */
-    fieldTable(
-      rows: readonly (readonly [label: string, value: string])[],
-      y: number,
-      options: { columns?: 1 | 2; labelWidth?: number; area?: { x: number; width: number } } = {}
-    ) {
-      const columns = options.columns ?? 1
-      const areaX = options.area?.x ?? x
-      const areaWidth = options.area?.width ?? width
-      const pairWidth = areaWidth / columns
-      const labelWidth = options.labelWidth ?? Math.min(150, pairWidth * 0.42)
-      for (let index = 0; index < rows.length; index += columns) {
-        const pairs = rows.slice(index, index + columns)
-        const height = Math.max(
-          ...pairs.flatMap(([label, value]) => [
-            cellHeight(label, labelWidth, "Outfit-500"),
-            cellHeight(value, pairWidth - labelWidth, "Outfit-600"),
-          ])
-        )
-        ensureFits(y + height)
-        pairs.forEach(([label, value], pair) => {
-          const left = areaX + pair * pairWidth
-          cell({ x: left, y, width: labelWidth, height }, label, true)
-          cell({ x: left + labelWidth, y, width: pairWidth - labelWidth, height }, value, false)
-        })
-        y += height
-      }
-      return y
-    },
-
-    paragraph(runs: readonly TextRun[], y: number, align: "left" | "center" | "justify" = "center") {
-      const plain = runs.map((run) => run.text).join("")
-      doc.font("Outfit-600").fontSize(9)
-      const height = doc.heightOfString(plain, { width, lineGap: 2 })
-      ensureFits(y + height)
-      doc.fillColor(BLACK)
-      runs.forEach((run, index) => {
-        doc.font(run.bold ? "Outfit-700" : "Outfit-400").fontSize(9)
-        const options = { align, continued: index < runs.length - 1, lineGap: 2, width }
-        if (index === 0) doc.text(run.text, x, y, options)
-        else doc.text(run.text, options)
-      })
-      return y + height
-    },
-
-    photo(dataUrl: string, box: Box) {
-      // Uploaded pictures are flattened onto cream (see prepareBrandingPicture).
-      doc.lineWidth(0.5).rect(box.x, box.y, box.width, box.height).fillAndStroke(CREAM, BORDER)
-      drawPicture(ctx, dataUrl, { x: box.x + 6, y: box.y + 6, width: box.width - 12, height: box.height - 12 }, true)
-    },
-
-    /** Company authorized-signatory stamp in a bordered cell. */
+    /** Company authorized-signatory stamp, fitted inside `box`. */
     stamp(box: Box) {
       ensureFits(box.y + box.height)
-      doc.lineWidth(0.5).rect(box.x, box.y, box.width, box.height).fillAndStroke(WHITE, BORDER)
-      doc.image(stamp, box.x + 6, box.y + 4, {
-        fit: [box.width - 12, box.height - 8],
-        align: "center",
-        valign: "center",
-      })
+      doc.image(stamp, box.x, box.y, { fit: [box.width, box.height], valign: "center" })
     },
 
     /** Throws the one-page error when `bottom` runs into the footer. */
