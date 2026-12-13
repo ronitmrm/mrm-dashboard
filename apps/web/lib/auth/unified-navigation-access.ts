@@ -5,6 +5,7 @@ import { documentControlCapabilities } from "./document-control-capabilities"
 import { qualityControlPageAccess } from "./quality-control-capabilities"
 import { departmentStoreCapability } from "./department-store-capabilities"
 import { isoCalibrationPlanPageAccess } from "./iso-calibration-plan-capabilities"
+import { customerCertificatePageAccess } from "./customer-certificate-capabilities"
 import {
   hrMasterForPanel,
   masterCapability,
@@ -35,6 +36,7 @@ export type UnifiedNavigationAccess = {
   existingStockEntry?: boolean
   qualityControlHrefs?: string[]
   isoCalibrationPlan?: boolean
+  isoCustomerCertificates?: boolean
   productionStoreFloorCodes?: ProductionFloorCode[]
   brandKitHrefs?: string[]
   brandingHrefs?: string[]
@@ -59,6 +61,7 @@ async function readUnifiedNavigationAccess(
     "store.receipts.receive", "store.purchase_register.write", "store.manage",
     ...qualityControlPageAccess.map(({ readPermissionKey }) => readPermissionKey),
     isoCalibrationPlanPageAccess.readPermissionKey,
+    customerCertificatePageAccess.readPermissionKey,
     ...brandKitPageAccess.map(({ readPermissionKey }) => readPermissionKey),
     ...brandingPageAccess.map(({ readPermissionKey }) => readPermissionKey),
     ...Object.values(documentControlCapabilities),
@@ -125,6 +128,7 @@ async function readUnifiedNavigationAccess(
   return {
     existingStockEntry: grantedCapabilities.has("store.stock.read") && resolveStoreActionCapabilities([...grantedCapabilities]).has("store.receipts.receive"),
     qualityControlHrefs: qualityControlPageAccess.filter(({ readPermissionKey }) => grantedCapabilities.has(readPermissionKey)).map(({ href }) => href),
+    isoCustomerCertificates: grantedCapabilities.has(customerCertificatePageAccess.readPermissionKey),
     isoCalibrationPlan:
       grantedCapabilities.has(isoCalibrationPlanPageAccess.readPermissionKey) ||
       grantedCapabilities.has("store.stock.read") ||
