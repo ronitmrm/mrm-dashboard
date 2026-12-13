@@ -134,18 +134,26 @@ async function replaceRenewalPoints(
 }
 
 /**
- * A renewed die goes back to the machine or department that was using it.
+ * A renewed die goes back to the machine, department or vendor that had it.
  * If that holder is no longer active, the die simply stays in its store.
  */
 async function returnToOriginalHolder(
   client: PoolClient,
   input: Actor & { requestId: string; completedBy: string; request: Awaited<ReturnType<typeof lockRequest>> }
 ) {
-  const holder = await client.query<{ type: "DEPARTMENT" | "MACHINE"; reference: string }>(
-    `SELECT original_holder_type AS type, original_holder_reference AS reference
-     FROM store.renewal_requests
-     WHERE id = $1 AND original_holder_type IN ('DEPARTMENT', 'MACHINE')
-       AND original_holder_reference IS NOT NULL`,
+  const holder = await client.query<{
+    type: "DEPARTMENT" | "MACHINE" | "VENDOR"
+    reference: string
+    vendorId: string | null
+  }>(
+    `SELECT request.original_holder_type AS type, request.original_holder_reference AS reference,
+       vendor.id AS "vendorId"
+     FROM store.renewal_requests request
+     LEFT JOIN store.vendors vendor ON request.original_holder_type = 'VENDOR'
+       AND vendor.organization_id = request.organization_id
+       AND lower(vendor.code) = lower(request.original_holder_reference)
+     WHERE request.id = $1 AND request.original_holder_type IN ('DEPARTMENT', 'MACHINE', 'VENDOR')
+       AND request.original_holder_reference IS NOT NULL`,
     [input.requestId]
   )
   if (!holder.rows[0]) return
@@ -161,6 +169,7 @@ async function returnToOriginalHolder(
       remark: "Back to user after renewal",
       renewalRequestId: input.requestId,
       store: await findStore(client, input.organizationId, input.request.storeCode),
+      vendorId: holder.rows[0].vendorId,
     })
     await client.query("RELEASE SAVEPOINT return_to_holder")
   } catch {
@@ -435,7 +444,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
            item.id AS "itemTypeId", item.type_code AS "typeCode", item.asset_name AS "assetName",
            item.asset_category AS "assetCategory", item.asset_subcategory AS "assetSubcategory",
            make_model.name AS "makeModel",
-           CASE WHEN request.original_holder_type IN ('DEPARTMENT', 'MACHINE')
+           CASE WHEN request.original_holder_type IN ('DEPARTMENT', 'MACHINE', 'VENDOR')
              THEN COALESCE(request.original_holder_name, request.original_holder_reference) END
              AS "originalHolderName",
            accountable.code AS "storeCode", accountable.name AS "storeName"
