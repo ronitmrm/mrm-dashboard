@@ -90,16 +90,24 @@ export default async function RenewalRequestPage({
           <RecordDetails
             items={[
               { label: "Unit ID", value: request.assetCode },
+              { label: "Asset Code", value: request.typeCode },
+              { label: "Category", value: request.assetCategory },
+              { label: "Sub Category", value: request.assetSubcategory },
+              { label: "Name", value: request.assetName },
+              { label: "Make/Model", value: request.makeModel },
               { label: "Reason", value: request.reason },
               { label: "Raised by", value: `${request.requestedBy} · ${formatIstDate(request.createdAt)}` },
               { label: "Unit is now with", value: request.holderName || "—" },
-              { label: "Vendor", value: request.vendorName || "—" },
-              { label: "Vendor trips", value: String(request.trips) },
+              ...(request.originalHolderName
+                ? [{ label: "Goes back to after renewal", value: request.originalHolderName }]
+                : []),
+              { label: "Supplier", value: request.vendorName || "—" },
+              { label: "Supplier trips", value: String(request.trips) },
               ...(request.status === "COMPLETED"
                 ? [
                     { label: "Cost", value: `₹ ${request.cost}` },
                     {
-                      label: "Vendor bill",
+                      label: "Supplier bill",
                       value: [request.billNumber, request.billDate ? formatCalendarDate(request.billDate) : null]
                         .filter(Boolean)
                         .join(" · "),
@@ -118,7 +126,7 @@ export default async function RenewalRequestPage({
             <CardTitle>{firstCheck ? "First sample check" : `Final sample check · trip ${request.trips}`}</CardTitle>
             <CardDescription>
               {firstCheck
-                ? "Record the readings, then approve the renewal (die goes to the vendor) or reject it (die is used as it is). Readings outside limits do not block approval."
+                ? "Record the readings, then approve the renewal (die goes to the supplier) or reject it (die is used as it is). Readings outside limits do not block approval."
                 : "OK lets the store close the request with the bill. Not OK sends the die back for renewal."}
               {" "}Not ready to decide? Save Progress keeps the readings and remark; attach the report and photos when you decide.
             </CardDescription>
@@ -194,23 +202,23 @@ export default async function RenewalRequestPage({
       {access.canHandle && request.status === "APPROVED" ? (
         <SectionCard>
           <CardHeader>
-            <CardTitle>Send to vendor</CardTitle>
-            <CardDescription>The Unit ID moves to the vendor and stays blocked until the final check is OK.</CardDescription>
+            <CardTitle>Send to supplier</CardTitle>
+            <CardDescription>The Unit ID moves to the supplier and stays blocked until the final check is OK.</CardDescription>
           </CardHeader>
           <CardContent>
             <form action={sendRenewalToVendorAction} className="grid max-w-xl gap-4">
               {hidden}
               <Field>
-                <FieldLabel htmlFor="renewal-vendor">Vendor</FieldLabel>
+                <FieldLabel htmlFor="renewal-vendor">Supplier</FieldLabel>
                 <NativeSelect defaultValue={defaultVendor} id="renewal-vendor" name="vendor_id" required>
-                  <NativeSelectOption value="">Select vendor</NativeSelectOption>
+                  <NativeSelectOption value="">Select supplier</NativeSelectOption>
                   {vendors.map((vendor) => (
                     <NativeSelectOption key={vendor.id} value={vendor.id}>{vendor.code} · {vendor.name}</NativeSelectOption>
                   ))}
                 </NativeSelect>
-                {!vendors.length ? <FieldDescription>Add the vendor in Store Masters first.</FieldDescription> : null}
+                {!vendors.length ? <FieldDescription>Add the supplier in Store Masters first.</FieldDescription> : null}
               </Field>
-              <Button className="w-fit" disabled={!vendors.length} type="submit">Send to Vendor</Button>
+              <Button className="w-fit" disabled={!vendors.length} type="submit">Send to Supplier</Button>
             </form>
           </CardContent>
         </SectionCard>
@@ -234,8 +242,11 @@ export default async function RenewalRequestPage({
       {access.canHandle && request.status === "PASSED" ? (
         <SectionCard>
           <CardHeader>
-            <CardTitle>Complete with vendor bill</CardTitle>
-            <CardDescription>One cost and one bill for the whole renewal. It is added to the Unit ID&apos;s Service History.</CardDescription>
+            <CardTitle>Complete with supplier bill</CardTitle>
+            <CardDescription>
+              One cost and one bill for the whole renewal. It is added to the Unit ID&apos;s Service History.
+              {request.originalHolderName ? ` The Unit ID then goes back to ${request.originalHolderName}.` : ""}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <form action={completeRenewalAction} className="grid gap-4">
@@ -246,7 +257,7 @@ export default async function RenewalRequestPage({
                   <Input id="renewal-cost" min="0" name="cost" required step="0.01" type="number" />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="renewal-bill">Vendor bill number</FieldLabel>
+                  <FieldLabel htmlFor="renewal-bill">Supplier bill number</FieldLabel>
                   <Input id="renewal-bill" name="bill_number" required />
                 </Field>
                 <Field>
