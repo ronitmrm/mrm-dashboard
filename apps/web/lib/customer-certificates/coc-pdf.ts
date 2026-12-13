@@ -1,5 +1,6 @@
 import { BLACK, CREAM, GREEN, drawPicture } from "../branding/pdfkit-layout"
 import type { CertificateValues, cocCertificate } from "./definitions"
+import { isSignatoryId } from "./signatories"
 import {
   printable,
   printableDate,
@@ -21,7 +22,7 @@ const LABEL = 8.75
 const VALUE = 9.75
 const COLUMN_GAP = 24
 const LABEL_WIDTH = 96
-const ROW_PADDING = 4.5
+const ROW_PADDING = 3.5
 
 const number = (value: string) => (value.trim() ? Number(value) : undefined)
 const signed = (value: number) => `${value > 0 ? "+" : ""}${value}`
@@ -196,7 +197,7 @@ export function renderCocPdf(
       const grid = layout(page)
       let y = grid.hero(values, page.top + 6)
 
-      y = grid.section("Technical Specification", y + 14)
+      y = grid.section("Technical Specification", y + 10)
       y = grid.rows(
         [
           ["A (Total Length)", measures.totalLength],
@@ -214,7 +215,7 @@ export function renderCocPdf(
         y
       )
 
-      y = grid.section("Supplier And Product Lot Details", y + 14)
+      y = grid.section("Supplier And Product Lot Details", y + 10)
       y = grid.rows(
         [
           ["Supplier Name", printable(values.supplierName)],
@@ -227,7 +228,7 @@ export function renderCocPdf(
         y
       )
 
-      y = grid.section("Product Requirement And Evidence", y + 14)
+      y = grid.section("Product Requirement And Evidence", y + 10)
       y = grid.rows(
         [
           ["Quality System", printable(values.qualitySystemStandard)],
@@ -248,26 +249,12 @@ export function renderCocPdf(
             text: ", acknowledge and certify that the material covered under this document is produced in accordance with the above.",
           },
         ],
-        y + 14
+        y + 10
       )
 
-      // Sign-off: details in the left column, stamp aligned to the right column.
-      const signTop = y + 10
-      const signEnd = grid.rows(
-        [
-          ["Signed By", printable(values.signatoryName)],
-          ["Designation", printable(values.signatoryDesignation)],
-          ["Completion Date", printableDate(values.completionDate)],
-        ],
-        signTop,
-        1
-      )
-      page.stamp({
-        x: grid.x + grid.columnWidth + COLUMN_GAP,
-        y: signTop + 4,
-        width: grid.columnWidth,
-        height: Math.max(66, signEnd - signTop - 4),
-      })
+      // Same left-aligned sign-off as the PFAS declaration; the date is in the header.
+      if (!isSignatoryId(values.signatory)) throw new Error("Choose who signs the certificate.")
+      page.signOff(values.signatory, y + 12, grid.x)
     }
   )
 }

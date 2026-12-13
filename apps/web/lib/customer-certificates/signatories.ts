@@ -7,6 +7,12 @@ export const signatories = {
     designation: "Engineering Head",
     signatureFile: "signature-ankit-khattar.png",
   },
+  "jaydip-pala": {
+    name: "Jaydip Pala",
+    designation: "Director of Quality",
+    // Signature image pending: the PDF leaves the signing space blank.
+    signatureFile: undefined,
+  },
   "shivam-pansara": {
     name: "Shivam Pansara",
     designation: "Director",
