@@ -37,9 +37,9 @@ import { renewalHref, renewalSteps } from "@/lib/store/renewal-labels"
 import {
   cancelRenewalAction,
   completeRenewalAction,
-  receiveRenewalFromVendorAction,
+  receiveRenewalFromSupplierAction,
   recordRenewalCheckAction,
-  sendRenewalToVendorAction,
+  sendRenewalToSupplierAction,
 } from "../actions"
 
 export default async function RenewalRequestPage({
@@ -57,18 +57,18 @@ export default async function RenewalRequestPage({
   if (!access.canView) redirect("/unauthorized")
   const firstCheck = request.status === "REQUESTED"
   const awaitingCheck = firstCheck || request.status === "RETURNED"
-  const [points, vendors] = await Promise.all([
+  const [points, suppliers] = await Promise.all([
     awaitingCheck && access.canInspect
       ? renewals.listRenewalPoints(organizationId, request.itemTypeId)
       : Promise.resolve([]),
     request.status === "APPROVED" && access.canHandle
-      ? renewals.listVendors(organizationId)
+      ? renewals.listSuppliers(organizationId)
       : Promise.resolve([]),
   ])
   const step = renewalSteps[request.status]
-  const defaultVendor =
-    request.vendorId ??
-    vendors.find((vendor) => /patel/i.test(vendor.name))?.id ??
+  const defaultSupplier =
+    request.supplierId ??
+    suppliers.find((supplier) => /patel/i.test(supplier.name))?.id ??
     ""
   const hidden = <input name="request_id" type="hidden" value={request.id} />
 
@@ -101,7 +101,7 @@ export default async function RenewalRequestPage({
               ...(request.originalHolderName
                 ? [{ label: "Goes back to after renewal", value: request.originalHolderName }]
                 : []),
-              { label: "Supplier", value: request.vendorName || "—" },
+              { label: "Supplier", value: request.supplierName || "—" },
               { label: "Supplier trips", value: String(request.trips) },
               ...(request.status === "COMPLETED"
                 ? [
@@ -206,19 +206,19 @@ export default async function RenewalRequestPage({
             <CardDescription>The Unit ID moves to the supplier and stays blocked until the final check is OK.</CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={sendRenewalToVendorAction} className="grid max-w-xl gap-4">
+            <form action={sendRenewalToSupplierAction} className="grid max-w-xl gap-4">
               {hidden}
               <Field>
-                <FieldLabel htmlFor="renewal-vendor">Supplier</FieldLabel>
-                <NativeSelect defaultValue={defaultVendor} id="renewal-vendor" name="vendor_id" required>
+                <FieldLabel htmlFor="renewal-supplier">Supplier</FieldLabel>
+                <NativeSelect defaultValue={defaultSupplier} id="renewal-supplier" name="supplier_id" required>
                   <NativeSelectOption value="">Select supplier</NativeSelectOption>
-                  {vendors.map((vendor) => (
-                    <NativeSelectOption key={vendor.id} value={vendor.id}>{vendor.code} · {vendor.name}</NativeSelectOption>
+                  {suppliers.map((supplier) => (
+                    <NativeSelectOption key={supplier.id} value={supplier.id}>{supplier.code} · {supplier.name}</NativeSelectOption>
                   ))}
                 </NativeSelect>
-                {!vendors.length ? <FieldDescription>Add the supplier in Store Masters first.</FieldDescription> : null}
+                {!suppliers.length ? <FieldDescription>Add the supplier in Store Masters first.</FieldDescription> : null}
               </Field>
-              <Button className="w-fit" disabled={!vendors.length} type="submit">Send to Supplier</Button>
+              <Button className="w-fit" disabled={!suppliers.length} type="submit">Send to Supplier</Button>
             </form>
           </CardContent>
         </SectionCard>
@@ -231,9 +231,9 @@ export default async function RenewalRequestPage({
             <CardDescription>The Unit ID returns to {request.storeName}. Design & Engineering then does the final check.</CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={receiveRenewalFromVendorAction}>
+            <form action={receiveRenewalFromSupplierAction}>
               {hidden}
-              <Button type="submit">Received Back from {request.vendorName}</Button>
+              <Button type="submit">Received Back from {request.supplierName}</Button>
             </form>
           </CardContent>
         </SectionCard>

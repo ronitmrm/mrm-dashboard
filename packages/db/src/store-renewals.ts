@@ -203,14 +203,15 @@ async function lockRequest(
     status: RenewalStatus
     storeCode: string
     trips: number
-    vendorName: string | null
+    supplierName: string | null
   }>(
     `SELECT request.status, request.trips, asset.id AS "assetId",
        asset.asset_code AS "assetCode", asset.item_type_id AS "itemTypeId",
-       accountable.code AS "storeCode", vendor.name AS "vendorName"
+       accountable.code AS "storeCode", COALESCE(supplier.name, vendor.name) AS "supplierName"
      FROM store.renewal_requests request
      JOIN store.assets asset ON asset.id = request.asset_id
      JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
+     LEFT JOIN store.suppliers supplier ON supplier.id = request.supplier_id
      LEFT JOIN store.vendors vendor ON vendor.id = request.vendor_id
      WHERE request.organization_id = $1 AND request.id = $2
      FOR UPDATE OF request`,
@@ -250,9 +251,9 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
       return result.rows[0].id
     },
 
-    async listVendors(organizationId: string) {
+    async listSuppliers(organizationId: string) {
       const result = await pool.query<{ code: string; id: string; name: string }>(
-        `SELECT id, code, name FROM store.vendors
+        `SELECT id, code, name FROM store.suppliers
          WHERE organization_id = $1 AND active ORDER BY name`,
         [organizationId]
       )
@@ -383,7 +384,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         storeName: string
         trips: number
         typeCode: string
-        vendorName: string | null
+        supplierName: string | null
       }>(
         `SELECT request.id, request.status, request.reason,
            request.requested_by AS "requestedBy", request.created_at AS "createdAt",
@@ -392,12 +393,13 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
            item.asset_name AS "assetName", accountable.code AS "storeCode",
            item.asset_category AS "assetCategory", item.asset_subcategory AS "assetSubcategory",
            make_model.name AS "makeModel",
-           accountable.name AS "storeName", vendor.name AS "vendorName"
+           accountable.name AS "storeName", COALESCE(supplier.name, vendor.name) AS "supplierName"
          FROM store.renewal_requests request
          JOIN store.assets asset ON asset.id = request.asset_id
          JOIN store.item_types item ON item.id = asset.item_type_id
          JOIN store.make_models make_model ON make_model.id = item.make_model_id
          JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
+         LEFT JOIN store.suppliers supplier ON supplier.id = request.supplier_id
          LEFT JOIN store.vendors vendor ON vendor.id = request.vendor_id
          WHERE request.organization_id = $1
          ORDER BY request.created_at DESC
@@ -431,14 +433,14 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         storeName: string
         trips: number
         typeCode: string
-        vendorId: string | null
-        vendorName: string | null
+        supplierId: string | null
+        supplierName: string | null
       }>(
         `SELECT request.id, request.status, request.reason,
            request.requested_by AS "requestedBy", request.created_at AS "createdAt",
            request.trips, request.cost::text, request.bill_number AS "billNumber",
            request.bill_date::text AS "billDate", request.completed_on::text AS "completedOn",
-           request.vendor_id AS "vendorId", vendor.name AS "vendorName",
+           request.supplier_id AS "supplierId", COALESCE(supplier.name, vendor.name) AS "supplierName",
            asset.asset_code AS "assetCode", asset.status AS "assetStatus",
            COALESCE(asset.current_holder_name, asset.current_holder_reference) AS "holderName",
            item.id AS "itemTypeId", item.type_code AS "typeCode", item.asset_name AS "assetName",
@@ -453,6 +455,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
          JOIN store.item_types item ON item.id = asset.item_type_id
          JOIN store.make_models make_model ON make_model.id = item.make_model_id
          JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
+         LEFT JOIN store.suppliers supplier ON supplier.id = request.supplier_id
          LEFT JOIN store.vendors vendor ON vendor.id = request.vendor_id
          WHERE request.organization_id = $1 AND request.id = $2`,
         [organizationId, requestId]
@@ -615,7 +618,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
       })
     },
 
-    /** Sample check by Design & Engineering, before approval or after a vendor trip. */
+    /** Sample check by Design & Engineering, before approval or after a supplier trip. */
     async recordRenewalCheck(
       input: Actor & {
         requestId: string
@@ -721,8 +724,8 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
       })
     },
 
-    async sendRenewalToVendor(
-      input: Actor & { requestId: string; vendorId: string; movedBy: string }
+    async sendRenewalToSupplier(
+      input: Actor & { requestId: string; supplierId: string; movedBy: string }
     ) {
       return withTransaction(pool, async (client) => {
         await lockToolingAllocation(client, input.organizationId)
@@ -749,26 +752,26 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         await moveOwnedAsset(client, {
           actorUserId: input.actorUserId,
           assetCode: request.assetCode,
-          holderReference: input.vendorId,
-          holderType: "VENDOR",
+          holderReference: input.supplierId,
+          holderType: "SUPPLIER",
           movedBy: input.movedBy,
           organizationId: input.organizationId,
           remark: "Sent for renewal",
           renewalRequestId: input.requestId,
           store,
-          vendorId: input.vendorId,
+          supplierId: input.supplierId,
         })
         await client.query(
           `UPDATE store.renewal_requests
-           SET status = 'AT_VENDOR', vendor_id = $3, trips = trips + 1,
+           SET status = 'AT_VENDOR', supplier_id = $3, trips = trips + 1,
              updated_at = now(), updated_by_user_id = $4
            WHERE organization_id = $1 AND id = $2`,
-          [input.organizationId, input.requestId, input.vendorId, input.actorUserId]
+          [input.organizationId, input.requestId, input.supplierId, input.actorUserId]
         )
       })
     },
 
-    async receiveRenewalFromVendor(input: Actor & { requestId: string; movedBy: string }) {
+    async receiveRenewalFromSupplier(input: Actor & { requestId: string; movedBy: string }) {
       return withTransaction(pool, async (client) => {
         await lockToolingAllocation(client, input.organizationId)
         const request = await lockRequest(client, input.organizationId, input.requestId, ["AT_VENDOR"])
@@ -808,11 +811,11 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
              maintenance_type, completed_on, completed_by, supplier_name, bill_number,
              work_done, cost, remark, created_by_user_id)
            SELECT $1, $2, 'RENEWAL', $3::date, $4, $5, $6, request.reason, $7,
-             format('Renewal request, %s vendor trip(s)', request.trips), $8
+             format('Renewal request, %s supplier trip(s)', request.trips), $8
            FROM store.renewal_requests request WHERE request.id = $9
            RETURNING id`,
           [input.organizationId, request.assetId, text(input.completedOn, "Completed on"),
-            text(input.completedBy, "Completed by"), request.vendorName,
+            text(input.completedBy, "Completed by"), request.supplierName,
             text(input.billNumber, "Bill number"), cost, input.actorUserId, input.requestId]
         )
         await returnToOriginalHolder(client, { ...input, request })

@@ -196,21 +196,21 @@ export async function recordRenewalCheckAction(data: FormData) {
   }), "Check was not saved.")
 }
 
-export async function sendRenewalToVendorAction(data: FormData) {
+export async function sendRenewalToSupplierAction(data: FormData) {
   await withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) =>
-    renewals.sendRenewalToVendor({
+    renewals.sendRenewalToSupplier({
       actorUserId,
       movedBy: actorName,
       organizationId,
       requestId,
-      vendorId: required(data, "vendor_id"),
+      supplierId: required(data, "supplier_id"),
     })
   )
 }
 
-export async function receiveRenewalFromVendorAction(data: FormData) {
+export async function receiveRenewalFromSupplierAction(data: FormData) {
   await withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) =>
-    renewals.receiveRenewalFromVendor({ actorUserId, movedBy: actorName, organizationId, requestId })
+    renewals.receiveRenewalFromSupplier({ actorUserId, movedBy: actorName, organizationId, requestId })
   )
 }
 

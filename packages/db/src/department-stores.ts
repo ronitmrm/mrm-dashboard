@@ -14,7 +14,7 @@ import {
 } from "./tooling-availability"
 
 type StoreKind = "MAIN" | "QUALITY" | "PRODUCTION"
-type HolderType = "DEPARTMENT" | "MACHINE" | "STORE" | "VENDOR"
+type HolderType = "DEPARTMENT" | "MACHINE" | "STORE" | "SUPPLIER" | "VENDOR"
 
 type AccountableStore = {
   code: string
@@ -314,6 +314,7 @@ async function resolveDestination(
     holderType: HolderType
     organizationId: string
     storeId: string
+    supplierId?: string | null
     vendorId?: string | null
   }
 ) {
@@ -336,7 +337,7 @@ async function resolveDestination(
     }
     return {
       holderReference: destination.code, holderName: destination.name,
-      locationId: destination.id, machineId: null, vendorId: null,
+      locationId: destination.id, machineId: null, supplierId: null, vendorId: null,
     }
   }
   if (input.holderType === "DEPARTMENT") {
@@ -350,7 +351,7 @@ async function resolveDestination(
     if (!destination) throw new Error("Choose an active Department.")
     return {
       holderReference: destination.code, holderName: destination.name,
-      locationId: null, machineId: null, vendorId: null,
+      locationId: null, machineId: null, supplierId: null, vendorId: null,
     }
   }
   if (input.holderType === "MACHINE") {
@@ -374,7 +375,20 @@ async function resolveDestination(
     return {
       holderReference: destination.machineNumber,
       holderName: destination.name?.trim() || destination.machineNumber,
-      locationId: null, machineId: destination.id, vendorId: null,
+      locationId: null, machineId: destination.id, supplierId: null, vendorId: null,
+    }
+  }
+  if (input.holderType === "SUPPLIER") {
+    const result = await client.query<{ code: string; id: string; name: string }>(
+      `SELECT id, code, name FROM store.suppliers
+       WHERE organization_id = $1 AND active AND id = $2`,
+      [input.organizationId, input.supplierId ?? null]
+    )
+    const destination = result.rows[0]
+    if (!destination) throw new Error("Choose an active Supplier.")
+    return {
+      holderReference: destination.code, holderName: destination.name,
+      locationId: null, machineId: null, supplierId: destination.id, vendorId: null,
     }
   }
   const result = await client.query<{ code: string; id: string; name: string }>(
@@ -386,7 +400,7 @@ async function resolveDestination(
   if (!destination) throw new Error("Choose an active Vendor.")
   return {
     holderReference: destination.code, holderName: destination.name,
-    locationId: null, machineId: null, vendorId: destination.id,
+    locationId: null, machineId: null, supplierId: null, vendorId: destination.id,
   }
 }
 
@@ -400,6 +414,7 @@ export async function moveOwnedAsset(
     holderReference: string
     holderType: HolderType
     store: AccountableStore
+    supplierId?: string | null
     vendorId?: string | null
   }
 ) {
@@ -499,6 +514,7 @@ export async function moveOwnedAsset(
     holderType: input.holderType,
     organizationId: input.organizationId,
     storeId: input.store.id,
+    supplierId: input.supplierId,
     vendorId: input.vendorId,
   })
   if (
@@ -518,13 +534,13 @@ export async function moveOwnedAsset(
        current_holder_type = $2, current_holder_reference = $3,
        current_holder_name = $4, current_location_id = $5,
        current_machine_id = $6, current_vendor_id = $7,
-       current_supplier_id = NULL,
+       current_supplier_id = $10,
        updated_at = now(), updated_by_user_id = $8
      WHERE id = $9`,
     [unavailableStatus, input.holderType, destination.holderReference,
       destination.holderName, destination.locationId,
       destination.machineId, destination.vendorId,
-      input.actorUserId ?? null, asset.id]
+      input.actorUserId ?? null, asset.id, destination.supplierId]
   )
   if (input.holderType === "STORE") await saveAssetStorageLocation(client, {
     organizationId: input.organizationId, assetId: asset.id, storeId: input.store.id,
