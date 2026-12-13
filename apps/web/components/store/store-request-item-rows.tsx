@@ -80,6 +80,13 @@ function RequestItemRow({ item, physicalUnits, transferAvailableCount }: {
           max={exactUnitTransfer ? transferAvailableCount : undefined}
           min={item.trackingMode === "SERIALIZED" ? "1" : "0.001"}
           name="quantity"
+          onInput={(event) => event.currentTarget.setCustomValidity("")}
+          onInvalid={(event) => {
+            if (!exactUnitTransfer || !event.currentTarget.validity.rangeOverflow) return
+            event.currentTarget.setCustomValidity(transferAvailableCount
+              ? `Main Store has only ${transferAvailableCount} free ${item.typeCode}.`
+              : `Main Store has no free ${item.typeCode} right now. Choose other items.`)
+          }}
           required
           step={item.trackingMode === "SERIALIZED" ? "1" : "0.001"}
           type="number"
