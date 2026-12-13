@@ -31,6 +31,7 @@ export function cocMeasures(values: CocValues) {
   const lengthMm = number(values.totalLengthMm)
   const weightGrams = number(values.weightGrams)
   const hexMm = number(values.hexMm)
+  const widthMm = number(values.widthMm)
   const psi = number(values.pressurePsi)
   const minC = number(values.temperatureMinC)
   const maxC = number(values.temperatureMaxC)
@@ -43,6 +44,8 @@ export function cocMeasures(values: CocValues) {
         ? "NA"
         : `${decimals(weightGrams / 453.59237, 4)} LBS (${decimals(weightGrams, 2)} Gram)`,
     hex: hexMm === undefined ? "NA" : `${decimals(hexMm / 25.4, 3)} in (${decimals(hexMm, 2)} mm)`,
+    /** Only some parts have a width; undefined leaves the row off the PDF. */
+    width: widthMm === undefined ? undefined : `${decimals(widthMm / 25.4, 3)} in (${decimals(widthMm, 2)} mm)`,
     pressure: psi === undefined ? "NA" : `Up to ${psi} psi; Up to ${Math.round(psi * 0.0689476)} bar`,
     temperature:
       minC === undefined || maxC === undefined
@@ -132,8 +135,9 @@ function layout(page: CertificatePage) {
       const textWidth = x + width - pad - textX
       const facts: Item[] = [
         ["Part Number", printable(values.partNumber)],
-        ["Drawing Number", printable(values.drawingNumber)],
+        ["Drawing No.", printable(values.drawingNumber)],
         ["Material", printable(values.productMaterial)],
+        ["Grade", printable(values.productGrade)],
         ["Brand", printable(values.brand)],
       ]
       const factWidth = textWidth / facts.length
@@ -196,6 +200,7 @@ export function renderCocPdf(
       y = grid.rows(
         [
           ["A (Total Length)", measures.totalLength],
+          ...(measures.width ? [["Width", measures.width] as const] : []),
           ["Connection", printable(values.connection)],
           ["Hex", measures.hex],
           ["Thread Size", printable(values.threadSize)],

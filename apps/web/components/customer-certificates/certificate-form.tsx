@@ -25,8 +25,11 @@ import {
   certificateDefinition,
   type CertificateField,
   type CertificateSection,
+  masterFieldSources,
   type DefinedCertificateKind,
+  type MasterFieldType,
 } from "@/lib/customer-certificates/definitions"
+import type { MasterOptions } from "@/lib/customer-certificates/master-options"
 import { signatoryOptions } from "@/lib/customer-certificates/signatories"
 
 function PhotoField({ field, value, onChange, onError }: {
@@ -79,11 +82,11 @@ function PhotoField({ field, value, onChange, onError }: {
   )
 }
 
-export function CustomerCertificateForm({ kind, initialValues, customerOptions }: {
+export function CustomerCertificateForm({ kind, initialValues, masterOptions }: {
   kind: DefinedCertificateKind
   initialValues: Record<string, string>
-  /** Customer Master company names for "customer" fields. */
-  customerOptions: readonly string[]
+  /** Option names for master-backed fields, by field type. */
+  masterOptions: MasterOptions
 }) {
   const definition = certificateDefinition(kind)!
   const sections: readonly CertificateSection[] = definition.sections
@@ -137,7 +140,8 @@ export function CustomerCertificateForm({ kind, initialValues, customerOptions }
                     onError={setError}
                   />
                 )
-              if (type === "customer")
+              if (type in masterFieldSources) {
+                const source = masterFieldSources[type as MasterFieldType]
                 return (
                   <Field key={field.key}>
                     <FieldLabel htmlFor={field.key}>
@@ -147,20 +151,21 @@ export function CustomerCertificateForm({ kind, initialValues, customerOptions }
                       id={field.key}
                       className="w-full"
                       required={field.required}
-                      searchPlaceholder="Type to find a customer..."
+                      searchPlaceholder="Type to search..."
                       value={values[field.key] ?? ""}
                       onValueChange={(value) => update(field.key, value)}
                     >
                       <NativeSelectOption value="">
-                        {field.required ? "Choose a customer" : "No customer"}
+                        {field.required ? `Choose from ${source}` : "None"}
                       </NativeSelectOption>
-                      {customerOptions.map((name) => (
+                      {(masterOptions[type as MasterFieldType] ?? []).map((name) => (
                         <NativeSelectOption key={name} value={name}>{name}</NativeSelectOption>
                       ))}
                     </NativeSelect>
-                    <FieldDescription>{field.help ? `From Customer Master. ${field.help}` : "From Customer Master."}</FieldDescription>
+                    <FieldDescription>{field.help ? `From ${source}. ${field.help}` : `From ${source}.`}</FieldDescription>
                   </Field>
                 )
+              }
               if (type === "signatory")
                 return (
                   <Field key={field.key}>
