@@ -115,10 +115,9 @@ export const cocCertificate = defineCertificate({
     },
     {
       title: "Sign-Off",
-      description: "The company's authorized signatory stamp is printed as the signature.",
+      description: "The signature on file for the chosen person is printed above their name.",
       fields: [
-        { key: "signatoryName", label: "Signed By", required: true, defaultValue: "Jaydip Pala" },
-        { key: "signatoryDesignation", label: "Designation", required: true, defaultValue: "Director of Quality" },
+        { key: "signatory", label: "Signed By", type: "signatory", required: true, defaultValue: "ankit-khattar" },
         { key: "completionDate", label: "Completion Date", type: "date", required: true, today: true },
       ],
     },
