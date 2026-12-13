@@ -158,7 +158,7 @@ export function CustomerCertificateForm({ kind, initialValues, customerOptions }
                         <NativeSelectOption key={name} value={name}>{name}</NativeSelectOption>
                       ))}
                     </NativeSelect>
-                    <FieldDescription>From Customer Master.</FieldDescription>
+                    <FieldDescription>{field.help ? `From Customer Master. ${field.help}` : "From Customer Master."}</FieldDescription>
                   </Field>
                 )
               if (type === "signatory")
