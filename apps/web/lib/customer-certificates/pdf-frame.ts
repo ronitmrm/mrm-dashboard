@@ -145,9 +145,13 @@ function createPage(ctx: PdfContext, stamp: Buffer) {
       drawPicture(ctx, dataUrl, { x: box.x + 6, y: box.y + 6, width: box.width - 12, height: box.height - 12 }, true)
     },
 
-    /** Company authorized-signatory stamp in a bordered cell. */
-    stamp(box: Box) {
+    /** Company authorized-signatory stamp, in a bordered cell unless `framed: false`. */
+    stamp(box: Box, { framed = true }: { framed?: boolean } = {}) {
       ensureFits(box.y + box.height)
+      if (!framed) {
+        doc.image(stamp, box.x, box.y, { fit: [box.width, box.height] })
+        return
+      }
       doc.lineWidth(0.5).rect(box.x, box.y, box.width, box.height).fillAndStroke(WHITE, BORDER)
       doc.image(stamp, box.x + 6, box.y + 4, {
         fit: [box.width - 12, box.height - 8],
@@ -155,6 +159,9 @@ function createPage(ctx: PdfContext, stamp: Buffer) {
         valign: "center",
       })
     },
+
+    /** Throws the one-page error when `bottom` runs into the footer. */
+    ensureFits,
   }
 }
 
