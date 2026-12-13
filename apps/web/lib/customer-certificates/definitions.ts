@@ -4,12 +4,15 @@ import type {
 } from "@workspace/db"
 import { brandingPictureMaxLength } from "@workspace/db/branding-domain"
 
+import { isSignatoryId } from "./signatories"
+
 // One definition per certificate kind drives the entry form, validation and
 // "Create Similar". Register columns and PDFs are wired in ./render.ts.
 export type CertificateField = {
   key: string
   label: string
-  type?: "text" | "textarea" | "date" | "number" | "photo"
+  /** "signatory": picker over ./signatories.ts; the value is the person's id. */
+  type?: "text" | "textarea" | "date" | "number" | "photo" | "signatory"
   required?: boolean
   defaultValue?: string
   /** Date fields: start with today's date. */
@@ -122,8 +125,9 @@ export const pfasCertificate = defineCertificate({
     },
     {
       title: "Sign-Off",
-      description: "The declaration wording is fixed. It is always signed by Shivam Pansara, Director.",
+      description: "The declaration wording is fixed. The signature on file for the chosen person is printed above their name.",
       fields: [
+        { key: "signatory", label: "Signed By", type: "signatory", required: true, defaultValue: "ankit-khattar" },
         { key: "declarationDate", label: "Declaration Date", type: "date", required: true, today: true, perOrder: true },
       ],
     },
@@ -169,7 +173,7 @@ export function initialCertificateValues(
   )
 }
 
-const maxLength = { text: 200, textarea: 1000, date: 10, number: 20 } as const
+const maxLength = { text: 200, textarea: 1000, date: 10, number: 20, signatory: 64 } as const
 
 /** Server-side check of browser input. Returns trimmed values for known fields only. */
 export function normalizeCertificateValues<T extends CertificateDefinition>(
@@ -191,6 +195,8 @@ export function normalizeCertificateValues<T extends CertificateDefinition>(
           value.length > brandingPictureMaxLength)
       )
         throw new Error(`${field.label} must be a JPG, PNG or WebP picture.`)
+    } else if (type === "signatory" && value && !isSignatoryId(value)) {
+      throw new Error(`${field.label} must be chosen from the list.`)
     } else if (value.length > maxLength[type]) {
       throw new Error(`${field.label} is too long.`)
     } else if (type === "number" && value && !Number.isFinite(Number(value))) {

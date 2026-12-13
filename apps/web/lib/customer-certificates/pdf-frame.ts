@@ -4,6 +4,7 @@ import path from "node:path"
 import PDFDocument from "pdfkit"
 
 import { registerPdfKitBrandFonts } from "../branding/pdfkit-fonts"
+import { signatories, type SignatoryId } from "./signatories"
 import {
   BLACK,
   GREEN,
@@ -28,12 +29,30 @@ const COMPANY_ADDRESS =
 
 export type TextRun = { text: string; bold?: boolean }
 
-let signatureStamp: Promise<Buffer> | undefined
-function loadSignatureStamp() {
-  return (signatureStamp ??= readFile(
-    path.join(process.cwd(), "lib/branding/assets/authorized-signature-stamp.png")
-  ))
+const assets = new Map<string, Promise<Buffer>>()
+function loadAsset(file: string) {
+  let asset = assets.get(file)
+  if (!asset) {
+    asset = readFile(path.join(process.cwd(), "lib/branding/assets", file))
+    assets.set(file, asset)
+  }
+  return asset
 }
+
+type Images = { stamp: Buffer; signatures: Map<SignatoryId, Buffer> }
+async function loadImages(): Promise<Images> {
+  const entries = Object.entries(signatories) as [SignatoryId, (typeof signatories)[SignatoryId]][]
+  const [stamp, ...signatures] = await Promise.all([
+    loadAsset("authorized-signature-stamp.png"),
+    ...entries.map(async ([id, person]) =>
+      person.signatureFile ? ([id, await loadAsset(person.signatureFile)] as const) : undefined
+    ),
+  ])
+  return { stamp, signatures: new Map(signatures.filter((entry) => entry !== undefined)) }
+}
+
+const SIGN_RULE = "#D7D9D5"
+const SIGN_GREY = "#6E6E68"
 
 /** "NA" for blanks so every printed row has a value. */
 export function printable(value: string | undefined) {
@@ -44,7 +63,7 @@ export function printableDate(value: string | undefined) {
   return value ? formatCalendarDate(value) : "NA"
 }
 
-function createPage(ctx: PdfContext, stamp: Buffer) {
+function createPage(ctx: PdfContext, { stamp, signatures }: Images) {
   const { doc } = ctx
   const x = CERTIFICATE_MARGIN
   const width = CERTIFICATE_CONTENT_WIDTH
@@ -67,6 +86,32 @@ function createPage(ctx: PdfContext, stamp: Buffer) {
     stamp(box: Box) {
       ensureFits(box.y + box.height)
       doc.image(stamp, box.x, box.y, { fit: [box.width, box.height], valign: "center" })
+    },
+
+    /**
+     * Left-aligned sign-off from the top `y`: signature (or blank signing
+     * space when none is on file), a rule, then name, designation, department
+     * and company. Returns the bottom.
+     */
+    signOff(signatoryId: SignatoryId, y: number, left = x) {
+      const person = signatories[signatoryId]
+      const signature = signatures.get(signatoryId)
+      const signatureHeight = 30
+      const lines = [
+        ["Outfit-700", 12, BLACK, person.name],
+        ["Outfit-500", 11.25, GREEN, person.designation],
+        ...(person.department ? [["Outfit-400", 9.75, SIGN_GREY, person.department] as const] : []),
+        ["Outfit-400", 9.75, SIGN_GREY, COMPANY_NAME],
+      ] as const
+      const ruleY = y + signatureHeight + 4
+      const bottom = ensureFits(ruleY + 8 + lines.length * 16)
+      if (signature)
+        doc.image(signature, left, y, { fit: [120, signatureHeight], valign: "bottom" })
+      doc.moveTo(left, ruleY).lineTo(left + 200, ruleY).lineWidth(0.75).stroke(SIGN_RULE)
+      lines.forEach(([font, size, color, text], index) => {
+        doc.font(font).fontSize(size).fillColor(color).text(text, left, ruleY + 8 + index * 16, { lineBreak: false })
+      })
+      return bottom
     },
 
     /** Throws the one-page error when `bottom` runs into the footer. */
@@ -145,11 +190,11 @@ export async function renderCertificatePdf(
   })
   const output = collectPdfBytes(doc)
   try {
-    const [fonts, stamp] = await Promise.all([registerPdfKitBrandFonts(doc), loadSignatureStamp()])
+    const [fonts, images] = await Promise.all([registerPdfKitBrandFonts(doc), loadImages()])
     const ctx = { doc, fonts }
     doc.addPage({ margin: 0, size: [PAGE_WIDTH, PAGE_HEIGHT] })
     drawHeader(ctx, meta)
-    draw(createPage(ctx, stamp))
+    draw(createPage(ctx, images))
     drawFooter(doc)
   } catch (error) {
     doc.end()
