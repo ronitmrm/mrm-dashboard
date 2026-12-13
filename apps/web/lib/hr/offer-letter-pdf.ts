@@ -15,6 +15,9 @@ export async function buildOfferLetterPdf(letter: Offer) {
     "offer",
     letter.identity.employeeName
   )
+  const { combinedPosts, designation, department } = letter.identity
+  const position =
+    combinedPosts || !department ? designation : `${designation} (${department})`
   const lineHeight = 13.5
   let y = 0
 
@@ -69,7 +72,7 @@ export async function buildOfferLetterPdf(letter: Offer) {
   // Address and combined-post names can wrap; preserve the sample's spacing
   // while leaving the signing area clear for longer employee details.
   y = Math.max(338.95, y + 33)
-  text(`Subject: Offer of Employment - ${letter.identity.designation}`, {
+  text(`Subject: Offer of Employment - ${position}`, {
     font: "medium",
     gap: 14,
   })
@@ -80,7 +83,7 @@ export async function buildOfferLetterPdf(letter: Offer) {
         "With reference to your application and the subsequent interviews, we are pleased to offer you the position of ",
       font: "regular",
     },
-    { value: letter.identity.designation, font: "medium" },
+    { value: position, font: "medium" },
     { value: " at ", font: "regular" },
     {
       value: "Mayank Raw Mint Pvt. Ltd.",
