@@ -53,8 +53,7 @@ function RequestItemRow({ item, physicalUnits, transferAvailableCount }: {
         {exactUnitTransfer ? (
           <>
             <span className="text-sm text-muted-foreground">
-              {transferAvailableCount} free in Main Store · assigned by FIFO on submission;
-              any shortfall waits for Main Store stock
+              {transferAvailableCount} free in Main Store · Main Store assigns Unit IDs
             </span>
             <input name="requested_unit_id" type="hidden" value="" />
           </>

@@ -96,6 +96,19 @@ export default async function StoreRequestsPage({ searchParams }: {
     group.push(request)
     transferGroups.set(request.requestNumber, group)
   }
+  // Store-request units with no free Main Store unit: one order per request + Asset Code.
+  const unitsToOrder = new Map<string, { lineId: string; quantity: number }>()
+  for (const lines of transferGroups.values()) {
+    for (const line of lines) {
+      if (line.requestedUnitCode) continue
+      const key = `${line.requestNumber}:${line.itemTypeId}`
+      const current = unitsToOrder.get(key)
+      unitsToOrder.set(key, {
+        lineId: current?.lineId ?? line.id,
+        quantity: (current?.quantity ?? 0) + 1,
+      })
+    }
+  }
   const isOpenRequest = (request: (typeof requests)[number]) =>
     request.status === "Pending" || request.status === "Partially Issued"
   const pendingRequests = requests.filter(isOpenRequest)
@@ -239,6 +252,9 @@ export default async function StoreRequestsPage({ searchParams }: {
                     Number(request.availableStock) >=
                       Number(request.remainingQuantity) &&
                     exactUnitAvailable
+                  const unitOrder = unitsToOrder.get(
+                    `${request.requestNumber}:${request.itemTypeId}`
+                  )
                   const issueForm = createStoreIssueFormModel({
                     actorEmail: session.user.email,
                     availableUnitIds: request.availableUnitIds,
@@ -341,7 +357,7 @@ export default async function StoreRequestsPage({ searchParams }: {
                         !request.requestedUnitCode &&
                         isOpen ? (
                           <span className="block text-xs text-muted-foreground">
-                            Waiting for Main Store stock
+                            No free unit in Main Store
                           </span>
                         ) : null}
                       </TableCell>
@@ -351,12 +367,42 @@ export default async function StoreRequestsPage({ searchParams }: {
                             <div className="flex flex-wrap gap-2">
                               {request.fulfillmentKind === "STORE_TRANSFER" ? (
                                 request.trackingMode === "SERIALIZED" ? (
-                                  <Button asChild size="sm" variant="outline">
-                                    <Link href={`/store/requests?review=${encodeURIComponent(request.requestNumber)}`}>
-                                      Review Units
-                                    </Link>
-                                  </Button>
+                                  <>
+                                    <Button asChild size="sm" variant="outline">
+                                      <Link href={`/store/requests?review=${encodeURIComponent(request.requestNumber)}`}>
+                                        Review Units
+                                      </Link>
+                                    </Button>
+                                    {unitOrder?.lineId === request.id ? (
+                                      <Button asChild size="sm" variant="outline">
+                                        <Link
+                                          href={storePurchaseOrderHref({
+                                            itemTypeId: request.itemTypeId,
+                                            quantity: String(unitOrder.quantity),
+                                            requestNumber: request.requestNumber,
+                                          })}
+                                        >
+                                          Make Order ({unitOrder.quantity})
+                                        </Link>
+                                      </Button>
+                                    ) : null}
+                                  </>
                                 ) : (
+                                  <>
+                                  {Number(request.availableStock) <
+                                  Number(request.remainingQuantity) ? (
+                                    <Button asChild size="sm" variant="outline">
+                                      <Link
+                                        href={storePurchaseOrderHref({
+                                          itemTypeId: request.itemTypeId,
+                                          quantity: request.remainingQuantity,
+                                          requestNumber: request.requestNumber,
+                                        })}
+                                      >
+                                        Make Order
+                                      </Link>
+                                    </Button>
+                                  ) : null}
                                   <Dialog>
                                     <DialogTrigger asChild>
                                       <Button size="sm" variant="outline">
@@ -453,6 +499,7 @@ export default async function StoreRequestsPage({ searchParams }: {
                                       </form>
                                     </DialogContent>
                                   </Dialog>
+                                  </>
                                 )
                               ) : (
                                 <Dialog>
