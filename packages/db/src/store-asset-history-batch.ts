@@ -81,6 +81,7 @@ export async function recordAssetHistoryBatch(
     `SELECT asset_id::text || '|' || completed_on::text AS key
      FROM store.asset_maintenance_records
      WHERE organization_id = $1 AND maintenance_type = 'RENEWAL'
+       AND result IS DISTINCT FROM 'REJECTED'
        AND asset_id = ANY($2::uuid[])`,
     [organizationId, [...new Set(renewals.map(({ asset }) => asset.id))]]
   )

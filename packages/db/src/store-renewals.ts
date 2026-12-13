@@ -560,11 +560,14 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
               (upperLimit === null || value <= upperLimit),
           }
         })
-        if (input.result === "OK" && readings.some((reading) => !reading.withinLimits))
+        const first = request.status === "REQUESTED"
+        // First check is D&E's approve/reject call; a die needing renewal often fails readings.
+        if (!first && input.result === "OK" && readings.some((reading) => !reading.withinLimits))
           throw new Error("A reading is outside its limits, so the check cannot be OK.")
         if (input.result === "NOT_OK" && !input.remark?.trim())
-          throw new Error("Add a remark explaining why the check is not OK.")
-        const first = request.status === "REQUESTED"
+          throw new Error(first
+            ? "Add a remark explaining why the renewal is rejected."
+            : "Add a remark explaining why the check is not OK.")
         const check = await client.query<{ id: string }>(
           `INSERT INTO store.renewal_checks (organization_id, request_id, stage, trip,
              result, readings, remark, checked_by, created_by_user_id)
@@ -578,6 +581,25 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
           ? input.result === "OK" ? "APPROVED" : "REJECTED"
           : input.result === "OK" ? "PASSED" : "APPROVED"
         await setStatus(client, { ...input, status })
+        if (status === "REJECTED") {
+          // Rejections go to Service History too, so the unit's story is complete.
+          await client.query(
+            `WITH saved AS (
+               INSERT INTO store.asset_maintenance_records (organization_id, asset_id,
+                 maintenance_type, completed_on, completed_by, work_done, result, remark,
+                 created_by_user_id)
+               SELECT $1, $2, 'RENEWAL', (now() AT TIME ZONE 'Asia/Kolkata')::date, $3,
+                 format('Renewal rejected: %s', $4::text), 'REJECTED',
+                 format('Request reason: %s', request.reason), $5
+               FROM store.renewal_requests request WHERE request.id = $6
+               RETURNING id
+             )
+             UPDATE store.renewal_requests SET maintenance_record_id = saved.id
+             FROM saved WHERE store.renewal_requests.id = $6`,
+            [input.organizationId, request.assetId, input.checkedBy.trim(),
+              input.remark?.trim() ?? "", input.actorUserId, input.requestId]
+          )
+        }
         if (status === "PASSED") {
           // Renewed and checked: the die can be used again.
           await client.query(
