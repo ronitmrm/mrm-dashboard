@@ -39,6 +39,8 @@ form (there is no copy/Create Similar). Numbers are per kind (`COC-0001`,
 - `lib/customer-certificates/render.ts`: per-kind register summary + PDF renderer.
 - `lib/customer-certificates/pdf-frame.ts`: shared one-page PDFKit frame (brand
   header, sign-off block, authorized-signatory stamp, footer).
+- `lib/customer-certificates/master-options.ts`: options and server-side checks
+  for master-backed fields (Customer Master, Material Grade Master).
 - `lib/customer-certificates/signatories.ts`: people offered by the "Signed By"
   picker and their signature images in `lib/branding/assets`.
 - Permissions: `iso.customer_certificates.read` / `.write`.

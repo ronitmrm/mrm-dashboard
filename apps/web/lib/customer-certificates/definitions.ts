@@ -14,9 +14,9 @@ export type CertificateField = {
   label: string
   /**
    * "signatory": picker over ./signatories.ts; the value is the person's id.
-   * "customer": picker over Customer Master; the value is the company name.
+   * "customer" / "materialGrade": picker over that master; the value is the name.
    */
-  type?: "text" | "textarea" | "date" | "number" | "photo" | "signatory" | "customer"
+  type?: "text" | "textarea" | "date" | "number" | "photo" | "signatory" | MasterFieldType
   required?: boolean
   defaultValue?: string
   /** Date fields: start with today's date. */
@@ -24,6 +24,13 @@ export type CertificateField = {
   placeholder?: string
   help?: string
 }
+
+/** Field types whose options come from a master, and that master's name. */
+export const masterFieldSources = {
+  customer: "Customer Master",
+  materialGrade: "Material Grade Master",
+} as const
+export type MasterFieldType = keyof typeof masterFieldSources
 
 export type CertificateSection = {
   title: string
@@ -68,9 +75,11 @@ export const cocCertificate = defineCertificate({
         { key: "partDescription", label: "Part Description", required: true, placeholder: "1/4 MIPXFIP FG STREET ELBOW" },
         { key: "partNumber", label: "Part Number", required: true, placeholder: "28166" },
         { key: "drawingNumber", label: "Drawing Number", placeholder: "M36" },
-        { key: "productMaterial", label: "Product Material", defaultValue: "Brass (C37700)" },
+        { key: "productMaterial", label: "Product Material", defaultValue: "Brass" },
+        { key: "productGrade", label: "Product Grade", type: "materialGrade", required: true },
         { key: "brand", label: "Brand", placeholder: "Midland Metal" },
         { key: "totalLengthMm", label: "A (Total Length) in mm", type: "number", placeholder: "31.25" },
+        { key: "widthMm", label: "Width in mm", type: "number", placeholder: "20", help: "Optional. Printed only when filled in." },
         { key: "connection", label: "Connection", placeholder: "Male Nptf X Female Nptf" },
         { key: "threadSize", label: "Thread Size", placeholder: "1/4-18 NPTF x 1/4-18 NPTF" },
         { key: "weightGrams", label: "Weight in grams", type: "number", placeholder: "35" },
@@ -170,7 +179,7 @@ export function initialCertificateValues(definition: CertificateDefinition, toda
   )
 }
 
-const maxLength = { text: 200, textarea: 1000, date: 10, number: 20, signatory: 64, customer: 200 } as const
+const maxLength = { text: 200, textarea: 1000, date: 10, number: 20, signatory: 64, customer: 200, materialGrade: 200 } as const
 
 /** Server-side check of browser input. Returns trimmed values for known fields only. */
 export function normalizeCertificateValues<T extends CertificateDefinition>(
