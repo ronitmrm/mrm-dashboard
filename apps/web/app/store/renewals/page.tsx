@@ -139,7 +139,7 @@ export default async function RenewalRequestsPage() {
                   </TableCell>
                   <TableCell>{renewalSteps[row.status].next}</TableCell>
                   <TableCell>{row.reason}</TableCell>
-                  <TableCell>{row.vendorName || "—"}</TableCell>
+                  <TableCell>{row.supplierName || "—"}</TableCell>
                   <TableCell>{row.trips}</TableCell>
                   <TableCell>{row.cost ? `₹ ${row.cost}` : "—"}</TableCell>
                   <TableCell>{row.completedOn ? formatCalendarDate(row.completedOn) : "—"}</TableCell>
