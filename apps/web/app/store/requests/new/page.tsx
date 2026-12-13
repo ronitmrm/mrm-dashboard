@@ -226,7 +226,16 @@ export default async function NewStoreRequestPage({
                   </TableCell>
                   <TableCell>{request.requestedQuantity} {request.unit}</TableCell>
                   <TableCell>{request.issuedQuantity} {request.unit}</TableCell>
-                  <TableCell><StatusBadge value={request.status} /></TableCell>
+                  <TableCell>
+                    <StatusBadge value={request.status} />
+                    {request.fulfillmentKind === "STORE_TRANSFER" &&
+                    request.trackingMode === "SERIALIZED" &&
+                    !request.requestedUnitCode && request.status === "Pending" ? (
+                      <span className="block text-xs text-muted-foreground">
+                        Waiting for Main Store stock
+                      </span>
+                    ) : null}
+                  </TableCell>
                 </TableRow>
               ))}
               {!data.myRequests.length ? (

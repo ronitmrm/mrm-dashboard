@@ -53,7 +53,8 @@ function RequestItemRow({ item, physicalUnits, transferAvailableCount }: {
         {exactUnitTransfer ? (
           <>
             <span className="text-sm text-muted-foreground">
-              {transferAvailableCount} unreserved Main Store Unit IDs · assigned by FIFO on submission
+              {transferAvailableCount} free in Main Store · assigned by FIFO on submission;
+              any shortfall waits for Main Store stock
             </span>
             <input name="requested_unit_id" type="hidden" value="" />
           </>
@@ -77,16 +78,8 @@ function RequestItemRow({ item, physicalUnits, transferAvailableCount }: {
       <TableCell>
         <Input
           aria-label={`Requested quantity for ${item.typeCode}`}
-          max={exactUnitTransfer ? transferAvailableCount : undefined}
           min={item.trackingMode === "SERIALIZED" ? "1" : "0.001"}
           name="quantity"
-          onInput={(event) => event.currentTarget.setCustomValidity("")}
-          onInvalid={(event) => {
-            if (!exactUnitTransfer || !event.currentTarget.validity.rangeOverflow) return
-            event.currentTarget.setCustomValidity(transferAvailableCount
-              ? `Main Store has only ${transferAvailableCount} free ${item.typeCode}.`
-              : `Main Store has no free ${item.typeCode} right now. Choose other items.`)
-          }}
           required
           step={item.trackingMode === "SERIALIZED" ? "1" : "0.001"}
           type="number"

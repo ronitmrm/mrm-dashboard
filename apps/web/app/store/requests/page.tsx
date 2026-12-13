@@ -336,6 +336,14 @@ export default async function StoreRequestsPage({ searchParams }: {
                             Waiting for {request.requestedUnitCode}
                           </span>
                         ) : null}
+                        {request.fulfillmentKind === "STORE_TRANSFER" &&
+                        request.trackingMode === "SERIALIZED" &&
+                        !request.requestedUnitCode &&
+                        isOpen ? (
+                          <span className="block text-xs text-muted-foreground">
+                            Waiting for Main Store stock
+                          </span>
+                        ) : null}
                       </TableCell>
                       {canManage ? (
                         <TableCell>

@@ -1751,11 +1751,11 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             [...requestedUnitIds, ...reservedItems.flatMap((reserved) =>
               reserved.requestedUnitId ? [reserved.requestedUnitId] : [])]]
         )
-        if (units.rows.length !== item.quantity) {
-          throw new Error("Not enough unreserved physical units in Main Store for this request.")
-        }
-        reservedItems.push(...units.rows.map((unit) => ({
-          itemTypeId: item.itemTypeId, quantity: 1, requestedUnitId: unit.id,
+        // Units Main Store lacks stay as unassigned lines; Main Store picks them
+        // when the stock arrives.
+        reservedItems.push(...Array.from({ length: item.quantity }, (_, index) => ({
+          itemTypeId: item.itemTypeId, quantity: 1,
+          requestedUnitId: units.rows[index]?.id ?? null,
         })))
       }
       const requestNumber = await nextDocumentNumber(client, {
