@@ -207,7 +207,7 @@ export function CustomerCertificateForm({ kind, initialValues }: {
         <StandardDialogContent
           title="Preview"
           description="The certificate number is filled in when you create it."
-          className="h-[90dvh] sm:max-w-4xl"
+          className="h-[90dvh] grid-rows-[auto_minmax(0,1fr)] sm:max-w-4xl"
         >
           {previewUrl ? (
             <iframe src={previewUrl} title="Certificate preview" className="size-full min-h-0 flex-1 rounded-md border" />
