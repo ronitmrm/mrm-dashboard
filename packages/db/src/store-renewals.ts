@@ -322,17 +322,12 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
     },
 
     async listRenewalRequests(organizationId: string) {
-      type CheckSummary = { checkedAt: string; checkedBy: string; result: "OK" | "NOT_OK"; remark: string | null }
       const result = await pool.query<{
         assetCode: string
         assetName: string
-        billDate: string | null
-        billNumber: string | null
         completedOn: string | null
         cost: string | null
         createdAt: Date
-        finalCheck: CheckSummary | null
-        firstCheck: CheckSummary | null
         id: string
         reason: string
         requestedBy: string
@@ -346,29 +341,14 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         `SELECT request.id, request.status, request.reason,
            request.requested_by AS "requestedBy", request.created_at AS "createdAt",
            request.trips, request.cost::text, request.completed_on::text AS "completedOn",
-           request.bill_number AS "billNumber", request.bill_date::text AS "billDate",
            asset.asset_code AS "assetCode", item.type_code AS "typeCode",
            item.asset_name AS "assetName", accountable.code AS "storeCode",
-           accountable.name AS "storeName", vendor.name AS "vendorName",
-           first_check.summary AS "firstCheck", final_check.summary AS "finalCheck"
+           accountable.name AS "storeName", vendor.name AS "vendorName"
          FROM store.renewal_requests request
          JOIN store.assets asset ON asset.id = request.asset_id
          JOIN store.item_types item ON item.id = asset.item_type_id
          JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
          LEFT JOIN store.vendors vendor ON vendor.id = request.vendor_id
-         LEFT JOIN LATERAL (
-           SELECT jsonb_build_object('checkedAt', checked_at, 'checkedBy', checked_by,
-             'result', result, 'remark', remark) AS summary
-           FROM store.renewal_checks
-           WHERE request_id = request.id AND stage = 'FIRST'
-         ) first_check ON true
-         LEFT JOIN LATERAL (
-           SELECT jsonb_build_object('checkedAt', checked_at, 'checkedBy', checked_by,
-             'result', result, 'remark', remark) AS summary
-           FROM store.renewal_checks
-           WHERE request_id = request.id AND stage = 'FINAL'
-           ORDER BY trip DESC LIMIT 1
-         ) final_check ON true
          WHERE request.organization_id = $1
          ORDER BY request.created_at DESC
          LIMIT 1000`,

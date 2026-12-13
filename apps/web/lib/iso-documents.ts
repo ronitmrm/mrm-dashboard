@@ -34,11 +34,6 @@ export function canOpenLetterRegister(
   return register.hrHrefs.some((href) => hrHrefs.includes(href))
 }
 
-export const renewalRegister = {
-  title: "Renewal Register",
-  href: "/iso-document/renewal-register",
-} as const
-
 export const calibrationPlan = {
   title: "Calibration Plan",
   href: "/iso-document/calibration-plan",

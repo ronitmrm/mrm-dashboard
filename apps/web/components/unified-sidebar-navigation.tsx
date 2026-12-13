@@ -59,7 +59,6 @@ import {
   appointmentLetterRegister,
   canOpenLetterRegister,
   offerLetterRegister,
-  renewalRegister,
 } from "@/lib/iso-documents"
 import {
   expandedSidebarSections,
@@ -304,8 +303,6 @@ export function UnifiedSidebarNavigation({
             ? canOpenLetterRegister(offerLetterRegister, navigationAccess.hrHrefs)
           : item.href === appointmentLetterRegister.href
             ? canOpenLetterRegister(appointmentLetterRegister, navigationAccess.hrHrefs)
-          : item.href === renewalRegister.href
-            ? visibleStoreNavigation.some((storeItem) => storeItem.href === "/store/renewals")
           : item.href.startsWith("/iso-document/machine-maintenance")
             ? navigationAccess.maintenanceHrefs?.includes(
                 "/?tab=maintenanceTab"
