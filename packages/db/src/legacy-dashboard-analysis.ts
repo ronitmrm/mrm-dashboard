@@ -8049,8 +8049,12 @@ function calculateWipBufferReadyDate({
   orderPcs = Math.max(supplyOrderPcs - consumedQty, 0);
   if (!orderPcs) return "";
   const actualQty = Math.min(orderPcs, Math.max(0, sum(actualStreams.map(stream => stream.quantity)) + carriedGoodQty - consumedQty));
+  // The 15-day unlock is for breakdown splits only. While any machine with
+  // recorded output is still planned to produce more, upstream keeps feeding
+  // WIP, so the normal buffer + feasibility check governs.
   const stoppedMachineUnlockQty = Math.min(orderPcs, nextDailyQty * minimumParallelMachineWorkDays);
-  const stoppedMachineWipCanStartDownstream = !actualStreams.length || actualQty >= stoppedMachineUnlockQty;
+  const upstreamStillRunning = actualStreams.some((stream) => futureMachines.has(canonicalKey(stream.machine)));
+  const stoppedMachineWipCanStartDownstream = !actualStreams.length || upstreamStillRunning || actualQty >= stoppedMachineUnlockQty;
   const bufferDays = previousDailyQty < nextDailyQty ? 3 : 2;
   const requiredBufferQty = Math.min(orderPcs, nextDailyQty * bufferDays);
   const firstStart = stoppedMachineWipCanStartDownstream
