@@ -1,6 +1,7 @@
 import { BLACK, CREAM, GREEN } from "../branding/pdfkit-layout"
 import type { CertificateValues, pfasCertificate } from "./definitions"
 import { printable, renderCertificatePdf, type TextRun } from "./pdf-frame"
+import { isSignatoryId } from "./signatories"
 
 type PfasValues = CertificateValues<typeof pfasCertificate>
 
@@ -16,9 +17,6 @@ const BODY = 11.25
 const CAPTION = 9.75
 const EYEBROW = 9
 const SUPPLIER = "Mayank Raw Mint Pvt. Ltd."
-// PFAS declarations are always signed by the Director. The signature image is
-// pending; until then the space above the rule is left blank.
-const SIGNATORY = { name: "Shivam Pansara", designation: "Director" }
 
 export function renderPfasPdf(
   referenceNumber: string,
@@ -141,15 +139,8 @@ export function renderPfasPdf(
         y + 10
       )
 
-      // Left-aligned sign-off: signing space over a rule, then name, designation, company.
-      const signatureHeight = 62
-      y += 30 + signatureHeight
-      page.ensureFits(y + 52)
-      doc.moveTo(x, y).lineTo(x + 180, y).lineWidth(0.75).stroke(RULE)
-      const left = { lineBreak: false, width } as const
-      doc.font("Outfit-700").fontSize(12).fillColor(BLACK).text(SIGNATORY.name, x, y + 8, left)
-      doc.font("Outfit-500").fontSize(BODY).fillColor(GREEN).text(SIGNATORY.designation, x, y + 25, left)
-      doc.font("Outfit-400").fontSize(CAPTION).fillColor(GREY).text(SUPPLIER, x, y + 41, left)
+      if (!isSignatoryId(values.signatory)) throw new Error("Choose who signs the declaration.")
+      page.signOff(values.signatory, y + 30, x)
     }
   )
 }

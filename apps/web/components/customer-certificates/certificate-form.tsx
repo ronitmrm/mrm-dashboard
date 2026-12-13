@@ -8,6 +8,7 @@ import { Button } from "@workspace/ui/components/button"
 import { Dialog } from "@workspace/ui/components/dialog"
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
+import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
 import { Textarea } from "@workspace/ui/components/textarea"
 
 import {
@@ -27,6 +28,7 @@ import {
   type CertificateSection,
   type DefinedCertificateKind,
 } from "@/lib/customer-certificates/definitions"
+import { signatoryOptions } from "@/lib/customer-certificates/signatories"
 
 function PhotoField({ field, value, onChange, onError }: {
   field: CertificateField
@@ -133,6 +135,27 @@ export function CustomerCertificateForm({ kind, initialValues }: {
                     onChange={(value) => update(field.key, value)}
                     onError={setError}
                   />
+                )
+              if (type === "signatory")
+                return (
+                  <Field key={field.key}>
+                    <FieldLabel htmlFor={field.key}>
+                      {field.label}{field.required ? " *" : ""}
+                    </FieldLabel>
+                    <NativeSelect
+                      id={field.key}
+                      className="w-full"
+                      required={field.required}
+                      value={values[field.key] ?? ""}
+                      onValueChange={(value) => update(field.key, value)}
+                    >
+                      {signatoryOptions.map((option) => (
+                        <NativeSelectOption key={option.value} value={option.value}>
+                          {option.label}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </Field>
                 )
               return (
                 <Field key={field.key} className={type === "textarea" ? "sm:col-span-2 xl:col-span-3" : undefined}>
