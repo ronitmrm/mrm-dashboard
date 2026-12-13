@@ -1614,7 +1614,6 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
         )
         if (requests.rows.length !== requestIds.length ||
           requests.rows.some((request) => request.status !== "Pending" ||
-            !request.requestedAssetId ||
             request.headerId !== requests.rows[0]!.headerId)) {
           throw new Error("Select all open physical units from one Store request.")
         }

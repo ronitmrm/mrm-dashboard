@@ -186,7 +186,9 @@ export function StoreTransferConfirmation({
                     </NativeSelect>
                     <span className="mt-1 block text-xs text-muted-foreground">
                       {!unit
-                        ? "Select a replacement; the assigned unit is unavailable."
+                        ? line.requestedUnitCode
+                          ? "Select a replacement; the assigned unit is unavailable."
+                          : "No unit was free when requested. Select one once stock arrives."
                         : unit.assetCode === line.requestedUnitCode
                           ? "Automatically assigned"
                           : "Changed by you"}

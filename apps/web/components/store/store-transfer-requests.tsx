@@ -78,6 +78,7 @@ export function StoreTransferRequests({
                     unit.itemTypeId === line.itemTypeId
                 )
               ).length
+              const waiting = group.lines.filter((line) => !line.requestedUnitCode).length
               const items = new Map<
                 string,
                 { name: string; quantity: number }
@@ -124,12 +125,15 @@ export function StoreTransferRequests({
                       value={
                         assigned === group.lines.length
                           ? "Ready to review"
-                          : "Needs replacement"
+                          : waiting
+                            ? "Waiting for stock"
+                            : "Needs replacement"
                       }
                     />
                     <span className="mt-1 block text-xs text-muted-foreground">
                       {assigned} of {group.lines.length} assigned units
                       available
+                      {waiting ? ` · ${waiting} to order or receive` : ""}
                     </span>
                   </TableCell>
                   <TableCell>
