@@ -79,9 +79,11 @@ function PhotoField({ field, value, onChange, onError }: {
   )
 }
 
-export function CustomerCertificateForm({ kind, initialValues }: {
+export function CustomerCertificateForm({ kind, initialValues, customerOptions }: {
   kind: DefinedCertificateKind
   initialValues: Record<string, string>
+  /** Customer Master company names for "customer" fields. */
+  customerOptions: readonly string[]
 }) {
   const definition = certificateDefinition(kind)!
   const sections: readonly CertificateSection[] = definition.sections
@@ -134,6 +136,30 @@ export function CustomerCertificateForm({ kind, initialValues }: {
                     onChange={(value) => update(field.key, value)}
                     onError={setError}
                   />
+                )
+              if (type === "customer")
+                return (
+                  <Field key={field.key}>
+                    <FieldLabel htmlFor={field.key}>
+                      {field.label}{field.required ? " *" : ""}
+                    </FieldLabel>
+                    <NativeSelect
+                      id={field.key}
+                      className="w-full"
+                      required={field.required}
+                      searchPlaceholder="Type to find a customer..."
+                      value={values[field.key] ?? ""}
+                      onValueChange={(value) => update(field.key, value)}
+                    >
+                      <NativeSelectOption value="">
+                        {field.required ? "Choose a customer" : "No customer"}
+                      </NativeSelectOption>
+                      {customerOptions.map((name) => (
+                        <NativeSelectOption key={name} value={name}>{name}</NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                    <FieldDescription>From Customer Master.</FieldDescription>
+                  </Field>
                 )
               if (type === "signatory")
                 return (
