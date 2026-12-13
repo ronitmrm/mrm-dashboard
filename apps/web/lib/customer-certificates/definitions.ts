@@ -86,7 +86,7 @@ export const cocCertificate = defineCertificate({
     {
       title: "Supplier And Product Lot Details",
       fields: [
-        { key: "customerName", label: "Customer", required: true, defaultValue: "Midland Industries", help: "Printed in the declaration: \"as a supplier to …\"." },
+        { key: "customerName", label: "Customer", type: "customer", required: true, help: "Printed in the declaration: \"as a supplier to …\"." },
         { key: "supplierName", label: "Supplier Name", defaultValue: "Mayank Raw Mint Pvt. Ltd." },
         { key: "supplierNumber", label: "Supplier Number", defaultValue: "NA" },
         { key: "poNumber", label: "Purchase Order", required: true, placeholder: "6083367" },
