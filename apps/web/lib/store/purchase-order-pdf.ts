@@ -44,8 +44,8 @@ const COMPANY_NAME = "Mayank Raw Mint Pvt. Ltd."
 const COMPANY_ADDRESS =
   "Plot no. 10 to 15, B/h Murlidhar Tractor, Hapa Industrial Area, Jamnagar, Gujarat, 361120, India"
 const COMPANY_GSTIN = "24AAECM2045G1ZV"
-const SIGNATURE_WIDTH = 160
-const SIGNATURE_HEIGHT = 90
+const SIGNATURE_WIDTH = 128
+const SIGNATURE_HEIGHT = 72
 const SIGNATURE_TOP_GAP = 6
 
 const columns = [
@@ -414,7 +414,7 @@ function tableRowHeight(
       width: columns[DESCRIPTION_COLUMN].width - 12,
     }
   )
-  return Math.max(36, Math.min(96, descriptionHeight + 14))
+  return Math.max(26, Math.min(96, descriptionHeight + 10))
 }
 
 function drawTableRow(
@@ -551,31 +551,37 @@ function termsBoxHeight(
   doc: PDFKit.PDFDocument,
   document: StorePurchaseOrderDocument
 ) {
-  doc.font("Outfit-400").fontSize(9.4)
-  const bodyWidth = CONTENT_WIDTH - 54
+  doc.font("Outfit-400").fontSize(TERM_FONT_SIZE)
   return (
-    18 +
-    commercialTerms(document).reduce(
-      (sum, term) =>
-        sum +
-        Math.max(
-          14,
-          doc.heightOfString(term, { lineGap: 2, width: bodyWidth }) + 3
-        ),
-      0
-    )
+    TERMS_BOX_PADDING * 2 +
+    commercialTerms(document).reduce((sum, term) => sum + termRowHeight(doc, term), 0)
   )
 }
 
-function finalSectionHeight(
+const TERM_FONT_SIZE = 9
+const TERMS_BOX_PADDING = 8
+const TERM_BODY_WIDTH = CONTENT_WIDTH - 54
+
+function termRowHeight(doc: PDFKit.PDFDocument, term: string) {
+  return Math.max(
+    13,
+    doc.heightOfString(term, { lineGap: 1, width: TERM_BODY_WIDTH }) + 2
+  )
+}
+
+const TOTALS_HEIGHT = 27 + 41
+const TERMS_TOP_GAP = 16
+const TERMS_HEADING_HEIGHT = 18
+const PAGE_BOTTOM = FOOTER_TOP - 6
+
+/** Terms box plus signature; moves to its own page when it does not fit. */
+function closingHeight(
   doc: PDFKit.PDFDocument,
   document: StorePurchaseOrderDocument
 ) {
   return (
-    27 +
-    41 +
-    31 +
-    20 +
+    TERMS_TOP_GAP +
+    TERMS_HEADING_HEIGHT +
     termsBoxHeight(doc, document) +
     SIGNATURE_TOP_GAP +
     SIGNATURE_HEIGHT
@@ -588,36 +594,31 @@ function drawTermsAndSignature(
   signatureStamp: Buffer,
   y: number
 ) {
-  const headingY = y + 31
+  const headingY = y + TERMS_TOP_GAP
   doc
     .font("Outfit-600")
     .fontSize(13)
     .fillColor(GREEN)
     .text("Terms & Conditions", MARGIN + 2, headingY, { lineBreak: false })
 
-  const boxY = headingY + 20
+  const boxY = headingY + TERMS_HEADING_HEIGHT
   const boxHeight = termsBoxHeight(doc, document)
   doc.rect(MARGIN, boxY, CONTENT_WIDTH, boxHeight).fill(CREAM)
-  let termY = boxY + 11
+  let termY = boxY + TERMS_BOX_PADDING + 1
   commercialTerms(document).forEach((term, index) => {
     doc
       .font("Outfit-500")
-      .fontSize(9.4)
+      .fontSize(TERM_FONT_SIZE)
       .fillColor(BLACK)
       .text(`${index + 1}.`, MARGIN + 14, termY, {
         align: "right",
         lineBreak: false,
         width: 15,
       })
-    doc.font("Outfit-400").fontSize(9.4)
-    const bodyX = MARGIN + 34
-    const bodyWidth = CONTENT_WIDTH - 54
-    const height = doc.heightOfString(term, {
-      lineGap: 2,
-      width: bodyWidth,
-    })
-    doc.text(term, bodyX, termY, { lineGap: 2, width: bodyWidth })
-    termY += Math.max(14, height + 3)
+    doc.font("Outfit-400").fontSize(TERM_FONT_SIZE)
+    const rowHeight = termRowHeight(doc, term)
+    doc.text(term, MARGIN + 34, termY, { lineGap: 1, width: TERM_BODY_WIDTH })
+    termY += rowHeight
   })
 
   const signatureY = boxY + boxHeight + SIGNATURE_TOP_GAP
@@ -689,12 +690,11 @@ export async function buildStorePurchaseOrderPdf(
   drawItemsHeading(doc, 333)
   let y = drawTableHeader(doc, 352)
 
+  // Totals stay with the last item; only Terms and signature may move on.
   document.lines.forEach((line, index) => {
     const rowHeight = tableRowHeight(doc, line)
     const lastLine = index === document.lines.length - 1
-    const availableBottom = lastLine
-      ? FOOTER_TOP - finalSectionHeight(doc, document)
-      : FOOTER_TOP - 10
+    const availableBottom = PAGE_BOTTOM - (lastLine ? TOTALS_HEIGHT : 0)
     if (y + rowHeight > availableBottom) {
       doc.addPage({ margin: 0, size: [PAGE_WIDTH, PAGE_HEIGHT] })
       drawContinuationHeader(ctx, document)
@@ -705,6 +705,11 @@ export async function buildStorePurchaseOrderPdf(
   })
 
   y = drawTotals(doc, document, y)
+  if (y + closingHeight(doc, document) > PAGE_BOTTOM) {
+    doc.addPage({ margin: 0, size: [PAGE_WIDTH, PAGE_HEIGHT] })
+    drawContinuationHeader(ctx, document)
+    y = 140
+  }
   drawTermsAndSignature(doc, document, signatureStamp, y)
 
   const range = doc.bufferedPageRange()
