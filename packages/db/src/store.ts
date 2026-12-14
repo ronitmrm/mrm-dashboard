@@ -4193,7 +4193,6 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           WHERE price.organization_id = $1
           ORDER BY price.active DESC, price.valid_from DESC,
             item.type_code, supplier.name
-          LIMIT 500
         `,
         [organizationId]
       )
