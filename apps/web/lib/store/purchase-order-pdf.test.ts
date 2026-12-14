@@ -16,17 +16,18 @@ describe("Store Purchase Order PDF", () => {
     )
   })
 
-  test("prints the item code with the asset name", () => {
+  test("prints the asset name with its make/model", () => {
     expect(
       purchaseOrderItemDescription({
         assetName: "Revolving Chair",
         itemName: "",
+        makeModel: "Godrej",
         orderedQuantity: "1",
         typeCode: "NC146",
         unit: "No.",
         unitPrice: "3000",
       })
-    ).toBe("NC146 - Revolving Chair")
+    ).toBe("Revolving Chair - Godrej")
   })
 
   test("creates a priced multi-line supplier Purchase Order document", async () => {

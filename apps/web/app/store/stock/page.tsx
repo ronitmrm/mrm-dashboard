@@ -461,7 +461,8 @@ export default async function StoreStockPage({
                     ) : null}
                     <TableCell
                       className="font-medium"
-                      data-filter-value={`${item.typeCode} ${item.displayedCode}`}
+                      data-filter-value={item.physicalUnit
+                        ? `${item.displayedCode} ${item.typeCode}` : item.displayedCode}
                       data-export-value={item.displayedCode}
                     >
                       {capabilities.has("store.asset_history.read") ? (
