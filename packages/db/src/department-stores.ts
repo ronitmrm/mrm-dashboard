@@ -2297,5 +2297,114 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
         return { setId: set.rows[0].id }
       })
     },
+
+    /** Store request list: a plain register, not linked to Main Store requests. */
+    async listItemRequests(input: { organizationId: string; storeCode: string }) {
+      const result = await pool.query<{
+        assetName: string
+        createdAt: string
+        id: string
+        makeModel: string
+        note: string | null
+        quantity: string
+        requestedBy: string
+        status: "PENDING" | "ORDERED" | "CANCELLED"
+        statusChangedAt: string | null
+        statusChangedBy: string | null
+        typeCode: string
+        unit: string
+      }>(
+        `SELECT request.id, item.type_code AS "typeCode", item.asset_name AS "assetName",
+          make_model.name AS "makeModel", item.unit,
+          trim_scale(request.quantity)::text AS quantity, request.note, request.status,
+          request.requested_by AS "requestedBy", request.created_at::text AS "createdAt",
+          request.status_changed_by AS "statusChangedBy",
+          request.status_changed_at::text AS "statusChangedAt"
+         FROM store.store_item_requests request
+         JOIN store.accountable_stores accountable
+           ON accountable.id = request.accountable_store_id
+         JOIN store.item_types item ON item.id = request.item_type_id
+         JOIN store.make_models make_model ON make_model.id = item.make_model_id
+         WHERE request.organization_id = $1 AND lower(accountable.code) = lower($2)
+         ORDER BY (request.status = 'PENDING') DESC, request.created_at DESC
+         LIMIT 500`,
+        [input.organizationId, input.storeCode]
+      )
+      return result.rows
+    },
+
+    async listRequestableItems(organizationId: string) {
+      const result = await pool.query<{
+        assetName: string
+        id: string
+        makeModel: string
+        typeCode: string
+        unit: string
+      }>(
+        `SELECT item.id, item.type_code AS "typeCode", item.asset_name AS "assetName",
+          make_model.name AS "makeModel", item.unit
+         FROM store.item_types item
+         JOIN store.make_models make_model ON make_model.id = item.make_model_id
+         WHERE item.organization_id = $1 AND item.active
+         ORDER BY item.type_code`,
+        [organizationId]
+      )
+      return result.rows
+    },
+
+    async createItemRequest(input: {
+      actorUserId: string
+      itemTypeId: string
+      note: string | null
+      organizationId: string
+      quantity: number
+      requestedBy: string
+      storeCode: string
+    }) {
+      const client = await pool.connect()
+      try {
+        const store = await findStore(client, input.organizationId, input.storeCode)
+        if (store.kind === "MAIN") throw new Error("Request Main Store items from Request Item.")
+        const result = await client.query<{ id: string }>(
+          `INSERT INTO store.store_item_requests (organization_id, accountable_store_id,
+            item_type_id, quantity, note, requested_by, created_by_user_id, updated_by_user_id)
+           SELECT $1, $2, item.id, $4, $5, $6, $7, $7
+           FROM store.item_types item
+           WHERE item.organization_id = $1 AND item.id = $3 AND item.active
+           RETURNING id`,
+          [input.organizationId, store.id, requiredText(input.itemTypeId, "Item"),
+            positiveQuantity(input.quantity), input.note?.trim() || null,
+            requiredText(input.requestedBy, "Requested by"), input.actorUserId]
+        )
+        if (!result.rows[0]) throw new Error("Item was not found.")
+        return { id: result.rows[0].id }
+      } finally {
+        client.release()
+      }
+    },
+
+    async setItemRequestStatus(input: {
+      actorUserId: string
+      changedBy: string
+      organizationId: string
+      requestId: string
+      status: "ORDERED" | "CANCELLED"
+      storeCode: string
+    }) {
+      const result = await pool.query(
+        `UPDATE store.store_item_requests request
+         SET status = $4, status_changed_by = $5, status_changed_at = now(),
+           updated_by_user_id = $6
+         FROM store.accountable_stores accountable
+         WHERE request.organization_id = $1 AND request.id = $2
+           AND accountable.id = request.accountable_store_id
+           AND lower(accountable.code) = lower($3)
+           AND request.status = 'PENDING'`,
+        [input.organizationId, requiredText(input.requestId, "Request"), input.storeCode,
+          input.status, requiredText(input.changedBy, "Changed by"), input.actorUserId]
+      )
+      // False when someone already marked it; the refreshed list shows that.
+      return { updated: Boolean(result.rowCount) }
+    },
   }
 }

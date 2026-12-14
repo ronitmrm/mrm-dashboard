@@ -6,8 +6,8 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 
 import { readAuthEnvironment } from "@/lib/auth/auth"
-import { accountableStoreHref, accountableStorePermission, departmentStoreHref } from "@/lib/auth/department-store-capabilities"
-import { requireCapability } from "@/lib/auth/require-capability"
+import { accountableStoreHref, accountableStorePermission, departmentStoreHref, type StoreAccess } from "@/lib/auth/department-store-capabilities"
+import { listGrantedCapabilities, requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { requireStoreAction } from "@/lib/auth/store-action-access"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
 import { isPastOrTodayIstDate } from "@/lib/date-time"
@@ -36,10 +36,20 @@ function quantity(formData: FormData) {
   return value
 }
 
-function permissionForStore(storeCode: string) {
-  return {
-    capability: accountableStorePermission(storeCode, "write"),
-    path: accountableStoreHref(storeCode),
+async function requireStoreAccess(storeCode: string, accesses: StoreAccess[], path: string) {
+  const session = await requireAuthenticatedSession(path)
+  const granted = await listGrantedCapabilities(session.user.id,
+    accesses.map((access) => accountableStorePermission(storeCode, access)))
+  if (!granted.length) redirect("/unauthorized")
+  return session
+}
+
+async function mrmplOrganizationId() {
+  const store = createStoreRepository({ connectionString: readAuthEnvironment().connectionString })
+  try {
+    return await store.organizationIdForCode("MRMPL")
+  } finally {
+    await store.close()
   }
 }
 
@@ -52,25 +62,21 @@ async function withStoreWrite(
   mainCapability: "store.asset_movement.write" | "store.asset_repair.write" = "store.asset_movement.write",
   mainReturnPath?: "/store/movement" | "/store/stock" | "/store/orders",
   requireMainStockRead = false,
-  redirectOnSuccess = true
+  redirectOnSuccess = true,
+  /** Narrower permission that may run this operation without full store write. */
+  alsoAllowed: StoreAccess[] = []
 ): Promise<DepartmentStoreActionState> {
   const storeCode = required(formData, "store_code")
-  const { capability, path: storePath } = permissionForStore(storeCode)
+  const storePath = accountableStoreHref(storeCode)
   const path = storeCode === "MAIN" && mainReturnPath ? mainReturnPath
     : mainReturnPath === "/store/orders" ? `${storePath}/repairs` : storePath
   const session = storeCode === "MAIN"
     ? await requireStoreAction(mainCapability, path)
-    : await requireCapability(capability, path)
+    : await requireStoreAccess(storeCode, ["write", ...alsoAllowed], path)
   if (storeCode === "MAIN" && requireMainStockRead) {
-    await requireCapability("store.stock.read", path)
+    await requireStoreAccess("MAIN", ["read"], path)
   }
-  const store = createStoreRepository({ connectionString: readAuthEnvironment().connectionString })
-  let organizationId: string
-  try {
-    organizationId = await store.organizationIdForCode("MRMPL")
-  } finally {
-    await store.close()
-  }
+  const organizationId = await mrmplOrganizationId()
   const repository = createDepartmentStoreRepository({ pool: getWebPostgresPool() })
   try {
     await operation(repository, {
@@ -136,7 +142,7 @@ export async function consumeDepartmentQuantityAction(
       movedBy: context.actorUserId,
       remark: optional(formData, "remark"),
     })
-  }, "store.asset_movement.write", "/store/movement")
+  }, "store.asset_movement.write", "/store/movement", false, true, ["record_use"])
 }
 
 export async function recordDepartmentAssetLossAction(
@@ -403,4 +409,51 @@ export async function completeDepartmentRepairOrderAction(
       await store.close()
     }
   }, "store.asset_repair.write", "/store/orders")
+}
+
+function storeRequestsPath(storeCode: string) {
+  return `${accountableStoreHref(storeCode)}/requests`
+}
+
+export async function createStoreItemRequestAction(
+  _state: DepartmentStoreActionState,
+  formData: FormData
+): Promise<DepartmentStoreActionState> {
+  const storeCode = required(formData, "store_code")
+  const path = storeRequestsPath(storeCode)
+  const session = await requireStoreAccess(storeCode, ["raise_request"], path)
+  const repository = createDepartmentStoreRepository({ pool: getWebPostgresPool() })
+  try {
+    await repository.createItemRequest({
+      actorUserId: session.user.id,
+      itemTypeId: required(formData, "item_type_id"),
+      note: optional(formData, "note"),
+      organizationId: await mrmplOrganizationId(),
+      quantity: quantity(formData),
+      requestedBy: session.user.name?.trim() || session.user.email,
+      storeCode,
+    })
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "The request could not be saved." }
+  }
+  revalidatePath(path)
+  redirect(`${path}?saved=1`)
+}
+
+export async function setStoreItemRequestStatusAction(formData: FormData) {
+  const storeCode = required(formData, "store_code")
+  const path = storeRequestsPath(storeCode)
+  const session = await requireStoreAccess(storeCode, ["write"], path)
+  const status = required(formData, "status")
+  if (status !== "ORDERED" && status !== "CANCELLED") throw new Error("Choose Ordered or Cancelled.")
+  const repository = createDepartmentStoreRepository({ pool: getWebPostgresPool() })
+  await repository.setItemRequestStatus({
+    actorUserId: session.user.id,
+    changedBy: session.user.name?.trim() || session.user.email,
+    organizationId: await mrmplOrganizationId(),
+    requestId: required(formData, "request_id"),
+    status,
+    storeCode,
+  })
+  revalidatePath(path)
 }

@@ -123,7 +123,7 @@ export function CommercialShell({
             }
           : storeFloor
             ? {
-                label: `${storeFloor.label} · ${pathname.endsWith("/movement") ? "Store Movement" : pathname.endsWith("/repairs") ? "Store Repairs" : "Store Stock"}`,
+                label: `${storeFloor.label} · ${pathname.endsWith("/movement") ? "Store Movement" : pathname.endsWith("/repairs") ? "Store Repairs" : pathname.endsWith("/requests") ? "Store Requests" : "Store Stock"}`,
               }
             : productionPage) ??
     [
