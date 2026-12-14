@@ -94,6 +94,11 @@ export default async function DepartmentStoreAssetHistoryPage({ params, searchPa
       <CardHeader><CardTitle>Identity and custody</CardTitle></CardHeader>
       <CardContent className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
         <div><div className="text-muted-foreground">Unit ID</div><div className="font-medium">{asset.assetCode}</div></div>
+        <div><div className="text-muted-foreground">Asset Code</div><div className="font-medium">{asset.typeCode}</div></div>
+        <div><div className="text-muted-foreground">Asset Name</div><div className="font-medium">{asset.assetName}</div></div>
+        <div><div className="text-muted-foreground">Category</div><div className="font-medium">{asset.category}</div></div>
+        <div><div className="text-muted-foreground">Sub Category</div><div className="font-medium">{asset.subcategory}</div></div>
+        <div><div className="text-muted-foreground">Make/Model</div><div className="font-medium">{asset.makeModel}</div></div>
         <div><div className="text-muted-foreground">Manufacturer ID</div><div className="font-medium">{asset.manufacturerSerialNumber || "—"}</div></div>
         <div><div className="text-muted-foreground">Current physical holder</div><div className="font-medium">{asset.holderName || asset.locationName || asset.holderType}</div></div>
         <div><div className="text-muted-foreground">Acquired On</div><div className="font-medium">{asset.acquiredOn ? formatIstDate(asset.acquiredOn) : "Not recorded"}</div></div>
