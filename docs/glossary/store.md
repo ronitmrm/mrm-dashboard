@@ -322,8 +322,10 @@ An assigned single Department is automatic; multiple assigned Departments
 require a choice. System Administrators without an assignment may choose an
 active Department.
 
-A request states its fulfillment purpose. Department use issues stock to the
-Department while Main Store remains accountable for a Non Consumable Unit ID.
+A request states its fulfillment purpose. New requests offer only Personal use
+or Store stock, so every item has one named holder or one receiving Store.
+Department use remains only on older requests: it issued stock to the
+Department while Main Store remained accountable for a Non Consumable Unit ID.
 Personal use issues it to the requesting employee and records that person as
 the physical holder. A Store stock request asks Main Store to transfer
 accountability to a specified Quality or production Store. Only a person with

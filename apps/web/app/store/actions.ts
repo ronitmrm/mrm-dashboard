@@ -848,8 +848,8 @@ export async function createStoreRequisitionBatchAction(formData: FormData) {
       })
       const policy = storeRequestFormPolicy(context)
       const fulfillmentKind = requiredText(formData, "fulfillment_kind")
-      if (!["DEPARTMENT_USE", "PERSON_USE", "STORE_TRANSFER"].includes(fulfillmentKind)) {
-        throw new Error("Choose a valid request purpose.")
+      if (fulfillmentKind !== "PERSON_USE" && fulfillmentKind !== "STORE_TRANSFER") {
+        throw new Error("Choose My own use or Stock and responsibility for my Store.")
       }
       const receivingStoreCode = fulfillmentKind === "STORE_TRANSFER"
         ? requiredText(formData, "receiving_store_code") : null
@@ -876,7 +876,7 @@ export async function createStoreRequisitionBatchAction(formData: FormData) {
       return repository.createRequisitionBatch({
         actorUserId,
         department,
-        fulfillmentKind: fulfillmentKind as "DEPARTMENT_USE" | "PERSON_USE" | "STORE_TRANSFER",
+        fulfillmentKind,
         items: itemTypeIds.map((itemTypeId, index) => ({
           itemTypeId,
           quantity: quantities[index]!,
