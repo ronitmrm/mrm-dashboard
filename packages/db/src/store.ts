@@ -48,6 +48,7 @@ export type StorePurchaseOrderDocument = {
     assetName: string
     assetSubcategory: string
     itemName: string
+    makeModel: string | null
     orderedQuantity: string
     receivedQuantity: string
     typeCode: string
@@ -446,17 +447,20 @@ export async function getStorePurchaseOrderWithClient(
       SELECT item.type_code AS "typeCode", item.identification_name AS "itemName",
         item.asset_name AS "assetName", item.asset_category AS "assetCategory",
         item.asset_subcategory AS "assetSubcategory", item.unit,
+        make_model.name AS "makeModel",
         trim_scale(line.ordered_quantity)::text AS "orderedQuantity",
         trim_scale(line.received_quantity)::text AS "receivedQuantity",
         line.unit_price::text AS "unitPrice"
       FROM store.purchase_order_lines line
       JOIN store.item_types item ON item.id = line.item_type_id
+      LEFT JOIN store.make_models make_model ON make_model.id = item.make_model_id
       WHERE line.purchase_order_id = $1 AND line.organization_id = $2
       UNION ALL
       SELECT asset.asset_code AS "typeCode",
         repair_item.service_description AS "itemName",
         item.asset_name AS "assetName", item.asset_category AS "assetCategory",
         item.asset_subcategory AS "assetSubcategory", 'Job' AS unit,
+        make_model.name AS "makeModel",
         '1' AS "orderedQuantity",
         CASE WHEN repair_item.status = 'Completed' THEN '1' ELSE '0' END
           AS "receivedQuantity",
@@ -466,6 +470,7 @@ export async function getStorePurchaseOrderWithClient(
         ON repair_item.purchase_order_id = purchase_order.id
       JOIN store.assets asset ON asset.id = repair_item.asset_id
       JOIN store.item_types item ON item.id = asset.item_type_id
+      LEFT JOIN store.make_models make_model ON make_model.id = item.make_model_id
       WHERE purchase_order.id = $1
         AND purchase_order.organization_id = $2
         AND purchase_order.order_type = 'REPAIR'

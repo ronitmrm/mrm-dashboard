@@ -10,6 +10,7 @@ export type StorePurchaseOrderDocument = {
   lines: Array<{
     assetName: string
     itemName: string
+    makeModel?: string | null
     orderedQuantity: string
     typeCode: string
     unit: string
@@ -46,13 +47,14 @@ const SIGNATURE_HEIGHT = 90
 const SIGNATURE_TOP_GAP = 6
 
 const columns = [
-  { align: "center", label: "Sr. No.", width: 55 },
-  { align: "center", label: "Delivery", width: 90 },
-  { align: "left", label: "Item Description", width: 179 },
-  { align: "center", label: "QTY", width: 72 },
-  { align: "center", label: "Unit Price", width: 72 },
-  { align: "center", label: "TOTAL", width: CONTENT_WIDTH - 468 },
+  { align: "center", label: "Sr. No.", width: 45 },
+  { align: "center", label: "Code", width: 75 },
+  { align: "left", label: "Item Description", width: 202 },
+  { align: "center", label: "QTY", width: 60 },
+  { align: "center", label: "Unit Price", width: 70 },
+  { align: "center", label: "TOTAL", width: CONTENT_WIDTH - 452 },
 ] as const
+const DESCRIPTION_COLUMN = 2
 
 const terms = [
   "GST as applicable.",
@@ -240,12 +242,11 @@ function drawMetadata(
   document: StorePurchaseOrderDocument
 ) {
   const labels = [
-    { label: "GST. No.", value: document.supplierGstNumber || "-", x: MARGIN },
-    { label: "PO. No.", value: document.orderNumber, x: 226 },
+    { label: "PO. No.", value: document.orderNumber, x: MARGIN },
     {
       label: "PO. DATE",
       value: formatPurchaseOrderDate(document.orderDate),
-      x: 424,
+      x: PARTY_RIGHT_X,
     },
   ]
   for (const item of labels) {
@@ -253,44 +254,71 @@ function drawMetadata(
       .font("Outfit-600")
       .fontSize(11.5)
       .fillColor(GREEN)
-      .text(item.label, item.x, 202, { lineBreak: false })
+      .text(item.label, item.x, 200, { lineBreak: false })
     doc
       .font("Outfit-500")
       .fontSize(10.5)
       .fillColor(BLACK)
-      .text(cleanText(item.value), item.x, 220, {
+      .text(cleanText(item.value), item.x, 216, {
         lineBreak: false,
-        width: item.x === MARGIN ? 170 : 145,
+        width: PARTY_WIDTH,
       })
   }
 
+  drawParty(doc, MARGIN, {
+    address: COMPANY_ADDRESS,
+    gstNumber: COMPANY_GSTIN,
+    heading: "Bill To",
+    name: COMPANY_NAME,
+  })
+  drawParty(doc, PARTY_RIGHT_X, {
+    address: document.supplierAddress || "Address not recorded",
+    gstNumber: document.supplierGstNumber || "-",
+    heading: "Purchase Order To",
+    name: document.supplierName,
+  })
+}
+
+const PARTY_RIGHT_X = 300
+const PARTY_WIDTH = PAGE_WIDTH - MARGIN - PARTY_RIGHT_X
+
+function drawParty(
+  doc: PDFKit.PDFDocument,
+  x: number,
+  party: { address: string; gstNumber: string; heading: string; name: string }
+) {
   doc
     .font("Outfit-600")
     .fontSize(11.5)
     .fillColor(GREEN)
-    .text("Bill To", MARGIN, 249, { lineBreak: false })
+    .text(party.heading, x, 240, { lineBreak: false })
   doc
     .font("Outfit-600")
     .fontSize(10.5)
     .fillColor(BLACK)
-    .text(cleanText(document.supplierName), MARGIN, 267, {
+    .text(cleanText(party.name), x, 256, {
+      ellipsis: true,
       lineBreak: false,
-      width: 270,
+      width: PARTY_WIDTH,
     })
   doc
     .font("Outfit-400")
-    .fontSize(9.5)
+    .fontSize(9)
     .fillColor(BLACK)
-    .text(
-      cleanText(document.supplierAddress || "Address not recorded"),
-      MARGIN,
-      285,
-      {
-        height: 42,
-        lineGap: 2,
-        width: 285,
-      }
-    )
+    .text(cleanText(party.address), x, 272, {
+      ellipsis: true,
+      height: 37,
+      lineGap: 1,
+      width: PARTY_WIDTH,
+    })
+  doc
+    .font("Outfit-500")
+    .fontSize(9)
+    .fillColor(BLACK)
+    .text(`GST No. ${cleanText(party.gstNumber)}`, x, 311, {
+      lineBreak: false,
+      width: PARTY_WIDTH,
+    })
 }
 
 function drawContinuationHeader(
@@ -364,7 +392,9 @@ function drawTableHeader(doc: PDFKit.PDFDocument, y: number) {
 export function purchaseOrderItemDescription(
   line: StorePurchaseOrderDocument["lines"][number]
 ) {
-  return `${cleanText(line.typeCode)} - ${cleanText(line.assetName)}`
+  return line.makeModel?.trim()
+    ? `${cleanText(line.assetName)} - ${cleanText(line.makeModel)}`
+    : cleanText(line.assetName)
 }
 
 function tableRowHeight(
@@ -376,7 +406,7 @@ function tableRowHeight(
     purchaseOrderItemDescription(line),
     {
       lineGap: 2,
-      width: columns[2].width - 12,
+      width: columns[DESCRIPTION_COLUMN].width - 12,
     }
   )
   return Math.max(36, Math.min(96, descriptionHeight + 14))
@@ -391,7 +421,7 @@ function drawTableRow(
 ) {
   const values = [
     String(index + 1),
-    "MRMPL",
+    cleanText(line.typeCode),
     purchaseOrderItemDescription(line),
     formatNumber(number(line.orderedQuantity), 3),
     line.unitPrice === null ? "—" : formatNumber(number(line.unitPrice)),
@@ -444,7 +474,9 @@ function drawTotals(
   y: number
 ) {
   const total = totalAmount(document)
-  const firstWidth = columns[0].width + columns[1].width + columns[2].width
+  const firstWidth = columns
+    .slice(0, DESCRIPTION_COLUMN + 1)
+    .reduce((sum, column) => sum + column.width, 0)
   const totalHeight = 27
   const amountHeight = 41
   const summaryCells = [
@@ -649,8 +681,8 @@ export async function buildStorePurchaseOrderPdf(
   doc.addPage({ margin: 0, size: [PAGE_WIDTH, PAGE_HEIGHT] })
   drawBrandHeader(ctx)
   drawMetadata(doc, document)
-  drawItemsHeading(doc, 337)
-  let y = drawTableHeader(doc, 356)
+  drawItemsHeading(doc, 333)
+  let y = drawTableHeader(doc, 352)
 
   document.lines.forEach((line, index) => {
     const rowHeight = tableRowHeight(doc, line)
