@@ -39,11 +39,13 @@ export default async function DepartmentRepairOrderPage({ searchParams }: {
   const store = createStoreRepository({ connectionString: readAuthEnvironment().connectionString })
   const data = await (async () => {
     const organizationId = await store.organizationIdForCode("MRMPL")
-    const [suppliers, departments] = await Promise.all([
+    const [suppliers, departments, billToCompanies] = await Promise.all([
       store.listSuppliers(organizationId),
       storeCode === "MAIN" ? store.listMovementDepartments(organizationId) : Promise.resolve([]),
+      store.listBillToCompanies(organizationId),
     ])
     return {
+      billToCompanies,
       organizationId,
       suppliers,
       departments,
@@ -75,6 +77,7 @@ export default async function DepartmentRepairOrderPage({ searchParams }: {
     />
     {selected.length ? (
       <DepartmentRepairOrderForm
+        billToCompanies={data.billToCompanies}
         departments={data.departments}
         issuanceId={safeIssuanceId}
         selected={selected}

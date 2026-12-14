@@ -9,6 +9,7 @@ import {
   getStorePurchaseOrderWithClient,
   hasIssuedStorePurchaseOrderPdf,
   nextDocumentNumber,
+  validBillToCompanyId,
 } from "./store"
 import { assertToolingTransferAvailable, lockToolingAllocation } from "./tooling-availability"
 
@@ -612,6 +613,7 @@ export function createStoreCalibrationRepository(pool: Pool) {
 
     async prepareCalibrationDispatch(input: Actor & {
       accountableStoreId: string
+      billToCompanyId?: string | null
       offerId: string
       orderDate?: string | null
       remark?: string | null
@@ -733,7 +735,11 @@ export function createStoreCalibrationRepository(pool: Pool) {
           return { purchaseOrderId: retry.rows[0].id,
             orderNumber: retry.rows[0].orderNumber, alreadyIssued: true }
         }
+        const billToCompanyId = await validBillToCompanyId(
+          client, input.organizationId, input.billToCompanyId
+        )
         const fingerprint = createHash("sha256").update(JSON.stringify({
+          ...(billToCompanyId ? { billToCompanyId } : {}),
           visitId: input.visitId,
           offerId: input.offerId,
           supplierId: offer.rows[0].supplierId,
@@ -782,17 +788,19 @@ export function createStoreCalibrationRepository(pool: Pool) {
              organization_id, order_number, supplier_id, order_date,
              order_type, origin_store_id, repair_asset_id, service_description,
              service_price, remark, issuance_id, issuance_fingerprint,
-             issuance_state, created_by_user_id, updated_by_user_id
+             issuance_state, created_by_user_id, updated_by_user_id,
+             bill_to_company_id
            ) VALUES ($1, $2, $3,
              COALESCE(NULLIF($4, '')::date, current_date),
              'REPAIR', $5, $6, $7, $8::numeric, $9, $10::uuid, $11,
-             'pending', $12, $12)
+             'pending', $12, $12, $13::uuid)
            RETURNING id`,
           [input.organizationId, orderNumber, offer.rows[0].supplierId,
             input.orderDate ?? null, input.accountableStoreId,
             row.assetId, `Calibration: ${row.scope}`, offer.rows[0].quotedPrice,
             input.remark?.trim() || `Calibration visit ${input.visitId}`,
-            input.visitId, fingerprint, input.actorUserId ?? null]
+            input.visitId, fingerprint, input.actorUserId ?? null,
+            billToCompanyId]
         )
         await client.query(
           `UPDATE store.calibration_visits

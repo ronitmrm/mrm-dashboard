@@ -92,6 +92,7 @@ export async function issueCalibrationServiceOrderAction(data: FormData) {
     const prepared = await repository.prepareCalibrationDispatch({
       accountableStoreId: accountId,
       actorUserId,
+      billToCompanyId: optional(data, "bill_to_company_id"),
       offerId: required(data, "offer_id"),
       orderDate: required(data, "order_date"),
       organizationId,
