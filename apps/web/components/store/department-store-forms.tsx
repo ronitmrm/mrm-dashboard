@@ -116,14 +116,14 @@ function DestinationFields({
 
 export type DepartmentStoreAction = "quantity" | "accountability" | "physical" | "consume" | "consume-single" | "adjust" | "gauge-create" | "gauge-move" | "gauge-replace" | "gauge-disband"
 
-export function DepartmentStoreForms({ action, assets, consumables, departments, gaugeSets, machines, operatorId, selectedItemIds = [], storageAssets, storageLocations, store, stores, today, vendors }: {
+export function DepartmentStoreForms({ action, assets, consumables, departments, gaugeSets, machines, operatorName, selectedItemIds = [], storageAssets, storageLocations, store, stores, today, vendors }: {
   action: DepartmentStoreAction
   assets: Workspace["assets"]
   consumables: Workspace["consumables"]
   departments: Array<{ code: string; id: string; name: string }>
   gaugeSets: Workspace["gaugeSets"]
   machines: Array<{ id: string; machineNumber: string; name: string | null }>
-  operatorId: string
+  operatorName: string
   selectedItemIds?: string[]
   store: Workspace["store"]
   storageAssets: Array<{ assetCode: string; assetName: string }>
@@ -270,7 +270,7 @@ export function DepartmentStoreForms({ action, assets, consumables, departments,
             <TextField label="Available Units" name={`use_available_units_${item.itemTypeId}`} readOnly
               value={`${item.availableQuantity} ${item.unit}`} />
           </FormGrid>)}
-          <TextField label="Operator ID" name="operator_id" value={operatorId} readOnly required />
+          <TextField label="Operator" name="operator_name" value={operatorName} readOnly required />
           <TextField label="Used on" name="consumed_on" type="date" defaultValue={today} max={today} required />
           <TextField label="Remark" name="remark" />
         </FormGrid>

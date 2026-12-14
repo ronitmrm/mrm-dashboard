@@ -5,6 +5,7 @@ import type { DepartmentStoreAction } from "@/components/store/department-store-
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { accountableStorePermission } from "@/lib/auth/department-store-capabilities"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
+import { signedInPerformerLabel } from "@/lib/auth/signed-in-machinist"
 import { listGrantedStoreActions } from "@/lib/auth/store-action-access"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
 import { istDateValue } from "@/lib/date-time"
@@ -87,6 +88,14 @@ export async function renderDepartmentStoreWorkspace(input: {
       })()
     : []
   const equipmentRepairOrders = repairOrders.filter((order) => !order.calibrationVisitId)
+  const operatorName = input.action === "consume" || input.action === "consume-single"
+    ? await signedInPerformerLabel({
+        connectionString: readAuthEnvironment().connectionString,
+        organizationId: options.organizationId,
+        userId: session.user.id,
+        userName: session.user.name?.trim() || session.user.email,
+      })
+    : ""
 
   return (
     <DepartmentStoreRegister
@@ -101,7 +110,7 @@ export async function renderDepartmentStoreWorkspace(input: {
       departments={options.departments}
       departmentAllocations={departmentAllocations}
       machines={options.machines}
-      operatorId={session.user.id}
+      operatorName={operatorName}
       repairOrders={equipmentRepairOrders}
       today={istDateValue()}
       vendors={options.vendors}

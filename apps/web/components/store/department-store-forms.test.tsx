@@ -20,7 +20,7 @@ import { DepartmentStoreForms } from "./department-store-forms"
 
 const emptyStoreProps = {
   assets: [], consumables: [], departments: [], gaugeSets: [], machines: [],
-  operatorId: "signed-in-user-id",
+  operatorName: "E001 - Signed In Operator",
   storageAssets: [], storageLocations: { defaults: [], locations: [] }, stores: [],
   store: { id: "cnc", code: "CNC", name: "CNC Store", kind: "PRODUCTION",
     defaultLocationId: "cnc-default", productionFloorCode: "cnc" },
@@ -36,9 +36,9 @@ test("returns omit receiving storage and use forms show the signed-in operator a
   expect(use).toContain("Asset Code")
   expect(use).toContain('name="item_type_id"')
   expect(use).toContain('name="consumed_on"')
-  const operator = use.match(/<input[^>]*name="operator_id"[^>]*>/)?.[0]
+  const operator = use.match(/<input[^>]*name="operator_name"[^>]*>/)?.[0]
   expect(operator).toContain('required=""')
-  expect(operator).toContain('value="signed-in-user-id"')
+  expect(operator).toContain('value="E001 - Signed In Operator"')
   expect(operator).toMatch(/readonly/i)
   expect(use).toContain("Storage Location")
   expect(use).toContain("Available Units")
@@ -54,8 +54,8 @@ test("returns omit receiving storage and use forms show the signed-in operator a
     .toMatch(/readOnly="".*value="CNC-A, CNC-B"/i)
   expect(multiple.match(/<input[^>]*name="use_available_units_item-1"[^>]*>/)?.[0])
     .toMatch(/readOnly="".*value="18 No\."/i)
-  expect(multiple.match(/<input[^>]*name="operator_id"[^>]*>/)?.[0])
-    .toMatch(/readOnly="".*value="signed-in-user-id"/i)
+  expect(multiple.match(/<input[^>]*name="operator_name"[^>]*>/)?.[0])
+    .toMatch(/readOnly="".*value="E001 - Signed In Operator"/i)
 })
 
 test("offers only local storage controls for an assigned Unit ID", () => {
@@ -67,7 +67,7 @@ test("offers only local storage controls for an assigned Unit ID", () => {
       departments={[]}
       gaugeSets={[]}
       machines={[]}
-      operatorId="signed-in-user-id"
+      operatorName="E001 - Signed In Operator"
       storageAssets={[{ assetCode: "NC459-0001", assetName: "Crate Trolley" }]}
       storageLocations={{
         defaults: [],

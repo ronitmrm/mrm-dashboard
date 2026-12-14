@@ -87,6 +87,12 @@ export async function signedInPerformer(input: EmployeeIdentityInput & {
   return name ? { code: "", name } : null
 }
 
+/** "Code - Name" of the signed-in person, for "recorded by" fields. */
+export async function signedInPerformerLabel(input: EmployeeIdentityInput & { userName: string }) {
+  const performer = await signedInPerformer(input)
+  return performer ? [performer.code, performer.name].filter(Boolean).join(" - ") : input.userName
+}
+
 export async function activeProductionWorker({
   connectionString,
   employeeCode,
