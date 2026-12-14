@@ -7,6 +7,8 @@ import { drawLogo, type PdfContext } from "../branding/pdfkit-layout"
 import { registerPdfKitBrandFonts } from "../branding/pdfkit-fonts"
 
 export type StorePurchaseOrderDocument = {
+  /** Omitted or null name prints Mayank Raw Mint. */
+  billTo?: { address: string | null; gstNumber: string | null; name: string | null }
   lines: Array<{
     assetName: string
     itemName: string
@@ -265,11 +267,14 @@ function drawMetadata(
       })
   }
 
+  const billTo = document.billTo?.name
+    ? document.billTo
+    : { address: COMPANY_ADDRESS, gstNumber: COMPANY_GSTIN, name: COMPANY_NAME }
   drawParty(doc, MARGIN, {
-    address: COMPANY_ADDRESS,
-    gstNumber: COMPANY_GSTIN,
+    address: billTo.address || "Address not recorded",
+    gstNumber: billTo.gstNumber || "-",
     heading: "Bill To",
-    name: COMPANY_NAME,
+    name: billTo.name ?? COMPANY_NAME,
   })
   drawParty(doc, PARTY_RIGHT_X, {
     address: document.supplierAddress || "Address not recorded",

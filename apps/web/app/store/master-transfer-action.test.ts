@@ -51,6 +51,7 @@ vi.mock("./actions", () => ({
   createStoreSupplierAction: save,
   createStoreSupplierPriceAction: save,
   createStoreVendorAction: save,
+  saveStoreBillToCompanyAction: save,
 }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("next/navigation", () => ({ unstable_rethrow: vi.fn() }))

@@ -117,15 +117,16 @@ export default async function StoreStockPage({
   })
   const data = await (async () => {
     const organizationId = await repository.organizationIdForCode("MRMPL")
-    const [items, supplierPrices, physicalUnits, suppliers] = await Promise.all(
+    const [items, supplierPrices, physicalUnits, suppliers, billToCompanies] = await Promise.all(
       [
         repository.listItemTypes(organizationId),
         repository.listSupplierPrices(organizationId),
         repository.listStockPhysicalUnits(organizationId, "COMPANY"),
         mode === "order" ? repository.listSuppliers(organizationId) : Promise.resolve([]),
+        mode === "order" ? repository.listBillToCompanies(organizationId) : Promise.resolve([]),
       ]
     )
-    return { items, supplierPrices, physicalUnits, suppliers }
+    return { billToCompanies, items, supplierPrices, physicalUnits, suppliers }
   })().finally(() => repository.close())
   const showItemCatalog = mode === "order" || mode === "request"
   const mainUnits = data.physicalUnits.filter((unit) =>
@@ -621,6 +622,7 @@ export default async function StoreStockPage({
           ) : mode === "order" ? (
             <StorePurchaseOrderForm
               action={createStorePurchaseOrdersAction}
+              billToCompanies={data.billToCompanies}
               formId={actionFormId}
               issuanceId={randomUUID()}
               orderDate={today}

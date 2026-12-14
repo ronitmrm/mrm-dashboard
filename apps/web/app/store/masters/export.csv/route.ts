@@ -111,6 +111,18 @@ export async function GET(request: Request) {
         "store-vendor-master.csv"
       )
     }
+    if (master === "BILL_TO") {
+      const rows = await repository.listBillToCompanies(organizationId)
+      return masterCsvResponse(
+        rows.map((row) => ({
+          Name: row.name,
+          "GST Number": row.gstNumber,
+          Address: row.address,
+          Default: row.isDefault ? "Yes" : "No",
+        })),
+        "store-bill-to-company-master.csv"
+      )
+    }
     const rows = await repository.listItemTypes(organizationId)
     return masterCsvResponse(
       rows.map((row) => ({

@@ -219,6 +219,7 @@ export default async function Page({
               vendors,
               masters,
               itemDrawings,
+              billToCompanies,
             ] = await Promise.all([
               selectedStoreMaster === "ITEM_TYPE" || itemReferences
                 ? repository.listItemTypes(organizationId)
@@ -246,9 +247,13 @@ export default async function Page({
               selectedStoreMaster === "ITEM_TYPE"
                 ? repository.listItemTypeDrawings(organizationId)
                 : Promise.resolve([]),
+              selectedStoreMaster === "BILL_TO"
+                ? repository.listBillToCompanies(organizationId)
+                : Promise.resolve([]),
             ])
             return selectedStoreMasterData(
               {
+                billToCompanies,
                 itemDrawings,
                 items,
                 locations,

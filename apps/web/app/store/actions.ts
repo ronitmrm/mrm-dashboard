@@ -428,6 +428,25 @@ export async function uploadStoreSupplierQuoteAction(formData: FormData) {
   revalidateStore()
 }
 
+export async function saveStoreBillToCompanyAction(formData: FormData) {
+  return withMasterSaveFeedback(async () => {
+    await withStore(
+      masterCapability("BILL_TO", "save"),
+      (repository, actorUserId, organizationId) =>
+        repository.saveBillToCompany({
+          actorUserId,
+          address: optionalText(formData, "bill_to_address"),
+          gstNumber: optionalText(formData, "bill_to_gst_number"),
+          id: optionalText(formData, "master_id"),
+          isDefault: formData.get("bill_to_is_default") === "true",
+          name: requiredText(formData, "bill_to_name"),
+          organizationId,
+        })
+    )
+    revalidateStore()
+  })
+}
+
 export async function createStoreVendorAction(formData: FormData) {
   return withMasterSaveFeedback(async () => {
     await withStore(
@@ -1303,6 +1322,7 @@ export async function createStorePurchaseOrdersAction(formData: FormData) {
       try {
         return await repository.createPurchaseOrdersFromSelection({
           actorUserId,
+          billToCompanyId: optionalText(formData, "bill_to_company_id"),
           issuanceId: storePurchaseOrderIssuanceId(formData.get("issuance_id")),
           items: itemTypeIds.map((itemTypeId) => ({
             itemTypeId,

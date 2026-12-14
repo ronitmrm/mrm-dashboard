@@ -30,6 +30,7 @@ import {
   createStoreSupplierAction,
   createStoreSupplierPriceAction,
   createStoreVendorAction,
+  saveStoreBillToCompanyAction,
 } from "./actions"
 
 function form(row: MasterCsvRow, fields: Record<string, string[]>) {
@@ -280,6 +281,14 @@ async function importRow(master: StoreMasterKey, row: MasterCsvRow, rowNumber: n
           contact_details: [],
           vendor_code: ["code"],
           vendor_name: ["name"],
+        })
+      )
+    case "BILL_TO":
+      return saveStoreBillToCompanyAction(
+        form(row, {
+          bill_to_address: ["address"],
+          bill_to_gst_number: ["gst_number"],
+          bill_to_name: ["name"],
         })
       )
     case "ITEM_TYPE":

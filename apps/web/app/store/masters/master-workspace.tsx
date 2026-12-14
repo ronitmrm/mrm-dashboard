@@ -58,6 +58,7 @@ import {
   createStoreSupplierPriceAction,
   createStoreSupplierAction,
   createStoreVendorAction,
+  saveStoreBillToCompanyAction,
   deleteStoreMasterAction,
 } from "../actions"
 import {
@@ -157,6 +158,13 @@ export type StoreMasterData = {
     id: string
     name: string
   }>
+  billToCompanies: Array<{
+    address: string | null
+    gstNumber: string | null
+    id: string
+    isDefault: boolean
+    name: string
+  }>
 }
 
 export function StoreMasterWorkspace({
@@ -175,7 +183,9 @@ export function StoreMasterWorkspace({
     searchParams.get("storeMaster")
   )
   const canUseMaster = useMasterAccess()
-  const canDelete = canUseMaster("store_masters", "delete", undefined, selectedMaster)
+  // Bill To companies are edited, never deleted: issued POs still point at them.
+  const canDelete = selectedMaster !== "BILL_TO" &&
+    canUseMaster("store_masters", "delete", undefined, selectedMaster)
   const [editRow, setEditRow] = useState<StoreMasterRow | null>(null)
   const [deleteRow, setDeleteRow] = useState<StoreMasterRow | null>(null)
   const selectedLabel =
@@ -629,6 +639,28 @@ function masterRows(
           vendor_name: vendor.name,
         },
       }))
+    case "BILL_TO":
+      return data.billToCompanies.map((company) => ({
+        details:
+          [
+            company.isDefault ? "Default" : null,
+            company.gstNumber ? `GST No. ${company.gstNumber}` : null,
+            company.address,
+          ]
+            .filter(Boolean)
+            .join(" · ") || "No details",
+        key: company.id,
+        kind: "store_bill_to",
+        name: company.name,
+        editable: true,
+        editDefaults: {
+          bill_to_address: company.address ?? "",
+          bill_to_gst_number: company.gstNumber ?? "",
+          bill_to_is_default: company.isDefault ? "true" : "",
+          bill_to_name: company.name,
+          master_id: company.id,
+        },
+      }))
   }
 }
 
@@ -820,6 +852,42 @@ function masterForm(
           </FieldGroup>
           <Button className="mt-5" type="submit">
             Save Vendor
+          </Button>
+        </MasterEntryForm>
+      )
+    case "BILL_TO":
+      return (
+        <MasterEntryForm action={saveStoreBillToCompanyAction}>
+          <input name="master_id" type="hidden" value={defaults.master_id ?? ""} />
+          <FieldGroup className="grid gap-4 md:grid-cols-2">
+            <TextField
+              defaultValue={defaults.bill_to_name}
+              label="Company Name"
+              name="bill_to_name"
+              required
+            />
+            <TextField
+              defaultValue={defaults.bill_to_gst_number}
+              label="GST Number"
+              name="bill_to_gst_number"
+            />
+            <TextField
+              defaultValue={defaults.bill_to_address}
+              label="Address"
+              name="bill_to_address"
+            />
+            <label className="flex items-center gap-2 self-end text-sm">
+              <input
+                defaultChecked={defaults.bill_to_is_default === "true"}
+                name="bill_to_is_default"
+                type="checkbox"
+                value="true"
+              />
+              Default on new Purchase Orders
+            </label>
+          </FieldGroup>
+          <Button className="mt-5" type="submit">
+            Save Bill To Company
           </Button>
         </MasterEntryForm>
       )

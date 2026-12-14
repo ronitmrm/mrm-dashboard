@@ -10,6 +10,7 @@ export function selectedStoreMasterData(
   const itemReferences = master === "SUPPLIER_PRICE" && canSave
   const classifications = master === "ITEM_TYPE" && canSave
   return {
+    billToCompanies: master === "BILL_TO" ? data.billToCompanies : [],
     items:
       master === "ITEM_TYPE"
         ? data.items

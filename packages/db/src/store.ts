@@ -56,6 +56,10 @@ export type StorePurchaseOrderDocument = {
     unitPrice: string | null
   }>
   order: {
+    /** Null on POs made before Bill To could be chosen: print the company default. */
+    billToAddress: string | null
+    billToGstNumber: string | null
+    billToName: string | null
     id: string
     orderDate: string
     orderNumber: string
@@ -429,9 +433,13 @@ export async function getStorePurchaseOrderWithClient(
         supplier.code AS "supplierCode",
         supplier.name AS "supplierName", supplier.email AS "supplierEmail",
         supplier.gst_number AS "supplierGstNumber",
-        supplier.address AS "supplierAddress"
+        supplier.address AS "supplierAddress",
+        bill_to.name AS "billToName", bill_to.address AS "billToAddress",
+        bill_to.gst_number AS "billToGstNumber"
       FROM store.purchase_orders purchase_order
       JOIN store.suppliers supplier ON supplier.id = purchase_order.supplier_id
+      LEFT JOIN store.bill_to_companies bill_to
+        ON bill_to.id = purchase_order.bill_to_company_id
       WHERE purchase_order.id = $1 AND purchase_order.organization_id = $2
         AND ($3::boolean OR purchase_order.issuance_state = 'issued')
     `,
@@ -2850,6 +2858,80 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       return result.rows
     },
 
+    async listBillToCompanies(organizationId: string) {
+      const result = await pool.query<{
+        address: string | null
+        gstNumber: string | null
+        id: string
+        isDefault: boolean
+        name: string
+      }>(
+        `SELECT id, name, address, gst_number AS "gstNumber",
+           is_default AS "isDefault"
+         FROM store.bill_to_companies
+         WHERE organization_id = $1 AND active
+         ORDER BY is_default DESC, name`,
+        [organizationId]
+      )
+      return result.rows
+    },
+
+    async saveBillToCompany(input: {
+      actorUserId?: string | null
+      address?: string | null
+      gstNumber?: string | null
+      id?: string | null
+      isDefault: boolean
+      name: string
+      organizationId: string
+    }) {
+      return withTransaction(pool, async (client) => {
+        const duplicate = await client.query(
+          `SELECT 1 FROM store.bill_to_companies
+           WHERE organization_id = $1 AND lower(name) = lower(btrim($2))
+             AND id IS DISTINCT FROM $3::uuid`,
+          [input.organizationId, input.name, input.id ?? null]
+        )
+        if (duplicate.rowCount) {
+          throw new Error("A Bill To company with this name already exists.")
+        }
+        if (input.isDefault) {
+          await client.query(
+            `UPDATE store.bill_to_companies SET is_default = false, updated_at = now()
+             WHERE organization_id = $1 AND is_default AND id IS DISTINCT FROM $2::uuid`,
+            [input.organizationId, input.id ?? null]
+          )
+        }
+        const values = [
+          input.organizationId,
+          requiredText(input.name, "Company name"),
+          input.address?.trim() || null,
+          input.gstNumber?.trim() || null,
+          input.isDefault,
+          input.actorUserId ?? null,
+        ]
+        const result = input.id
+          ? await client.query<{ id: string }>(
+              `UPDATE store.bill_to_companies
+               SET name = $2, address = $3, gst_number = $4, is_default = $5,
+                 updated_by_user_id = $6, updated_at = now()
+               WHERE organization_id = $1 AND id = $7
+               RETURNING id`,
+              [...values, input.id]
+            )
+          : await client.query<{ id: string }>(
+              `INSERT INTO store.bill_to_companies (
+                 organization_id, name, address, gst_number, is_default,
+                 created_by_user_id, updated_by_user_id
+               ) VALUES ($1, $2, $3, $4, $5, $6, $6)
+               RETURNING id`,
+              values
+            )
+        if (!result.rows[0]) throw new Error("Bill To company was not found.")
+        return result.rows[0]
+      })
+    },
+
     async createRepairPurchaseOrder(input: {
       accountableStoreId: string
       actorUserId?: string | null
@@ -3545,6 +3627,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
 
     async createPurchaseOrdersFromSelection(input: {
       actorUserId?: string | null
+      billToCompanyId?: string | null
       issuanceId: string
       items: Array<{
         itemTypeId: string
@@ -3575,7 +3658,17 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           })
         }
         const orderDate = input.orderDate?.trim() || null
+        const billToCompanyId = input.billToCompanyId?.trim() || null
+        if (billToCompanyId) {
+          const billTo = await client.query(
+            `SELECT 1 FROM store.bill_to_companies
+             WHERE id = $1 AND organization_id = $2 AND active`,
+            [billToCompanyId, input.organizationId]
+          )
+          if (!billTo.rowCount) throw new Error("Choose a valid Bill To company.")
+        }
         const fingerprint = issuanceFingerprint({
+          billToCompanyId,
           items: [...selections]
             .map(([itemTypeId, selection]) => ({ itemTypeId, ...selection }))
             .sort((left, right) =>
@@ -3704,10 +3797,10 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
               INSERT INTO store.purchase_orders (
                 organization_id, order_number, supplier_id, order_date,
                 remark, issuance_id, issuance_fingerprint, issuance_state,
-                created_by_user_id, updated_by_user_id
+                created_by_user_id, updated_by_user_id, bill_to_company_id
               ) VALUES ($1, $2, $3,
                 COALESCE(NULLIF($4, '')::date, current_date),
-                $5, $6::uuid, $7, 'pending', $8, $8)
+                $5, $6::uuid, $7, 'pending', $8, $8, $9::uuid)
               RETURNING id
             `,
             [
@@ -3719,6 +3812,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
               issuanceId,
               fingerprint,
               input.actorUserId ?? null,
+              billToCompanyId,
             ]
           )
           for (const line of supplierLines) {
