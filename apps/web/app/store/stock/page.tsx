@@ -145,6 +145,12 @@ export default async function StoreStockPage({
     row.actionItem || (!showItemCatalog && row.physicalUnit?.isMainAccountable &&
       row.physicalUnit.status !== "SCRAPPED" && row.physicalUnit.status !== "LOST")
   )
+  // Make Order from a Store Request opens with only that Asset Code.
+  const focusedOrderItem = mode === "order" &&
+    stockRows.some((row) => row.actionItem && row.id === orderItemId)
+  const tableRows = focusedOrderItem
+    ? stockRows.filter((row) => row.id === orderItemId)
+    : stockRows
   const today = istDateValue()
   const actionFormId = "stock-row-action"
   const columnCount = mode === "view" || mode === "adjust"
@@ -333,11 +339,25 @@ export default async function StoreStockPage({
             </form>
           ) : null}
 
+          {focusedOrderItem ? (
+            <p className="text-sm text-muted-foreground">
+              Showing only the item for {requestNumber || "this request"}.{" "}
+              <Link
+                className="font-medium text-foreground underline"
+                href="/store/stock?mode=order"
+              >
+                Show all items
+              </Link>
+            </p>
+          ) : null}
+
           <OperationalTable
             fitViewport
             containerClassName="[--table-viewport-bottom:6rem]"
             id="main-store-stock"
-            filterStorageKey="store-stock-register-unit-ids"
+            filterStorageKey={focusedOrderItem
+              ? "store-stock-register-request-order"
+              : "store-stock-register-unit-ids"}
             filteredSelection={
               mode === "view" || mode === "adjust"
                 ? undefined
@@ -378,7 +398,7 @@ export default async function StoreStockPage({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {stockRows.map((item) => {
+              {tableRows.map((item) => {
                 const supplierOptions = item.actionItem
                   ? data.supplierPrices
                       .filter(
@@ -602,7 +622,7 @@ export default async function StoreStockPage({
                   </TableRow>
                 )
               })}
-              {!stockRows.length ? (
+              {!tableRows.length ? (
                 <TableRow>
                   <TableCell
                     className="h-24 text-center text-muted-foreground"
