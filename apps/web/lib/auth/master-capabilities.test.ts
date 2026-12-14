@@ -168,6 +168,7 @@ describe("independent master permissions", () => {
       ],
       supplierPrices: [],
       vendors: [],
+      billToCompanies: [],
     }
     expect(selectedStoreMasterData(data, "CATEGORY", true).suppliers).toEqual(
       []
@@ -203,7 +204,7 @@ describe("independent master permissions", () => {
     expect(selectedStoreMasterData(data, "SUPPLIER_PRICE", false).items).toEqual([])
   })
   it("keeps setup checklist grants separate for each unit", () => {
-    expect(scopedMasters).toHaveLength(79)
+    expect(scopedMasters).toHaveLength(80)
     expect(
       scopedMasters
         .filter(({ master }) => master === "setup_checklist_master")

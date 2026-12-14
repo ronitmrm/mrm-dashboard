@@ -19,6 +19,11 @@ export function storeIssuedPurchaseOrderPdf(
     purchaseOrderId: string
   }) => {
     const bytes = Buffer.from(await buildStorePurchaseOrderPdf({
+      billTo: {
+        address: input.document.order.billToAddress,
+        gstNumber: input.document.order.billToGstNumber,
+        name: input.document.order.billToName,
+      },
       lines: input.document.lines,
       orderDate: input.document.order.orderDate,
       orderNumber: input.document.order.orderNumber,

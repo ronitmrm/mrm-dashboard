@@ -207,6 +207,7 @@ const masterButtonLabels: Readonly<
   SUPPLIER: { save: "Save Supplier" },
   SUPPLIER_PRICE: { save: "Save Supplier Price" },
   VENDOR: { save: "Save Vendor" },
+  BILL_TO: { save: "Save Bill To Company" },
   department: { save: "Save Master / Upload CSV", rename: "Edit / Save Changes" },
   designation: { save: "Save Master / Upload CSV", rename: "Edit / Save Changes" },
   job_templates: { save: "Save Template / Upload CSV" },

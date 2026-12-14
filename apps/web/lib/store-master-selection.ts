@@ -8,6 +8,7 @@ export const storeMasterOptions = [
   ["SUPPLIER", "Supplier"],
   ["SUPPLIER_PRICE", "Supplier Price"],
   ["VENDOR", "Vendor"],
+  ["BILL_TO", "Bill To Company"],
 ] as const
 
 export type StoreMasterKey = (typeof storeMasterOptions)[number][0]
@@ -33,6 +34,7 @@ const codeLessStoreMasters = new Set<StoreMasterKey>([
   "SUBCATEGORY",
   "ASSET_NAME",
   "MAKE_MODEL",
+  "BILL_TO",
 ])
 
 export function parseStoreMasterKey(value: unknown): StoreMasterKey | null {
