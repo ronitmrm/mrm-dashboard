@@ -106,12 +106,10 @@ export default async function NewStoreRequestPage({
   )
   const initialStoreCode = requestableStores.some((store) => store.code === params.storeCode)
     ? params.storeCode! : ""
-  const initialKind = params.fulfillmentKind === "STORE_TRANSFER" && requestableStores.length
+  const initialKind = requestableStores.length &&
+    (params.fulfillmentKind === "STORE_TRANSFER" || !requestPolicy.departmentOptions.length)
     ? "STORE_TRANSFER" as const
-    : !requestPolicy.departmentOptions.length && requestableStores.length
-      ? "STORE_TRANSFER" as const
-      : params.fulfillmentKind === "PERSON_USE"
-      ? "PERSON_USE" as const : "DEPARTMENT_USE" as const
+    : "PERSON_USE" as const
 
   return (
     <div className="flex flex-col gap-6">

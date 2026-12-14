@@ -8,7 +8,8 @@ import {
   NativeSelectOption,
 } from "@workspace/ui/components/native-select"
 
-export type RequestKind = "DEPARTMENT_USE" | "PERSON_USE" | "STORE_TRANSFER"
+/** Department use is no longer offered: every item has one named holder or one receiving Store. */
+export type RequestKind = "PERSON_USE" | "STORE_TRANSFER"
 
 const RequestKindContext = createContext<{
   kind: RequestKind
@@ -57,7 +58,6 @@ export function StoreRequestPurposeFields({
           onValueChange={(value) => setKind(value as RequestKind)}
           value={kind}
         >
-          {canUse ? <NativeSelectOption value="DEPARTMENT_USE">Use by my Department</NativeSelectOption> : null}
           {canUse ? <NativeSelectOption value="PERSON_USE">My own use</NativeSelectOption> : null}
           {stores.length ? (
             <NativeSelectOption value="STORE_TRANSFER">
@@ -87,9 +87,7 @@ export function StoreRequestPurposeFields({
       <p className="text-xs text-muted-foreground md:col-span-2">
         {kind === "STORE_TRANSFER"
           ? "For Non Consumables, enter a quantity. Main Store reviews the FIFO Unit IDs before transferring responsibility."
-          : kind === "PERSON_USE"
-            ? "The item will be issued to you; Main Store keeps responsibility for returnable equipment."
-            : "The item will be issued to your Department; Main Store keeps responsibility for returnable equipment."}
+          : "The item will be issued to you; Main Store keeps responsibility for returnable equipment."}
       </p>
     </>
   )
