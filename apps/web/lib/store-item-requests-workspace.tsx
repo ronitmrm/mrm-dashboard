@@ -67,10 +67,10 @@ export async function renderStoreItemRequests({ basePath, saved, storeCode }: {
           <TableBody>
             {requests.map((request) => <TableRow key={request.id}>
               <TableCell>{formatIstDateTime(request.createdAt)}</TableCell>
-              <TableCell className="font-medium">{request.typeCode}</TableCell>
+              <TableCell className="font-medium">{request.typeCode ?? "New item"}</TableCell>
               <TableCell>{request.assetName}</TableCell>
-              <TableCell>{request.makeModel}</TableCell>
-              <TableCell>{request.quantity} {request.unit}</TableCell>
+              <TableCell>{request.makeModel ?? "—"}</TableCell>
+              <TableCell>{request.quantity} {request.unit ?? ""}</TableCell>
               <TableCell>{request.note || "—"}</TableCell>
               <TableCell>{request.requestedBy}</TableCell>
               <TableCell><StatusBadge tone={statusView[request.status].tone}

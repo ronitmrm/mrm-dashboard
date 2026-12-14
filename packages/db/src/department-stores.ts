@@ -2301,20 +2301,22 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
     /** Store request list: a plain register, not linked to Main Store requests. */
     async listItemRequests(input: { organizationId: string; storeCode: string }) {
       const result = await pool.query<{
+        /** Catalogue name, or the typed text for an item not in the catalogue. */
         assetName: string
         createdAt: string
         id: string
-        makeModel: string
+        makeModel: string | null
         note: string | null
         quantity: string
         requestedBy: string
         status: "PENDING" | "ORDERED" | "CANCELLED"
         statusChangedAt: string | null
         statusChangedBy: string | null
-        typeCode: string
-        unit: string
+        typeCode: string | null
+        unit: string | null
       }>(
-        `SELECT request.id, item.type_code AS "typeCode", item.asset_name AS "assetName",
+        `SELECT request.id, item.type_code AS "typeCode",
+          COALESCE(item.asset_name, request.item_text) AS "assetName",
           make_model.name AS "makeModel", item.unit,
           trim_scale(request.quantity)::text AS quantity, request.note, request.status,
           request.requested_by AS "requestedBy", request.created_at::text AS "createdAt",
@@ -2323,8 +2325,8 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
          FROM store.store_item_requests request
          JOIN store.accountable_stores accountable
            ON accountable.id = request.accountable_store_id
-         JOIN store.item_types item ON item.id = request.item_type_id
-         JOIN store.make_models make_model ON make_model.id = item.make_model_id
+         LEFT JOIN store.item_types item ON item.id = request.item_type_id
+         LEFT JOIN store.make_models make_model ON make_model.id = item.make_model_id
          WHERE request.organization_id = $1 AND lower(accountable.code) = lower($2)
          ORDER BY (request.status = 'PENDING') DESC, request.created_at DESC
          LIMIT 500`,
@@ -2354,7 +2356,8 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
 
     async createItemRequest(input: {
       actorUserId: string
-      itemTypeId: string
+      /** A catalogue item, or typed text for an item not in the catalogue. */
+      item: { itemTypeId: string } | { itemText: string }
       note: string | null
       organizationId: string
       quantity: number
@@ -2365,17 +2368,23 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
       try {
         const store = await findStore(client, input.organizationId, input.storeCode)
         if (store.kind === "MAIN") throw new Error("Request Main Store items from Request Item.")
-        const result = await client.query<{ id: string }>(
-          `INSERT INTO store.store_item_requests (organization_id, accountable_store_id,
-            item_type_id, quantity, note, requested_by, created_by_user_id, updated_by_user_id)
-           SELECT $1, $2, item.id, $4, $5, $6, $7, $7
-           FROM store.item_types item
-           WHERE item.organization_id = $1 AND item.id = $3 AND item.active
-           RETURNING id`,
-          [input.organizationId, store.id, requiredText(input.itemTypeId, "Item"),
-            positiveQuantity(input.quantity), input.note?.trim() || null,
-            requiredText(input.requestedBy, "Requested by"), input.actorUserId]
-        )
+        const values = [input.organizationId, store.id, positiveQuantity(input.quantity),
+          input.note?.trim() || null, requiredText(input.requestedBy, "Requested by"),
+          input.actorUserId]
+        const columns = `organization_id, accountable_store_id, quantity, note, requested_by,
+          created_by_user_id, updated_by_user_id`
+        const result = "itemText" in input.item
+          ? await client.query<{ id: string }>(
+            `INSERT INTO store.store_item_requests (${columns}, item_text)
+             VALUES ($1, $2, $3, $4, $5, $6, $6, $7) RETURNING id`,
+            [...values, requiredText(input.item.itemText, "Item name")])
+          : await client.query<{ id: string }>(
+            `INSERT INTO store.store_item_requests (${columns}, item_type_id)
+             SELECT $1, $2, $3, $4, $5, $6, $6, item.id
+             FROM store.item_types item
+             WHERE item.organization_id = $1 AND item.id = $7 AND item.active
+             RETURNING id`,
+            [...values, requiredText(input.item.itemTypeId, "Item")])
         if (!result.rows[0]) throw new Error("Item was not found.")
         return { id: result.rows[0].id }
       } finally {
