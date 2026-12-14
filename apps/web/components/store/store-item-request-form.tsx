@@ -1,0 +1,47 @@
+"use client"
+
+import { useActionState } from "react"
+import { Button } from "@workspace/ui/components/button"
+import { Field, FieldLabel } from "@workspace/ui/components/field"
+import { Input } from "@workspace/ui/components/input"
+import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
+
+import { createStoreItemRequestAction } from "@/app/department-store/actions"
+import { FormGrid, FormSection } from "@/components/ui/golden-patterns"
+
+export function StoreItemRequestForm({ items, storeCode, storeName }: {
+  items: Array<{ assetName: string; id: string; makeModel: string; typeCode: string; unit: string }>
+  storeCode: string
+  storeName: string
+}) {
+  const [state, dispatch, pending] = useActionState(createStoreItemRequestAction, { error: null })
+  return <FormSection title="Raise Store Request"
+    description={`Ask ${storeName} for an item it does not have. The store person orders it from Main Store.`}>
+    <form action={dispatch} className="grid gap-4">
+      <input type="hidden" name="store_code" value={storeCode} />
+      <FormGrid className="xl:grid-cols-3">
+        <Field>
+          <FieldLabel htmlFor="item_type_id">Item</FieldLabel>
+          <NativeSelect className="w-full" id="item_type_id" name="item_type_id" required defaultValue="">
+            <NativeSelectOption value="">Select Asset Code</NativeSelectOption>
+            {items.map((item) => <NativeSelectOption key={item.id} value={item.id}>
+              {item.typeCode} · {item.assetName} · {item.makeModel} ({item.unit})
+            </NativeSelectOption>)}
+          </NativeSelect>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="quantity">Quantity</FieldLabel>
+          <Input id="quantity" name="quantity" min="0.001" step="0.001" type="number" required />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="note">Note</FieldLabel>
+          <Input id="note" name="note" />
+        </Field>
+      </FormGrid>
+      {state.error ? <p role="alert" className="text-sm text-destructive">{state.error}</p> : null}
+      <Button className="w-fit" disabled={pending} type="submit">
+        {pending ? "Saving…" : "Raise Request"}
+      </Button>
+    </form>
+  </FormSection>
+}

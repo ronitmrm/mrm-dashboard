@@ -3,10 +3,10 @@ import { productionFloors, type ProductionFloorCode } from "@workspace/db/produc
 import { productionStoreNavigation } from "../unified-navigation"
 import type { PageAccessDefinition } from "./page-access-types"
 
-export function departmentStoreCapability(
-  floor: ProductionFloorCode,
-  access: "read" | "write" | "request"
-) {
+/** `request` asks Main Store for stock; `raise_request` adds to this store's own request list. */
+export type StoreAccess = "read" | "write" | "request" | "record_use" | "raise_request"
+
+export function departmentStoreCapability(floor: ProductionFloorCode, access: StoreAccess) {
   return `operations.floors.${floor}.store.${access}`
 }
 
@@ -14,8 +14,9 @@ export function departmentStoreHref(floor: ProductionFloorCode) {
   return `/production-store/${floor}`
 }
 
-export function accountableStorePermission(storeCode: string, access: "read" | "write" | "request") {
+export function accountableStorePermission(storeCode: string, access: StoreAccess) {
   if (storeCode === "MAIN") {
+    if (access === "record_use" || access === "raise_request") throw new Error("Main Store has no request list.")
     return access === "read" ? "store.stock.read"
       : access === "request" ? "store.requests.submit" : "store.asset_movement.write"
   }
@@ -34,7 +35,7 @@ export function accountableStoreHref(storeCode: string) {
 }
 
 export const departmentStoreWriteButtons =
-  "Transfer consumable stock / Set storage location / Transfer Unit ID responsibility / Record use / Record Unit ID loss / Make Repair PO / Upload Locations CSV"
+  "Transfer consumable stock / Set storage location / Transfer Unit ID responsibility / Record use / Record Unit ID loss / Make Repair PO / Upload Locations CSV / Mark request Ordered or Cancelled"
 
 export const departmentStorePageAccess = productionFloors.map((floor) => ({
   href: departmentStoreHref(floor.code),

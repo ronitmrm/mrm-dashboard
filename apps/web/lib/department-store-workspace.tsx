@@ -3,6 +3,7 @@ import { createDepartmentStoreRepository, createStoreRepository } from "@workspa
 import { DepartmentStoreRegister, type DepartmentStoreSelectMode } from "@/components/store/department-store-register"
 import type { DepartmentStoreAction } from "@/components/store/department-store-forms"
 import { readAuthEnvironment } from "@/lib/auth/auth"
+import { accountableStorePermission } from "@/lib/auth/department-store-capabilities"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
 import { listGrantedStoreActions } from "@/lib/auth/store-action-access"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
@@ -37,10 +38,12 @@ export async function renderDepartmentStoreWorkspace(input: {
   writeCapability: string
 }) {
   const session = await requireCapability(input.readCapability, input.basePath)
+  const recordUseCapability = accountableStorePermission(input.storeCode, "record_use")
   const granted = new Set(await listGrantedCapabilities(session.user.id, [
-    input.writeCapability,
+    input.writeCapability, recordUseCapability,
   ]))
   const canWrite = granted.has(input.writeCapability)
+  const canRecordUse = canWrite || granted.has(recordUseCapability)
   const canRepair = input.storeCode === "MAIN"
     ? (await listGrantedStoreActions(session.user.id)).has("store.asset_repair.write")
     : canWrite
@@ -90,6 +93,7 @@ export async function renderDepartmentStoreWorkspace(input: {
       action={input.action}
       basePath={input.basePath}
       canWrite={canWrite}
+      canRecordUse={canRecordUse}
       canRepair={canRepair}
       saved={input.saved ?? false}
       selectedItemIds={input.selectedItemIds}

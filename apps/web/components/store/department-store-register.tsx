@@ -19,12 +19,14 @@ type DepartmentAllocations = Awaited<ReturnType<ReturnType<typeof createDepartme
 type RepairOrders = Awaited<ReturnType<ReturnType<typeof createStoreRepository>["listPurchaseOrders"]>>
 export type DepartmentStoreSelectMode = "use" | "repair" | "calibration" | "vendor"
 
-export function DepartmentStoreRegister({ action, basePath, canRepair, canWrite,
+export function DepartmentStoreRegister({ action, basePath, canRecordUse, canRepair, canWrite,
   departmentAllocations, departments, machines, operatorId, repairOrders, saved, selectedItemIds,
   selectMode: requestedSelectMode, today, vendors, view, workspace,
 }: {
   action?: DepartmentStoreAction
   basePath: string
+  /** Record use only (or full write). */
+  canRecordUse: boolean
   canRepair: boolean
   canWrite: boolean
   departmentAllocations: DepartmentAllocations
@@ -41,7 +43,10 @@ export function DepartmentStoreRegister({ action, basePath, canRepair, canWrite,
   workspace: Workspace
 }) {
   const { store, stores, consumables, assets, gaugeSets, movements } = workspace
-  const selectMode = canWrite ? requestedSelectMode : undefined
+  const selectMode = canWrite || (canRecordUse && requestedSelectMode === "use")
+    ? requestedSelectMode : undefined
+  const isUseAction = action === "consume" || action === "consume-single"
+  const formAction = canWrite || (canRecordUse && isUseAction) ? action : undefined
   const isQuality = store.kind === "QUALITY"
   const availableConsumables = consumables.filter((item) => Number(item.availableQuantity) > 0)
   const accountableAssets = assets.filter((asset) =>
@@ -83,7 +88,7 @@ export function DepartmentStoreRegister({ action, basePath, canRepair, canWrite,
         ]}
         scope={`Stock accountable to ${store.name} · before table filters`}
       />
-      {canWrite && action ? <DepartmentStoreForms action={action} assets={accountableAssets}
+      {formAction ? <DepartmentStoreForms action={formAction} assets={accountableAssets}
         storageAssets={[
           ...accountableAssets.filter((asset) => asset.storageAssignable && !asset.inGaugeSet),
           ...otherStoreAllocations.filter((asset) => !asset.inGaugeSet),
@@ -101,28 +106,32 @@ export function DepartmentStoreRegister({ action, basePath, canRepair, canWrite,
                 Set a storage location for units assigned here. Their Responsible Store controls movements and return.
               </CardDescription> : null}
             </div>
-            {canWrite ? <div className="flex flex-wrap justify-end gap-2">
-              <StoreActionMenu label="Transfer" size="default" items={[
-                { href: `${basePath}?action=quantity`, label: "Consumable stock" },
-                { href: `${basePath}?action=accountability`, label: "Unit ID responsibility" },
-              ]} />
-              <Button asChild variant="outline"><Link href={`${basePath}?action=physical`}>Set storage location</Link></Button>
+            {canRecordUse ? <div className="flex flex-wrap justify-end gap-2">
+              {canWrite ? <>
+                <StoreActionMenu label="Transfer" size="default" items={[
+                  { href: `${basePath}?action=quantity`, label: "Consumable stock" },
+                  { href: `${basePath}?action=accountability`, label: "Unit ID responsibility" },
+                ]} />
+                <Button asChild variant="outline"><Link href={`${basePath}?action=physical`}>Set storage location</Link></Button>
+              </> : null}
               {consumables.length ? <StoreActionMenu active={selectMode === "use"} label="Record use" size="default" items={[
                 { href: `${basePath}?action=consume-single`, label: "One item" },
                 { href: `${basePath}?select=use`, label: "Several items (tick them in the list)" },
               ]} /> : null}
-              <Button asChild variant="outline"><Link href={`${basePath}?action=adjust`}>Record Unit ID loss</Link></Button>
-              {isQuality ? ([
-                ["gauge-create", "Combine gauges"], ["gauge-move", "Move gauge set"],
-                ["gauge-replace", "Replace gauge"], ["gauge-disband", "Disband set"],
-              ] as const).map(([key, label]) => <Button asChild key={key} variant="outline">
-                <Link href={`${basePath}?action=${key}`}>{label}</Link>
-              </Button>) : null}
-              {accountableAssets.length ? <StoreActionMenu active={selectMode === "vendor"} label="Vendor" size="default" items={[
-                { href: `${basePath}?select=vendor`, label: "Send to Vendor" },
-                { href: `/department-store/vendor?store=${encodeURIComponent(store.code)}&direction=return`, label: "Receive from Vendor" },
-              ]} /> : null}
-              {action ? <Button asChild variant="ghost"><Link href={basePath}>Close form</Link></Button> : null}
+              {canWrite ? <>
+                <Button asChild variant="outline"><Link href={`${basePath}?action=adjust`}>Record Unit ID loss</Link></Button>
+                {isQuality ? ([
+                  ["gauge-create", "Combine gauges"], ["gauge-move", "Move gauge set"],
+                  ["gauge-replace", "Replace gauge"], ["gauge-disband", "Disband set"],
+                ] as const).map(([key, label]) => <Button asChild key={key} variant="outline">
+                  <Link href={`${basePath}?action=${key}`}>{label}</Link>
+                </Button>) : null}
+                {accountableAssets.length ? <StoreActionMenu active={selectMode === "vendor"} label="Vendor" size="default" items={[
+                  { href: `${basePath}?select=vendor`, label: "Send to Vendor" },
+                  { href: `/department-store/vendor?store=${encodeURIComponent(store.code)}&direction=return`, label: "Receive from Vendor" },
+                ]} /> : null}
+              </> : null}
+              {formAction ? <Button asChild variant="ghost"><Link href={basePath}>Close form</Link></Button> : null}
               {canRepair && accountableAssets.length ? <>
                 <Button asChild variant={selectMode === "repair" ? "default" : "outline"}>
                   <Link href={`${basePath}?select=repair`}>Make Repair PO</Link>

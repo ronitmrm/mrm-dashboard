@@ -146,6 +146,7 @@ export const qualityControlNavigation = [
   { href: "/quality-control/store", icon: Boxes, label: "Quality Store" },
   { href: "/quality-control/store/movement", icon: ArrowRightLeft, label: "Store Movement" },
   { href: "/quality-control/store/repairs", icon: Wrench, label: "Store Repairs" },
+  { href: "/quality-control/store/requests", icon: ClipboardList, label: "Store Requests" },
 ] as const
 
 /** Menu items under each production unit's store, relative to its store href. */
@@ -153,6 +154,7 @@ export const productionStoreNavigation = [
   { path: "", icon: Boxes, label: "Store Stock" },
   { path: "/movement", icon: ArrowRightLeft, label: "Store Movement" },
   { path: "/repairs", icon: Wrench, label: "Store Repairs" },
+  { path: "/requests", icon: ClipboardList, label: "Store Requests" },
 ] as const
 
 export function dashboardTabHref(

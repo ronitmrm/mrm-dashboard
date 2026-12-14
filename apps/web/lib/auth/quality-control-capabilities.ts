@@ -30,7 +30,7 @@ export const qualityControlPageAccess = [
     id: "quality.store",
     label: "Quality Store",
     module: "Quality Control",
-    screens: ["Quality Store", "Store Movement", "Store Repairs"],
+    screens: ["Quality Store", "Store Movement", "Store Repairs", "Store Requests"],
     submodule: "Quality Store",
     navigation: true,
     readPermissionKey: "quality.store.read",
