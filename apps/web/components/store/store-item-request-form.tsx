@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState } from "react"
+import { useActionState, useState } from "react"
 import { Button } from "@workspace/ui/components/button"
 import { Field, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
@@ -15,6 +15,9 @@ export function StoreItemRequestForm({ items, storeCode, storeName }: {
   storeName: string
 }) {
   const [state, dispatch, pending] = useActionState(createStoreItemRequestAction, { error: null })
+  const [itemId, setItemId] = useState("")
+  // Same value createStoreItemRequestAction reads as "not in the list".
+  const isNewItem = itemId === "new"
   return <FormSection title="Raise Store Request"
     description={`Ask ${storeName} for an item it does not have. The store person orders it from Main Store.`}>
     <form action={dispatch} className="grid gap-4">
@@ -22,13 +25,19 @@ export function StoreItemRequestForm({ items, storeCode, storeName }: {
       <FormGrid className="xl:grid-cols-3">
         <Field>
           <FieldLabel htmlFor="item_type_id">Item</FieldLabel>
-          <NativeSelect className="w-full" id="item_type_id" name="item_type_id" required defaultValue="">
+          <NativeSelect className="w-full" id="item_type_id" name="item_type_id" required
+            value={itemId} onValueChange={setItemId}>
             <NativeSelectOption value="">Select Asset Code</NativeSelectOption>
+            <NativeSelectOption value="new">Not in the list – type a new item</NativeSelectOption>
             {items.map((item) => <NativeSelectOption key={item.id} value={item.id}>
               {item.typeCode} · {item.assetName} · {item.makeModel} ({item.unit})
             </NativeSelectOption>)}
           </NativeSelect>
         </Field>
+        {isNewItem ? <Field>
+          <FieldLabel htmlFor="item_text">New item name</FieldLabel>
+          <Input id="item_text" name="item_text" placeholder="Name, size, make" required />
+        </Field> : null}
         <Field>
           <FieldLabel htmlFor="quantity">Quantity</FieldLabel>
           <Input id="quantity" name="quantity" min="0.001" step="0.001" type="number" required />

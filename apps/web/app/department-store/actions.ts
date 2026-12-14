@@ -411,6 +411,9 @@ export async function completeDepartmentRepairOrderAction(
   }, "store.asset_repair.write", "/store/orders")
 }
 
+/** Item choice meaning "not in the list": the request carries typed text instead. */
+const newStoreRequestItem = "new"
+
 function storeRequestsPath(storeCode: string) {
   return `${accountableStoreHref(storeCode)}/requests`
 }
@@ -426,7 +429,9 @@ export async function createStoreItemRequestAction(
   try {
     await repository.createItemRequest({
       actorUserId: session.user.id,
-      itemTypeId: required(formData, "item_type_id"),
+      item: required(formData, "item_type_id") === newStoreRequestItem
+        ? { itemText: required(formData, "item_text") }
+        : { itemTypeId: required(formData, "item_type_id") },
       note: optional(formData, "note"),
       organizationId: await mrmplOrganizationId(),
       quantity: quantity(formData),
