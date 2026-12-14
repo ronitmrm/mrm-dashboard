@@ -1061,7 +1061,7 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
              item.asset_name, make_model.name,
              trim_scale(operation.quantity)::text,
              source.name, destination.name, operation.operation_type,
-             movement.moved_by, operation.remark
+             COALESCE(mover.name, movement.moved_by), operation.remark
            FROM store.department_stock_operations operation
            JOIN store.item_types item ON item.id = operation.item_type_id
            JOIN store.make_models make_model ON make_model.id = item.make_model_id
@@ -1074,6 +1074,8 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
              WHERE department_stock_operation_id = operation.id
              ORDER BY moved_at LIMIT 1
            ) movement ON true
+           -- Uses recorded before 2026-12-14 saved the user id, not a name.
+           LEFT JOIN identity.users mover ON mover.id::text = movement.moved_by
            WHERE operation.organization_id = $1
              AND (operation.source_store_id = $2
                OR operation.destination_store_id = $2)

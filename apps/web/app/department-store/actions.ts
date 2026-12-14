@@ -8,6 +8,7 @@ import { redirect } from "next/navigation"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { accountableStoreHref, accountableStorePermission, departmentStoreHref, type StoreAccess } from "@/lib/auth/department-store-capabilities"
 import { listGrantedCapabilities, requireAuthenticatedSession } from "@/lib/auth/require-capability"
+import { signedInPerformerLabel } from "@/lib/auth/signed-in-machinist"
 import { requireStoreAction } from "@/lib/auth/store-action-access"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
 import { isPastOrTodayIstDate } from "@/lib/date-time"
@@ -124,7 +125,7 @@ export async function consumeDepartmentQuantityAction(
   _state: DepartmentStoreActionState,
   formData: FormData
 ) {
-  return withStoreWrite(formData, (repository, context) => {
+  return withStoreWrite(formData, async (repository, context) => {
     if (context.storeCode === "MAIN") throw new Error("Consumption must be recorded by the receiving Store.")
     const consumedOn = required(formData, "consumed_on")
     if (!isPastOrTodayIstDate(consumedOn)) {
@@ -139,7 +140,12 @@ export async function consumeDepartmentQuantityAction(
         quantity: Number(required(formData, `quantity_${itemTypeId}`)),
       })),
       consumedOn,
-      movedBy: context.actorUserId,
+      movedBy: await signedInPerformerLabel({
+        connectionString: readAuthEnvironment().connectionString,
+        organizationId: context.organizationId,
+        userId: context.actorUserId,
+        userName: context.movedBy,
+      }),
       remark: optional(formData, "remark"),
     })
   }, "store.asset_movement.write", "/store/movement", false, true, ["record_use"])

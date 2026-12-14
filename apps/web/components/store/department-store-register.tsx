@@ -20,7 +20,7 @@ type RepairOrders = Awaited<ReturnType<ReturnType<typeof createStoreRepository>[
 export type DepartmentStoreSelectMode = "use" | "repair" | "calibration" | "vendor"
 
 export function DepartmentStoreRegister({ action, basePath, canRecordUse, canRepair, canWrite,
-  departmentAllocations, departments, machines, operatorId, repairOrders, saved, selectedItemIds,
+  departmentAllocations, departments, machines, operatorName, repairOrders, saved, selectedItemIds,
   selectMode: requestedSelectMode, today, vendors, view, workspace,
 }: {
   action?: DepartmentStoreAction
@@ -32,7 +32,7 @@ export function DepartmentStoreRegister({ action, basePath, canRecordUse, canRep
   departmentAllocations: DepartmentAllocations
   departments: Array<{ code: string; id: string; name: string }>
   machines: Array<{ id: string; machineNumber: string; name: string | null }>
-  operatorId: string
+  operatorName: string
   repairOrders: RepairOrders
   saved: boolean
   selectedItemIds?: string[]
@@ -95,7 +95,7 @@ export function DepartmentStoreRegister({ action, basePath, canRecordUse, canRep
         ]}
         consumables={consumables} departments={departments} gaugeSets={gaugeSets}
         storageLocations={workspace.storageLocations}
-        machines={machines} operatorId={operatorId} selectedItemIds={selectedItemIds} store={store}
+        machines={machines} operatorName={operatorName} selectedItemIds={selectedItemIds} store={store}
         stores={stores} today={today} vendors={vendors} /> : null}
       <SectionCard>
         <CardHeader className="gap-3">
