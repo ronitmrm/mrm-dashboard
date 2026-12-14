@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { Gauge } from "lucide-react"
-import { createDepartmentStoreRepository, createStoreRepository } from "@workspace/db"
+import { createDepartmentStoreRepository, createStoreRenewalRepository, createStoreRepository } from "@workspace/db"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { CardContent, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
@@ -9,13 +9,15 @@ import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRo
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
 
 import { AssetServiceHistory } from "@/components/store/asset-service-history"
+import { RenewalPointsForm } from "@/components/store/renewal-points-form"
 import { RenewalRequestButton } from "@/components/store/renewal-request-button"
 import { PageHeader } from "@/components/ui/golden-patterns"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { accountableStoreHref, accountableStorePermission } from "@/lib/auth/department-store-capabilities"
-import { requireCapability } from "@/lib/auth/require-capability"
+import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
 import { formatIstDate, formatIstDateTime } from "@/lib/date-time"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
+import { renewalCapabilities } from "@/lib/store/renewal-access"
 
 export default async function DepartmentStoreAssetHistoryPage({ params, searchParams }: {
   params: Promise<{ unitId: string }>
@@ -35,6 +37,9 @@ export default async function DepartmentStoreAssetHistoryPage({ params, searchPa
   )
   const repository = createStoreRepository({ connectionString: readAuthEnvironment().connectionString })
   const departmentRepository = createDepartmentStoreRepository({ pool: getWebPostgresPool() })
+  const renewals = createStoreRenewalRepository({ pool: getWebPostgresPool() })
+  const canEditRenewalPoints = (await listGrantedCapabilities(session.user.id, [renewalCapabilities.inspect]))
+    .includes(renewalCapabilities.inspect)
   const data = await (async () => {
     const organizationId = await repository.organizationIdForCode("MRMPL")
     const accountability = await departmentRepository.getAssetAccountability(organizationId, unitId)
@@ -44,9 +49,17 @@ export default async function DepartmentStoreAssetHistoryPage({ params, searchPa
       departmentRepository.listAssetAccountabilityTransfers({ assetCode: unitId, organizationId }),
     ])
     const current = await departmentRepository.getAssetAccountability(organizationId, unitId)
-    return current?.accountableStoreCode === storeCode && workspace
-      ? { workspace, transfers, accountableStoreName: current.accountableStoreName }
-      : null
+    if (current?.accountableStoreCode !== storeCode || !workspace) return null
+    const [renewalPoints, renewalOptions] = await Promise.all([
+      renewals.listRenewalPoints(organizationId, workspace.asset.itemTypeId),
+      renewals.listRenewalPointOptions(organizationId),
+    ])
+    return {
+      workspace,
+      transfers,
+      accountableStoreName: current.accountableStoreName,
+      renewalPoints: { ...renewalOptions, points: renewalPoints },
+    }
   })().finally(() => repository.close())
   if (!data) notFound()
   const { asset, movements, schedules, calibrationVisits, maintenance } = data.workspace
@@ -108,7 +121,18 @@ export default async function DepartmentStoreAssetHistoryPage({ params, searchPa
       <TabsList>
         <TabsTrigger value="service">Service History</TabsTrigger>
         <TabsTrigger value="movement">Movement History</TabsTrigger>
+        <TabsTrigger value="renewal-points">Renewal Parameters</TabsTrigger>
       </TabsList>
+      <TabsContent value="renewal-points">
+        <RenewalPointsForm
+          {...data.renewalPoints}
+          canEdit={canEditRenewalPoints}
+          itemTypeId={asset.itemTypeId}
+          // Remount after a save so the rows show the saved list.
+          key={data.renewalPoints.points.map((point) => point.id).join("|")}
+          typeCode={asset.typeCode}
+        />
+      </TabsContent>
       <TabsContent value="service">
         <AssetServiceHistory records={maintenance} calibration={{ schedules, calibrationVisits }} />
       </TabsContent>

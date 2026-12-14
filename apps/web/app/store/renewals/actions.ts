@@ -265,6 +265,7 @@ export async function saveRenewalPointsAction(data: FormData) {
       points,
     })
     revalidatePath(`/store/assets/${encodeURIComponent(typeCode)}`)
+    revalidatePath("/department-store/assets/[unitId]", "page")
     return { message: `Saved ${result.saved} parameters.` }
   }, "Parameters were not saved.")
 }
