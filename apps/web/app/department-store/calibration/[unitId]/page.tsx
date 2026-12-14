@@ -35,6 +35,8 @@ import {
 import { listGrantedCapabilities, requireAuthenticatedSession, requireCapability } from "@/lib/auth/require-capability"
 import { listGrantedStoreActions } from "@/lib/auth/store-action-access"
 import { istDateValue } from "@/lib/date-time"
+import { BillToCompanyField } from "@/components/store/bill-to-company-field"
+
 import { addCalibrationOfferAction, issueCalibrationServiceOrderAction } from "./actions"
 
 export default async function AccountableStoreCalibrationPage({
@@ -68,9 +70,12 @@ export default async function AccountableStoreCalibrationPage({
     const organizationId = await repository.organizationIdForCode("MRMPL")
     const accountability = await departments.getAssetAccountability(organizationId, unitId)
     if (!accountability || accountability.accountableStoreCode !== storeCode) notFound()
-    const workspace = await repository.getAssetWorkspace({ assetCode: unitId, organizationId })
+    const [workspace, billToCompanies] = await Promise.all([
+      repository.getAssetWorkspace({ assetCode: unitId, organizationId }),
+      canWrite ? repository.listBillToCompanies(organizationId) : Promise.resolve([]),
+    ])
     if (!workspace) notFound()
-    return { accountability, workspace }
+    return { accountability, billToCompanies, workspace }
   })().finally(async () => {
     await departments.close()
     await repository.close()
@@ -189,6 +194,9 @@ export default async function AccountableStoreCalibrationPage({
                       ))}
                     </NativeSelect>
                   </Field>
+                  {!active.purchaseOrderId ? (
+                    <BillToCompanyField className="w-full" companies={data.billToCompanies} />
+                  ) : null}
                   <Field>
                     <FieldLabel htmlFor="calibration-order-date">PO date</FieldLabel>
                     <Input defaultValue={istDateValue()} id="calibration-order-date" name="order_date" required type="date" />

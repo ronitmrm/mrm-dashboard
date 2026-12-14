@@ -371,6 +371,7 @@ export async function createDepartmentRepairOrderAction(
       return await store.createRepairPurchaseOrdersFromSelection({
         accountableStoreId: accountableStore.id,
         actorUserId: context.actorUserId,
+        billToCompanyId: optional(formData, "bill_to_company_id"),
         issuanceId: required(formData, "issuance_id"),
         items: assetCodes.map((assetCode) => ({
           assetCode,

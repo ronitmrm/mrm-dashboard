@@ -488,6 +488,23 @@ export async function getStorePurchaseOrderWithClient(
   return { lines: lines.rows, order: order.rows[0] }
 }
 
+/** Blank means "print Mayank Raw Mint"; anything else must be an active Bill To company. */
+export async function validBillToCompanyId(
+  client: PoolClient,
+  organizationId: string,
+  billToCompanyId?: string | null
+) {
+  const id = billToCompanyId?.trim() || null
+  if (!id) return null
+  const result = await client.query(
+    `SELECT 1 FROM store.bill_to_companies
+     WHERE id = $1 AND organization_id = $2 AND active`,
+    [id, organizationId]
+  )
+  if (!result.rowCount) throw new Error("Choose a valid Bill To company.")
+  return id
+}
+
 export async function hasIssuedStorePurchaseOrderPdf(
   client: PoolClient,
   input: { organizationId: string; purchaseOrderId: string }
@@ -3102,6 +3119,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
     async createRepairPurchaseOrderFromSelection(input: {
       accountableStoreId: string
       actorUserId?: string | null
+      billToCompanyId?: string | null
       issuanceId: string
       items: Array<{
         assetCode: string
@@ -3128,6 +3146,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
     async createRepairPurchaseOrdersFromSelection(input: {
       accountableStoreId: string
       actorUserId?: string | null
+      billToCompanyId?: string | null
       issuanceId: string
       items: Array<{
         assetCode: string
@@ -3171,10 +3190,12 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       const supplierIds = [...new Set(items.map((item) => item.supplierId))]
         .sort()
       const issuanceId = requiredText(input.issuanceId, "Issuance ID")
+      const billToCompanyId = input.billToCompanyId?.trim() || null
       const fingerprint = issuanceFingerprint(
         supplierIds.length === 1
           ? {
               accountableStoreId: input.accountableStoreId,
+              ...(billToCompanyId ? { billToCompanyId } : {}),
               items: items.map((item) => ({
                 assetCode: item.assetCode,
                 ...(item.reassignmentDepartmentId
@@ -3190,6 +3211,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             }
           : {
               accountableStoreId: input.accountableStoreId,
+              ...(billToCompanyId ? { billToCompanyId } : {}),
               items,
               orderDate: input.orderDate?.trim() || null,
               orderType: "REPAIR",
@@ -3237,6 +3259,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           )
           if (suppliers.rows.length !== supplierIds.length)
             throw new Error("Select an active repair Supplier.")
+          await validBillToCompanyId(client, input.organizationId, billToCompanyId)
           const departmentIds = [...new Set(items
             .map((item) => item.reassignmentDepartmentId)
             .filter((id): id is string => Boolean(id)))]
@@ -3298,10 +3321,11 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
               `INSERT INTO store.purchase_orders (
                  organization_id, order_number, supplier_id, order_date,
                  order_type, origin_store_id, remark, issuance_id, issuance_fingerprint,
-                 issuance_state, created_by_user_id, updated_by_user_id
+                 issuance_state, created_by_user_id, updated_by_user_id,
+                 bill_to_company_id
                ) VALUES ($1, $2, $3,
                  COALESCE(NULLIF($4, '')::date, current_date),
-                 'REPAIR', $5, $6, $7::uuid, $8, 'pending', $9, $9)
+                 'REPAIR', $5, $6, $7::uuid, $8, 'pending', $9, $9, $10::uuid)
                RETURNING id`,
               [
                 input.organizationId,
@@ -3313,6 +3337,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
                 issuanceId,
                 fingerprint,
                 input.actorUserId ?? null,
+                billToCompanyId,
               ]
             )
             for (const item of items.filter(
@@ -3658,17 +3683,11 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           })
         }
         const orderDate = input.orderDate?.trim() || null
-        const billToCompanyId = input.billToCompanyId?.trim() || null
-        if (billToCompanyId) {
-          const billTo = await client.query(
-            `SELECT 1 FROM store.bill_to_companies
-             WHERE id = $1 AND organization_id = $2 AND active`,
-            [billToCompanyId, input.organizationId]
-          )
-          if (!billTo.rowCount) throw new Error("Choose a valid Bill To company.")
-        }
+        const billToCompanyId = await validBillToCompanyId(
+          client, input.organizationId, input.billToCompanyId
+        )
         const fingerprint = issuanceFingerprint({
-          billToCompanyId,
+          ...(billToCompanyId ? { billToCompanyId } : {}),
           items: [...selections]
             .map(([itemTypeId, selection]) => ({ itemTypeId, ...selection }))
             .sort((left, right) =>

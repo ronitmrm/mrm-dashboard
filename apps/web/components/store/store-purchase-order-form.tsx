@@ -3,11 +3,8 @@
 import { useState, type FormEvent } from "react"
 
 import { Button } from "@workspace/ui/components/button"
-import { Field, FieldLabel } from "@workspace/ui/components/field"
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@workspace/ui/components/native-select"
+
+import { BillToCompanyField, type BillToCompanyOption } from "./bill-to-company-field"
 
 export function StorePurchaseOrderForm({
   action,
@@ -18,7 +15,7 @@ export function StorePurchaseOrderForm({
   issuanceId,
 }: {
   action: (formData: FormData) => Promise<void>
-  billToCompanies: Array<{ id: string; isDefault: boolean; name: string }>
+  billToCompanies: BillToCompanyOption[]
   formId: string
   orderDate: string
   remark: string
@@ -78,22 +75,7 @@ export function StorePurchaseOrderForm({
       <input defaultValue={issuanceId} name="issuance_id" type="hidden" />
       <input defaultValue={orderDate} name="order_date" type="hidden" />
       <input defaultValue={remark} name="remark" type="hidden" />
-      {billToCompanies.length ? (
-        <Field className="w-full max-w-sm">
-          <FieldLabel htmlFor="po-bill-to">Bill To</FieldLabel>
-          <NativeSelect
-            defaultValue={billToCompanies.find((company) => company.isDefault)?.id ?? billToCompanies[0]!.id}
-            id="po-bill-to"
-            name="bill_to_company_id"
-          >
-            {billToCompanies.map((company) => (
-              <NativeSelectOption key={company.id} value={company.id}>
-                {company.name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
-      ) : null}
+      <BillToCompanyField companies={billToCompanies} />
       <Button className="w-fit" type="submit">
         Save Supplier Purchase Orders
       </Button>

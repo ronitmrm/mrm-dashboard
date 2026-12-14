@@ -7,11 +7,13 @@ import { Input } from "@workspace/ui/components/input"
 import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
 
 import { createDepartmentRepairOrderAction } from "@/app/department-store/actions"
+import { BillToCompanyField, type BillToCompanyOption } from "@/components/store/bill-to-company-field"
 import { FormGrid, FormSection } from "@/components/ui/golden-patterns"
 
 type Workspace = Awaited<ReturnType<ReturnType<typeof createDepartmentStoreRepository>["listStoreWorkspace"]>>
 
-export function DepartmentRepairOrderForm({ departments, issuanceId, selected, storeCode, suppliers }: {
+export function DepartmentRepairOrderForm({ billToCompanies, departments, issuanceId, selected, storeCode, suppliers }: {
+  billToCompanies: BillToCompanyOption[]
   departments: Array<{ id: string; code: string; name: string }>
   issuanceId: string
   selected: Workspace["assets"]
@@ -80,7 +82,8 @@ export function DepartmentRepairOrderForm({ departments, issuanceId, selected, s
           {!departments.length ? <p className="text-xs text-muted-foreground">No active Department available.</p> : null}
         </div> : null}
       </div>)}
-      <FormGrid className="xl:grid-cols-2">
+      <FormGrid className="xl:grid-cols-3">
+        <BillToCompanyField className="w-full" companies={billToCompanies} />
         <label className="grid gap-1.5 text-sm font-medium">
           <span>Order date</span><Input name="order_date" type="date" />
         </label>
