@@ -32,6 +32,7 @@ import {
 
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { BulkAllocationButton } from "@/components/store/bulk-allocation-button"
+import { BulkOrderButtons } from "@/components/store/bulk-order-buttons"
 import {
   StoreTransferReviewDialog,
   type StoreTransferReviewGroup,
@@ -46,7 +47,10 @@ import { requireCapability } from "@/lib/auth/require-capability"
 import { listGrantedStoreActions } from "@/lib/auth/store-action-access"
 import { formatIstDateTime } from "@/lib/date-time"
 import { createStoreIssueFormModel } from "@/lib/store-issue-form"
-import { storePurchaseOrderHref } from "@/lib/unified-navigation"
+import {
+  storeOrderLineValue,
+  storePurchaseOrderHref,
+} from "@/lib/unified-navigation"
 
 import {
   cancelStoreRequisitionAction,
@@ -57,6 +61,7 @@ import {
 } from "../actions"
 
 const bulkAllocationFormId = "store-bulk-allocation-form"
+const bulkOrderFormId = "store-bulk-order-form"
 
 export default async function StoreRequestsPage({
   searchParams,
@@ -67,9 +72,9 @@ export default async function StoreRequestsPage({
     "store.requests.read",
     "/store/requests"
   )
-  const canManage = (await listGrantedStoreActions(session.user.id)).has(
-    "store.requests.issue"
-  )
+  const storeActions = await listGrantedStoreActions(session.user.id)
+  const canManage = storeActions.has("store.requests.issue")
+  const canOrder = canManage && storeActions.has("store.purchase_orders.create")
   const query = await searchParams
   const view = query.view === "completed" ? "completed" : "pending"
   const repository = createStoreRepository({
@@ -208,6 +213,11 @@ export default async function StoreRequestsPage({
               id={bulkAllocationFormId}
             />
           ) : null}
+          {canOrder ? (
+            <form action="/store/stock" id={bulkOrderFormId} method="get">
+              <input name="mode" type="hidden" value="order" />
+            </form>
+          ) : null}
           <OperationalTable
             filterStorageKey={`store-request-allocation-lines-${view}`}
             state={visibleRequests.length ? "ready" : "empty"}
@@ -232,7 +242,12 @@ export default async function StoreRequestsPage({
             }
             toolbarStart={
               canManage ? (
-                <BulkAllocationButton formId={bulkAllocationFormId} />
+                <>
+                  <BulkAllocationButton formId={bulkAllocationFormId} />
+                  {canOrder && view === "pending" ? (
+                    <BulkOrderButtons formId={bulkOrderFormId} />
+                  ) : null}
+                </>
               ) : null
             }
           >
@@ -273,6 +288,27 @@ export default async function StoreRequestsPage({
                 const unitOrder = unitsToOrder.get(
                   `${request.requestNumber}:${request.itemTypeId}`
                 )
+                const orderQuantity = !isOpen
+                  ? null
+                  : request.fulfillmentKind === "STORE_TRANSFER"
+                    ? request.trackingMode === "SERIALIZED"
+                      ? unitOrder?.lineId === request.id
+                        ? String(unitOrder.quantity)
+                        : null
+                      : Number(request.availableStock) <
+                          Number(request.remainingQuantity)
+                        ? request.remainingQuantity
+                        : null
+                    : request.requestedUnitId
+                      ? null
+                      : request.remainingQuantity
+                const orderLine = orderQuantity
+                  ? {
+                      itemTypeId: request.itemTypeId,
+                      quantity: orderQuantity,
+                      requestNumber: request.requestNumber,
+                    }
+                  : null
                 const issueForm = createStoreIssueFormModel({
                   actorEmail: session.user.email,
                   availableUnitIds: request.availableUnitIds,
@@ -305,6 +341,16 @@ export default async function StoreRequestsPage({
                             name="requisition_id"
                             type="checkbox"
                             value={request.id}
+                          />
+                        ) : canOrder && orderLine ? (
+                          <input
+                            aria-label={`Select ${request.typeCode} from ${request.requestNumber} to order`}
+                            className="size-4 accent-primary"
+                            form={bulkOrderFormId}
+                            name="orderLine"
+                            title="Tick to order"
+                            type="checkbox"
+                            value={storeOrderLineValue(orderLine)}
                           />
                         ) : null}
                       </TableCell>
@@ -385,32 +431,19 @@ export default async function StoreRequestsPage({
                                       storageLocations={storageLocations}
                                     />
                                   ) : null}
-                                  {unitOrder?.lineId === request.id ? (
+                                  {orderLine ? (
                                     <Button asChild size="sm" variant="outline">
-                                      <Link
-                                        href={storePurchaseOrderHref({
-                                          itemTypeId: request.itemTypeId,
-                                          quantity: String(unitOrder.quantity),
-                                          requestNumber: request.requestNumber,
-                                        })}
-                                      >
-                                        Make Order ({unitOrder.quantity})
+                                      <Link href={storePurchaseOrderHref(orderLine)}>
+                                        Make Order ({orderLine.quantity})
                                       </Link>
                                     </Button>
                                   ) : null}
                                 </>
                               ) : (
                                 <>
-                                  {Number(request.availableStock) <
-                                  Number(request.remainingQuantity) ? (
+                                  {orderLine ? (
                                     <Button asChild size="sm" variant="outline">
-                                      <Link
-                                        href={storePurchaseOrderHref({
-                                          itemTypeId: request.itemTypeId,
-                                          quantity: request.remainingQuantity,
-                                          requestNumber: request.requestNumber,
-                                        })}
-                                      >
+                                      <Link href={storePurchaseOrderHref(orderLine)}>
                                         Make Order
                                       </Link>
                                     </Button>
@@ -534,23 +567,17 @@ export default async function StoreRequestsPage({
                                       remaining
                                     </DialogDescription>
                                   </DialogHeader>
-                                  {request.requestedUnitId ? (
+                                  {orderLine ? (
+                                    <Button asChild size="sm" variant="outline">
+                                      <Link href={storePurchaseOrderHref(orderLine)}>
+                                        Make Order
+                                      </Link>
+                                    </Button>
+                                  ) : (
                                     <p className="text-sm text-muted-foreground">
                                       This request stays pending until the exact
                                       Unit ID is available in Store.
                                     </p>
-                                  ) : (
-                                    <Button asChild size="sm" variant="outline">
-                                      <Link
-                                        href={storePurchaseOrderHref({
-                                          itemTypeId: request.itemTypeId,
-                                          quantity: request.remainingQuantity,
-                                          requestNumber: request.requestNumber,
-                                        })}
-                                      >
-                                        Make Order
-                                      </Link>
-                                    </Button>
                                   )}
                                   <form
                                     action={issueStoreRequisitionAction}

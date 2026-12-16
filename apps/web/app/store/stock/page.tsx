@@ -55,11 +55,9 @@ export default async function StoreStockPage({
     mode?: string | string[]
     asset_code?: string | string[]
     issuance_id?: string | string[]
-    orderItemId?: string | string[]
-    orderQuantity?: string | string[]
+    orderLine?: string | string[]
     ordersSaved?: string | string[]
     repairOrdersSaved?: string | string[]
-    requestNumber?: string | string[]
     saved?: string | string[]
   }>
 }) {
@@ -93,7 +91,19 @@ export default async function StoreStockPage({
               storeActions.has("store.asset_movement.write")
             ? requestedMode
           : "view"
-  const orderItemId = firstValue(params.orderItemId)
+  // Make Order from Store Requests: quantities per Asset Code, summed across request lines.
+  const orderQuantities = new Map<string, number>()
+  const orderRequestNumbers = new Set<string>()
+  for (const value of [params.orderLine ?? []].flat()) {
+    const [itemTypeId, quantity, requestNumber] = value.split(":")
+    if (!itemTypeId || !(Number(quantity) > 0)) continue
+    orderQuantities.set(
+      itemTypeId,
+      Number(((orderQuantities.get(itemTypeId) ?? 0) + Number(quantity)).toFixed(3))
+    )
+    if (requestNumber) orderRequestNumbers.add(requestNumber)
+  }
+  const requestNumbers = [...orderRequestNumbers].join(", ")
   const requestedIssuanceId = firstValue(params.issuance_id)
   const resumingRepairSelection = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(
     requestedIssuanceId
@@ -109,8 +119,6 @@ export default async function StoreStockPage({
         : []
     ).map((code) => code.toLowerCase())
   )
-  const orderQuantity = firstValue(params.orderQuantity)
-  const requestNumber = firstValue(params.requestNumber)
   const savedOrderCount = Number(firstValue(params.ordersSaved))
   const repository = createStoreRepository({
     connectionString: readAuthEnvironment().connectionString,
@@ -145,12 +153,12 @@ export default async function StoreStockPage({
     row.actionItem || (!showItemCatalog && row.physicalUnit?.isMainAccountable &&
       row.physicalUnit.status !== "SCRAPPED" && row.physicalUnit.status !== "LOST")
   )
-  // Make Order from a Store Request opens with only that Asset Code.
-  const focusedOrderItem = mode === "order" &&
-    stockRows.some((row) => row.actionItem && row.id === orderItemId)
-  const tableRows = focusedOrderItem
-    ? stockRows.filter((row) => row.id === orderItemId)
-    : stockRows
+  // Make Order from Store Requests opens with only those Asset Codes.
+  const orderRows = mode === "order"
+    ? stockRows.filter((row) => row.actionItem && orderQuantities.has(row.id))
+    : []
+  const focusedOrderItem = orderRows.length > 0
+  const tableRows = focusedOrderItem ? orderRows : stockRows
   const today = istDateValue()
   const actionFormId = "stock-row-action"
   const columnCount = mode === "view" || mode === "adjust"
@@ -341,7 +349,8 @@ export default async function StoreStockPage({
 
           {focusedOrderItem ? (
             <p className="text-sm text-muted-foreground">
-              Showing only the item for {requestNumber || "this request"}.{" "}
+              Showing only the {orderRows.length === 1 ? "item" : "items"} for{" "}
+              {requestNumbers || "the selected requests"}.{" "}
               <Link
                 className="font-medium text-foreground underline"
                 href="/store/stock?mode=order"
@@ -468,7 +477,7 @@ export default async function StoreStockPage({
                           <input
                             aria-label={`Select Asset Code ${item.typeCode} ${item.identificationName}`}
                             className="size-4 accent-primary"
-                            defaultChecked={item.id === orderItemId}
+                            defaultChecked={orderQuantities.has(item.id)}
                             data-asset-code={item.typeCode}
                             form={actionFormId}
                             name={
@@ -606,9 +615,7 @@ export default async function StoreStockPage({
                           <Input
                             aria-label={`Order quantity for ${item.typeCode}`}
                             className="min-w-28"
-                            defaultValue={
-                              item.id === orderItemId ? orderQuantity : ""
-                            }
+                            defaultValue={orderQuantities.get(item.id) ?? ""}
                             form={actionFormId}
                             min="0.001"
                             name={`quantity_${item.id}`}
@@ -646,7 +653,7 @@ export default async function StoreStockPage({
               formId={actionFormId}
               issuanceId={randomUUID()}
               orderDate={today}
-              remark={requestNumber ? `For ${requestNumber}` : ""}
+              remark={requestNumbers ? `For ${requestNumbers}` : ""}
             />
           ) : mode === "repair" || mode === "transfer" || mode === "vendor" ? (
             <Button className="w-fit" form={actionFormId} type="submit">

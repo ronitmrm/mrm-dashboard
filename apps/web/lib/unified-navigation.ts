@@ -708,16 +708,21 @@ export const maintenanceNavigation = [
   },
 ] as const
 
-export function storePurchaseOrderHref(input: {
+export type StoreOrderLine = {
   itemTypeId: string
   quantity: string
   requestNumber: string
-}) {
+}
+
+/** One `orderLine` search param: `itemTypeId:quantity:requestNumber`. */
+export function storeOrderLineValue(line: StoreOrderLine) {
+  return [line.itemTypeId, line.quantity, line.requestNumber].join(":")
+}
+
+export function storePurchaseOrderHref(line: StoreOrderLine) {
   return `/store/stock?${new URLSearchParams({
     mode: "order",
-    orderItemId: input.itemTypeId,
-    orderQuantity: input.quantity,
-    requestNumber: input.requestNumber,
+    orderLine: storeOrderLineValue(line),
   }).toString()}`
 }
 
