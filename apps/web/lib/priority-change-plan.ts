@@ -123,7 +123,7 @@ export function priorityPlanStepWindows(
       ...row, ...(windows.get(row.key) ?? {}),
     })) };
     const window: PriorityPlanWindow = step.isRunning
-      ? { startDate: step.startDate, endDate: dateSortValue(step.endDate) >= dateSortValue(previousEndDate) ? step.endDate : previousEndDate }
+      ? { startDate: step.startDate, endDate: !previousEndDate || dateSortValue(step.endDate) >= dateSortValue(previousEndDate) ? step.endDate : previousEndDate }
       : blocked ? { startDate: "", endDate: "" }
       : priorityPlanStepWindow(adjustedStep, selectedInterruptions, queueAfterByStep[step.key], nextCalendarDateLabel(previousEndDate));
     windows.set(step.key, window);

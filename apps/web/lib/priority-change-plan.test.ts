@@ -36,6 +36,14 @@ describe("priorityChangePlan", () => {
     expect(delayed.get(plan.steps[1]!.key)).toEqual({ startDate: "10-Oct-26", endDate: "29-Oct-26" })
   })
 
+  it("keeps the end date when setup 1 is the running setup", () => {
+    const plan = priorityChangePlan({ machinePlanDetailRows: [
+      row({ jcNo: "P3550", partCode: "M114", setupNo: "1", machine: "AC-03", shopFloorStage: "operator_started", runningStatus: "Running",
+        actualProductionStartDate: "14-Dec-26", plannedProductionEndDate: "20-Dec-26" }),
+    ] }, "M114", "P3550")
+    expect(priorityPlanStepWindows(plan.steps, {}).get(plan.steps[0]!.key)).toEqual({ startDate: "14-Dec-26", endDate: "20-Dec-26" })
+  })
+
   it("protects cross-machine tooling through the run and skips holidays", () => {
     const allocation = { F1: 1 };
     const target = row({ jcNo: "A", partCode: "P", setupNo: "1", machine: "M1",
