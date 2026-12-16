@@ -19,12 +19,14 @@ type DepartmentAllocations = Awaited<ReturnType<ReturnType<typeof createDepartme
 type RepairOrders = Awaited<ReturnType<ReturnType<typeof createStoreRepository>["listPurchaseOrders"]>>
 export type DepartmentStoreSelectMode = "use" | "repair" | "calibration" | "vendor"
 
-export function DepartmentStoreRegister({ action, basePath, canRecordUse, canRepair, canWrite,
+export function DepartmentStoreRegister({ action, basePath, canRecordLoss, canRecordUse, canRepair, canWrite,
   departmentAllocations, departments, machines, operatorName, repairOrders, saved, selectedItemIds,
   selectMode: requestedSelectMode, today, vendors, view, workspace,
 }: {
   action?: DepartmentStoreAction
   basePath: string
+  /** Record Unit ID loss only (or full write). */
+  canRecordLoss: boolean
   /** Record use only (or full write). */
   canRecordUse: boolean
   canRepair: boolean
@@ -46,7 +48,8 @@ export function DepartmentStoreRegister({ action, basePath, canRecordUse, canRep
   const selectMode = canWrite || (canRecordUse && requestedSelectMode === "use")
     ? requestedSelectMode : undefined
   const isUseAction = action === "consume" || action === "consume-single"
-  const formAction = canWrite || (canRecordUse && isUseAction) ? action : undefined
+  const formAction = canWrite || (canRecordUse && isUseAction) ||
+    (canRecordLoss && action === "adjust") ? action : undefined
   const isQuality = store.kind === "QUALITY"
   const availableConsumables = consumables.filter((item) => Number(item.availableQuantity) > 0)
   const accountableAssets = assets.filter((asset) =>
@@ -106,7 +109,7 @@ export function DepartmentStoreRegister({ action, basePath, canRecordUse, canRep
                 Set a storage location for units assigned here. Their Responsible Store controls movements and return.
               </CardDescription> : null}
             </div>
-            {canRecordUse ? <div className="flex flex-wrap justify-end gap-2">
+            {canRecordUse || canRecordLoss ? <div className="flex flex-wrap justify-end gap-2">
               {canWrite ? <>
                 <StoreActionMenu label="Transfer" size="default" items={[
                   { href: `${basePath}?action=quantity`, label: "Consumable stock" },
@@ -114,12 +117,12 @@ export function DepartmentStoreRegister({ action, basePath, canRecordUse, canRep
                 ]} />
                 <Button asChild variant="outline"><Link href={`${basePath}?action=physical`}>Set storage location</Link></Button>
               </> : null}
-              {consumables.length ? <StoreActionMenu active={selectMode === "use"} label="Record use" size="default" items={[
+              {canRecordUse && consumables.length ? <StoreActionMenu active={selectMode === "use"} label="Record use" size="default" items={[
                 { href: `${basePath}?action=consume-single`, label: "One item" },
                 { href: `${basePath}?select=use`, label: "Several items (tick them in the list)" },
               ]} /> : null}
+              {canRecordLoss ? <Button asChild variant="outline"><Link href={`${basePath}?action=adjust`}>Record Unit ID loss</Link></Button> : null}
               {canWrite ? <>
-                <Button asChild variant="outline"><Link href={`${basePath}?action=adjust`}>Record Unit ID loss</Link></Button>
                 {isQuality ? ([
                   ["gauge-create", "Combine gauges"], ["gauge-move", "Move gauge set"],
                   ["gauge-replace", "Replace gauge"], ["gauge-disband", "Disband set"],

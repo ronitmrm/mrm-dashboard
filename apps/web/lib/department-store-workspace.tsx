@@ -40,11 +40,13 @@ export async function renderDepartmentStoreWorkspace(input: {
 }) {
   const session = await requireCapability(input.readCapability, input.basePath)
   const recordUseCapability = accountableStorePermission(input.storeCode, "record_use")
+  const recordLossCapability = accountableStorePermission(input.storeCode, "record_loss")
   const granted = new Set(await listGrantedCapabilities(session.user.id, [
-    input.writeCapability, recordUseCapability,
+    input.writeCapability, recordUseCapability, recordLossCapability,
   ]))
   const canWrite = granted.has(input.writeCapability)
   const canRecordUse = canWrite || granted.has(recordUseCapability)
+  const canRecordLoss = canWrite || granted.has(recordLossCapability)
   const canRepair = input.storeCode === "MAIN"
     ? (await listGrantedStoreActions(session.user.id)).has("store.asset_repair.write")
     : canWrite
@@ -102,6 +104,7 @@ export async function renderDepartmentStoreWorkspace(input: {
       action={input.action}
       basePath={input.basePath}
       canWrite={canWrite}
+      canRecordLoss={canRecordLoss}
       canRecordUse={canRecordUse}
       canRepair={canRepair}
       saved={input.saved ?? false}

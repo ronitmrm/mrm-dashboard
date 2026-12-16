@@ -160,7 +160,7 @@ export async function recordDepartmentAssetLossAction(
       ...context,
       assetCode: required(formData, "asset_code"),
       remark: required(formData, "remark"),
-    }), "store.asset_movement.write", "/store/stock", true)
+    }), "store.asset_movement.write", "/store/stock", true, true, ["record_loss"])
 }
 
 export async function transferDepartmentAssetAction(
