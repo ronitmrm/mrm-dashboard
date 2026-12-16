@@ -181,6 +181,13 @@ export default async function StoreRequestsPage({
               .length,
             tone: "brand",
           },
+          {
+            label: "Open Lines Already Ordered",
+            value: pendingRequests.filter(
+              (row) => Number(row.onOrderQuantity) > 0
+            ).length,
+            tone: "positive",
+          },
         ]}
       />
 
@@ -262,6 +269,7 @@ export default async function StoreRequestsPage({
                 <TableHead>Issued / Transferred</TableHead>
                 <TableHead>Remaining</TableHead>
                 <TableHead>Current Stock</TableHead>
+                <TableHead>On Order</TableHead>
                 <TableHead>Status</TableHead>
                 {canManage ? <TableHead>Actions</TableHead> : null}
               </TableRow>
@@ -404,6 +412,24 @@ export default async function StoreRequestsPage({
                             : "Requested unit unavailable"}
                         </span>
                       ) : null}
+                    </TableCell>
+                    <TableCell
+                      data-filter-value={
+                        Number(request.onOrderQuantity) > 0
+                          ? "Ordered"
+                          : "Not ordered"
+                      }
+                    >
+                      {Number(request.onOrderQuantity) > 0 ? (
+                        <>
+                          {request.onOrderQuantity} {request.unit}
+                          <span className="block text-xs text-muted-foreground">
+                            {request.openOrderNumbers.join(", ")}
+                          </span>
+                        </>
+                      ) : (
+                        "—"
+                      )}
                     </TableCell>
                     <TableCell>
                       <StatusBadge value={request.status} />

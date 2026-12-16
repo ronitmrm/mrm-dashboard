@@ -5274,6 +5274,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         issuedQuantity: string
         itemTypeId: string
         locationName: string
+        onOrderQuantity: string
+        openOrderNumbers: string[]
         remainingQuantity: string
         receivingStoreCode: string | null
         receivingStoreName: string | null
@@ -5369,10 +5371,29 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
                     AND repair_order.status = 'Open'
                 )
               ORDER BY asset.asset_code
-            ) ELSE ARRAY[]::text[] END AS "availableUnitIds"
+            ) ELSE ARRAY[]::text[] END AS "availableUnitIds",
+            trim_scale(COALESCE(open_order.quantity, 0))::text AS "onOrderQuantity",
+            COALESCE(open_order.order_numbers, ARRAY[]::text[]) AS "openOrderNumbers"
           FROM store.requisitions request
           JOIN store.requisition_headers header
             ON header.id = request.request_header_id
+          -- Goods still to arrive on issued Purchase Orders for this Asset Code.
+          LEFT JOIN LATERAL (
+            SELECT sum(line.ordered_quantity - line.received_quantity
+                - line.cancelled_quantity) AS quantity,
+              array_agg(DISTINCT purchase_order.order_number) AS order_numbers
+            FROM store.purchase_order_lines line
+            JOIN store.purchase_orders purchase_order
+              ON purchase_order.id = line.purchase_order_id
+            WHERE request.status IN ('Pending', 'Partially Issued')
+              AND line.organization_id = request.organization_id
+              AND line.item_type_id = request.item_type_id
+              AND purchase_order.order_type = 'GOODS'
+              AND purchase_order.status IN ('Open', 'Partially Received')
+              AND purchase_order.issuance_state = 'issued'
+              AND line.ordered_quantity >
+                line.received_quantity + line.cancelled_quantity
+          ) open_order ON true
           LEFT JOIN store.accountable_stores receiving_store
             ON receiving_store.id = header.receiving_store_id
           JOIN store.item_types item ON item.id = request.item_type_id
