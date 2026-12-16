@@ -4,7 +4,7 @@ import { productionStoreNavigation } from "../unified-navigation"
 import type { PageAccessDefinition } from "./page-access-types"
 
 /** `request` asks Main Store for stock; `raise_request` adds to this store's own request list. */
-export type StoreAccess = "read" | "write" | "request" | "record_use" | "raise_request"
+export type StoreAccess = "read" | "write" | "request" | "record_use" | "record_loss" | "raise_request"
 
 export function departmentStoreCapability(floor: ProductionFloorCode, access: StoreAccess) {
   return `operations.floors.${floor}.store.${access}`
@@ -16,7 +16,9 @@ export function departmentStoreHref(floor: ProductionFloorCode) {
 
 export function accountableStorePermission(storeCode: string, access: StoreAccess) {
   if (storeCode === "MAIN") {
-    if (access === "record_use" || access === "raise_request") throw new Error("Main Store has no request list.")
+    if (access === "record_use" || access === "record_loss" || access === "raise_request") {
+      throw new Error("Main Store has no floor-only permissions.")
+    }
     return access === "read" ? "store.stock.read"
       : access === "request" ? "store.requests.submit" : "store.asset_movement.write"
   }

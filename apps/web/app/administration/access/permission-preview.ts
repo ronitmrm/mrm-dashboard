@@ -93,6 +93,7 @@ const taskHrefs: Record<string, string> = {
   "store.requests.submit": "/store/requests/new",
   "quality.store.request": "/store/requests/new",
   "quality.store.record_use": "/quality-control/store",
+  "quality.store.record_loss": "/quality-control/store",
   "quality.store.raise_request": "/quality-control/store/requests",
   "store.requests.issue": "/store/requests",
   "store.asset_maintenance.write": "/store/assets/RBAC-DEMO-001",
@@ -127,7 +128,7 @@ function previewHref(row: PermissionAccessRow, action: PermissionAccessAction) {
   if (/^operations\.floors\.[^.]+\.store\.request$/.test(permissionKey)) {
     return "/store/requests/new"
   }
-  const floorStore = /^operations\.floors\.([^.]+)\.store\.(record_use|raise_request)$/.exec(permissionKey)
+  const floorStore = /^operations\.floors\.([^.]+)\.store\.(record_use|record_loss|raise_request)$/.exec(permissionKey)
   if (floorStore) {
     return `/production-store/${floorStore[1]}${floorStore[2] === "raise_request" ? "/requests" : ""}`
   }
