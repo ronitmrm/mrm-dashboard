@@ -9,6 +9,7 @@ import { assetHistoryCsvRows } from "@/lib/store/asset-history-csv"
 import { createHash } from "node:crypto"
 
 import {
+  authorizeStoreCodeRequestArtifactTarget,
   authorizeStoreItemTypeArtifactTarget,
   authorizeStoreReceiptArtifactTarget,
   authorizeStoreSupplierPriceArtifactTarget,
@@ -790,17 +791,30 @@ export async function deleteStoreMasterAction(formData: FormData) {
   revalidateStore()
 }
 
+const newItemPhotoIntent = { kind: "store-new-item-photo" } as const
+
 export async function requestMissingStoreCodeAction(formData: FormData) {
+  const photoUploadId = pendingUploadId(formData, "item_photo")
   await withStore(
     "store.new_item_requests.submit",
     async (repository, actorUserId, organizationId) => {
+      const pendingAuthorization = photoUploadId
+        ? await pendingUploadAuthorizationForUser(actorUserId)
+        : null
+      if (photoUploadId && pendingAuthorization) {
+        await preparePendingArtifactUploadForFinalAction({
+          authorization: pendingAuthorization,
+          expectedIntent: newItemPhotoIntent,
+          uploadId: photoUploadId,
+        })
+      }
       const policy = storeRequestFormPolicy(
         await repository.requisitionRequestContext({
           organizationId,
           userId: actorUserId,
         })
       )
-      return repository.createCodeRequest({
+      const request = await repository.createCodeRequest({
         actorUserId,
         assetCategory: requiredText(formData, "asset_category"),
         assetName: requiredText(formData, "asset_name"),
@@ -815,6 +829,51 @@ export async function requestMissingStoreCodeAction(formData: FormData) {
         reason: optionalText(formData, "reason"),
         requestedBy: policy.requestedBy,
       })
+      if (photoUploadId && pendingAuthorization) {
+        const target = {
+          id: request.id,
+          schema: "store",
+          table: "code_requests",
+        }
+        await consumePendingArtifactUpload({
+          authorization: pendingAuthorization,
+          expectedIntent: newItemPhotoIntent,
+          finalize: async (source) => {
+            const artifacts = createArtifactService({
+              connectionString: readAuthEnvironment().connectionString,
+              provider: createArtifactStorage(),
+            })
+            try {
+              const sha256 = createHash("sha256").update(source.bytes).digest("hex")
+              const artifact = await artifacts.store({
+                actorUserId,
+                authorizeTarget: (client) =>
+                  authorizeStoreCodeRequestArtifactTarget(client, {
+                    codeRequestId: request.id,
+                    organizationId,
+                  }),
+                bytes: source.bytes,
+                fileName: source.fileName,
+                idempotencyKey: ["store-new-item-photo", request.id, sha256].join(":"),
+                mediaType: source.mediaType,
+                organizationId,
+                origin: "uploaded",
+                pendingUploadId: source.pendingUploadId,
+                purpose: "item_photo",
+                target,
+              })
+              return {
+                binding: { artifactId: artifact.id, purpose: "item_photo", target },
+                value: undefined,
+              }
+            } finally {
+              await artifacts.close()
+            }
+          },
+          recover: () => undefined,
+          uploadId: photoUploadId,
+        })
+      }
     }
   )
   revalidateStore()

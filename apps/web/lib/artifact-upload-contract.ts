@@ -54,6 +54,7 @@ export type PendingUploadIntent =
   | { kind: "store-renewal-report"; requestId: string }
   | { index: number; kind: "store-renewal-photo"; requestId: string }
   | { itemTypeId?: string; kind: "store-item-drawing" }
+  | { kind: "store-new-item-photo" }
   | {
       itemTypeId?: string
       kind: "store-supplier-quote"
@@ -191,6 +192,8 @@ export function parsePendingUploadIntent(value: unknown): PendingUploadIntent {
       const itemTypeId = optionalText(input.itemTypeId, "itemTypeId")
       return { ...(itemTypeId ? { itemTypeId } : {}), kind }
     }
+    case "store-new-item-photo":
+      return { kind }
     case "store-supplier-quote": {
       const itemTypeId = optionalText(input.itemTypeId, "itemTypeId")
       const supplierId = optionalText(input.supplierId, "supplierId")

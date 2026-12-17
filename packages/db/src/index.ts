@@ -161,6 +161,7 @@ export {
   type MasterDataKind,
 } from "./master-data-lifecycle"
 export {
+  authorizeStoreCodeRequestArtifactTarget,
   authorizeStoreItemTypeArtifactTarget,
   authorizeStorePurchaseOrderArtifactTarget,
   authorizeStoreReceiptArtifactTarget,

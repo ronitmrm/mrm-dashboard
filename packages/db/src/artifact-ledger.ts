@@ -131,6 +131,11 @@ const businessRecordExpression = `CASE
       SELECT item.type_code || ' · ' || item.asset_name
       FROM store.item_types item WHERE item.id = usage.target_id
     ), 'Store item ' || left(usage.target_id::text, 8))
+  WHEN usage.target_schema = 'store' AND usage.target_table = 'code_requests'
+    THEN coalesce((
+      SELECT request.request_number
+      FROM store.code_requests request WHERE request.id = usage.target_id
+    ), 'New item request ' || left(usage.target_id::text, 8))
   WHEN usage.target_schema = 'store' AND usage.target_table = 'receipts'
     THEN coalesce((
       SELECT receipt.receipt_number
