@@ -575,6 +575,21 @@ export async function authorizeStoreItemTypeArtifactTarget(
   if (!target.rows[0]) throw new Error("Store Item Type was not found.")
 }
 
+export async function authorizeStoreCodeRequestArtifactTarget(
+  client: PoolClient,
+  input: { codeRequestId: string; organizationId: string }
+) {
+  const target = await client.query<{ id: string }>(
+    `
+      SELECT id FROM store.code_requests
+      WHERE id = $1 AND organization_id = $2
+      FOR KEY SHARE
+    `,
+    [requiredText(input.codeRequestId, "New Item Request"), input.organizationId]
+  )
+  if (!target.rows[0]) throw new Error("New Item Request was not found.")
+}
+
 export async function authorizeStoreSupplierPriceArtifactTarget(
   client: PoolClient,
   input: { organizationId: string; supplierPriceId: string }
@@ -4302,6 +4317,47 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       })
     },
 
+    async getCodeRequestPhoto(input: {
+      codeRequestId: string
+      organizationId: string
+      photoId: string
+    }) {
+      const result = await pool.query<{
+        byteSize: string
+        fileName: string
+        mediaType: string | null
+        physicalObjectId: string
+        provider: ArtifactStorageProviderIdentifier
+        providerKey: string
+        sha256: string
+      }>(
+        `
+          SELECT file.file_name AS "fileName", file.media_type AS "mediaType",
+            object.byte_size::text AS "byteSize", object.sha256,
+            file.physical_object_id AS "physicalObjectId", object.provider,
+            object.provider_key AS "providerKey"
+          FROM core.file_links link
+          JOIN core.files file ON file.id = link.file_id
+          JOIN core.file_objects object ON object.id = file.physical_object_id
+          WHERE file.id = $1 AND link.organization_id = $2
+            AND link.target_schema = 'store'
+            AND link.target_table = 'code_requests' AND link.target_id = $3
+            AND link.purpose = 'item_photo' AND link.is_current
+            AND file.lifecycle_state = 'current'
+            AND object.lifecycle_state <> 'deleted'
+          LIMIT 1
+        `,
+        [input.photoId, input.organizationId, input.codeRequestId]
+      )
+      const row = result.rows[0]
+      if (!row) throw new Error("Item photo was not found.")
+      return {
+        ...row,
+        byteSize: Number(row.byteSize),
+        storageKey: null,
+      }
+    },
+
     async getItemTypeDrawing(input: {
       documentId: string
       itemTypeId: string
@@ -5050,12 +5106,22 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         identificationName: string
         linkedAssetCode: string | null
         linkedAssetName: string | null
+        photoId: string | null
         requestNumber: string
         requestedBy: string
         status: string
       }>(
         `
           SELECT request.id, request.request_number AS "requestNumber",
+            (SELECT link.file_id FROM core.file_links link
+              JOIN core.files file ON file.id = link.file_id
+              WHERE link.organization_id = request.organization_id
+                AND link.target_schema = 'store'
+                AND link.target_table = 'code_requests'
+                AND link.target_id = request.id
+                AND link.purpose = 'item_photo' AND link.is_current
+                AND file.lifecycle_state = 'current'
+              LIMIT 1) AS "photoId",
             request.requested_asset_type AS "assetType",
             request.requested_category AS "assetCategory",
             request.requested_subcategory AS "assetSubcategory",

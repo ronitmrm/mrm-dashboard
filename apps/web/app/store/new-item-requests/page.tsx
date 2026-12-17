@@ -9,7 +9,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
-import { Field, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import {
   NativeSelect,
@@ -24,6 +29,7 @@ import {
   TableRow,
 } from "@workspace/ui/components/table"
 
+import { PendingRetainedUploadForm } from "@/components/pending-retained-upload-form"
 import { StoreRequestIdentityFields } from "@/components/store/store-request-identity-fields"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { MetricSummary, PageHeader, ViewTabs } from "@/components/ui/golden-patterns"
@@ -116,7 +122,13 @@ export default async function NewItemRequestsPage({ searchParams }: {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={requestMissingStoreCodeAction}>
+            <PendingRetainedUploadForm
+              action={requestMissingStoreCodeAction}
+              encType="multipart/form-data"
+              uploads={[
+                { field: "item_photo", intent: { kind: "store-new-item-photo" } },
+              ]}
+            >
               <FieldGroup className="grid gap-4 sm:grid-cols-2">
                 <SelectField
                   label="Asset Type"
@@ -157,6 +169,18 @@ export default async function NewItemRequestsPage({ searchParams }: {
                 />
                 <StoreRequestIdentityFields policy={requestPolicy} />
                 <TextField label="Reason / Use" name="reason" />
+                <Field>
+                  <FieldLabel htmlFor="new-item-item_photo">Photo (optional)</FieldLabel>
+                  <Input
+                    accept="image/png,image/jpeg"
+                    id="new-item-item_photo"
+                    name="item_photo"
+                    type="file"
+                  />
+                  <FieldDescription>
+                    One JPG/PNG photo of the item, its label or name plate.
+                  </FieldDescription>
+                </Field>
               </FieldGroup>
               <div className="mt-5 flex flex-wrap gap-2">
                 <Button disabled={requestPolicy.submitDisabled} type="submit">
@@ -166,7 +190,7 @@ export default async function NewItemRequestsPage({ searchParams }: {
                   <Link href={viewHref}>Close</Link>
                 </Button>
               </div>
-            </form>
+            </PendingRetainedUploadForm>
           </CardContent>
         </SectionCard>
       ) : null}
@@ -186,6 +210,7 @@ export default async function NewItemRequestsPage({ searchParams }: {
                 <TableHead>Request</TableHead>
                 <TableHead>Item</TableHead>
                 <TableHead>Identification</TableHead>
+                <TableHead>Photo</TableHead>
                 <TableHead>Department</TableHead>
                 <TableHead>Requested By</TableHead>
                 <TableHead>Status</TableHead>
@@ -210,6 +235,20 @@ export default async function NewItemRequestsPage({ searchParams }: {
                     </span>
                   </TableCell>
                   <TableCell>{request.identificationName}</TableCell>
+                  <TableCell>
+                    {request.photoId ? (
+                      <a
+                        className="font-medium text-primary underline underline-offset-4"
+                        href={`/store/new-item-requests/${request.id}/photo/${request.photoId}`}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        View Photo
+                      </a>
+                    ) : (
+                      "—"
+                    )}
+                  </TableCell>
                   <TableCell>{request.department}</TableCell>
                   <TableCell>{request.requestedBy}</TableCell>
                   <TableCell>
@@ -294,7 +333,7 @@ export default async function NewItemRequestsPage({ searchParams }: {
                 <TableRow>
                   <TableCell
                     className="h-24 text-center text-muted-foreground"
-                    colSpan={canResolveRequests ? 8 : 7}
+                    colSpan={canResolveRequests ? 9 : 8}
                   >
                     {view === "pending" ? "No pending New Item Requests." : "No completed New Item Requests."}
                   </TableCell>

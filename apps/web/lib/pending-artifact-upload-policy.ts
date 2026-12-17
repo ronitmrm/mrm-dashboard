@@ -289,6 +289,9 @@ export async function authorizePendingUploadIntent(
       }
       return organizationId
     }
+    case "store-new-item-photo":
+      requireCapability(authorization, "store.new_item_requests.submit")
+      return organizationForCode(client, "MRMPL")
     case "store-supplier-quote": {
       requireCapability(
         authorization,
@@ -426,6 +429,11 @@ export function validatePendingUploadBytes(input: {
       }
       return validateUserAttachment({ bytes, fileName, purpose: "drawing" })
     }
+    case "store-new-item-photo":
+      if (!new Set(["image/jpeg", "image/png"]).has(mediaType)) {
+        throw new Error("Item photo must be a JPG or PNG image.")
+      }
+      return validateUserAttachment({ bytes, fileName, purpose: "maintenance-photo" })
     case "store-supplier-quote":
       return {
         ...validateUserAttachment({
