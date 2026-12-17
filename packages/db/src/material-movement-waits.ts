@@ -107,6 +107,22 @@ export function materialMovementWorkingMinutes(start: Date, end: Date, floor: st
   return Math.max(0, Math.floor(minutes))
 }
 
+export const materialMovementLimitMinutes = 30
+
+// A move to the machine after the limit needs a reason the floor review can read.
+export async function lateMaterialMovementMinutes(client: QueryClient, input: {
+  workOrderId: string; operationSetupId: string; machineId: string; floor: string; at: Date
+}) {
+  const wait = await client.query<{ ready_at: Date; calendar: MovementCalendar }>(`SELECT ready_at, calendar
+    FROM manufacturing.material_movement_waits
+    WHERE work_order_id = $1 AND operation_setup_id = $2 AND machine_id = $3 AND ended_at IS NULL`,
+  [input.workOrderId, input.operationSetupId, input.machineId])
+  const row = wait.rows[0]
+  if (!row || input.at < row.ready_at) return 0
+  const minutes = materialMovementWorkingMinutes(row.ready_at, input.at, input.floor, row.calendar)
+  return minutes > materialMovementLimitMinutes ? minutes : 0
+}
+
 export async function readMaterialMovementWaits(client: QueryClient, organizationId: string,
   floor: string, jobCardNumber: string) {
   const result = await client.query<{

@@ -9899,7 +9899,11 @@ function ShopFloorRowAction({
               <Input
                 className="h-8"
                 value={remark}
-                placeholder="Remark"
+                placeholder={
+                  nextStage.id === "raw_material_at_machine"
+                    ? "Remark (reason needed if RM is over 30 min late)"
+                    : "Remark"
+                }
                 onChange={(event) => setRemark(event.target.value)}
               />
             )}
