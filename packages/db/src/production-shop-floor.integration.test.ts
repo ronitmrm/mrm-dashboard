@@ -1451,6 +1451,10 @@ describe("production and shop-floor workflows", () => {
     await repository.recordDispatchApproval({ approvedBy: "Dispatch lead", jobCardNumber, organizationId, quantity: 4 })
     expect(await list()).toEqual([final.id])
     await repository.recordDispatchApproval({ approvedBy: "Dispatch lead", jobCardNumber, organizationId, quantity: 6 })
+    // Every finished piece shipped but the order is short: more final-setup output is still needed.
+    expect(await list()).toEqual([final.id])
+    await pool.query("UPDATE manufacturing.work_orders SET ordered_quantity = 10 WHERE organization_id = $1 AND job_card_number = $2",
+      [organizationId, jobCardNumber])
     expect(await list()).toEqual([])
     await expect(reopen(final.id)).rejects.toThrow("final dispatch")
     expect((await pool.query("SELECT stage FROM manufacturing.shop_floor_setup_state WHERE id = ANY($1::uuid[])",

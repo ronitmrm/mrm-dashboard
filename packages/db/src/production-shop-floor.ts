@@ -5983,13 +5983,14 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
         id: string; rowVersion: string; jobCardNumber: string; partCode: string
         optionNumber: string; setupNumber: number; machineNumber: string; completedAt: Date
         workOrderId: string; finalSetup: DispatchSetup; dispatchedPieces: string
-        finalSetupComplete: boolean
+        orderedQuantity: string; finalSetupComplete: boolean
       }>(`SELECT state.id, state.row_version::text AS "rowVersion",
           work_order.job_card_number AS "jobCardNumber", item.uid AS "partCode",
           route.route_code AS "optionNumber", setup.setup_number AS "setupNumber",
           machine.machine_number AS "machineNumber", state.completed_at AS "completedAt",
           work_order.id AS "workOrderId", to_jsonb(final_setup) AS "finalSetup",
           dispatch.pieces::text AS "dispatchedPieces",
+          work_order.ordered_quantity::text AS "orderedQuantity",
           state.operation_setup_id = final_setup.id AND NOT EXISTS (
             SELECT 1 FROM manufacturing.shop_floor_setup_state unfinished
             WHERE unfinished.work_order_id = work_order.id
@@ -6042,9 +6043,10 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
         [input.organizationId, normalizeProductionFloorCode(input.productionFloorCode), input.setupStateId ?? null])
       const finishedBySetup = new Map<string, Promise<number>>()
       const rows = await Promise.all(result.rows.map(async ({ workOrderId, finalSetup, dispatchedPieces,
-        finalSetupComplete, ...row }) => {
+        orderedQuantity, finalSetupComplete, ...row }) => {
         const shipped = Number(dispatchedPieces)
-        if (finalSetupComplete && shipped > 0) {
+        // A short order with every finished piece shipped can still need more finished pieces.
+        if (finalSetupComplete && shipped > 0 && shipped >= Number(orderedQuantity)) {
           const key = `${workOrderId}:${finalSetup.id}`
           let finished = finishedBySetup.get(key)
           if (!finished) {
