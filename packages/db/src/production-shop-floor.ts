@@ -2,7 +2,7 @@ import { assertToolingAvailable } from "./tooling-availability"
 import { readJobCardRevisions, readJobCardRevisionHistory } from "./job-card-revisions"
 import { randomUUID } from "node:crypto"
 import { materialWaitPending, readJobCardMaterialBalances, readMaterialFlowReviews } from "./production-material"
-import { readMaterialMovementWaits } from "./material-movement-waits"
+import { lateMaterialMovementMinutes, materialMovementLimitMinutes, readMaterialMovementWaits } from "./material-movement-waits"
 import {
   assertSettingChecklistComplete,
   pinSetupChecklistTemplate,
@@ -5519,6 +5519,19 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
         }
         if (stage === "presetting") {
           throw new ShopFloorConflictError("Use Setting only. Refresh the task and complete Setting.")
+        }
+        if (stage === "raw_material_at_machine" && !String(input.payload.remark ?? "").trim()) {
+          const completedAt = new Date(String(input.payload.completedAt ?? ""))
+          const lateMinutes = await lateMaterialMovementMinutes(client, {
+            workOrderId: workOrder.work_order_id, operationSetupId: setupId, machineId,
+            floor: normalizeProductionFloorCode(input.productionFloorCode),
+            at: Number.isNaN(completedAt.getTime()) ? new Date() : completedAt,
+          })
+          if (lateMinutes) {
+            throw new ShopFloorConflictError(
+              `RM is reaching the machine ${Math.floor(lateMinutes / 60)}h ${lateMinutes % 60}m after it was ready (limit ${materialMovementLimitMinutes} min). Type the reason for the delay in Remark and save again.`
+            )
+          }
         }
         if (["setting", "quality_approval", "operator_started"].includes(stage)) {
           await assertToolingAvailable(client, { organizationId: input.organizationId,
