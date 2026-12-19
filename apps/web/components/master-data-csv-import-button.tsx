@@ -33,20 +33,22 @@ export function MasterDataCsvDownloadButton({
   columns,
   fileName,
   href,
+  label = "Download CSV",
 }: {
   columns?: readonly string[]
   fileName?: string
   href?: string
+  label?: string
 }) {
   const content = columns?.length
     ? `\uFEFF${columns.map(csvCell).join(",")}\r\n`
     : ""
   return href ? (
-    <DataDownloadButton href={href} label="Download CSV" />
+    <DataDownloadButton href={href} label={label} />
   ) : (
     <DataDownloadButton
       disabled={!content}
-      label="Download CSV"
+      label={label}
       onClick={() => {
         const url = URL.createObjectURL(
           new Blob([content], { type: "text/csv;charset=utf-8" })

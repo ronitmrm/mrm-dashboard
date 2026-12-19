@@ -26,6 +26,7 @@ import {
 } from "@workspace/ui/components/table"
 
 import { readAuthEnvironment } from "@/lib/auth/auth"
+import { DataDownloadButton } from "@/components/data-download-button"
 import { MetricSummary, PageHeader } from "@/components/ui/golden-patterns"
 import { StorePurchaseOrderForm } from "@/components/store/store-purchase-order-form"
 import { StoreStockLossForm } from "@/components/store/store-stock-loss-form"
@@ -170,6 +171,8 @@ export default async function StoreStockPage({
       <PageHeader
         title="Stock"
         actions={<>
+          {mode === "view" ? <DataDownloadButton
+            href="/api/store/stock" label="Download Stock CSV" /> : null}
           {mode === "view" ? <StoreLocationCsvControls
             canEdit={storeActions.has("store.asset_movement.write")}
             storeCode="MAIN" /> : null}
