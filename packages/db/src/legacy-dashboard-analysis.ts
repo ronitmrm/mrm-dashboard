@@ -3689,11 +3689,11 @@ function initializeMachinePlanDetails(
         optionNumber,
         setupNo: displaySetupNo,
       });
-      const releasedStatuses = [...shopFloorStatusBySetup.values()].filter(status =>
+      const setupStatuses = [...shopFloorStatusBySetup.values()].filter(status =>
         canonicalKey(rowText(status, "jcNo")) === canonicalKey(rowText(row, "jcNo"))
         && rowText(status, "optionNumber") === optionNumber
-        && canonicalKey(rowText(status, "setupNo")) === canonicalKey(displaySetupNo)
-        && rowText(status, "stage") === "planned" && status.awaitingMaterial);
+        && canonicalKey(rowText(status, "setupNo")) === canonicalKey(displaySetupNo));
+      const releasedStatuses = setupStatuses.filter(status => rowText(status, "stage") === "planned" && status.awaitingMaterial);
       const releasedSetup = releasedStatuses.length > 0;
       const waitingReleasedStatuses = releasedStatuses.filter(status => materialWaitPending(status,
         safeNumber(rowValue(row, "rmUsableKg")), upstreamActual?.actualQty ?? 0, rowValue(row, "rmSettled") === true));
@@ -3785,9 +3785,14 @@ function initializeMachinePlanDetails(
         setupNo: displaySetupNo,
       }) : undefined;
       // A planner-added parallel machine is only a request to share remaining
-      // work. Once the setup is done, drop it unless that machine actually ran it.
+      // work. Once the setup is done (incl. marked Item Complete short of the order),
+      // drop it unless that machine actually ran it.
+      const setupStages = setupStatuses.map(status => normalizeSetupLifecycleStage(rowText(status, "stage")));
+      const setupFinished = setupRemainingQty <= 0 || (!releasedSetup
+        && setupStages.includes("item_complete")
+        && setupStages.every(stage => stage === "item_complete" || stage === "planned"));
       const executedMachineKeys = new Set([...productionActualMachines, ...lockedShopFloorMachines].map(canonicalKey));
-      const liveParallelOverrides = setupRemainingQty > 0 ? parallelOverrides : parallelOverrides.filter((parallelOverride) =>
+      const liveParallelOverrides = !setupFinished ? parallelOverrides : parallelOverrides.filter((parallelOverride) =>
         executedMachineKeys.has(canonicalKey(rowText(parallelOverride, "toMachine", "TO MACHINE", "PLAN ON MACHINE", "TARGET MACHINE"))));
       const parallelPlanOverridePlacements = liveParallelOverrides
         .map((parallelOverride) => planOverrideQueuePlacementForSetup(parallelOverride, {
