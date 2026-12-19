@@ -11,6 +11,7 @@ export function AssetHistoryCsvControls() {
       <MasterDataCsvDownloadButton
         columns={assetHistoryCsvColumns}
         fileName="asset-history-template.csv"
+        label="Download History Template"
       />
       <MasterDataCsvImportButton
         action={importAssetHistoryCsvAction}
