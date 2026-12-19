@@ -4,13 +4,13 @@ import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 import { istDateValue } from "@/lib/date-time"
 
 import { createEmploymentLetterPdf, LETTER_BODY_WIDTH, LETTER_GREEN, LETTER_LEFT, LETTER_WIDTH } from "./employment-letter-layout"
-import { annualCtc, bonusYear, monthLabel, rupees } from "./payroll-rules"
+import { annualCtc, bonusYear, monthLabel, rupees, type StatutoryCover } from "./payroll-rules"
 import { rupeesInWords } from "./salary-slip-pdf"
 
 /** Yearly CTC letter from the slip the CTC is based on (April, or the joining month). */
-export async function buildCtcLetterPdf(slip: SalarySlip) {
+export async function buildCtcLetterPdf(slip: SalarySlip, cover: StatutoryCover) {
   const { doc, addPage, finish } = await createEmploymentLetterPdf("ctc", slip.employeeName)
-  const ctc = annualCtc(slip)
+  const ctc = annualCtc(slip, cover)
   const year = bonusYear(slip.month)
   const staff = slip.userType === "Employee"
 
@@ -76,8 +76,8 @@ export async function buildCtcLetterPdf(slip: SalarySlip) {
   y = text(`In words: Rupees ${rupeesInWords(ctc.total)} Only`, y, true)
   y = text(
     staff
-      ? "Bonus is paid with the March salary, or with the last salary on leaving, as per company rules. PF, ESIC and Professional Tax are deducted from salary as per law."
-      : "Bonus is paid with the March salary to workers with at least 180 present days in the year, as per company rules. PF, ESIC and Professional Tax are deducted from salary as per law.",
+      ? "Bonus is paid with the March salary, or with the last salary on leaving, as per company rules. Statutory deductions from salary are as per law."
+      : "Bonus is paid with the March salary to workers with at least 180 present days in the year, as per company rules. Statutory deductions from salary are as per law.",
     y + 12,
   )
   text("For Mayank Raw Mint Pvt. Ltd.", Math.max(y + 30, 640), true)

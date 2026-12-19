@@ -1,7 +1,10 @@
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 
-import { createPayrollRepository, createRecruitmentRepository, type SalaryMonth, type SalarySlip } from "@workspace/db"
+import {
+  createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, groupEmployeeTerms,
+  type SalaryMonth, type SalarySlip,
+} from "@workspace/db"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
@@ -12,7 +15,8 @@ import { DataDownloadButton } from "@/components/data-download-button"
 import { MetricSummary, PageHeader, StandardState } from "@/components/ui/golden-patterns"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireAuthenticatedSession } from "@/lib/auth/require-capability"
-import { FIRST_SALARY_MONTH, monthLabel, rupees, yearlyCtcs } from "@/lib/hr/payroll-rules"
+import { statutoryCoverForMonth } from "@/lib/hr/payroll-cover"
+import { FIRST_SALARY_MONTH, monthLabel, rupees, statutoryCover, yearlyCtcs, type StatutoryCover } from "@/lib/hr/payroll-rules"
 
 import { CtcTable, SalarySlipsTable } from "./salary-tables"
 
@@ -26,10 +30,12 @@ export default async function SalarySlipsPage({ searchParams }: { searchParams: 
   const connectionString = readAuthEnvironment().connectionString
   const recruitment = createRecruitmentRepository({ connectionString })
   const payroll = createPayrollRepository({ connectionString })
+  const employeeData = createEmployeeDataRepository({ connectionString })
   let months: SalaryMonth[] = []
   let selected: SalaryMonth | undefined
   let employeeCode: string | null = null
   let slips: SalarySlip[] = []
+  let cover: StatutoryCover | undefined
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
     if (canViewAll) {
@@ -40,10 +46,17 @@ export default async function SalarySlipsPage({ searchParams }: { searchParams: 
       employeeCode = await payroll.employeeCodeForUser(organizationId, session.user.id)
       if (employeeCode) {
         slips = await payroll.listSlips(organizationId, { fromMonth: FIRST_SALARY_MONTH, toMonth: "9999-12", employeeCode, finalOnly: true })
+        const latest = slips[0]
+        if (latest) {
+          const terms = groupEmployeeTerms(await recruitment.listEmployeeAssignments(organizationId))
+            .filter((term) => term.employeeCode.trim() === employeeCode)
+          cover = (await statutoryCoverForMonth({ employeeData, organizationId, terms, month: latest.month })).get(employeeCode) ??
+            statutoryCover({ pfStatus: "", esicStatus: "" }, latest.designation)
+        }
       }
     }
   } finally {
-    await Promise.all([recruitment.close(), payroll.close()])
+    await Promise.all([recruitment.close(), payroll.close(), employeeData.close()])
   }
 
   return <main className="grid min-w-0 gap-6">
@@ -53,7 +66,7 @@ export default async function SalarySlipsPage({ searchParams }: { searchParams: 
     />
     {canViewAll ? <AllSalary months={months} selected={selected} slips={slips} />
       : !employeeCode ? <StandardState title="Login Not Linked" description="Your login is not linked to an Employee ID. Please ask HR." />
-        : <OwnSalary slips={slips} />}
+        : <OwnSalary cover={cover} slips={slips} />}
   </main>
 }
 
@@ -101,8 +114,8 @@ function AllSalary({ months, selected, slips }: { months: SalaryMonth[]; selecte
   </SectionCard>
 }
 
-function OwnSalary({ slips }: { slips: SalarySlip[] }) {
-  const ctcs = yearlyCtcs(slips)
+function OwnSalary({ cover, slips }: { cover: StatutoryCover | undefined; slips: SalarySlip[] }) {
+  const ctcs = cover ? yearlyCtcs(slips, cover) : []
   return <>
     <SectionCard>
       <CardHeader>

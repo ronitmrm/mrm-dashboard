@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import { Field, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
+import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { Trash2 } from "lucide-react"
@@ -19,7 +20,7 @@ import { FormGrid, FormSection, PageHeader, StandardState } from "@/components/u
 import { istDateValue } from "@/lib/date-time"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
-import { FIRST_SALARY_MONTH, yearlyCtcs } from "@/lib/hr/payroll-rules"
+import { FIRST_SALARY_MONTH, statutoryCover, yearlyCtcs } from "@/lib/hr/payroll-rules"
 import { masterCapability } from "@/lib/auth/master-capabilities"
 
 export const dynamic = "force-dynamic"
@@ -58,11 +59,10 @@ const termFields: FieldSpec[] = [
   { key: "shift", label: "Shift" },
   { key: "salary", label: "Salary", type: "number" },
   { key: "salaryRateInc", label: "Salary Rate Inc" },
-  { key: "pfStatus", label: "PF Status" },
-  { key: "esicStatus", label: "ESIC Status" },
 ]
 
-function DetailFields({ record, fields, section }: {
+function DetailFields({ children, record, fields, section }: {
+  children?: React.ReactNode
   record: EmployeeDataRecord
   fields: FieldSpec[]
   section: "personal" | "term"
@@ -72,7 +72,7 @@ function DetailFields({ record, fields, section }: {
     <FieldLabel htmlFor={field.key}>{field.label}</FieldLabel>
     {field.multiline ? <Textarea defaultValue={details[field.key]} id={field.key} maxLength={1000} name={field.key} rows={2} />
       : <Input defaultValue={details[field.key]} id={field.key} maxLength={1000} min={field.type === "number" ? "0" : undefined} name={field.key} step={field.type === "number" ? "0.01" : undefined} type={field.type ?? "text"} />}
-  </Field>)}</FormGrid>
+  </Field>)}{children}</FormGrid>
 }
 
 export default async function EmployeeDataPage({ params, searchParams }: {
@@ -101,6 +101,7 @@ export default async function EmployeeDataPage({ params, searchParams }: {
     await Promise.all([recruitment.close(), employeeData.close(), payroll.close()])
   }
   if (!record) notFound()
+  const cover = statutoryCover(record.term, record.designation)
   return <main className="grid min-w-0 gap-6">
     <Link className="inline-flex w-fit items-center gap-2 text-sm font-medium" href="/hr?panel=employeeDataPanel">
       <ArrowLeft className="size-4" /> Back to Employee Data
@@ -120,14 +121,22 @@ export default async function EmployeeDataPage({ params, searchParams }: {
       <FormSection title="Statutory Identifiers">
         <DetailFields fields={statutoryFields} record={record} section="personal" />
       </FormSection>
-      <FormSection title="This Employment Term" description="Shift, pay and coverage status may differ on a later join.">
-        <DetailFields fields={termFields} record={record} section="term" />
+      <FormSection title="This Employment Term" description="Shift, pay and coverage status may differ on a later join. PF and ESIC are On for staff and Off for workers unless changed here; when Off, company PF/ESIC is left out of CTC and the salary upload refuses PF/ESIC amounts for this employee.">
+        <DetailFields fields={termFields} record={record} section="term">
+          {([["pfStatus", "PF", cover.pf], ["esicStatus", "ESIC", cover.esic]] as const).map(([key, label, on]) => <Field key={key}>
+            <FieldLabel htmlFor={key}>{label}</FieldLabel>
+            <NativeSelect className="w-full" defaultValue={on ? "On" : "Off"} id={key} name={key}>
+              <NativeSelectOption value="On">On</NativeSelectOption>
+              <NativeSelectOption value="Off">Off</NativeSelectOption>
+            </NativeSelect>
+          </Field>)}
+        </DetailFields>
       </FormSection>
       <Button className="w-fit" type="submit">Save Employee Data</Button>
     </form>
     <IncrementsSection assignmentId={record.assignmentId} increments={increments} />
     {canViewSalary ? <FormSection title="CTC" description="One CTC for each April–March year, worked out from the Final April salary after the increment (or the first month for someone who joined later). Open the letter to print and give it to the employee.">
-      {slips.length ? <CtcTable ctcs={yearlyCtcs(slips)} storageKey="hr-employee-ctc" />
+      {slips.length ? <CtcTable ctcs={yearlyCtcs(slips, cover)} storageKey="hr-employee-ctc" />
         : <StandardState title="No CTC Yet" description="CTC appears once this employee's April salary month is uploaded and Final." />}
     </FormSection> : null}
   </main>

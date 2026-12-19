@@ -1,12 +1,13 @@
 "use server"
 
-import { createPayrollRepository, createRecruitmentRepository, groupEmployeeTerms } from "@workspace/db"
+import { createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, groupEmployeeTerms } from "@workspace/db"
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { requireCapability } from "@/lib/auth/require-capability"
 import { withCsvImportFeedback } from "@/lib/csv-import-action-feedback"
+import { statutoryCoverForMonth } from "@/lib/hr/payroll-cover"
 import { bonusYear, monthLabel } from "@/lib/hr/payroll-rules"
 import { buildMonthSlips } from "@/lib/hr/payroll-slips"
 import { readSalarySheet } from "@/lib/hr/payroll-sheet"
@@ -31,13 +32,15 @@ export async function uploadSalarySheetAction(formData: FormData) {
     const connectionString = readAuthEnvironment().connectionString
     const recruitment = createRecruitmentRepository({ connectionString })
     const payroll = createPayrollRepository({ connectionString })
+    const employeeData = createEmployeeDataRepository({ connectionString })
     try {
       const organizationId = await recruitment.organizationIdForCode("MRMPL")
       const year = bonusYear(month)
+      const terms = groupEmployeeTerms(await recruitment.listEmployeeAssignments(organizationId))
       const slips = buildMonthSlips({
-        month, rows,
-        terms: groupEmployeeTerms(await recruitment.listEmployeeAssignments(organizationId)),
+        month, rows, terms,
         earlierSlips: await payroll.listSlips(organizationId, { fromMonth: year.fromMonth, toMonth: month }),
+        cover: await statutoryCoverForMonth({ employeeData, organizationId, terms, month }),
       })
       const bonuses = slips.filter((slip) => slip.bonus > 0).length
       await payroll.replaceMonth({ organizationId, month, fileName: file.name, actorUserId: session.user.id, slips })
@@ -46,7 +49,7 @@ export async function uploadSalarySheetAction(formData: FormData) {
         message: `${slips.length} salary slips saved for ${monthLabel(month)} as Draft.${bonuses ? ` Bonus added for ${bonuses} employee${bonuses === 1 ? "" : "s"}.` : ""} Check them, then Finalise.`,
       }
     } finally {
-      await Promise.all([recruitment.close(), payroll.close()])
+      await Promise.all([recruitment.close(), payroll.close(), employeeData.close()])
     }
   }, "Salary sheet was not uploaded.")
 }

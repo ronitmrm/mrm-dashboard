@@ -1,6 +1,6 @@
 import type { groupEmployeeTerms, RecruitmentEmployeeAssignmentRow, SalarySlip, SalarySlipInput } from "@workspace/db"
 
-import { assessBonus, groupBy, isBonusPayMonth, termForMonth } from "./payroll-rules"
+import { assessBonus, groupBy, isBonusPayMonth, termForMonth, type StatutoryCover } from "./payroll-rules"
 import type { SalarySheetRow } from "./payroll-sheet"
 
 type Term = ReturnType<typeof groupEmployeeTerms<RecruitmentEmployeeAssignmentRow>>[number]
@@ -9,12 +9,26 @@ type Term = ReturnType<typeof groupEmployeeTerms<RecruitmentEmployeeAssignmentRo
  * Turns one month's sheet rows into slips: names and posts come from Employee Master,
  * and the yearly bonus is added in March or in a staff member's leaving month.
  * `earlierSlips` are the same bonus year's slips before this month.
+ * Rows with PF or ESIC for someone switched off in Employee Data are refused.
  */
-export function buildMonthSlips(input: { month: string; rows: SalarySheetRow[]; terms: Term[]; earlierSlips: SalarySlip[] }) {
+export function buildMonthSlips(input: {
+  month: string; rows: SalarySheetRow[]; terms: Term[]; earlierSlips: SalarySlip[]; cover: Map<string, StatutoryCover>
+}) {
   const termsByCode = groupBy(input.terms, (term) => term.employeeCode.trim())
   const unknown = input.rows.filter((row) => !termsByCode.has(row.employeeCode))
   if (unknown.length) {
     throw new Error(`These Emp Codes are not in Employee Master: ${unknown.map((row) => `${row.employeeCode} (row ${row.rowNumber})`).join(", ")}.`)
+  }
+  const coverProblems = input.rows.flatMap((row) => {
+    const cover = input.cover.get(row.employeeCode)
+    const off = [
+      ...(cover && !cover.pf && (row.figures.pf || row.figures.employerPf) ? ["PF"] : []),
+      ...(cover && !cover.esic && (row.figures.esic || row.figures.employerEsic) ? ["ESIC"] : []),
+    ]
+    return off.length ? [`Row ${row.rowNumber} (Emp Code ${row.employeeCode}): ${off.join(" and ")} ${off.length > 1 ? "are" : "is"} Off in Employee Data but the Excel has ${off.join("/")} amounts`] : []
+  })
+  if (coverProblems.length) {
+    throw new Error(`${coverProblems.join(". ")}. Remove the amounts, or switch ${coverProblems.length === 1 ? "it" : "them"} On in Employee Data.`)
   }
   const earlierByCode = groupBy(input.earlierSlips.filter((slip) => slip.month < input.month), (slip) => slip.employeeCode)
   return input.rows.map((row): SalarySlipInput => {
