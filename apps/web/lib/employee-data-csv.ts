@@ -16,7 +16,7 @@ export const employeeDataLabels = {
   bankName: "Bank Name", branchName: "Branch Name", branchAddress: "Branch Address",
   ifscCode: "IFSC Code", uanNo: "UAN No", esicNo: "ESIC No", aadhaarCardNo: "Aadhaar Card No",
   shift: "Shift", salary: "Salary", salaryRateInc: "Salary Rate Inc",
-  pfStatus: "PF Status", esicStatus: "ESIC Status",
+  pfStatus: "PF Status", esicStatus: "ESIC Status", accommodation: "Accommodation",
 } satisfies Record<(typeof employeePersonalFields)[number] | (typeof employeeTermFields)[number], string>
 
 export const employeeDataCsvColumns = [

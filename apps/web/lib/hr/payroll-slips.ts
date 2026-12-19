@@ -1,6 +1,6 @@
 import type { groupEmployeeTerms, RecruitmentEmployeeAssignmentRow, SalarySlip, SalarySlipInput } from "@workspace/db"
 
-import { assessBonus, groupBy, isBonusPayMonth, termForMonth, type StatutoryCover } from "./payroll-rules"
+import { assessBonus, groupBy, isBonusPayMonth, termForMonth, type CtcSwitches } from "./payroll-rules"
 import type { SalarySheetRow } from "./payroll-sheet"
 
 type Term = ReturnType<typeof groupEmployeeTerms<RecruitmentEmployeeAssignmentRow>>[number]
@@ -12,7 +12,7 @@ type Term = ReturnType<typeof groupEmployeeTerms<RecruitmentEmployeeAssignmentRo
  * Rows with PF or ESIC for someone switched off in Employee Data are refused.
  */
 export function buildMonthSlips(input: {
-  month: string; rows: SalarySheetRow[]; terms: Term[]; earlierSlips: SalarySlip[]; cover: Map<string, StatutoryCover>
+  month: string; rows: SalarySheetRow[]; terms: Term[]; earlierSlips: SalarySlip[]; cover: Map<string, CtcSwitches>
 }) {
   const termsByCode = groupBy(input.terms, (term) => term.employeeCode.trim())
   const unknown = input.rows.filter((row) => !termsByCode.has(row.employeeCode))

@@ -7,6 +7,10 @@ export const STAFF_TRIP_AMOUNT = 5000
 /** Employees pay Rs. 20 a plate through Meal Deduction; the company bears the other Rs. 50 of its Rs. 70 cost. */
 export const MEAL_PRICE_PER_PLATE = 20
 export const MEAL_SUBSIDY_PER_PLATE = 50
+/** Uniform for every employee, staff and workers, per year. */
+export const UNIFORM_YEARLY_AMOUNT = 4000
+/** Company cost of a room, per person per month, for employees given accommodation. */
+export const ACCOMMODATION_MONTHLY_AMOUNT = 0
 /** Months before April 2026 are not loaded. */
 export const FIRST_SALARY_MONTH = "2026-04"
 
@@ -68,22 +72,25 @@ export function assessBonus(input: { userType: SalaryUserType; term: EmploymentT
     : result(false, "Joined after 30 Sep")
 }
 
-export type StatutoryCover = { pf: boolean; esic: boolean }
+export type CtcSwitches = { pf: boolean; esic: boolean; accommodation: boolean }
 
 const switchedOn = /^(on|yes|y|active|applicable|true)$/i
 const switchedOff = /^(off|no|n|inactive|not active|not applicable|na|n\/a|false)$/i
 
-/** PF/ESIC switch from Employee Data ("On"/"Off"). Blank follows the designation: on for staff, off for Worker. */
-export function statutoryCover(term: { pfStatus: string; esicStatus: string }, designation: string | null): StatutoryCover {
+/**
+ * CTC switches from Employee Data ("On"/"Off"). Blank PF/ESIC follows the designation: on for staff, off for Worker.
+ * Blank accommodation is off: only people given a room get it.
+ */
+export function ctcSwitches(term: { pfStatus: string; esicStatus: string; accommodation: string }, designation: string | null): CtcSwitches {
   const fallback = !/\bworker\b/i.test(designation ?? "")
-  const read = (value: string) => switchedOn.test(value.trim()) ? true : switchedOff.test(value.trim()) ? false : fallback
-  return { pf: read(term.pfStatus), esic: read(term.esicStatus) }
+  const read = (value: string, blank = fallback) => switchedOn.test(value.trim()) ? true : switchedOff.test(value.trim()) ? false : blank
+  return { pf: read(term.pfStatus), esic: read(term.esicStatus), accommodation: read(term.accommodation, false) }
 }
 
 /** Yearly CTC from one month's slip. Company PF/ESIC count only when switched on; leave encashment and the trip are for staff only. */
 export function annualCtc(
   slip: { userType: SalaryUserType; figures: Pick<SalaryFigures, "grossSalary" | "employerPf" | "employerEsic" | "workingDays" | "mealDeduction"> },
-  cover: StatutoryCover,
+  cover: CtcSwitches,
 ) {
   const { figures } = slip
   const staff = slip.userType === "Employee"
@@ -100,15 +107,17 @@ export function annualCtc(
     trip: staff ? STAFF_TRIP_AMOUNT : 0,
     // Plates eaten in the CTC month (Meal Deduction ÷ Rs. 20) × the company's Rs. 50 share × 12.
     mealSubsidy: Math.round((figures.mealDeduction / MEAL_PRICE_PER_PLATE) * MEAL_SUBSIDY_PER_PLATE * 12),
+    accommodation: cover.accommodation ? ACCOMMODATION_MONTHLY_AMOUNT * 12 : 0,
+    uniform: UNIFORM_YEARLY_AMOUNT,
   }
   return {
     ...parts,
-    total: parts.yearlySalary + parts.employerPf + parts.employerEsic + parts.bonus + parts.leaveEncashment + parts.trip + parts.mealSubsidy,
+    total: parts.yearlySalary + parts.employerPf + parts.employerEsic + parts.bonus + parts.leaveEncashment + parts.trip + parts.mealSubsidy + parts.accommodation + parts.uniform,
   }
 }
 
 /** One CTC per April–March year, from that year's first slip (April after the increment, or the joining month). Latest year first. */
-export function yearlyCtcs<T extends { month: string } & Parameters<typeof annualCtc>[0]>(slips: readonly T[], cover: StatutoryCover) {
+export function yearlyCtcs<T extends { month: string } & Parameters<typeof annualCtc>[0]>(slips: readonly T[], cover: CtcSwitches) {
   const firstSlipByYear = new Map<string, T>()
   for (const slip of [...slips].sort((left, right) => left.month.localeCompare(right.month))) {
     const { fromMonth } = bonusYear(slip.month)

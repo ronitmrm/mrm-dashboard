@@ -20,7 +20,7 @@ import { FormGrid, FormSection, PageHeader, StandardState } from "@/components/u
 import { istDateValue } from "@/lib/date-time"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
-import { FIRST_SALARY_MONTH, statutoryCover, yearlyCtcs } from "@/lib/hr/payroll-rules"
+import { FIRST_SALARY_MONTH, ctcSwitches, yearlyCtcs } from "@/lib/hr/payroll-rules"
 import { masterCapability } from "@/lib/auth/master-capabilities"
 
 export const dynamic = "force-dynamic"
@@ -101,7 +101,7 @@ export default async function EmployeeDataPage({ params, searchParams }: {
     await Promise.all([recruitment.close(), employeeData.close(), payroll.close()])
   }
   if (!record) notFound()
-  const cover = statutoryCover(record.term, record.designation)
+  const cover = ctcSwitches(record.term, record.designation)
   return <main className="grid min-w-0 gap-6">
     <Link className="inline-flex w-fit items-center gap-2 text-sm font-medium" href="/hr?panel=employeeDataPanel">
       <ArrowLeft className="size-4" /> Back to Employee Data
@@ -121,9 +121,9 @@ export default async function EmployeeDataPage({ params, searchParams }: {
       <FormSection title="Statutory Identifiers">
         <DetailFields fields={statutoryFields} record={record} section="personal" />
       </FormSection>
-      <FormSection title="This Employment Term" description="Shift, pay and coverage status may differ on a later join. PF and ESIC are On for staff and Off for workers unless changed here; when Off, company PF/ESIC is left out of CTC and the salary upload refuses PF/ESIC amounts for this employee.">
+      <FormSection title="This Employment Term" description="Shift, pay and coverage status may differ on a later join. PF and ESIC are On for staff and Off for workers unless changed here; when Off, company PF/ESIC is left out of CTC and the salary upload refuses PF/ESIC amounts for this employee. Accommodation is Off unless the company gives this employee a room; when On, the room cost is added to CTC.">
         <DetailFields fields={termFields} record={record} section="term">
-          {([["pfStatus", "PF", cover.pf], ["esicStatus", "ESIC", cover.esic]] as const).map(([key, label, on]) => <Field key={key}>
+          {([["pfStatus", "PF", cover.pf], ["esicStatus", "ESIC", cover.esic], ["accommodation", "Accommodation", cover.accommodation]] as const).map(([key, label, on]) => <Field key={key}>
             <FieldLabel htmlFor={key}>{label}</FieldLabel>
             <NativeSelect className="w-full" defaultValue={on ? "On" : "Off"} id={key} name={key}>
               <NativeSelectOption value="On">On</NativeSelectOption>
