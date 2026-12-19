@@ -1,86 +1,125 @@
-import { createPayrollRepository, createRecruitmentRepository, type SalarySlip } from "@workspace/db"
-import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
-import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
+import Link from "next/link"
+import { ArrowLeft } from "lucide-react"
 
-import { AttachmentViewerLink } from "@/components/attachment-viewer-link"
-import { PageHeader, RecordDetails, StandardState } from "@/components/ui/golden-patterns"
+import { createPayrollRepository, createRecruitmentRepository, type SalaryMonth, type SalarySlip } from "@workspace/db"
+import { StatusBadge } from "@workspace/ui/components/badge"
+import { Button } from "@workspace/ui/components/button"
+import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
+import { Field, FieldLabel } from "@workspace/ui/components/field"
+import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
+
+import { DataDownloadButton } from "@/components/data-download-button"
+import { MetricSummary, PageHeader, StandardState } from "@/components/ui/golden-patterns"
 import { readAuthEnvironment } from "@/lib/auth/auth"
-import { requireAuthenticatedSession } from "@/lib/auth/require-capability"
-import { istDateValue } from "@/lib/date-time"
-import { annualCtc, FIRST_SALARY_MONTH, monthLabel, rupees, userTypeLabel } from "@/lib/hr/payroll-rules"
+import { listGrantedCapabilities, requireAuthenticatedSession } from "@/lib/auth/require-capability"
+import { FIRST_SALARY_MONTH, monthLabel, rupees, yearlyCtcs } from "@/lib/hr/payroll-rules"
+
+import { CtcTable, SalarySlipsTable } from "./salary-tables"
 
 export const dynamic = "force-dynamic"
 
-export default async function MySalaryPage() {
+/** HR with View Salary sees everyone's salary month by month; everyone else sees only their own Final slips and CTC. */
+export default async function SalarySlipsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+  const params = await searchParams
   const session = await requireAuthenticatedSession("/account/salary")
+  const canViewAll = (await listGrantedCapabilities(session.user.id, ["hr.payroll.read"])).includes("hr.payroll.read")
   const connectionString = readAuthEnvironment().connectionString
   const recruitment = createRecruitmentRepository({ connectionString })
   const payroll = createPayrollRepository({ connectionString })
+  let months: SalaryMonth[] = []
+  let selected: SalaryMonth | undefined
   let employeeCode: string | null = null
   let slips: SalarySlip[] = []
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
-    employeeCode = await payroll.employeeCodeForUser(organizationId, session.user.id)
-    if (employeeCode) {
-      slips = await payroll.listSlips(organizationId, {
-        fromMonth: FIRST_SALARY_MONTH, toMonth: istDateValue().slice(0, 7), employeeCode, finalOnly: true,
-      })
+    if (canViewAll) {
+      months = await payroll.listMonths(organizationId)
+      selected = months.find((row) => row.month === params.month) ?? months[0]
+      if (selected) slips = await payroll.listSlips(organizationId, { fromMonth: selected.month, toMonth: selected.month })
+    } else {
+      employeeCode = await payroll.employeeCodeForUser(organizationId, session.user.id)
+      if (employeeCode) {
+        slips = await payroll.listSlips(organizationId, { fromMonth: FIRST_SALARY_MONTH, toMonth: "9999-12", employeeCode, finalOnly: true })
+      }
     }
   } finally {
     await Promise.all([recruitment.close(), payroll.close()])
   }
-  const latest = slips[0]
-  const ctc = latest ? annualCtc(latest) : null
 
   return <main className="grid min-w-0 gap-6">
-    <PageHeader title="My Salary" description="Your salary slips and yearly CTC." />
-    {!employeeCode ? <StandardState title="Login Not Linked" description="Your login is not linked to an Employee ID. Please ask HR." />
-      : <>
-        <SectionCard>
-          <CardHeader>
-            <CardTitle>Salary Slips</CardTitle>
-            <CardDescription>Slips appear here once HR finalises the month.</CardDescription>
-          </CardHeader>
-          <CardContent className="min-w-0">
-            {slips.length ? <OperationalTable containerClassName="rounded-md border" filterStorageKey="my-salary-slips">
-              <TableHeader><TableRow>
-                <TableHead>Month</TableHead><TableHead className="text-right">Pay Days</TableHead>
-                <TableHead className="text-right">Net Pay (Rs.)</TableHead><TableHead>Slip</TableHead>
-              </TableRow></TableHeader>
-              <TableBody>{slips.map((slip) => <TableRow key={slip.id}>
-                <TableCell className="font-medium">{monthLabel(slip.month)}</TableCell>
-                <TableCell className="text-right">{slip.figures.totalPayDays}</TableCell>
-                <TableCell className="text-right">{rupees(slip.figures.netPay + slip.bonus)}
-                  {slip.bonus ? <span className="block text-xs text-muted-foreground">Includes bonus {rupees(slip.bonus)}</span> : null}
-                </TableCell>
-                <TableCell>
-                  <AttachmentViewerLink className="font-medium text-primary underline underline-offset-4" fileName={`Salary Slip ${slip.month}.pdf`} href={`/account/salary/slips/${slip.id}`} mediaType="application/pdf">View Slip</AttachmentViewerLink>
-                </TableCell>
-              </TableRow>)}</TableBody>
-            </OperationalTable> : <StandardState title="No Slips Yet" description="Your slips appear here once HR finalises a month." />}
-          </CardContent>
-        </SectionCard>
-        {latest && ctc ? <SectionCard width="standard">
-          <CardHeader>
-            <CardTitle>My CTC (Yearly)</CardTitle>
-            <CardDescription>Based on your {monthLabel(latest.month)} salary.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <RecordDetails items={[
-              { label: "Category", value: userTypeLabel(latest.userType) },
-              { label: "Monthly Gross Salary", value: `Rs. ${rupees(ctc.monthlyGross)}` },
-              { label: "Yearly Salary (× 12)", value: `Rs. ${rupees(ctc.yearlySalary)}` },
-              { label: "Company PF", value: `Rs. ${rupees(ctc.employerPf)}` },
-              { label: "Company ESIC", value: `Rs. ${rupees(ctc.employerEsic)}` },
-              { label: "Bonus (8.33%)", value: `Rs. ${rupees(ctc.bonus)}` },
-              ...(latest.userType === "Employee" ? [
-                { label: "Leave Encashment (18 days)", value: `Rs. ${rupees(ctc.leaveEncashment)}` },
-                { label: "Yearly Trip", value: `Rs. ${rupees(ctc.trip)}` },
-              ] : []),
-              { label: "Total CTC", value: `Rs. ${rupees(ctc.total)}` },
-            ]} />
-          </CardContent>
-        </SectionCard> : null}
-      </>}
+    <PageHeader
+      title="Salary Slips"
+      description={canViewAll ? "Everyone's salary, month by month. Open any slip to view or print it." : "Your salary slips and yearly CTC."}
+    />
+    {canViewAll ? <AllSalary months={months} selected={selected} slips={slips} />
+      : !employeeCode ? <StandardState title="Login Not Linked" description="Your login is not linked to an Employee ID. Please ask HR." />
+        : <OwnSalary slips={slips} />}
   </main>
+}
+
+function AllSalary({ months, selected, slips }: { months: SalaryMonth[]; selected: SalaryMonth | undefined; slips: SalarySlip[] }) {
+  if (!selected) return <StandardState title="No Salary Uploaded" description="HR uploads each month's salary Excel from HR & Recruitment → Salary." />
+  const netPay = slips.reduce((total, slip) => total + slip.figures.netPay, 0)
+  const bonus = slips.reduce((total, slip) => total + slip.bonus, 0)
+  return <SectionCard>
+    <CardHeader className="gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <CardTitle>{monthLabel(selected.month)} Salary</CardTitle>
+        <StatusBadge tone={selected.status === "FINAL" ? "positive" : "warning"}>{selected.status === "FINAL" ? "Final" : "Draft"}</StatusBadge>
+      </div>
+      <CardDescription>
+        {selected.status === "FINAL" ? "Final: each employee can see their own slip." : "Draft: only HR can see this month. Finalise it from HR & Recruitment → Salary."}
+        {bonus ? " This month includes the yearly bonus; Total to Pay is Net Pay plus Bonus." : ""}
+      </CardDescription>
+      <div className="flex flex-wrap items-end gap-3">
+        <form action="/account/salary" className="flex flex-wrap items-end gap-3" method="get">
+          <Field className="w-60">
+            <FieldLabel htmlFor="month">Month</FieldLabel>
+            <NativeSelect className="w-full" defaultValue={selected.month} id="month" name="month">
+              {months.map((row) => <NativeSelectOption key={row.month} value={row.month}>
+                {monthLabel(row.month)}{row.status === "DRAFT" ? " (Draft)" : ""}
+              </NativeSelectOption>)}
+            </NativeSelect>
+          </Field>
+          <Button type="submit" variant="outline">Show</Button>
+        </form>
+        <DataDownloadButton href={`/hr/payroll/payment-list?month=${selected.month}`} label="Download Payment List" />
+        <Button asChild variant="ghost"><Link href="/hr/payroll"><ArrowLeft data-icon="inline-start" /> Salary Months</Link></Button>
+      </div>
+    </CardHeader>
+    <CardContent className="grid min-w-0 gap-4">
+      <MetricSummary scope={`${monthLabel(selected.month)} · all employees`} items={[
+        { label: "Employees", value: slips.length, tone: "information" },
+        { label: "Salary Net Pay", value: `Rs. ${rupees(netPay)}`, tone: "brand" },
+        ...(bonus ? [
+          { label: "Bonus", value: `Rs. ${rupees(bonus)}`, tone: "accent" as const },
+          { label: "Total to Pay", value: `Rs. ${rupees(netPay + bonus)}`, tone: "positive" as const },
+        ] : []),
+      ]} />
+      <SalarySlipsTable rowsBy="employee" slips={slips} storageKey="salary-slips-month" />
+    </CardContent>
+  </SectionCard>
+}
+
+function OwnSalary({ slips }: { slips: SalarySlip[] }) {
+  const ctcs = yearlyCtcs(slips)
+  return <>
+    <SectionCard>
+      <CardHeader>
+        <CardTitle>My Salary Slips</CardTitle>
+        <CardDescription>A month appears here once HR finalises it.</CardDescription>
+      </CardHeader>
+      <CardContent className="min-w-0">
+        {slips.length ? <SalarySlipsTable rowsBy="month" slips={slips} storageKey="salary-slips-own" />
+          : <StandardState title="No Slips Yet" description="Your slips appear here once HR finalises a month." />}
+      </CardContent>
+    </SectionCard>
+    {ctcs.length ? <SectionCard>
+      <CardHeader>
+        <CardTitle>My CTC</CardTitle>
+        <CardDescription>One CTC for each April–March year, from your April salary (or your first month if you joined later).</CardDescription>
+      </CardHeader>
+      <CardContent className="min-w-0"><CtcTable ctcs={ctcs} storageKey="salary-ctc-own" /></CardContent>
+    </SectionCard> : null}
+  </>
 }
