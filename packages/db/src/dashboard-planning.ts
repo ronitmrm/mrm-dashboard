@@ -1907,16 +1907,27 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
           `,
           [operationSetupId]
         )
+        // Blank keeps the saved setup time; blasting never carries one.
+        const setupMinutesInput = input.setupTimeMinutes ?? payload.setupTimeMinutes
+        const setupTimeMinutes = blasting
+          ? 0
+          : setupMinutesInput == null || setupMinutesInput === ""
+            ? Number(existing.rows[0]?.setup_time_minutes ?? 0)
+            : Number(setupMinutesInput)
+        if (!Number.isFinite(setupTimeMinutes) || setupTimeMinutes < 0) {
+          throw new CycleStandardInputError("Setup time must be zero or more minutes.")
+        }
         const sourcePayload = {
           ...payload,
           cycleTime: machiningSeconds,
+          setupTimeMinutes,
           cycleBasis: blasting ? "weight_batch" : "piece",
           batchWeightKg: blasting ? Number(payload.batchWeightKg) : null,
           batchTimeMinutes: blasting ? Number(payload.batchTimeMinutes) : null,
           ...(blasting ? {
             loading: 0, unloading: 0, loadingUnloading: 0,
             totalTime: cycleTimeSeconds, operationWeight: 0,
-            piecesPerCycle: 1, setupTimeMinutes: 0,
+            piecesPerCycle: 1,
             stageWeight: Number(routePayload.stageWeight),
             machineType: routePayload.machineType,
           } : {
@@ -1927,7 +1938,7 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
         const values = [
           cycleTimeSeconds,
           blasting ? 1 : input.piecesPerCycle ?? existing.rows[0]?.pieces_per_cycle ?? 1,
-          blasting ? 0 : input.setupTimeMinutes ?? existing.rows[0]?.setup_time_minutes ?? 0,
+          setupTimeMinutes,
           input.actorUserId ?? null,
         ]
         if (input.recordId && input.recordId !== existing.rows[0]?.id
