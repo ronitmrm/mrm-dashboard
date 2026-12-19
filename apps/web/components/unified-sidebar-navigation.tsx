@@ -436,7 +436,7 @@ export function UnifiedSidebarNavigation({
   )
   const dashboardMatchesSearch =
     !normalizedMenuSearch ||
-    "dashboard home my dashboard my salary slip".includes(normalizedMenuSearch) ||
+    "dashboard home my dashboard my salary slips ctc".includes(normalizedMenuSearch) ||
     departmentDashboards.length > 0
   const dashboardFilters = new URLSearchParams()
   if (pathname.startsWith("/home")) {
@@ -543,7 +543,7 @@ export function UnifiedSidebarNavigation({
                 onNavigate={() => setOpenMobile(false)}
               >
                 <IndianRupee aria-hidden="true" />
-                <span>My Salary</span>
+                <span>Salary Slips</span>
               </Link>
             </SidebarMenuSubButton>
           </SidebarMenuSubItem>

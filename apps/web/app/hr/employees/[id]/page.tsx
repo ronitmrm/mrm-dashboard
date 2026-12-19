@@ -3,7 +3,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 
-import { createEmployeeDataRepository, createRecruitmentRepository, type EmployeeDataRecord, type EmployeeIncrement } from "@workspace/db"
+import { createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, type EmployeeDataRecord, type EmployeeIncrement, type SalarySlip } from "@workspace/db"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import { Field, FieldLabel } from "@workspace/ui/components/field"
@@ -12,12 +12,14 @@ import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRo
 import { Textarea } from "@workspace/ui/components/textarea"
 import { Trash2 } from "lucide-react"
 
+import { CtcTable } from "@/app/account/salary/salary-tables"
 import { addEmployeeIncrementAction, deleteEmployeeIncrementAction, saveEmployeeDataAction } from "@/app/hr/employees/actions"
 import { ConfirmSubmitButton } from "@/components/ui/confirm-submit-button"
 import { FormGrid, FormSection, PageHeader, StandardState } from "@/components/ui/golden-patterns"
 import { istDateValue } from "@/lib/date-time"
 import { readAuthEnvironment } from "@/lib/auth/auth"
-import { requireCapability } from "@/lib/auth/require-capability"
+import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
+import { FIRST_SALARY_MONTH, yearlyCtcs } from "@/lib/hr/payroll-rules"
 import { masterCapability } from "@/lib/auth/master-capabilities"
 
 export const dynamic = "force-dynamic"
@@ -79,18 +81,24 @@ export default async function EmployeeDataPage({ params, searchParams }: {
 }) {
   const { id } = await params
   const feedback = await searchParams
-  await requireCapability(masterCapability("employee_assignments", "save"), `/hr/employees/${id}`)
+  const session = await requireCapability(masterCapability("employee_assignments", "save"), `/hr/employees/${id}`)
+  const canViewSalary = (await listGrantedCapabilities(session.user.id, ["hr.payroll.read"])).includes("hr.payroll.read")
   const connectionString = readAuthEnvironment().connectionString
   const recruitment = createRecruitmentRepository({ connectionString })
   const employeeData = createEmployeeDataRepository({ connectionString })
+  const payroll = createPayrollRepository({ connectionString })
   let record: EmployeeDataRecord | null
   let increments: EmployeeIncrement[] = []
+  let slips: SalarySlip[] = []
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
     record = await employeeData.get(organizationId, id)
     if (record) increments = await employeeData.listIncrements(organizationId, record.employeeCode)
+    if (record && canViewSalary) {
+      slips = await payroll.listSlips(organizationId, { fromMonth: FIRST_SALARY_MONTH, toMonth: "9999-12", employeeCode: record.employeeCode, finalOnly: true })
+    }
   } finally {
-    await Promise.all([recruitment.close(), employeeData.close()])
+    await Promise.all([recruitment.close(), employeeData.close(), payroll.close()])
   }
   if (!record) notFound()
   return <main className="grid min-w-0 gap-6">
@@ -118,6 +126,10 @@ export default async function EmployeeDataPage({ params, searchParams }: {
       <Button className="w-fit" type="submit">Save Employee Data</Button>
     </form>
     <IncrementsSection assignmentId={record.assignmentId} increments={increments} />
+    {canViewSalary ? <FormSection title="CTC" description="One CTC for each April–March year, worked out from the Final April salary after the increment (or the first month for someone who joined later). Open the letter to print and give it to the employee.">
+      {slips.length ? <CtcTable ctcs={yearlyCtcs(slips)} storageKey="hr-employee-ctc" />
+        : <StandardState title="No CTC Yet" description="CTC appears once this employee's April salary month is uploaded and Final." />}
+    </FormSection> : null}
   </main>
 }
 

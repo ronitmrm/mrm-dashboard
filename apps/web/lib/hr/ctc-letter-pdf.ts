@@ -1,0 +1,86 @@
+import type { SalarySlip } from "@workspace/db"
+import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
+
+import { istDateValue } from "@/lib/date-time"
+
+import { createEmploymentLetterPdf, LETTER_BODY_WIDTH, LETTER_GREEN, LETTER_LEFT, LETTER_WIDTH } from "./employment-letter-layout"
+import { annualCtc, bonusYear, monthLabel, rupees } from "./payroll-rules"
+import { rupeesInWords } from "./salary-slip-pdf"
+
+/** Yearly CTC letter from the slip the CTC is based on (April, or the joining month). */
+export async function buildCtcLetterPdf(slip: SalarySlip) {
+  const { doc, addPage, finish } = await createEmploymentLetterPdf("ctc", slip.employeeName)
+  const ctc = annualCtc(slip)
+  const year = bonusYear(slip.month)
+  const staff = slip.userType === "Employee"
+
+  const text = (value: string, y: number, bold = false) => {
+    doc.font(bold ? "medium" : "regular").fontSize(10).fillColor("#000000")
+      .text(value, LETTER_LEFT, y, { width: LETTER_BODY_WIDTH, lineGap: 1.5 })
+    return doc.y
+  }
+
+  addPage()
+  doc.font("title").fontSize(24).fillColor(LETTER_GREEN)
+    .text("CTC LETTER", 0, 122, { width: LETTER_WIDTH, align: "center" })
+  doc.font("medium").fontSize(12)
+    .text(`Financial Year ${year.label}`, 0, 154, { width: LETTER_WIDTH, align: "center" })
+  text(formatCalendarDate(istDateValue()), 186, true)
+  text("To,", 212)
+  text(slip.employeeName, 228, true)
+  text(`Employee Code: ${slip.employeeCode}`, 244)
+  let y = text([slip.designation, slip.department].filter(Boolean).join(", ") || " ", 260)
+  y = text(`Subject: Cost to Company (CTC) for ${year.label}`, y + 18, true)
+  y = text(`Dear ${slip.employeeName},`, y + 14)
+  y = text(
+    `Your yearly Cost to Company at Mayank Raw Mint Pvt. Ltd. for April ${year.fromMonth.slice(0, 4)} to March ${year.toMonth.slice(0, 4)}, ` +
+    `based on your gross salary from ${monthLabel(slip.month)}, is as follows:`,
+    y + 12,
+  )
+
+  const rows: Array<[string, number | null, number]> = [
+    ["Gross Salary", ctc.monthlyGross, ctc.yearlySalary],
+    ...([["Company Contribution to PF", ctc.employerPf], ["Company Contribution to ESIC", ctc.employerEsic]] as const)
+      .filter(([, yearly]) => yearly > 0)
+      .map(([label, yearly]): [string, number, number] => [label, yearly / 12, yearly]),
+    ["Bonus (8.33% of yearly salary)", null, ctc.bonus],
+    ...(staff ? [
+      ["Leave Encashment (18 days)", null, ctc.leaveEncashment],
+      ["Yearly Trip", null, ctc.trip],
+    ] as Array<[string, null, number]> : []),
+  ]
+  const columns = [LETTER_BODY_WIDTH - 220, 110, 110]
+  const rowHeight = 20
+  const cells = (values: string[], rowY: number, font: "regular" | "medium", color = "#000000") => {
+    let x = LETTER_LEFT
+    values.forEach((value, index) => {
+      doc.font(font).fontSize(9.5).fillColor(color)
+        .text(value, x + 8, rowY + 6, { width: columns[index]! - 16, align: index ? "right" : "left", lineBreak: false })
+      x += columns[index]!
+    })
+  }
+  y += 14
+  doc.fillColor(LETTER_GREEN).rect(LETTER_LEFT, y, LETTER_BODY_WIDTH, rowHeight).fill()
+  cells(["Component", "Monthly (Rs.)", "Yearly (Rs.)"], y, "medium", "#FFFFFF")
+  y += rowHeight
+  for (const [label, monthly, yearly] of rows) {
+    cells([label, monthly === null ? "—" : rupees(monthly), rupees(yearly)], y, "regular")
+    doc.lineWidth(0.5).strokeColor("#B5C9BF").moveTo(LETTER_LEFT, y + rowHeight).lineTo(LETTER_LEFT + LETTER_BODY_WIDTH, y + rowHeight).stroke()
+    y += rowHeight
+  }
+  doc.fillColor("#E8F1EC").rect(LETTER_LEFT, y, LETTER_BODY_WIDTH, rowHeight + 2).fill()
+  cells(["Total Yearly CTC", "", rupees(ctc.total)], y + 1, "medium")
+  doc.lineWidth(0.75).strokeColor("#B5C9BF").rect(LETTER_LEFT, y - rows.length * rowHeight - rowHeight, LETTER_BODY_WIDTH, (rows.length + 1) * rowHeight + rowHeight + 2).stroke()
+  y += rowHeight + 10
+
+  y = text(`In words: Rupees ${rupeesInWords(ctc.total)} Only`, y, true)
+  y = text(
+    staff
+      ? "Bonus is paid with the March salary, or with the last salary on leaving, as per company rules. PF, ESIC and Professional Tax are deducted from salary as per law."
+      : "Bonus is paid with the March salary to workers with at least 180 present days in the year, as per company rules. PF, ESIC and Professional Tax are deducted from salary as per law.",
+    y + 12,
+  )
+  text("For Mayank Raw Mint Pvt. Ltd.", Math.max(y + 30, 640), true)
+  text("Authorised Signatory", 700, true)
+  return finish()
+}

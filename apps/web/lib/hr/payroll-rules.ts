@@ -87,6 +87,16 @@ export function annualCtc(slip: { userType: SalaryUserType; figures: Pick<Salary
   }
 }
 
+/** One CTC per April–March year, from that year's first slip (April after the increment, or the joining month). Latest year first. */
+export function yearlyCtcs<T extends { month: string } & Parameters<typeof annualCtc>[0]>(slips: readonly T[]) {
+  const firstSlipByYear = new Map<string, T>()
+  for (const slip of [...slips].sort((left, right) => left.month.localeCompare(right.month))) {
+    const { fromMonth } = bonusYear(slip.month)
+    if (!firstSlipByYear.has(fromMonth)) firstSlipByYear.set(fromMonth, slip)
+  }
+  return [...firstSlipByYear.values()].reverse().map((slip) => ({ year: bonusYear(slip.month), slip, ctc: annualCtc(slip) }))
+}
+
 /** Every month from April 2026 to the given month, latest first. */
 export function salaryMonthsUntil(month: string) {
   const months: string[] = []

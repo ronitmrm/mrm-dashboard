@@ -116,7 +116,7 @@ export function CommercialShell({
       : pathname === "/account/password"
         ? { label: "Password & Security" }
         : pathname === "/account/salary"
-          ? { label: "My Salary" }
+          ? { label: "Salary Slips" }
         : pathname === "/masters" || pathname === "/operational-entry"
           ? {
               label:

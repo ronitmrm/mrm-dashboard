@@ -9,7 +9,7 @@ export const LETTER_BODY_WIDTH = LETTER_WIDTH - LETTER_LEFT * 2
 export const LETTER_GREEN = "#006B4A"
 
 export async function createEmploymentLetterPdf(
-  type: "offer" | "appointment" | "relieving" | "increment" | "salary",
+  type: "offer" | "appointment" | "relieving" | "increment" | "salary" | "ctc",
   employeeName: string
 ) {
   // Title fonts are subsets from the supplied templates; newer letters use Outfit Medium.
@@ -23,13 +23,16 @@ export async function createEmploymentLetterPdf(
     readFile(path.join(process.cwd(), "lib/hr/assets/offer-header.png")),
     readFile(path.join(process.cwd(), "lib/hr/assets/offer-footer.png")),
   ])
+  const documentName = type === "salary" ? "Salary Slip"
+    : type === "ctc" ? "CTC Letter"
+      : `${type[0]!.toUpperCase()}${type.slice(1)} Letter`
   const doc = new PDFDocument({
     autoFirstPage: false,
     size: [LETTER_WIDTH, LETTER_HEIGHT],
     margins: { top: 0, bottom: 0, left: 0, right: 0 },
     info: {
-      Title: type === "salary" ? `${employeeName} Salary Slip` : `${employeeName} ${type[0]!.toUpperCase()}${type.slice(1)} Letter`,
-      Subject: type === "salary" ? "salary slip" : `${type} employment letter`,
+      Title: `${employeeName} ${documentName}`,
+      Subject: documentName.toLowerCase(),
       Creator: "MRM Dashboard",
       Producer: "MRM Dashboard",
     },
