@@ -151,13 +151,14 @@ test("planner can add an idle parallel machine without stopping current machines
     { machine: "CNC-01", actualQty: 20_000 },
     { machine: "CNC-02", actualQty: 1_000 },
   ])
-  const plan = (planOverrides: Record<string, unknown>[] = [], entries = productionEntries) =>
+  const plan = (planOverrides: Record<string, unknown>[] = [], entries = productionEntries, currentShopFloorStatusRows?: Record<string, unknown>[]) =>
     buildLegacyDashboardSnapshot({
       productionFloorCode: "cnc",
       workbookName: "PostgreSQL",
       productionEntries: entries,
       dataEntries,
       planOverrides,
+      currentShopFloorStatusRows,
     }).productionControl.machinePlanDetailRows.filter(
       (row) => row.jcNo === "PARALLEL-CHECK" && row.setupNo === "1"
     )
@@ -201,6 +202,20 @@ test("planner can add an idle parallel machine without stopping current machines
     createdAt,
   }], productionFor([{ machine: "CNC-01", actualQty: 50_000 }]))
   expect(finished.map((row) => row.machine)).toEqual(["CNC-01"])
+
+  // Marked Item Complete short of the order (e.g. RM short): the unused parallel machine still drops off.
+  const finishedShort = plan([{
+    assignmentMode: "add_parallel_machine",
+    target: "PARALLEL-CHECK",
+    setupNo: "1",
+    toMachine: "CNC-05",
+    reason: "Use idle capacity",
+    status: "Active",
+    createdAt,
+  }], productionFor([{ machine: "CNC-01", actualQty: 20_000 }]), [
+    { jcNo: "PARALLEL-CHECK", partCode: "PARALLEL-PART", optionNumber: "1", setupNo: "1", machine: "CNC-01", stage: "item_complete", hasRecordedStart: true, createdAt },
+  ])
+  expect(finishedShort.map((row) => row.machine)).toEqual(["CNC-01"])
 })
 
 test("planner-added first-position parallel work is ready today ahead of older unstarted work", () => {
