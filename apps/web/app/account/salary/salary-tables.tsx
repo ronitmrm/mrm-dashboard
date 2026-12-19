@@ -56,7 +56,7 @@ export function CtcTable({ ctcs, storageKey }: { ctcs: ReturnType<typeof yearlyC
     <TableHeader><TableRow>
       <TableHead>Year</TableHead><TableHead>Based On</TableHead><TableHead className="text-right">Monthly Gross</TableHead>
       <TableHead className="text-right">Company PF + ESIC</TableHead><TableHead className="text-right">Bonus</TableHead>
-      <TableHead className="text-right">Leave Encashment + Trip</TableHead><TableHead className="text-right">Yearly CTC</TableHead><TableHead>Letter</TableHead>
+      <TableHead className="text-right">Leave Encashment + Trip</TableHead><TableHead className="text-right">Meal Subsidy</TableHead><TableHead className="text-right">Yearly CTC</TableHead><TableHead>Letter</TableHead>
     </TableRow></TableHeader>
     <TableBody>{ctcs.map(({ year, slip, ctc }) => <TableRow key={year.fromMonth}>
       <TableCell className="font-medium">{year.label}</TableCell>
@@ -65,6 +65,7 @@ export function CtcTable({ ctcs, storageKey }: { ctcs: ReturnType<typeof yearlyC
       <TableCell className="text-right">{rupees(ctc.employerPf + ctc.employerEsic)}</TableCell>
       <TableCell className="text-right">{rupees(ctc.bonus)}</TableCell>
       <TableCell className="text-right">{ctc.leaveEncashment + ctc.trip ? rupees(ctc.leaveEncashment + ctc.trip) : "—"}</TableCell>
+      <TableCell className="text-right">{ctc.mealSubsidy ? rupees(ctc.mealSubsidy) : "—"}</TableCell>
       <TableCell className="text-right font-medium">{rupees(ctc.total)}</TableCell>
       <TableCell>
         <AttachmentViewerLink className={linkClass} fileName={`CTC Letter ${slip.employeeCode} ${year.label}.pdf`} href={`/account/salary/ctc/${encodeURIComponent(slip.employeeCode)}/${year.fromMonth.slice(0, 4)}`} mediaType="application/pdf">CTC Letter</AttachmentViewerLink>
