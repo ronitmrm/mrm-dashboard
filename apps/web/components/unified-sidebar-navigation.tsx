@@ -23,6 +23,7 @@ import {
   TableProperties,
   Wrench,
   X,
+  IndianRupee,
 } from "lucide-react"
 import {
   defaultProductionFloorCode,
@@ -435,7 +436,7 @@ export function UnifiedSidebarNavigation({
   )
   const dashboardMatchesSearch =
     !normalizedMenuSearch ||
-    "dashboard home my dashboard".includes(normalizedMenuSearch) ||
+    "dashboard home my dashboard my salary slip".includes(normalizedMenuSearch) ||
     departmentDashboards.length > 0
   const dashboardFilters = new URLSearchParams()
   if (pathname.startsWith("/home")) {
@@ -503,7 +504,7 @@ export function UnifiedSidebarNavigation({
       {dashboardMatchesSearch ? (
         <NavigationSection
           icon={LayoutDashboard}
-          isActive={pathname.startsWith("/home")}
+          isActive={pathname.startsWith("/home") || pathname === "/account/salary"}
           label="Dashboard"
           open={normalizedMenuSearch ? true : expandedSections.dashboard}
           onOpenChange={(open) => {
@@ -527,6 +528,22 @@ export function UnifiedSidebarNavigation({
               >
                 <LayoutDashboard aria-hidden="true" />
                 <span>My Dashboard</span>
+              </Link>
+            </SidebarMenuSubButton>
+          </SidebarMenuSubItem>
+          <SidebarMenuSubItem>
+            <SidebarMenuSubButton
+              asChild
+              className={submoduleButtonClassName}
+              isActive={pathname === "/account/salary"}
+            >
+              <Link
+                aria-current={pathname === "/account/salary" ? "page" : undefined}
+                href="/account/salary"
+                onNavigate={() => setOpenMobile(false)}
+              >
+                <IndianRupee aria-hidden="true" />
+                <span>My Salary</span>
               </Link>
             </SidebarMenuSubButton>
           </SidebarMenuSubItem>

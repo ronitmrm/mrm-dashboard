@@ -9,17 +9,17 @@ export const LETTER_BODY_WIDTH = LETTER_WIDTH - LETTER_LEFT * 2
 export const LETTER_GREEN = "#006B4A"
 
 export async function createEmploymentLetterPdf(
-  type: "offer" | "appointment" | "relieving" | "increment",
+  type: "offer" | "appointment" | "relieving" | "increment" | "salary",
   employeeName: string
 ) {
   // Title fonts are subsets from the supplied templates; newer letters use Outfit Medium.
   const titleFont = type === "offer" || type === "appointment"
-    ? `lib/hr/assets/${type}-title.ttf`
-    : "lib/pricing/assets/Outfit-Medium.ttf"
+    ? path.join(process.cwd(), "lib/hr/assets", `${type}-title.ttf`)
+    : path.join(process.cwd(), "lib/pricing/assets/Outfit-Medium.ttf")
   const [regular, medium, title, header, footer] = await Promise.all([
     readFile(path.join(process.cwd(), "lib/pricing/assets/Outfit-Regular.ttf")),
     readFile(path.join(process.cwd(), "lib/pricing/assets/Outfit-Medium.ttf")),
-    readFile(path.join(process.cwd(), titleFont)),
+    readFile(titleFont),
     readFile(path.join(process.cwd(), "lib/hr/assets/offer-header.png")),
     readFile(path.join(process.cwd(), "lib/hr/assets/offer-footer.png")),
   ])
@@ -28,8 +28,8 @@ export async function createEmploymentLetterPdf(
     size: [LETTER_WIDTH, LETTER_HEIGHT],
     margins: { top: 0, bottom: 0, left: 0, right: 0 },
     info: {
-      Title: `${employeeName} ${type[0]!.toUpperCase()}${type.slice(1)} Letter`,
-      Subject: `${type} employment letter`,
+      Title: type === "salary" ? `${employeeName} Salary Slip` : `${employeeName} ${type[0]!.toUpperCase()}${type.slice(1)} Letter`,
+      Subject: type === "salary" ? "salary slip" : `${type} employment letter`,
       Creator: "MRM Dashboard",
       Producer: "MRM Dashboard",
     },

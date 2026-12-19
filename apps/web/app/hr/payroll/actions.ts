@@ -1,0 +1,84 @@
+"use server"
+
+import { createPayrollRepository, createRecruitmentRepository, groupEmployeeTerms } from "@workspace/db"
+import { revalidatePath } from "next/cache"
+import { redirect } from "next/navigation"
+
+import { readAuthEnvironment } from "@/lib/auth/auth"
+import { requireCapability } from "@/lib/auth/require-capability"
+import { withCsvImportFeedback } from "@/lib/csv-import-action-feedback"
+import { bonusYear, monthLabel } from "@/lib/hr/payroll-rules"
+import { buildMonthSlips } from "@/lib/hr/payroll-slips"
+import { readSalarySheet } from "@/lib/hr/payroll-sheet"
+
+const manageCapability = "hr.payroll.manage"
+
+function monthFrom(formData: FormData) {
+  const month = formData.get("month")?.toString() ?? ""
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error("Choose a valid salary month.")
+  return month
+}
+
+export async function uploadSalarySheetAction(formData: FormData) {
+  return withCsvImportFeedback(async () => {
+    const session = await requireCapability(manageCapability, "/hr/payroll")
+    const month = monthFrom(formData)
+    const file = formData.get("salary_file")
+    if (!(file instanceof File) || file.size === 0) throw new Error("Choose the salary Excel file.")
+    if (!/\.xlsx?$/i.test(file.name)) throw new Error("Only Excel files (.xlsx) are accepted.")
+    const rows = readSalarySheet(Buffer.from(await file.arrayBuffer()))
+
+    const connectionString = readAuthEnvironment().connectionString
+    const recruitment = createRecruitmentRepository({ connectionString })
+    const payroll = createPayrollRepository({ connectionString })
+    try {
+      const organizationId = await recruitment.organizationIdForCode("MRMPL")
+      const year = bonusYear(month)
+      const slips = buildMonthSlips({
+        month, rows,
+        terms: groupEmployeeTerms(await recruitment.listEmployeeAssignments(organizationId)),
+        earlierSlips: await payroll.listSlips(organizationId, { fromMonth: year.fromMonth, toMonth: month }),
+      })
+      const bonuses = slips.filter((slip) => slip.bonus > 0).length
+      await payroll.replaceMonth({ organizationId, month, fileName: file.name, actorUserId: session.user.id, slips })
+      revalidatePath("/hr/payroll")
+      return {
+        message: `${slips.length} salary slips saved for ${monthLabel(month)} as Draft.${bonuses ? ` Bonus added for ${bonuses} employee${bonuses === 1 ? "" : "s"}.` : ""} Check them, then Finalise.`,
+      }
+    } finally {
+      await Promise.all([recruitment.close(), payroll.close()])
+    }
+  }, "Salary sheet was not uploaded.")
+}
+
+async function changeMonthStatus(formData: FormData, status: "FINAL" | "DRAFT") {
+  const session = await requireCapability(manageCapability, "/hr/payroll")
+  let month = ""
+  let outcome: { error?: string; success?: string }
+  const payroll = createPayrollRepository({ connectionString: readAuthEnvironment().connectionString })
+  const recruitment = createRecruitmentRepository({ connectionString: readAuthEnvironment().connectionString })
+  try {
+    month = monthFrom(formData)
+    const organizationId = await recruitment.organizationIdForCode("MRMPL")
+    await payroll.setMonthStatus({ organizationId, month, status, actorUserId: session.user.id })
+    outcome = {
+      success: status === "FINAL"
+        ? `${monthLabel(month)} is Final. Employees can now see their slips.`
+        : `${monthLabel(month)} is reopened. Employees cannot see these slips until it is Final again.`,
+    }
+  } catch (error) {
+    outcome = { error: error instanceof Error ? error.message : "Month was not updated." }
+  } finally {
+    await Promise.all([recruitment.close(), payroll.close()])
+  }
+  revalidatePath("/hr/payroll")
+  redirect(`/hr/payroll?${new URLSearchParams({ ...(month ? { month } : {}), ...outcome })}`)
+}
+
+export async function finalizeSalaryMonthAction(formData: FormData) {
+  await changeMonthStatus(formData, "FINAL")
+}
+
+export async function reopenSalaryMonthAction(formData: FormData) {
+  await changeMonthStatus(formData, "DRAFT")
+}

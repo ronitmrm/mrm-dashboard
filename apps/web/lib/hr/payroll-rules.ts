@@ -1,0 +1,119 @@
+import type { SalaryFigures, SalaryUserType } from "@workspace/db"
+
+export const BONUS_RATE = 0.0833
+export const WORKER_BONUS_MIN_PRESENT_DAYS = 180
+export const STAFF_LEAVE_ENCASHMENT_DAYS = 18
+export const STAFF_TRIP_AMOUNT = 5000
+/** Months before April 2026 are not loaded. */
+export const FIRST_SALARY_MONTH = "2026-04"
+
+export const userTypeLabel = (userType: SalaryUserType) => userType === "Employee" ? "Staff" : "Worker"
+
+/** Bonus year runs April to March. */
+export function bonusYear(month: string) {
+  const [year = 0, monthNumber = 0] = month.split("-").map(Number)
+  const startYear = monthNumber >= 4 ? year : year - 1
+  return {
+    label: `${startYear}-${String(startYear + 1).slice(2)}`,
+    fromMonth: `${startYear}-04`,
+    toMonth: `${startYear + 1}-03`,
+    staffJoinCutoff: `${startYear}-09-30`,
+  }
+}
+
+export type EmploymentTerm = { joinedOn: string | null; endedOn: string | null }
+
+/** The employment term that covers a month, else the latest one before it. */
+export function termForMonth<T extends EmploymentTerm>(terms: readonly T[], month: string) {
+  const monthEnd = `${month}-31`
+  const started = terms.filter((term) => !term.joinedOn || term.joinedOn <= monthEnd)
+  return started.find((term) => !term.endedOn || term.endedOn >= `${month}-01`) ??
+    [...started].sort((left, right) => (right.joinedOn ?? "").localeCompare(left.joinedOn ?? ""))[0] ??
+    null
+}
+
+type BonusFigures = Pick<SalaryFigures, "grossEarning" | "overtimeAmount" | "extraHoursAmount" | "presentDays">
+
+/** 8.33% applies to Gross Earning without Overtime and Extra Hours amounts. */
+export const bonusBase = (figures: BonusFigures) =>
+  Math.max(0, figures.grossEarning - figures.overtimeAmount - figures.extraHoursAmount)
+
+/** Everyone is paid with March salary; staff who leave are paid with their leaving month's salary. */
+export function isBonusPayMonth(userType: SalaryUserType, term: EmploymentTerm | null, month: string) {
+  if (month.endsWith("-03")) return true
+  return userType === "Employee" && term?.endedOn?.slice(0, 7) === month
+}
+
+/**
+ * Bonus for one employee from the slips of one bonus year (up to the month assessed).
+ * Workers need 180 present days; staff must have joined by 30 September of the bonus year.
+ */
+export function assessBonus(input: { userType: SalaryUserType; term: EmploymentTerm | null; month: string; slips: readonly { figures: BonusFigures }[] }) {
+  const base = input.slips.reduce((total, slip) => total + bonusBase(slip.figures), 0)
+  const presentDays = input.slips.reduce((total, slip) => total + slip.figures.presentDays, 0)
+  const amount = Math.round(base * BONUS_RATE)
+  const result = (eligible: boolean, reason: string) => ({ eligible, reason, base, presentDays, amount: eligible ? amount : 0 })
+  if (input.userType === "Worker") {
+    return presentDays >= WORKER_BONUS_MIN_PRESENT_DAYS
+      ? result(true, `${presentDays} present days`)
+      : result(false, `${presentDays} of ${WORKER_BONUS_MIN_PRESENT_DAYS} present days`)
+  }
+  const joinedOn = input.term?.joinedOn
+  if (!joinedOn) return result(false, "Joining date not recorded in Employee Master")
+  return joinedOn <= bonusYear(input.month).staffJoinCutoff
+    ? result(true, "Joined by 30 Sep")
+    : result(false, "Joined after 30 Sep")
+}
+
+/** Yearly CTC from one month's slip. Leave encashment and the trip are for staff only. */
+export function annualCtc(slip: { userType: SalaryUserType; figures: Pick<SalaryFigures, "grossSalary" | "employerPf" | "employerEsic" | "workingDays"> }) {
+  const { figures } = slip
+  const staff = slip.userType === "Employee"
+  const yearlySalary = figures.grossSalary * 12
+  const parts = {
+    monthlyGross: figures.grossSalary,
+    yearlySalary,
+    employerPf: figures.employerPf * 12,
+    employerEsic: figures.employerEsic * 12,
+    bonus: Math.round(yearlySalary * BONUS_RATE),
+    leaveEncashment: staff && figures.workingDays > 0
+      ? Math.round((figures.grossSalary / figures.workingDays) * STAFF_LEAVE_ENCASHMENT_DAYS)
+      : 0,
+    trip: staff ? STAFF_TRIP_AMOUNT : 0,
+  }
+  return {
+    ...parts,
+    total: parts.yearlySalary + parts.employerPf + parts.employerEsic + parts.bonus + parts.leaveEncashment + parts.trip,
+  }
+}
+
+/** Every month from April 2026 to the given month, latest first. */
+export function salaryMonthsUntil(month: string) {
+  const months: string[] = []
+  for (let cursor = month; cursor >= FIRST_SALARY_MONTH; cursor = previousMonth(cursor)) months.push(cursor)
+  return months
+}
+
+function previousMonth(month: string) {
+  const [year = 0, monthNumber = 0] = month.split("-").map(Number)
+  return monthNumber === 1 ? `${year - 1}-12` : `${year}-${String(monthNumber - 1).padStart(2, "0")}`
+}
+
+export function monthLabel(month: string) {
+  const [year = 0, monthNumber = 1] = month.split("-").map(Number)
+  return new Date(Date.UTC(year, monthNumber - 1, 1)).toLocaleString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })
+}
+
+export const rupees = (value: number) =>
+  value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+export function groupBy<T, K>(items: Iterable<T>, keyOf: (item: T) => K) {
+  const groups = new Map<K, T[]>()
+  for (const item of items) {
+    const key = keyOf(item)
+    const group = groups.get(key)
+    if (group) group.push(item)
+    else groups.set(key, [item])
+  }
+  return groups
+}

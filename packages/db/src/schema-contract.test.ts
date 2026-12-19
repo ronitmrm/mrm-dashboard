@@ -150,6 +150,8 @@ const expectedCanonicalTables = [
   "recruitment.job_posts",
   "recruitment.posts",
   "recruitment.requirement_templates",
+  "recruitment.salary_months",
+  "recruitment.salary_slips",
   "sales.bulk_price_revision_changes",
   "sales.bulk_price_revisions",
   "sales.clarification_tasks",

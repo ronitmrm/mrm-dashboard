@@ -340,3 +340,15 @@ export { createPartCodeRepository, type PartCodeRename } from "./part-codes"
 export { createQualityReportRepository } from "./quality-reports"
 export type { ParallelMachineReview, ParallelWipDecision } from "./parallel-machine-planning"
 export { readFinishedGoods, type FinishedGoodsRow } from "./finished-goods"
+export {
+  createPayrollRepository,
+  salarySheetColumns,
+  salaryUserTypes,
+  type SalaryFigureKey,
+  type SalaryFigures,
+  type SalaryMonth,
+  type SalaryMonthStatus,
+  type SalarySlip,
+  type SalarySlipInput,
+  type SalaryUserType,
+} from "./payroll"
