@@ -24,6 +24,7 @@ import {
   Wrench,
   X,
   IndianRupee,
+  CalendarDays,
 } from "lucide-react"
 import {
   defaultProductionFloorCode,
@@ -436,7 +437,7 @@ export function UnifiedSidebarNavigation({
   )
   const dashboardMatchesSearch =
     !normalizedMenuSearch ||
-    "dashboard home my dashboard my salary slips ctc".includes(normalizedMenuSearch) ||
+    "dashboard home my dashboard my salary slips ctc company calendar holiday weekly off".includes(normalizedMenuSearch) ||
     departmentDashboards.length > 0
   const dashboardFilters = new URLSearchParams()
   if (pathname.startsWith("/home")) {
@@ -504,7 +505,7 @@ export function UnifiedSidebarNavigation({
       {dashboardMatchesSearch ? (
         <NavigationSection
           icon={LayoutDashboard}
-          isActive={pathname.startsWith("/home") || pathname === "/account/salary"}
+          isActive={pathname.startsWith("/home") || pathname === "/account/salary" || pathname === "/account/calendar"}
           label="Dashboard"
           open={normalizedMenuSearch ? true : expandedSections.dashboard}
           onOpenChange={(open) => {
@@ -544,6 +545,22 @@ export function UnifiedSidebarNavigation({
               >
                 <IndianRupee aria-hidden="true" />
                 <span>Salary Slips</span>
+              </Link>
+            </SidebarMenuSubButton>
+          </SidebarMenuSubItem>
+          <SidebarMenuSubItem>
+            <SidebarMenuSubButton
+              asChild
+              className={submoduleButtonClassName}
+              isActive={pathname === "/account/calendar"}
+            >
+              <Link
+                aria-current={pathname === "/account/calendar" ? "page" : undefined}
+                href="/account/calendar"
+                onNavigate={() => setOpenMobile(false)}
+              >
+                <CalendarDays aria-hidden="true" />
+                <span>Company Calendar</span>
               </Link>
             </SidebarMenuSubButton>
           </SidebarMenuSubItem>

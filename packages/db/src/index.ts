@@ -352,3 +352,10 @@ export {
   type SalarySlipInput,
   type SalaryUserType,
 } from "./payroll"
+export {
+  companyCalendarKinds,
+  createCompanyCalendarRepository,
+  type CompanyCalendarDay,
+  type CompanyCalendarDayInput,
+  type CompanyCalendarKind,
+} from "./company-calendar"
