@@ -67,12 +67,11 @@ function createPage(ctx: PdfContext, { stamp, signatures }: Images) {
   const { doc } = ctx
   const x = CERTIFICATE_MARGIN
   const width = CERTIFICATE_CONTENT_WIDTH
+  let contentBottom = CONTENT_TOP
 
+  /** Records how far content reaches; renderCertificatePdf shrinks it to fit. */
   function ensureFits(bottom: number) {
-    if (bottom > FOOTER_TOP - 8)
-      throw new Error(
-        "The certificate does not fit on one page. Shorten the longest entries and try again."
-      )
+    contentBottom = Math.max(contentBottom, bottom)
     return bottom
   }
 
@@ -113,8 +112,12 @@ function createPage(ctx: PdfContext, { stamp, signatures }: Images) {
       return bottom
     },
 
-    /** Throws the one-page error when `bottom` runs into the footer. */
+    /** Call with the bottom of everything drawn, so long content is shrunk to fit. */
     ensureFits,
+
+    get contentBottom() {
+      return contentBottom
+    },
   }
 }
 
@@ -169,9 +172,35 @@ function collectPdfBytes(doc: PDFKit.PDFDocument) {
   })
 }
 
+type CertificateMeta = { title: string; referenceNumber: string; formNumber: string; date: string }
+
+const CONTENT_LIMIT = FOOTER_TOP - 8
+/** Below this, text gets too small to read; reject instead. */
+const MIN_SCALE = 0.8
+
+/**
+ * Draws at full size; when the content runs into the footer, draws again with
+ * the content area scaled down (anchored at its top, centred) so it fits.
+ */
 export async function renderCertificatePdf(
-  meta: { title: string; referenceNumber: string; formNumber: string; date: string },
+  meta: CertificateMeta,
   draw: (page: CertificatePage) => void
+) {
+  const first = await renderAt(meta, draw, 1)
+  if (first.contentBottom <= CONTENT_LIMIT) return first.output
+  first.output.catch(() => undefined)
+  const scale = (CONTENT_LIMIT - CONTENT_TOP) / (first.contentBottom - CONTENT_TOP)
+  if (scale < MIN_SCALE)
+    throw new Error(
+      "The certificate does not fit on one page. Shorten the longest entries and try again."
+    )
+  return (await renderAt(meta, draw, scale)).output
+}
+
+async function renderAt(
+  meta: CertificateMeta,
+  draw: (page: CertificatePage) => void,
+  scale: number
 ) {
   const doc = new PDFDocument({
     autoFirstPage: false,
@@ -193,13 +222,17 @@ export async function renderCertificatePdf(
     const ctx = { doc, fonts }
     doc.addPage({ margin: 0, size: [PAGE_WIDTH, PAGE_HEIGHT] })
     drawHeader(ctx, meta)
-    draw(createPage(ctx, images))
+    const page = createPage(ctx, images)
+    doc.save()
+    doc.translate((PAGE_WIDTH / 2) * (1 - scale), CONTENT_TOP * (1 - scale)).scale(scale)
+    draw(page)
+    doc.restore()
     drawFooter(doc)
+    doc.end()
+    return { output, contentBottom: page.contentBottom }
   } catch (error) {
     doc.end()
     await output.catch(() => undefined)
     throw error
   }
-  doc.end()
-  return output
 }
