@@ -8613,6 +8613,7 @@ function cycleMasterTableRow(row: Record<string, unknown>) {
     unloading,
     totalTime,
     loadingUnloading,
+    setupTimeMinutes: rowValue(row, "SETUP TIME MIN", "setupTimeMinutes"),
   };
 }
 

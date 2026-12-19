@@ -53,6 +53,7 @@ describe("planning master contract", () => {
         cycleTime: "18.5",
         loading: "4",
         unloading: "3",
+        setupTimeMinutes: "30",
         partNo: "WRONG",
         setupName: "Mistyped",
       })
@@ -60,6 +61,7 @@ describe("planning master contract", () => {
       cycleTime: "18.5",
       loading: "4",
       unloading: "3",
+      setupTimeMinutes: "30",
       machineFamily: "D5",
       machineType: "Drilling",
       optionNumber: "1",

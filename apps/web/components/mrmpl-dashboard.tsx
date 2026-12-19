@@ -618,7 +618,7 @@ const dataEntrySpecs: DataEntrySpec[] = [
   {
     entryType: "cycle",
     title: "Cycle Time",
-    description: "Select A Route Master Line And Enter Its Machining, Loading And Unloading Time.",
+    description: "Select A Route Master Line And Enter Its Machining, Loading, Unloading And Setup Time.",
     fields: [
       { name: "partNo", label: "Part No.", required: true },
       { name: "optionNumber", label: "Option No.", required: true },
@@ -633,6 +633,7 @@ const dataEntrySpecs: DataEntrySpec[] = [
       { name: "loading", label: "Loading Time Sec", type: "number", step: "0.01" },
       { name: "unloading", label: "Unloading Time Sec", type: "number", step: "0.01" },
       { name: "totalTime", label: "Total Cycle Time Sec", type: "number", step: "0.01" },
+      { name: "setupTimeMinutes", label: "Setup Time Min", type: "number", step: "0.01" },
       { name: "batchWeightKg", label: "Batch Weight Kg", type: "number", step: "0.001" },
       { name: "batchTimeMinutes", label: "Batch Time Minutes", type: "number", step: "0.01" },
       { name: "setupName", label: "Setup Name" },
@@ -10736,6 +10737,7 @@ function dataEntryDefaultsFromGap(
       loading: "",
       unloading: "",
       totalTime: "",
+      setupTimeMinutes: "",
     }
   }
 
@@ -12082,7 +12084,7 @@ function masterTableColumns(
 }
 
 function masterTableCellText(row: DashboardPayload, key: string) {
-  if (["cycleTime", "loading", "unloading"].includes(key) && row.cycleBasis === "weight_batch") return "-"
+  if (["cycleTime", "loading", "unloading", "setupTimeMinutes"].includes(key) && row.cycleBasis === "weight_batch") return "-"
   if (key === "rmInwardDate") return formatRmInwardDate(row[key]) || "-"
   return displayValue(row[key])
 }
@@ -15282,6 +15284,21 @@ function PlanningMasterRelationForm({
                 <p className="text-sm text-muted-foreground">
                   Total cycle time = machining + loading + unloading. Sessions,
                   capacity and planning use the total.
+                </p>
+                <FormGrid className="max-w-xs">
+                  <Field label="Setup Time Min">
+                    <Input
+                      name="setupTimeMinutes"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      defaultValue={str(defaults.setupTimeMinutes)}
+                    />
+                  </Field>
+                </FormGrid>
+                <p className="text-sm text-muted-foreground">
+                  Normal time to set the machine for this setup. Shown as the
+                  setup target on Job Cards. Optional.
                 </p>
               </div>
             ) : (

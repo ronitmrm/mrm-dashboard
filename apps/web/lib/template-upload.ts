@@ -69,7 +69,7 @@ function decodeDataUrl(value: string) {
 
 const csvFieldsByEntryType = new Map([
   ["cycle", [
-    "partNo", "optionNumber", "setupNo", "cycleTime", "loading", "unloading", "batchWeightKg", "batchTimeMinutes",
+    "partNo", "optionNumber", "setupNo", "cycleTime", "loading", "unloading", "setupTimeMinutes", "batchWeightKg", "batchTimeMinutes",
     "setupName", "machineFamily", "machineType", "stageWeight",
   ]],
   ["machine_master", [
@@ -105,6 +105,7 @@ function csvHeader(entryType: string, header: string) {
     if (normalized === "cycletimesec" || normalized === "machiningtimesec") return "cycleTime"
     if (normalized === "loadingtimesec") return "loading"
     if (normalized === "unloadingtimesec") return "unloading"
+    if (normalized === "setuptimemin" || normalized === "setuptimeminutes") return "setupTimeMinutes"
   }
   if (entryType === "machine_master") {
     const alias = machineMasterCsvAliases.get(normalized)
