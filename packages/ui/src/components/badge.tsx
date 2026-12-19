@@ -171,6 +171,7 @@ export {
   Badge,
   StatusBadge,
   badgeVariants,
+  statusToneClassNames,
   statusToneForValue,
   type StatusBadgeProps,
 }
