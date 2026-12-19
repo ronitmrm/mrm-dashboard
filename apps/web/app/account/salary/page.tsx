@@ -96,7 +96,7 @@ function AllSalary({ months, selected, slips }: { months: SalaryMonth[]; selecte
           { label: "Total to Pay", value: `Rs. ${rupees(netPay + bonus)}`, tone: "positive" as const },
         ] : []),
       ]} />
-      <SalarySlipsTable rowsBy="employee" slips={slips} storageKey="salary-slips-month" />
+      <SalarySlipsTable slips={slips} storageKey="salary-slips-month" />
     </CardContent>
   </SectionCard>
 }
@@ -110,7 +110,7 @@ function OwnSalary({ slips }: { slips: SalarySlip[] }) {
         <CardDescription>A month appears here once HR finalises it.</CardDescription>
       </CardHeader>
       <CardContent className="min-w-0">
-        {slips.length ? <SalarySlipsTable rowsBy="month" slips={slips} storageKey="salary-slips-own" />
+        {slips.length ? <SalarySlipsTable slips={slips} storageKey="salary-slips-own" />
           : <StandardState title="No Slips Yet" description="Your slips appear here once HR finalises a month." />}
       </CardContent>
     </SectionCard>
