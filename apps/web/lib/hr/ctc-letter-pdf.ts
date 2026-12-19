@@ -4,11 +4,11 @@ import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 import { istDateValue } from "@/lib/date-time"
 
 import { createEmploymentLetterPdf, LETTER_BODY_WIDTH, LETTER_GREEN, LETTER_LEFT, LETTER_WIDTH } from "./employment-letter-layout"
-import { annualCtc, bonusYear, monthLabel, rupees, type StatutoryCover } from "./payroll-rules"
+import { annualCtc, bonusYear, monthLabel, rupees, type CtcSwitches } from "./payroll-rules"
 import { rupeesInWords } from "./salary-slip-pdf"
 
 /** Yearly CTC letter from the slip the CTC is based on (April, or the joining month). */
-export async function buildCtcLetterPdf(slip: SalarySlip, cover: StatutoryCover) {
+export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches) {
   const { doc, addPage, finish } = await createEmploymentLetterPdf("ctc", slip.employeeName)
   const ctc = annualCtc(slip, cover)
   const year = bonusYear(slip.month)
@@ -49,6 +49,8 @@ export async function buildCtcLetterPdf(slip: SalarySlip, cover: StatutoryCover)
       ["Yearly Trip", null, ctc.trip],
     ] as Array<[string, null, number]> : []),
     ...(ctc.mealSubsidy > 0 ? [["Meal Subsidy (Rs. 50 per plate)", ctc.mealSubsidy / 12, ctc.mealSubsidy] as [string, number, number]] : []),
+    ["Uniform", null, ctc.uniform],
+    ...(ctc.accommodation > 0 ? [["Accommodation", ctc.accommodation / 12, ctc.accommodation] as [string, number, number]] : []),
   ]
   const columns = [LETTER_BODY_WIDTH - 220, 110, 110]
   const rowHeight = 20

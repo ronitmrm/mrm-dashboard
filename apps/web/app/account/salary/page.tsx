@@ -15,8 +15,8 @@ import { DataDownloadButton } from "@/components/data-download-button"
 import { MetricSummary, PageHeader, StandardState } from "@/components/ui/golden-patterns"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireAuthenticatedSession } from "@/lib/auth/require-capability"
-import { statutoryCoverForMonth } from "@/lib/hr/payroll-cover"
-import { FIRST_SALARY_MONTH, monthLabel, rupees, statutoryCover, yearlyCtcs, type StatutoryCover } from "@/lib/hr/payroll-rules"
+import { ctcSwitchesForMonth } from "@/lib/hr/payroll-cover"
+import { FIRST_SALARY_MONTH, monthLabel, rupees, ctcSwitches, yearlyCtcs, type CtcSwitches } from "@/lib/hr/payroll-rules"
 
 import { CtcTable, SalarySlipsTable } from "./salary-tables"
 
@@ -35,7 +35,7 @@ export default async function SalarySlipsPage({ searchParams }: { searchParams: 
   let selected: SalaryMonth | undefined
   let employeeCode: string | null = null
   let slips: SalarySlip[] = []
-  let cover: StatutoryCover | undefined
+  let cover: CtcSwitches | undefined
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
     if (canViewAll) {
@@ -50,8 +50,8 @@ export default async function SalarySlipsPage({ searchParams }: { searchParams: 
         if (latest) {
           const terms = groupEmployeeTerms(await recruitment.listEmployeeAssignments(organizationId))
             .filter((term) => term.employeeCode.trim() === employeeCode)
-          cover = (await statutoryCoverForMonth({ employeeData, organizationId, terms, month: latest.month })).get(employeeCode) ??
-            statutoryCover({ pfStatus: "", esicStatus: "" }, latest.designation)
+          cover = (await ctcSwitchesForMonth({ employeeData, organizationId, terms, month: latest.month })).get(employeeCode) ??
+            ctcSwitches({ pfStatus: "", esicStatus: "", accommodation: "" }, latest.designation)
         }
       }
     }
@@ -114,7 +114,7 @@ function AllSalary({ months, selected, slips }: { months: SalaryMonth[]; selecte
   </SectionCard>
 }
 
-function OwnSalary({ cover, slips }: { cover: StatutoryCover | undefined; slips: SalarySlip[] }) {
+function OwnSalary({ cover, slips }: { cover: CtcSwitches | undefined; slips: SalarySlip[] }) {
   const ctcs = cover ? yearlyCtcs(slips, cover) : []
   return <>
     <SectionCard>

@@ -12,7 +12,7 @@ export const employeePersonalFields = [
 ] as const
 
 export const employeeTermFields = [
-  "shift", "salary", "salaryRateInc", "pfStatus", "esicStatus",
+  "shift", "salary", "salaryRateInc", "pfStatus", "esicStatus", "accommodation",
 ] as const
 
 export type EmployeePersonalDetails = Record<(typeof employeePersonalFields)[number], string>

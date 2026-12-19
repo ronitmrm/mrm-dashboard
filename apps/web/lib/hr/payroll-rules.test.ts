@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 
-import { assessBonus, isBonusPayMonth, statutoryCover } from "./payroll-rules"
+import { assessBonus, isBonusPayMonth, ctcSwitches } from "./payroll-rules"
 
 const month = (presentDays: number, grossEarning = 10_000) =>
   ({ figures: { grossEarning, overtimeAmount: 500, extraHoursAmount: 100, presentDays } })
@@ -22,9 +22,9 @@ it("pays in March, or in a staff member's leaving month", () => {
   expect(isBonusPayMonth("Worker", { joinedOn: "2020-01-01", endedOn: "2026-11-15" }, "2026-11")).toBe(false)
 })
 
-it("switches PF/ESIC on for staff and off for workers unless set in Employee Data", () => {
-  const blank = { pfStatus: "", esicStatus: "" }
-  expect(statutoryCover(blank, "HOD")).toEqual({ pf: true, esic: true })
-  expect(statutoryCover(blank, "Worker")).toEqual({ pf: false, esic: false })
-  expect(statutoryCover({ pfStatus: "On", esicStatus: "Off" }, "Worker")).toEqual({ pf: true, esic: false })
+it("switches PF/ESIC on for staff, off for workers, and accommodation off unless set in Employee Data", () => {
+  const blank = { pfStatus: "", esicStatus: "", accommodation: "" }
+  expect(ctcSwitches(blank, "HOD")).toEqual({ pf: true, esic: true, accommodation: false })
+  expect(ctcSwitches(blank, "Worker")).toEqual({ pf: false, esic: false, accommodation: false })
+  expect(ctcSwitches({ pfStatus: "On", esicStatus: "Off", accommodation: "On" }, "Worker")).toEqual({ pf: true, esic: false, accommodation: true })
 })
