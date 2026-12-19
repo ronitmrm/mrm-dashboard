@@ -246,9 +246,10 @@ export function buildSetupTiming(input: {
   settingStartedAt?: string | null
   targetSetupMinutes?: number | null
 }) {
-  const targetSetupMinutes = input.targetSetupMinutes == null
-    ? null
-    : finite(input.targetSetupMinutes)
+  // 0 means no setup time entered in Cycle Time Master, not a zero-minute target.
+  const targetSetupMinutes = finite(input.targetSetupMinutes) > 0
+    ? finite(input.targetSetupMinutes)
+    : null
   const machinistSetupMinutes = elapsedMinutes(
     input.settingStartedAt,
     input.settingCompletedAt
