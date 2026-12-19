@@ -48,6 +48,7 @@ export async function buildCtcLetterPdf(slip: SalarySlip, cover: StatutoryCover)
       ["Leave Encashment (18 days)", null, ctc.leaveEncashment],
       ["Yearly Trip", null, ctc.trip],
     ] as Array<[string, null, number]> : []),
+    ...(ctc.mealSubsidy > 0 ? [["Meal Subsidy (Rs. 50 per plate)", ctc.mealSubsidy / 12, ctc.mealSubsidy] as [string, number, number]] : []),
   ]
   const columns = [LETTER_BODY_WIDTH - 220, 110, 110]
   const rowHeight = 20

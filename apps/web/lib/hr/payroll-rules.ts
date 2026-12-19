@@ -4,6 +4,9 @@ export const BONUS_RATE = 0.0833
 export const WORKER_BONUS_MIN_PRESENT_DAYS = 180
 export const STAFF_LEAVE_ENCASHMENT_DAYS = 18
 export const STAFF_TRIP_AMOUNT = 5000
+/** Employees pay Rs. 20 a plate through Meal Deduction; the company bears the other Rs. 50 of its Rs. 70 cost. */
+export const MEAL_PRICE_PER_PLATE = 20
+export const MEAL_SUBSIDY_PER_PLATE = 50
 /** Months before April 2026 are not loaded. */
 export const FIRST_SALARY_MONTH = "2026-04"
 
@@ -79,7 +82,7 @@ export function statutoryCover(term: { pfStatus: string; esicStatus: string }, d
 
 /** Yearly CTC from one month's slip. Company PF/ESIC count only when switched on; leave encashment and the trip are for staff only. */
 export function annualCtc(
-  slip: { userType: SalaryUserType; figures: Pick<SalaryFigures, "grossSalary" | "employerPf" | "employerEsic" | "workingDays"> },
+  slip: { userType: SalaryUserType; figures: Pick<SalaryFigures, "grossSalary" | "employerPf" | "employerEsic" | "workingDays" | "mealDeduction"> },
   cover: StatutoryCover,
 ) {
   const { figures } = slip
@@ -95,10 +98,12 @@ export function annualCtc(
       ? Math.round((figures.grossSalary / figures.workingDays) * STAFF_LEAVE_ENCASHMENT_DAYS)
       : 0,
     trip: staff ? STAFF_TRIP_AMOUNT : 0,
+    // Plates eaten in the CTC month (Meal Deduction ÷ Rs. 20) × the company's Rs. 50 share × 12.
+    mealSubsidy: Math.round((figures.mealDeduction / MEAL_PRICE_PER_PLATE) * MEAL_SUBSIDY_PER_PLATE * 12),
   }
   return {
     ...parts,
-    total: parts.yearlySalary + parts.employerPf + parts.employerEsic + parts.bonus + parts.leaveEncashment + parts.trip,
+    total: parts.yearlySalary + parts.employerPf + parts.employerEsic + parts.bonus + parts.leaveEncashment + parts.trip + parts.mealSubsidy,
   }
 }
 
