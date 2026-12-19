@@ -1,10 +1,11 @@
-import { createPayrollRepository, createRecruitmentRepository } from "@workspace/db"
+import { createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, groupEmployeeTerms } from "@workspace/db"
 
 import { attachmentContentDisposition } from "@/lib/attachment-viewer"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { buildCtcLetterPdf } from "@/lib/hr/ctc-letter-pdf"
-import { yearlyCtcs } from "@/lib/hr/payroll-rules"
+import { statutoryCoverForMonth } from "@/lib/hr/payroll-cover"
+import { statutoryCover } from "@/lib/hr/payroll-rules"
 
 /** CTC letter for one April–March year. HR with View Salary opens anyone's; an employee opens only their own. */
 export async function GET(request: Request, { params }: { params: Promise<{ code: string; year: string }> }) {
@@ -15,6 +16,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
   const connectionString = readAuthEnvironment().connectionString
   const recruitment = createRecruitmentRepository({ connectionString })
   const payroll = createPayrollRepository({ connectionString })
+  const employeeData = createEmployeeDataRepository({ connectionString })
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
     const [granted, ownCode] = await Promise.all([
@@ -25,9 +27,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     const slips = await payroll.listSlips(organizationId, {
       fromMonth: `${year}-04`, toMonth: `${Number(year) + 1}-03`, employeeCode, finalOnly: true,
     })
-    const basis = yearlyCtcs(slips)[0]?.slip
+    // Slips come latest month first, so the last one is the first slip of the year: the CTC basis.
+    const basis = slips.at(-1)
     if (!basis) return new Response("CTC letter not found.", { status: 404 })
-    const bytes = await buildCtcLetterPdf(basis)
+    const terms = groupEmployeeTerms(await recruitment.listEmployeeAssignments(organizationId))
+      .filter((term) => term.employeeCode.trim() === employeeCode)
+    const cover = (await statutoryCoverForMonth({ employeeData, organizationId, terms, month: basis.month })).get(employeeCode) ??
+      statutoryCover({ pfStatus: "", esicStatus: "" }, basis.designation)
+    const bytes = await buildCtcLetterPdf(basis, cover)
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Cache-Control": "private, no-store",
@@ -37,6 +44,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       },
     })
   } finally {
-    await Promise.all([recruitment.close(), payroll.close()])
+    await Promise.all([recruitment.close(), payroll.close(), employeeData.close()])
   }
 }

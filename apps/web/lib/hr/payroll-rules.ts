@@ -65,16 +65,31 @@ export function assessBonus(input: { userType: SalaryUserType; term: EmploymentT
     : result(false, "Joined after 30 Sep")
 }
 
-/** Yearly CTC from one month's slip. Leave encashment and the trip are for staff only. */
-export function annualCtc(slip: { userType: SalaryUserType; figures: Pick<SalaryFigures, "grossSalary" | "employerPf" | "employerEsic" | "workingDays"> }) {
+export type StatutoryCover = { pf: boolean; esic: boolean }
+
+const switchedOn = /^(on|yes|y|active|applicable|true)$/i
+const switchedOff = /^(off|no|n|inactive|not active|not applicable|na|n\/a|false)$/i
+
+/** PF/ESIC switch from Employee Data ("On"/"Off"). Blank follows the designation: on for staff, off for Worker. */
+export function statutoryCover(term: { pfStatus: string; esicStatus: string }, designation: string | null): StatutoryCover {
+  const fallback = !/\bworker\b/i.test(designation ?? "")
+  const read = (value: string) => switchedOn.test(value.trim()) ? true : switchedOff.test(value.trim()) ? false : fallback
+  return { pf: read(term.pfStatus), esic: read(term.esicStatus) }
+}
+
+/** Yearly CTC from one month's slip. Company PF/ESIC count only when switched on; leave encashment and the trip are for staff only. */
+export function annualCtc(
+  slip: { userType: SalaryUserType; figures: Pick<SalaryFigures, "grossSalary" | "employerPf" | "employerEsic" | "workingDays"> },
+  cover: StatutoryCover,
+) {
   const { figures } = slip
   const staff = slip.userType === "Employee"
   const yearlySalary = figures.grossSalary * 12
   const parts = {
     monthlyGross: figures.grossSalary,
     yearlySalary,
-    employerPf: figures.employerPf * 12,
-    employerEsic: figures.employerEsic * 12,
+    employerPf: cover.pf ? figures.employerPf * 12 : 0,
+    employerEsic: cover.esic ? figures.employerEsic * 12 : 0,
     bonus: Math.round(yearlySalary * BONUS_RATE),
     leaveEncashment: staff && figures.workingDays > 0
       ? Math.round((figures.grossSalary / figures.workingDays) * STAFF_LEAVE_ENCASHMENT_DAYS)
@@ -88,13 +103,13 @@ export function annualCtc(slip: { userType: SalaryUserType; figures: Pick<Salary
 }
 
 /** One CTC per April–March year, from that year's first slip (April after the increment, or the joining month). Latest year first. */
-export function yearlyCtcs<T extends { month: string } & Parameters<typeof annualCtc>[0]>(slips: readonly T[]) {
+export function yearlyCtcs<T extends { month: string } & Parameters<typeof annualCtc>[0]>(slips: readonly T[], cover: StatutoryCover) {
   const firstSlipByYear = new Map<string, T>()
   for (const slip of [...slips].sort((left, right) => left.month.localeCompare(right.month))) {
     const { fromMonth } = bonusYear(slip.month)
     if (!firstSlipByYear.has(fromMonth)) firstSlipByYear.set(fromMonth, slip)
   }
-  return [...firstSlipByYear.values()].reverse().map((slip) => ({ year: bonusYear(slip.month), slip, ctc: annualCtc(slip) }))
+  return [...firstSlipByYear.values()].reverse().map((slip) => ({ year: bonusYear(slip.month), slip, ctc: annualCtc(slip, cover) }))
 }
 
 /** Every month from April 2026 to the given month, latest first. */
