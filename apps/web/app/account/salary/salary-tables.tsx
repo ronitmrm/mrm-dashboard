@@ -8,49 +8,45 @@ const linkClass = "font-medium text-primary underline underline-offset-4"
 const sum = (slips: readonly SalarySlip[], value: (slip: SalarySlip) => number) =>
   slips.reduce((total, slip) => total + value(slip), 0)
 
-/** Salary lines with a View Slip link. The Bonus column shows only when a month carries the yearly bonus. */
-export function SalarySlipsTable({ slips, rowsBy, storageKey }: {
-  slips: SalarySlip[]; rowsBy: "employee" | "month"; storageKey: string
-}) {
-  const showBonus = slips.some((slip) => slip.bonus > 0 || slip.bonusNote)
+/** Salary lines with a View Slip link: one row per employee per month. */
+export function SalarySlipsTable({ slips, storageKey }: { slips: SalarySlip[]; storageKey: string }) {
   const netPay = sum(slips, (slip) => slip.figures.netPay)
   const bonus = sum(slips, (slip) => slip.bonus)
   return <OperationalTable containerClassName="rounded-md border" filterStorageKey={storageKey}>
     <TableHeader><TableRow>
-      {rowsBy === "employee"
-        ? <><TableHead>Emp Code</TableHead><TableHead>Name</TableHead><TableHead>Category</TableHead></>
-        : <TableHead>Month</TableHead>}
-      <TableHead className="text-right">Pay Days</TableHead><TableHead className="text-right">Gross Earning</TableHead>
-      <TableHead className="text-right">Deductions</TableHead><TableHead className="text-right">Net Pay</TableHead>
-      {showBonus ? <><TableHead className="text-right">Bonus</TableHead><TableHead className="text-right">Total to Pay</TableHead></> : null}
-      <TableHead>Slip</TableHead>
+      <TableHead>Salary Month</TableHead><TableHead>Emp Code</TableHead><TableHead>Name</TableHead>
+      <TableHead>Department</TableHead><TableHead>Category</TableHead>
+      <TableHead className="text-right">Working Days</TableHead><TableHead className="text-right">Total Pay Days</TableHead>
+      <TableHead className="text-right">Gross Earning</TableHead><TableHead className="text-right">Deductions</TableHead>
+      <TableHead className="text-right">Net Pay</TableHead><TableHead className="text-right">Bonus</TableHead>
+      <TableHead className="text-right">Total to Pay</TableHead><TableHead>Slip</TableHead>
     </TableRow></TableHeader>
     <TableBody>{slips.map((slip) => <TableRow key={slip.id}>
-      {rowsBy === "employee" ? <>
-        <TableCell className="font-medium">{slip.employeeCode}</TableCell>
-        <TableCell>{slip.employeeName}<span className="block text-xs text-muted-foreground">{slip.designation ?? ""}</span></TableCell>
-        <TableCell>{userTypeLabel(slip.userType)}</TableCell>
-      </> : <TableCell className="font-medium">{monthLabel(slip.month)}</TableCell>}
+      <TableCell className="font-medium">{monthLabel(slip.month)}</TableCell>
+      <TableCell className="font-medium">{slip.employeeCode}</TableCell>
+      <TableCell>{slip.employeeName}<span className="block text-xs text-muted-foreground">{slip.designation ?? ""}</span></TableCell>
+      <TableCell>{slip.department ?? "—"}</TableCell>
+      <TableCell>{userTypeLabel(slip.userType)}</TableCell>
+      <TableCell className="text-right">{slip.figures.workingDays}</TableCell>
       <TableCell className="text-right">{slip.figures.totalPayDays}</TableCell>
       <TableCell className="text-right">{rupees(slip.figures.grossEarning)}</TableCell>
       <TableCell className="text-right">{rupees(slip.figures.totalDeduction)}</TableCell>
       <TableCell className="text-right">{rupees(slip.figures.netPay)}</TableCell>
-      {showBonus ? <>
-        <TableCell className="text-right">{slip.bonus ? rupees(slip.bonus) : "—"}
-          {slip.bonusNote ? <span className="block text-xs text-muted-foreground">{slip.bonusNote}</span> : null}
-        </TableCell>
-        <TableCell className="text-right font-medium">{rupees(slip.figures.netPay + slip.bonus)}</TableCell>
-      </> : null}
+      <TableCell className="text-right">{slip.bonus ? rupees(slip.bonus) : "—"}
+        {slip.bonusNote ? <span className="block text-xs text-muted-foreground">{slip.bonusNote}</span> : null}
+      </TableCell>
+      <TableCell className="text-right font-medium">{rupees(slip.figures.netPay + slip.bonus)}</TableCell>
       <TableCell>
         <AttachmentViewerLink className={linkClass} fileName={`Salary Slip ${slip.employeeCode} ${slip.month}.pdf`} href={`/account/salary/slips/${slip.id}`} mediaType="application/pdf">View Slip</AttachmentViewerLink>
       </TableCell>
     </TableRow>)}</TableBody>
-    {rowsBy === "employee" ? <TableFooter><TableRow>
-      <TableCell colSpan={6}>Total</TableCell>
+    <TableFooter><TableRow>
+      <TableCell colSpan={9}>Total</TableCell>
       <TableCell className="text-right">{rupees(netPay)}</TableCell>
-      {showBonus ? <><TableCell className="text-right">{rupees(bonus)}</TableCell><TableCell className="text-right">{rupees(netPay + bonus)}</TableCell></> : null}
+      <TableCell className="text-right">{rupees(bonus)}</TableCell>
+      <TableCell className="text-right">{rupees(netPay + bonus)}</TableCell>
       <TableCell />
-    </TableRow></TableFooter> : null}
+    </TableRow></TableFooter>
   </OperationalTable>
 }
 
