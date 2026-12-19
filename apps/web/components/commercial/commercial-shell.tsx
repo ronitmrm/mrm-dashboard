@@ -41,6 +41,7 @@ import {
   dashboardNavigation,
   hrMasterNavigation,
   hrNavigation,
+  hrPayrollNavigation,
   navigationHrefMatches,
   personalDashboardNavigation,
   storeNavigation,
@@ -114,6 +115,8 @@ export function CommercialShell({
       ? { label: "Price Master" }
       : pathname === "/account/password"
         ? { label: "Password & Security" }
+        : pathname === "/account/salary"
+          ? { label: "My Salary" }
         : pathname === "/masters" || pathname === "/operational-entry"
           ? {
               label:
@@ -132,6 +135,7 @@ export function CommercialShell({
       commercialMasterNavigation,
       ...hrMasterNavigation,
       ...hrNavigation,
+      hrPayrollNavigation,
       ...administrationNavigation,
       ...brandKitNavigation,
       ...brandingNavigation,

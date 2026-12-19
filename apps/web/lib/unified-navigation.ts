@@ -17,6 +17,7 @@ import {
   Palette,
   PenLine,
   IdCard,
+  IndianRupee,
   KeyRound,
   LayoutDashboard,
   ListChecks,
@@ -833,10 +834,19 @@ export const hrNavigation = [
   },
 ] as const
 
+/** Salary has its own page and permission; it is not an /hr panel. */
+export const hrPayrollNavigation = {
+  href: "/hr/payroll",
+  icon: IndianRupee,
+  label: "Salary",
+  requiredCapability: "hr.payroll.read",
+} as const
+
 export const hrSidebarNavigation = [
   hrNavigation[0],
   hrEmployeeMasterNavigation,
   ...hrNavigation.slice(1),
+  hrPayrollNavigation,
 ] as const
 
 export const administrationNavigation = [
