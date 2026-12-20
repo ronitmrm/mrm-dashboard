@@ -1022,7 +1022,7 @@ export async function confirmStoreTransferBatchAction(
     const assetCodes = formData.getAll("asset_code")
       .map((value) => value.toString().trim())
     if (!requisitionIds.length || requisitionIds.length !== assetCodes.length) {
-      throw new Error("Select one physical Unit ID for each request line.")
+      throw new Error("Select a Unit ID for at least one request line.")
     }
     const session = await requireStoreAction("store.requests.issue", "/store/requests")
     const repository = createStoreRepository({
