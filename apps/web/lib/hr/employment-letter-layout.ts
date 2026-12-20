@@ -7,11 +7,9 @@ export const LETTER_HEIGHT = 842.25
 export const LETTER_LEFT = 59.55
 export const LETTER_BODY_WIDTH = LETTER_WIDTH - LETTER_LEFT * 2
 export const LETTER_GREEN = "#006B4A"
-export const A5_WIDTH = 419.53
-export const A5_HEIGHT = 595.28
 
 export async function createEmploymentLetterPdf(
-  type: "offer" | "appointment" | "relieving" | "increment" | "salary" | "ctc" | "quarters-in" | "quarters-out",
+  type: "offer" | "appointment" | "relieving" | "increment" | "salary" | "ctc",
   employeeName: string
 ) {
   // Title fonts are subsets from the supplied templates; newer letters use Outfit Medium.
@@ -27,8 +25,6 @@ export async function createEmploymentLetterPdf(
   ])
   const documentName = type === "salary" ? "Salary Slip"
     : type === "ctc" ? "CTC Letter"
-      : type === "quarters-in" ? "Staff Quarters In Slip"
-      : type === "quarters-out" ? "Staff Quarters Out Slip"
       : `${type[0]!.toUpperCase()}${type.slice(1)} Letter`
   const doc = new PDFDocument({
     autoFirstPage: false,
@@ -50,14 +46,10 @@ export async function createEmploymentLetterPdf(
     doc.on("end", () => resolve(new Uint8Array(Buffer.concat(chunks))))
     doc.on("error", reject)
   })
-  /** A4 page. With fit, an A5 page with the A4 layout shrunk (by scale, moved left by offsetX) to fit it. */
-  function addPage(fit?: { scale: number; offsetX: number }) {
-    // A shrunk layout draws past the A5 height in its own units; a negative bottom margin stops pdfkit adding pages for it.
-    doc.addPage({ size: fit ? [A5_WIDTH, A5_HEIGHT] : [LETTER_WIDTH, LETTER_HEIGHT], margins: { top: 0, bottom: fit ? -LETTER_HEIGHT : 0, left: 0, right: 0 } })
-    if (fit) doc.translate(fit.offsetX, 0).scale(fit.scale)
+  function addPage() {
+    doc.addPage()
     doc.image(header, 38.7, 23.5, { width: 521.1, height: 69.1 })
-    // Quarters slips are kept short: no company footer.
-    if (!type.startsWith("quarters")) doc.image(footer, 38.7, 737.1, { width: 524, height: 89.4 })
+    doc.image(footer, 38.7, 737.1, { width: 524, height: 89.4 })
   }
   async function finish() {
     doc.end()
