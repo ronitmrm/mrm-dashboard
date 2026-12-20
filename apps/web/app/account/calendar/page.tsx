@@ -1,6 +1,6 @@
 import { companyCalendarDetailsLimit, companyCalendarKinds, companyCalendarPartDaySummary, createCompanyCalendarRepository, type CompanyCalendarDay, type CompanyCalendarKind } from "@workspace/db"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
-import { StatusBadge, statusToneClassNames } from "@workspace/ui/components/badge"
+import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Dialog, DialogTrigger } from "@workspace/ui/components/dialog"
 import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
@@ -10,7 +10,6 @@ import { Textarea } from "@workspace/ui/components/textarea"
 import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@workspace/ui/components/tooltip"
-import type { SemanticTone } from "@workspace/ui/lib/semantic-tone"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { CalendarCog, FileText, Pencil } from "lucide-react"
@@ -27,14 +26,18 @@ import { changeCompanyCalendarDayAction, uploadCompanyCalendarAction } from "./a
 
 export const dynamic = "force-dynamic"
 
-const kindTones = {
-  WEEKLY_OFF: "information",
-  HOLIDAY: "danger",
-  VACATION: "brand",
-  WORKING_DAY: "warning",
-  PART_DAY: "accent",
-  CELEBRATION: "positive",
-} as const satisfies Record<CompanyCalendarKind, SemanticTone>
+/**
+ * Strong, solid colours so every type is easy to tell apart on the calendar.
+ * The soft status tones made three types look the same pale green.
+ */
+const kindColours = {
+  WEEKLY_OFF: "border-[#2f5fb3] bg-[#2f5fb3] text-white",
+  HOLIDAY: "border-[#c62828] bg-[#c62828] text-white",
+  VACATION: "border-[#7b3fb5] bg-[#7b3fb5] text-white",
+  WORKING_DAY: "border-[#f9c80e] bg-[#f9c80e] text-[#2b2100]",
+  PART_DAY: "border-[#e8650a] bg-[#e8650a] text-white",
+  CELEBRATION: "border-[#2e7d32] bg-[#2e7d32] text-white",
+} as const satisfies Record<CompanyCalendarKind, string>
 
 const kinds = Object.keys(companyCalendarKinds) as CompanyCalendarKind[]
 /** When to choose each type, shown in Change a Day. */
@@ -109,7 +112,7 @@ export default async function CompanyCalendarPage({ searchParams }: {
           <CardHeader>
             <CardTitle>{year} at a Glance</CardTitle>
             <CardDescription className="flex flex-wrap gap-2">
-              {kinds.map((kind) => <StatusBadge key={kind} tone={kindTones[kind]}>{companyCalendarKinds[kind]}</StatusBadge>)}
+              {kinds.map((kind) => <StatusBadge className={kindColours[kind]} key={kind}>{companyCalendarKinds[kind]}</StatusBadge>)}
             </CardDescription>
           </CardHeader>
           <TooltipProvider delayDuration={100}>
@@ -131,7 +134,7 @@ export default async function CompanyCalendarPage({ searchParams }: {
               <TableBody>{days.map((entry) => <TableRow data-state={entry.day === today ? "selected" : undefined} key={entry.day}>
                 <TableCell className="font-medium">{formatIstDate(entry.day)}</TableCell>
                 <TableCell>{weekdays[weekdayOf(entry.day)]}</TableCell>
-                <TableCell><StatusBadge tone={kindTones[entry.kind]}>{companyCalendarKinds[entry.kind]}</StatusBadge></TableCell>
+                <TableCell><StatusBadge className={kindColours[entry.kind]}>{companyCalendarKinds[entry.kind]}</StatusBadge></TableCell>
                 <TableCell>{entry.name}</TableCell>
                 <TableCell>{entry.kind === "PART_DAY" ? companyCalendarPartDaySummary(entry) : ""}</TableCell>
                 <TableCell>{entry.details ? <DayDetailsDialog entry={entry}
@@ -157,7 +160,7 @@ function DayDetailsDialog({ entry, trigger }: { entry: CompanyCalendarDay; trigg
       title={`${weekdays[weekdayOf(entry.day)]} ${formatIstDate(entry.day)}`}>
       <div className="grid gap-3 text-sm">
         <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge tone={kindTones[entry.kind]}>{companyCalendarKinds[entry.kind]}</StatusBadge>
+          <StatusBadge className={kindColours[entry.kind]}>{companyCalendarKinds[entry.kind]}</StatusBadge>
           {entry.kind === "PART_DAY" ? <span>{companyCalendarPartDaySummary(entry)}</span> : null}
           {entry.changedAt ? <StatusBadge tone="warning">Changed {formatIstDate(entry.changedAt)}</StatusBadge> : null}
         </div>
@@ -209,7 +212,7 @@ function ChangeDayDialog({ entry, trigger }: { entry?: CompanyCalendarDay; trigg
           <summary className="cursor-pointer font-medium">Which type should I choose?</summary>
           <dl className="mt-2 grid gap-1.5">
             {kinds.map((kind) => <div className="grid gap-x-3 sm:grid-cols-[8rem_1fr]" key={kind}>
-              <dt><StatusBadge tone={kindTones[kind]}>{companyCalendarKinds[kind]}</StatusBadge></dt>
+              <dt><StatusBadge className={kindColours[kind]}>{companyCalendarKinds[kind]}</StatusBadge></dt>
               <dd className="text-muted-foreground">{kindHelp[kind]}</dd>
             </div>)}
             <div className="grid gap-x-3 sm:grid-cols-[8rem_1fr]">
@@ -242,8 +245,8 @@ function MonthGrid({ byDay, month, monthName, today, year }: {
         const day = `${year}-${String(month + 1).padStart(2, "0")}-${String(index + 1).padStart(2, "0")}`
         const entry = byDay.get(day)
         const className = cn("rounded border border-transparent py-1 tabular-nums",
-          entry && statusToneClassNames[kindTones[entry.kind]],
-          day === today && "ring-2 ring-primary")
+          entry && cn("font-semibold", kindColours[entry.kind]),
+          day === today && "ring-2 ring-foreground ring-offset-1 ring-offset-background")
         if (!entry) return <span className={className} key={day}>{index + 1}</span>
         return <Tooltip key={day}>
           <DayDetailsDialog entry={entry} trigger={<TooltipTrigger asChild>
