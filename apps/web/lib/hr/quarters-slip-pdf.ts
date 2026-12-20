@@ -74,7 +74,12 @@ export async function buildQuartersSlipPdf(input: {
   const box = (x: number, y: number, width: number, height: number) =>
     doc.lineWidth(0.6).strokeColor("#8FB3A2").rect(x, y, width, height).stroke()
 
-  addPage()
+  const withCheckPoints = direction === "out" && input.roomEmptied
+  const memberRowHeight = 26
+  const pointRowHeight = 30
+  // Only as tall as the slip: heading, details, members, check points, guard note and signatures.
+  addPage(178 + 54 + 30 + members.length * memberRowHeight + 14
+    + (withCheckPoints ? 16 + Math.ceil(exitCheckPoints.length / 2) * pointRowHeight + 12 : 0) + 26 + 46 + 40)
   const [gu, hi, en] = direction === "in" ? labels.entry : labels.exit
   doc.font("title").fontSize(20).fillColor(LETTER_GREEN)
     .text(`STAFF QUARTERS ${en.toUpperCase()} SLIP`, 0, 112, { width: LETTER_WIDTH, align: "center" })
@@ -100,7 +105,6 @@ export async function buildQuartersSlipPdf(input: {
   // Members: everyone in this room going in or out together.
   const widths = [58, 58, 135, LETTER_BODY_WIDTH - 58 - 58 - 135 - 80, 80]
   const headers: Array<Label | string> = [labels.member, "Emp Code", labels.name, "Works At / Family Of", labels.sign]
-  const memberRowHeight = 26
   doc.fillColor("#E8F1EC").rect(LETTER_LEFT, y, LETTER_BODY_WIDTH, 30).fill()
   let x = LETTER_LEFT
   headers.forEach((header, index) => {
@@ -130,13 +134,12 @@ export async function buildQuartersSlipPdf(input: {
   })
   y += 14
 
-  if (direction === "out" && input.roomEmptied) {
+  if (withCheckPoints) {
     // Damage check points, ticked at the room before the people leave.
     const pointWidth = half
     doc.font("medium").fontSize(10).fillColor(LETTER_GREEN).text("CHECK POINTS WHILE EXIT", LETTER_LEFT, y, { continued: true, lineBreak: false })
       .fillColor("#000000").text("  (tick OK or Damage)", { lineBreak: false })
     y += 16
-    const pointRowHeight = 30
     exitCheckPoints.forEach(([pointGu, pointHi, pointEn], index) => {
       const pointX = LETTER_LEFT + (index % 2) * pointWidth
       const pointY = y + Math.floor(index / 2) * pointRowHeight
@@ -160,7 +163,7 @@ export async function buildQuartersSlipPdf(input: {
     LETTER_LEFT, y, { width: LETTER_BODY_WIDTH, lineGap: 1.5 },
   )
   const signY = doc.y + 46
-  const signers = ["Issued By (HR)", ...(direction === "out" && input.roomEmptied ? ["Room Checked By"] : []), "Guard"]
+  const signers = ["Issued By (HR)", ...(withCheckPoints ? ["Room Checked By"] : []), "Guard"]
   const signWidth = LETTER_BODY_WIDTH / signers.length
   signers.forEach((text, index) => {
     const signX = LETTER_LEFT + signWidth * index

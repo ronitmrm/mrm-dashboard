@@ -48,8 +48,9 @@ export async function createEmploymentLetterPdf(
     doc.on("end", () => resolve(new Uint8Array(Buffer.concat(chunks))))
     doc.on("error", reject)
   })
-  function addPage() {
-    doc.addPage()
+  /** A4 page, or a shorter one (same width) when height is given. */
+  function addPage(height = LETTER_HEIGHT) {
+    doc.addPage({ size: [LETTER_WIDTH, height], margins: { top: 0, bottom: 0, left: 0, right: 0 } })
     doc.image(header, 38.7, 23.5, { width: 521.1, height: 69.1 })
     // Quarters slips are kept short: no company footer.
     if (!type.startsWith("quarters")) doc.image(footer, 38.7, 737.1, { width: 524, height: 89.4 })
