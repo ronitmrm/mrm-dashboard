@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx"
 
-import type { QuartersRoom, QuartersStayInput } from "@workspace/db"
+import type { QuartersStayInput } from "@workspace/db"
 
 const headingKey = (value: unknown) => String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")
 const text = (value: unknown) => String(value ?? "").trim()
@@ -49,30 +49,14 @@ function findTable(workbook: XLSX.WorkBook, headings: string[]) {
 }
 
 /**
- * Reads HR's Staff Quarters workbook: the in/out register (Emp Code, Emp Name, Room No., Joining Date, Leaving Date …)
- * and the room list (Room No., Floor No., Category, Minimum No. Of People / Room).
+ * Reads the in/out register of HR's Staff Quarters workbook (Emp Code, Emp Name, Room No., Joining Date, Leaving Date …).
+ * Rooms come from Masters, not the sheet.
  * Returns notes for rows it skipped or corrected so HR can check them.
  */
 export function readQuartersWorkbook(data: Buffer) {
   const workbook = XLSX.read(data, { type: "buffer" })
   const register = findTable(workbook, ["Emp Code", "Emp Name", "Room No.", "Joining Date"])
   if (!register) throw new Error("No sheet with Emp Code, Emp Name, Room No. and Joining Date headings was found.")
-  const structure = findTable(workbook, ["Room No.", "Category"])
-
-  const rooms = new Map<string, QuartersRoom>()
-  if (structure && structure.name !== register.name) {
-    for (let row = structure.firstRow; row <= structure.lastRow; row += 1) {
-      const roomNo = text(structure.at(row, "Room No."))
-      if (!roomNo) continue
-      rooms.set(roomNo, {
-        roomNo,
-        floor: text(structure.at(row, "Floor No.", "Floor")),
-        category: text(structure.at(row, "Category")),
-        capacity: Math.max(0, Math.round(Number(structure.at(row, "Minimum No. Of People/ Room", "Minimum No. Of People / Room", "Capacity")) || 0)),
-      })
-    }
-  }
-
   const notes: string[] = []
   const stays: QuartersStayInput[] = []
   const seen = new Set<string>()
@@ -116,7 +100,6 @@ export function readQuartersWorkbook(data: Buffer) {
       stay.inRemark = [stay.inRemark, `Sheet Joining Date was ${displayDate(inDate)}`].filter(Boolean).join(". ")
       stay.inDate = outDate
     }
-    if (!rooms.has(roomNo)) rooms.set(roomNo, { roomNo, floor: "", category: "", capacity: 0 })
     stays.push(stay)
   }
   if (!stays.length) throw new Error("No people were found in the register.")
@@ -134,9 +117,5 @@ export function readQuartersWorkbook(data: Buffer) {
     if (codes?.size === 1) stay.familyOfCode = [...codes][0]!
   }
 
-  return {
-    rooms: [...rooms.values()].sort((left, right) => left.roomNo.localeCompare(right.roomNo, undefined, { numeric: true })),
-    stays,
-    notes,
-  }
+  return { stays, notes }
 }

@@ -343,6 +343,7 @@ export type { ParallelMachineReview, ParallelWipDecision } from "./parallel-mach
 export { readFinishedGoods, type FinishedGoodsRow } from "./finished-goods"
 export {
   createStaffQuartersRepository,
+  quartersRoomCategories,
   type QuartersPerson,
   type QuartersRoom,
   type QuartersStay,

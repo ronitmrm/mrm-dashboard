@@ -22,7 +22,7 @@ import { FormGrid, FormSection, MetricSummary, PageHeader, StandardState, ViewTa
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { requireCapability } from "@/lib/auth/require-capability"
 import { istDateValue } from "@/lib/date-time"
-import { employeeDirectory, roomOccupancy } from "@/lib/hr/quarters"
+import { employeeDirectory, quartersRoomsMasterHref, roomOccupancy } from "@/lib/hr/quarters"
 import { quartersSlipNumber } from "@/lib/hr/quarters-slip-pdf"
 
 import { addPersonInAction, markOutAction, updateStayAction, uploadQuartersRegisterAction } from "./actions"
@@ -79,7 +79,8 @@ export default async function StaffQuartersPage({ searchParams }: {
     {params.error ? <Alert variant="destructive"><AlertDescription>{params.error}</AlertDescription></Alert> : null}
     {params.success ? <Alert><AlertDescription>{params.success}</AlertDescription></Alert> : null}
     {!rooms.length ? <StandardState title="No Rooms Yet"
-      description="Upload the Staff Quarters Excel (the INWARD OUTWARD and STRUCTURE sheets). It replaces all rooms and in/out entries." />
+      description="Add the rooms in Masters → HR → Quarters Rooms. Then add people here, or upload the old records once with Upload Quarters Excel."
+      action={<Button asChild variant="outline"><Link href={quartersRoomsMasterHref()}><DoorOpen data-icon="inline-start" /> Add Rooms</Link></Button>} />
       : room ? <RoomView date={params.date} directory={directory} edit={params.edit} entry={room} occupancy={occupancy} stays={stays} tab={params.tab} />
         : <>
           <MetricSummary scope="Staying in the quarters now" items={[

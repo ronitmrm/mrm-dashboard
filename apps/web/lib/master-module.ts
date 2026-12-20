@@ -214,6 +214,7 @@ const universalMasterDefinitions = [
         id: "job_templates",
         label: "HR Job Description Templates",
       },
+      { access: "hrMasters", id: "quarters_rooms", label: "Quarters Rooms" },
     ],
   },
   {
@@ -439,6 +440,11 @@ export function masterFormHref(
     return `/?${params.toString()}`
   }
 
+  if (selection.main === "hr_masters" && selection.sub === "quarters_rooms") {
+    params.set("masterView", view)
+    addContext(params, selection)
+    return `/masters/quarters-rooms?${params.toString()}`
+  }
   if (selection.main === "hr_masters") {
     const panel =
       selection.sub === "approved_posts"
@@ -561,6 +567,9 @@ export function masterSelectionMatchesDestination(
   pathname: string,
   values: Record<string, string | null | undefined>
 ) {
+  if (pathname === "/masters/quarters-rooms") {
+    return selection.main === "hr_masters" && selection.sub === "quarters_rooms"
+  }
   if (pathname === "/masters/store/existing-stock") {
     return selection.main === "store_masters" && selection.sub === "EXISTING_STOCK" && selection.unit === universalMasterUnit
   }

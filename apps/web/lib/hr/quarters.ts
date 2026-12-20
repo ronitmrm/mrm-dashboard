@@ -21,3 +21,7 @@ export function roomOccupancy(rooms: readonly QuartersRoom[], inside: readonly Q
     return { room, people, space, status }
   })
 }
+
+/** The Quarters Rooms master page, where HR adds and edits rooms. */
+export const quartersRoomsMasterHref = (view: "dataEntry" | "masterTables" = "dataEntry") =>
+  `/masters/quarters-rooms?masterView=${view}&masterUnit=universal&masterMain=hr_masters&masterSub=quarters_rooms`
