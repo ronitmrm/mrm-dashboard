@@ -1,6 +1,6 @@
 import type { PageAccessDefinition } from "./page-access-types"
 import { sidebarModuleLabels } from "../sidebar-module-labels"
-import { hrMasterNavigation, hrNavigation, hrPayrollNavigation } from "../unified-navigation"
+import { hrMasterNavigation, hrNavigation, hrPayrollNavigation, hrQuartersNavigation } from "../unified-navigation"
 
 export const hrPageAccess = [
   ...hrMasterNavigation.map((item) => ({
@@ -31,5 +31,14 @@ export const hrPageAccess = [
     submodule: hrPayrollNavigation.label,
     writePermissionKey: "hr.payroll.manage",
     writeActionLabel: "Upload, Finalise and Reopen Salary Months",
+  },
+  {
+    href: hrQuartersNavigation.href,
+    id: "hr.quarters",
+    label: hrQuartersNavigation.label,
+    module: sidebarModuleLabels.hr,
+    navigation: true,
+    readPermissionKey: hrQuartersNavigation.requiredCapability,
+    submodule: hrQuartersNavigation.label,
   },
 ] satisfies PageAccessDefinition[]

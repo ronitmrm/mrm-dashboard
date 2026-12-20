@@ -3,7 +3,10 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 
-import { createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, type EmployeeDataRecord, type EmployeeIncrement, type SalarySlip, type SavedCtcRates } from "@workspace/db"
+import {
+  createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, createStaffQuartersRepository,
+  type EmployeeDataRecord, type EmployeeIncrement, type QuartersStay, type SalarySlip, type SavedCtcRates,
+} from "@workspace/db"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import { Field, FieldLabel } from "@workspace/ui/components/field"
@@ -87,10 +90,12 @@ export default async function EmployeeDataPage({ params, searchParams }: {
   const recruitment = createRecruitmentRepository({ connectionString })
   const employeeData = createEmployeeDataRepository({ connectionString })
   const payroll = createPayrollRepository({ connectionString })
+  const quarters = createStaffQuartersRepository({ connectionString })
   let record: EmployeeDataRecord | null
   let increments: EmployeeIncrement[] = []
   let slips: SalarySlip[] = []
   let ctcRates: SavedCtcRates[] = []
+  let quartersStays: QuartersStay[] = []
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
     record = await employeeData.get(organizationId, id)
@@ -98,9 +103,10 @@ export default async function EmployeeDataPage({ params, searchParams }: {
     if (record && canViewSalary) {
       slips = await payroll.listSlips(organizationId, { fromMonth: FIRST_SALARY_MONTH, toMonth: "9999-12", employeeCode: record.employeeCode, finalOnly: true })
       ctcRates = await payroll.listCtcRates(organizationId)
+      quartersStays = await quarters.listStays(organizationId, { employeeCode: record.employeeCode.trim() })
     }
   } finally {
-    await Promise.all([recruitment.close(), employeeData.close(), payroll.close()])
+    await Promise.all([recruitment.close(), employeeData.close(), payroll.close(), quarters.close()])
   }
   if (!record) notFound()
   const cover = ctcSwitches(record.term, record.designation)
@@ -123,9 +129,9 @@ export default async function EmployeeDataPage({ params, searchParams }: {
       <FormSection title="Statutory Identifiers">
         <DetailFields fields={statutoryFields} record={record} section="personal" />
       </FormSection>
-      <FormSection title="This Employment Term" description="Shift, pay and coverage status may differ on a later join. PF and ESIC are On for staff and Off for workers unless changed here; when Off, company PF/ESIC is left out of CTC and the salary upload refuses PF/ESIC amounts for this employee. Accommodation is Off unless the company gives this employee a room; when On, the room cost is added to CTC.">
+      <FormSection title="This Employment Term" description="Shift, pay and coverage status may differ on a later join. PF and ESIC are On for staff and Off for workers unless changed here; when Off, company PF/ESIC is left out of CTC and the salary upload refuses PF/ESIC amounts for this employee.">
         <DetailFields fields={termFields} record={record} section="term">
-          {([["pfStatus", "PF", cover.pf], ["esicStatus", "ESIC", cover.esic], ["accommodation", "Accommodation", cover.accommodation]] as const).map(([key, label, on]) => <Field key={key}>
+          {([["pfStatus", "PF", cover.pf], ["esicStatus", "ESIC", cover.esic]] as const).map(([key, label, on]) => <Field key={key}>
             <FieldLabel htmlFor={key}>{label}</FieldLabel>
             <NativeSelect className="w-full" defaultValue={on ? "On" : "Off"} id={key} name={key}>
               <NativeSelectOption value="On">On</NativeSelectOption>
@@ -137,8 +143,8 @@ export default async function EmployeeDataPage({ params, searchParams }: {
       <Button className="w-fit" type="submit">Save Employee Data</Button>
     </form>
     <IncrementsSection assignmentId={record.assignmentId} increments={increments} />
-    {canViewSalary ? <FormSection title="CTC" description="One CTC for each April–March year, worked out from the Final April salary after the increment (or the first month for someone who joined later). Open the letter to print and give it to the employee.">
-      {slips.length ? <CtcTable ctcs={yearlyCtcs(slips, cover, ctcRates)} storageKey="hr-employee-ctc" />
+    {canViewSalary ? <FormSection title="CTC" description="One CTC for each April–March year, worked out from the Final April salary after the increment (or the first month for someone who joined later). Accommodation is added for a year when the employee stayed in the Staff Quarters in that CTC month. Open the letter to print and give it to the employee.">
+      {slips.length ? <CtcTable ctcs={yearlyCtcs(slips, cover, ctcRates, quartersStays)} storageKey="hr-employee-ctc" />
         : <StandardState title="No CTC Yet" description="CTC appears once this employee's April salary month is uploaded and Final." />}
     </FormSection> : null}
   </main>

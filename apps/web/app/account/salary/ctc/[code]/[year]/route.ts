@@ -1,11 +1,13 @@
-import { createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, groupEmployeeTerms } from "@workspace/db"
+import {
+  createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, createStaffQuartersRepository, groupEmployeeTerms,
+} from "@workspace/db"
 
 import { attachmentContentDisposition } from "@/lib/attachment-viewer"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { buildCtcLetterPdf } from "@/lib/hr/ctc-letter-pdf"
 import { ctcSwitchesForMonth } from "@/lib/hr/payroll-cover"
-import { ctcRatesForYear, ctcSwitches } from "@/lib/hr/payroll-rules"
+import { ctcRatesForYear, ctcSwitches, stayedInMonth } from "@/lib/hr/payroll-rules"
 
 /** CTC letter for one April–March year. HR with View Salary opens anyone's; an employee opens only their own. */
 export async function GET(request: Request, { params }: { params: Promise<{ code: string; year: string }> }) {
@@ -17,6 +19,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
   const recruitment = createRecruitmentRepository({ connectionString })
   const payroll = createPayrollRepository({ connectionString })
   const employeeData = createEmployeeDataRepository({ connectionString })
+  const quarters = createStaffQuartersRepository({ connectionString })
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
     const [granted, ownCode] = await Promise.all([
@@ -33,9 +36,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     const terms = groupEmployeeTerms(await recruitment.listEmployeeAssignments(organizationId))
       .filter((term) => term.employeeCode.trim() === employeeCode)
     const cover = (await ctcSwitchesForMonth({ employeeData, organizationId, terms, month: basis.month })).get(employeeCode) ??
-      ctcSwitches({ pfStatus: "", esicStatus: "", accommodation: "" }, basis.designation)
+      ctcSwitches({ pfStatus: "", esicStatus: "" }, basis.designation)
+    const accommodation = stayedInMonth(await quarters.listStays(organizationId, { employeeCode }), basis.month)
     const rates = ctcRatesForYear(await payroll.listCtcRates(organizationId), Number(year))
-    const bytes = await buildCtcLetterPdf(basis, cover, rates)
+    const bytes = await buildCtcLetterPdf(basis, { ...cover, accommodation }, rates)
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Cache-Control": "private, no-store",
@@ -45,6 +49,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       },
     })
   } finally {
-    await Promise.all([recruitment.close(), payroll.close(), employeeData.close()])
+    await Promise.all([recruitment.close(), payroll.close(), employeeData.close(), quarters.close()])
   }
 }

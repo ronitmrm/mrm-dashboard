@@ -16,7 +16,7 @@ export async function ctcSwitchesForMonth(input: {
   const details = new Map((await input.employeeData.listDetails(input.organizationId, chosen.map(({ term }) => term.anchorId)))
     .map((record) => [record.assignmentId, record.term]))
   return new Map<string, CtcSwitches>(chosen.map(({ code, term }) => [code, ctcSwitches(
-    details.get(term.anchorId) ?? { pfStatus: "", esicStatus: "", accommodation: "" },
+    details.get(term.anchorId) ?? { pfStatus: "", esicStatus: "" },
     term.assignments.at(-1)?.designation ?? null,
   )]))
 }

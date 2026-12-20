@@ -8,7 +8,7 @@ import { annualCtc, bonusYear, monthLabel, rupees, type CtcSwitches } from "./pa
 import { rupeesInWords } from "./salary-slip-pdf"
 
 /** Yearly CTC letter from the slip the CTC is based on (April, or the joining month). */
-export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches, rates: CtcRates) {
+export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches & { accommodation: boolean }, rates: CtcRates) {
   const { doc, addPage, finish } = await createEmploymentLetterPdf("ctc", slip.employeeName)
   const ctc = annualCtc(slip, cover, rates)
   const mealShare = (rates.mealCostPerPlate - rates.mealPricePerPlate).toLocaleString("en-IN")

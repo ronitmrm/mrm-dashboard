@@ -2,8 +2,8 @@ import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 
 import {
-  createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, groupEmployeeTerms,
-  type SalaryMonth, type SalarySlip, type SavedCtcRates,
+  createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, createStaffQuartersRepository, groupEmployeeTerms,
+  type QuartersStay, type SalaryMonth, type SalarySlip, type SavedCtcRates,
 } from "@workspace/db"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -31,12 +31,14 @@ export default async function SalarySlipsPage({ searchParams }: { searchParams: 
   const recruitment = createRecruitmentRepository({ connectionString })
   const payroll = createPayrollRepository({ connectionString })
   const employeeData = createEmployeeDataRepository({ connectionString })
+  const quarters = createStaffQuartersRepository({ connectionString })
   let months: SalaryMonth[] = []
   let selected: SalaryMonth | undefined
   let employeeCode: string | null = null
   let slips: SalarySlip[] = []
   let cover: CtcSwitches | undefined
   let ctcRates: SavedCtcRates[] = []
+  let quartersStays: QuartersStay[] = []
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
     if (canViewAll) {
@@ -52,13 +54,14 @@ export default async function SalarySlipsPage({ searchParams }: { searchParams: 
           const terms = groupEmployeeTerms(await recruitment.listEmployeeAssignments(organizationId))
             .filter((term) => term.employeeCode.trim() === employeeCode)
           cover = (await ctcSwitchesForMonth({ employeeData, organizationId, terms, month: latest.month })).get(employeeCode) ??
-            ctcSwitches({ pfStatus: "", esicStatus: "", accommodation: "" }, latest.designation)
+            ctcSwitches({ pfStatus: "", esicStatus: "" }, latest.designation)
           ctcRates = await payroll.listCtcRates(organizationId)
+          quartersStays = await quarters.listStays(organizationId, { employeeCode })
         }
       }
     }
   } finally {
-    await Promise.all([recruitment.close(), payroll.close(), employeeData.close()])
+    await Promise.all([recruitment.close(), payroll.close(), employeeData.close(), quarters.close()])
   }
 
   return <main className="grid min-w-0 gap-6">
@@ -68,7 +71,7 @@ export default async function SalarySlipsPage({ searchParams }: { searchParams: 
     />
     {canViewAll ? <AllSalary months={months} selected={selected} slips={slips} />
       : !employeeCode ? <StandardState title="Login Not Linked" description="Your login is not linked to an Employee ID. Please ask HR." />
-        : <OwnSalary cover={cover} ctcRates={ctcRates} slips={slips} />}
+        : <OwnSalary cover={cover} ctcRates={ctcRates} quartersStays={quartersStays} slips={slips} />}
   </main>
 }
 
@@ -116,8 +119,10 @@ function AllSalary({ months, selected, slips }: { months: SalaryMonth[]; selecte
   </SectionCard>
 }
 
-function OwnSalary({ cover, ctcRates, slips }: { cover: CtcSwitches | undefined; ctcRates: SavedCtcRates[]; slips: SalarySlip[] }) {
-  const ctcs = cover ? yearlyCtcs(slips, cover, ctcRates) : []
+function OwnSalary({ cover, ctcRates, quartersStays, slips }: {
+  cover: CtcSwitches | undefined; ctcRates: SavedCtcRates[]; quartersStays: QuartersStay[]; slips: SalarySlip[]
+}) {
+  const ctcs = cover ? yearlyCtcs(slips, cover, ctcRates, quartersStays) : []
   return <>
     <SectionCard>
       <CardHeader>

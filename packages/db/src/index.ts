@@ -341,6 +341,13 @@ export { createQualityReportRepository } from "./quality-reports"
 export type { ParallelMachineReview, ParallelWipDecision } from "./parallel-machine-planning"
 export { readFinishedGoods, type FinishedGoodsRow } from "./finished-goods"
 export {
+  createStaffQuartersRepository,
+  type QuartersPerson,
+  type QuartersRoom,
+  type QuartersStay,
+  type QuartersStayInput,
+} from "./staff-quarters"
+export {
   createPayrollRepository,
   type CtcRates,
   type SavedCtcRates,

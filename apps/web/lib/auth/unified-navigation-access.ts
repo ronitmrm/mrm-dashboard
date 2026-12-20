@@ -17,7 +17,7 @@ import { commercialNavigationAccess } from "./commercial-capabilities"
 import { storeNavigationAccess } from "./store-capabilities"
 import { resolveStoreActionCapabilities } from "./store-action-access"
 import { listGrantedCapabilities } from "./require-capability"
-import { hrMasterNavigation, hrNavigation, hrPayrollNavigation } from "../unified-navigation"
+import { hrMasterNavigation, hrNavigation, hrPayrollNavigation, hrQuartersNavigation } from "../unified-navigation"
 import { productionModuleIsEnabled } from "../production-module"
 import { productionPageCapabilities } from "./production-capabilities"
 import { maintenanceNavigationAccess } from "./maintenance-capabilities"
@@ -74,6 +74,7 @@ async function readUnifiedNavigationAccess(
     operationsCapability,
     "hr.recruitment.read",
     hrPayrollNavigation.requiredCapability,
+    hrQuartersNavigation.requiredCapability,
     administrationCapability,
     artifactCapability,
     ...Object.values(productionPageCapabilities),
@@ -167,7 +168,7 @@ async function readUnifiedNavigationAccess(
         )
       })
       .map(({ href }): string => href)
-      .concat(grantedCapabilities.has(hrPayrollNavigation.requiredCapability) ? [hrPayrollNavigation.href] : []),
+      .concat([hrPayrollNavigation, hrQuartersNavigation].filter((item) => grantedCapabilities.has(item.requiredCapability)).map((item) => item.href)),
     maintenanceHrefs: [
       "/maintenance/requests",
       ...maintenanceNavigationAccess
