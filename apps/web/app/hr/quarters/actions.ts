@@ -87,7 +87,7 @@ export async function addPersonInAction(formData: FormData) {
       outRemark: "",
     }
     await quarters.addStay({ organizationId, stay, actorUserId: session.user.id })
-    return `${stay.personName} is in Room ${roomNo}. Add the next member, or print the In Slip below.`
+    return `${stay.personName} is in Room ${roomNo}. Add the next member, or print the In Slip from the History tab.`
   })
 }
 
@@ -101,7 +101,7 @@ export async function markOutAction(formData: FormData) {
     if (!toRoom && !outRemark) throw new Error("Enter the reason for leaving.")
     await quarters.markOut({ organizationId, stayIds, outDate, outRemark, toRoom: toRoom || undefined, actorUserId: session.user.id })
     const people = `${stayIds.length} ${stayIds.length === 1 ? "person" : "people"}`
-    return toRoom ? `${people} moved from Room ${roomNo} to Room ${toRoom}.` : `${people} marked out of Room ${roomNo}. Print the Out Slip below.`
+    return toRoom ? `${people} moved from Room ${roomNo} to Room ${toRoom}.` : `${people} marked out of Room ${roomNo}. Print the Out Slip from the History tab.`
   })
 }
 
