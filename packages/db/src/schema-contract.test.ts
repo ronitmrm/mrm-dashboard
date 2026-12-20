@@ -140,6 +140,7 @@ const expectedCanonicalTables = [
   "recruitment.combined_role_posts",
   "recruitment.combined_roles",
   "recruitment.company_calendar_days",
+  "recruitment.ctc_rates",
   "recruitment.departments",
   "recruitment.designations",
   "recruitment.employee_increments",

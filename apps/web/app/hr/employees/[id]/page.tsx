@@ -3,7 +3,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 
-import { createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, type EmployeeDataRecord, type EmployeeIncrement, type SalarySlip } from "@workspace/db"
+import { createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, type EmployeeDataRecord, type EmployeeIncrement, type SalarySlip, type SavedCtcRates } from "@workspace/db"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import { Field, FieldLabel } from "@workspace/ui/components/field"
@@ -90,12 +90,14 @@ export default async function EmployeeDataPage({ params, searchParams }: {
   let record: EmployeeDataRecord | null
   let increments: EmployeeIncrement[] = []
   let slips: SalarySlip[] = []
+  let ctcRates: SavedCtcRates[] = []
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
     record = await employeeData.get(organizationId, id)
     if (record) increments = await employeeData.listIncrements(organizationId, record.employeeCode)
     if (record && canViewSalary) {
       slips = await payroll.listSlips(organizationId, { fromMonth: FIRST_SALARY_MONTH, toMonth: "9999-12", employeeCode: record.employeeCode, finalOnly: true })
+      ctcRates = await payroll.listCtcRates(organizationId)
     }
   } finally {
     await Promise.all([recruitment.close(), employeeData.close(), payroll.close()])
@@ -136,7 +138,7 @@ export default async function EmployeeDataPage({ params, searchParams }: {
     </form>
     <IncrementsSection assignmentId={record.assignmentId} increments={increments} />
     {canViewSalary ? <FormSection title="CTC" description="One CTC for each April–March year, worked out from the Final April salary after the increment (or the first month for someone who joined later). Open the letter to print and give it to the employee.">
-      {slips.length ? <CtcTable ctcs={yearlyCtcs(slips, cover)} storageKey="hr-employee-ctc" />
+      {slips.length ? <CtcTable ctcs={yearlyCtcs(slips, cover, ctcRates)} storageKey="hr-employee-ctc" />
         : <StandardState title="No CTC Yet" description="CTC appears once this employee's April salary month is uploaded and Final." />}
     </FormSection> : null}
   </main>

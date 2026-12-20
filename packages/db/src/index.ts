@@ -342,6 +342,8 @@ export type { ParallelMachineReview, ParallelWipDecision } from "./parallel-mach
 export { readFinishedGoods, type FinishedGoodsRow } from "./finished-goods"
 export {
   createPayrollRepository,
+  type CtcRates,
+  type SavedCtcRates,
   salarySheetColumns,
   salaryUserTypes,
   type SalaryFigureKey,

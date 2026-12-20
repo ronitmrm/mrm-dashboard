@@ -1,16 +1,11 @@
-import type { SalaryFigures, SalaryUserType } from "@workspace/db"
+import type { CtcRates, SalaryFigures, SalaryUserType } from "@workspace/db"
 
 export const BONUS_RATE = 0.0833
 export const WORKER_BONUS_MIN_PRESENT_DAYS = 180
 export const STAFF_LEAVE_ENCASHMENT_DAYS = 18
 export const STAFF_TRIP_AMOUNT = 5000
-/** Employees pay Rs. 20 a plate through Meal Deduction; the company bears the other Rs. 50 of its Rs. 70 cost. */
-export const MEAL_PRICE_PER_PLATE = 20
-export const MEAL_SUBSIDY_PER_PLATE = 50
-/** Uniform for every employee, staff and workers, per year. */
-export const UNIFORM_YEARLY_AMOUNT = 4000
-/** Company cost of a room, per person per month, for employees given accommodation. */
-export const ACCOMMODATION_MONTHLY_AMOUNT = 0
+/** Used until HR saves a year's rates on Salary → CTC Rates. */
+export const DEFAULT_CTC_RATES: CtcRates = { mealPricePerPlate: 20, mealCostPerPlate: 70, uniformYearly: 4000, accommodationMonthly: 0 }
 /** Months before April 2026 are not loaded. */
 export const FIRST_SALARY_MONTH = "2026-04"
 
@@ -72,6 +67,18 @@ export function assessBonus(input: { userType: SalaryUserType; term: EmploymentT
     : result(false, "Joined after 30 Sep")
 }
 
+/** Financial year start (2026 for 2026-27) of a month. */
+export const yearStartOf = (month: string) => Number(bonusYear(month).fromMonth.slice(0, 4))
+
+/** A year's saved rates, else the latest earlier year's, else the defaults. */
+export function ctcRatesForYear(saved: readonly ({ yearStart: number } & CtcRates)[], yearStart: number): CtcRates {
+  const rates = saved.filter((row) => row.yearStart <= yearStart).sort((left, right) => right.yearStart - left.yearStart)[0]
+  return rates ? {
+    mealPricePerPlate: rates.mealPricePerPlate, mealCostPerPlate: rates.mealCostPerPlate,
+    uniformYearly: rates.uniformYearly, accommodationMonthly: rates.accommodationMonthly,
+  } : DEFAULT_CTC_RATES
+}
+
 export type CtcSwitches = { pf: boolean; esic: boolean; accommodation: boolean }
 
 const switchedOn = /^(on|yes|y|active|applicable|true)$/i
@@ -91,6 +98,7 @@ export function ctcSwitches(term: { pfStatus: string; esicStatus: string; accomm
 export function annualCtc(
   slip: { userType: SalaryUserType; figures: Pick<SalaryFigures, "grossSalary" | "employerPf" | "employerEsic" | "workingDays" | "mealDeduction"> },
   cover: CtcSwitches,
+  rates: CtcRates,
 ) {
   const { figures } = slip
   const staff = slip.userType === "Employee"
@@ -105,10 +113,10 @@ export function annualCtc(
       ? Math.round((figures.grossSalary / figures.workingDays) * STAFF_LEAVE_ENCASHMENT_DAYS)
       : 0,
     trip: staff ? STAFF_TRIP_AMOUNT : 0,
-    // Plates eaten in the CTC month (Meal Deduction ÷ Rs. 20) × the company's Rs. 50 share × 12.
-    mealSubsidy: Math.round((figures.mealDeduction / MEAL_PRICE_PER_PLATE) * MEAL_SUBSIDY_PER_PLATE * 12),
-    accommodation: cover.accommodation ? ACCOMMODATION_MONTHLY_AMOUNT * 12 : 0,
-    uniform: UNIFORM_YEARLY_AMOUNT,
+    // Plates eaten in the CTC month (Meal Deduction ÷ price per plate) × the company's share per plate × 12.
+    mealSubsidy: Math.round((figures.mealDeduction / rates.mealPricePerPlate) * (rates.mealCostPerPlate - rates.mealPricePerPlate) * 12),
+    accommodation: cover.accommodation ? rates.accommodationMonthly * 12 : 0,
+    uniform: rates.uniformYearly,
   }
   return {
     ...parts,
@@ -117,13 +125,19 @@ export function annualCtc(
 }
 
 /** One CTC per April–March year, from that year's first slip (April after the increment, or the joining month). Latest year first. */
-export function yearlyCtcs<T extends { month: string } & Parameters<typeof annualCtc>[0]>(slips: readonly T[], cover: CtcSwitches) {
+export function yearlyCtcs<T extends { month: string } & Parameters<typeof annualCtc>[0]>(
+  slips: readonly T[],
+  cover: CtcSwitches,
+  savedRates: Parameters<typeof ctcRatesForYear>[0],
+) {
   const firstSlipByYear = new Map<string, T>()
   for (const slip of [...slips].sort((left, right) => left.month.localeCompare(right.month))) {
     const { fromMonth } = bonusYear(slip.month)
     if (!firstSlipByYear.has(fromMonth)) firstSlipByYear.set(fromMonth, slip)
   }
-  return [...firstSlipByYear.values()].reverse().map((slip) => ({ year: bonusYear(slip.month), slip, ctc: annualCtc(slip, cover) }))
+  return [...firstSlipByYear.values()].reverse().map((slip) => ({
+    year: bonusYear(slip.month), slip, ctc: annualCtc(slip, cover, ctcRatesForYear(savedRates, yearStartOf(slip.month))),
+  }))
 }
 
 /** Every month from April 2026 to the given month, latest first. */

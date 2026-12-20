@@ -8,7 +8,8 @@ import { readAuthEnvironment } from "@/lib/auth/auth"
 import { requireCapability } from "@/lib/auth/require-capability"
 import { withCsvImportFeedback } from "@/lib/csv-import-action-feedback"
 import { ctcSwitchesForMonth } from "@/lib/hr/payroll-cover"
-import { bonusYear, monthLabel } from "@/lib/hr/payroll-rules"
+import { istDateValue } from "@/lib/date-time"
+import { bonusYear, FIRST_SALARY_MONTH, monthLabel, yearStartOf } from "@/lib/hr/payroll-rules"
 import { buildMonthSlips } from "@/lib/hr/payroll-slips"
 import { readSalarySheet } from "@/lib/hr/payroll-sheet"
 
@@ -84,4 +85,40 @@ export async function finalizeSalaryMonthAction(formData: FormData) {
 
 export async function reopenSalaryMonthAction(formData: FormData) {
   await changeMonthStatus(formData, "DRAFT")
+}
+
+export async function saveCtcRatesAction(formData: FormData) {
+  const session = await requireCapability(manageCapability, "/hr/payroll?view=rates")
+  const year = Number(formData.get("year"))
+  let outcome: { error?: string; success?: string }
+  const connectionString = readAuthEnvironment().connectionString
+  const recruitment = createRecruitmentRepository({ connectionString })
+  const payroll = createPayrollRepository({ connectionString })
+  try {
+    if (!Number.isInteger(year) || year < yearStartOf(FIRST_SALARY_MONTH) || year > yearStartOf(istDateValue().slice(0, 7)) + 1) {
+      throw new Error("Choose a valid year.")
+    }
+    const amount = (name: string, label: string) => {
+      const value = Number(formData.get(name)?.toString().trim() || Number.NaN)
+      if (!Number.isFinite(value) || value < 0) throw new Error(`Enter ${label} as 0 or more.`)
+      return Math.round(value * 100) / 100
+    }
+    const rates = {
+      mealPricePerPlate: amount("mealPricePerPlate", "Meal Price Charged per Plate"),
+      mealCostPerPlate: amount("mealCostPerPlate", "Company Meal Cost per Plate"),
+      uniformYearly: amount("uniformYearly", "Uniform per Year"),
+      accommodationMonthly: amount("accommodationMonthly", "Room per Month"),
+    }
+    if (rates.mealPricePerPlate <= 0) throw new Error("Meal Price Charged per Plate must be more than 0.")
+    if (rates.mealCostPerPlate < rates.mealPricePerPlate) throw new Error("Company Meal Cost per Plate cannot be less than the price charged.")
+    const organizationId = await recruitment.organizationIdForCode("MRMPL")
+    await payroll.saveCtcRates({ organizationId, yearStart: year, rates, actorUserId: session.user.id })
+    outcome = { success: `CTC rates saved for ${bonusYear(`${year}-04`).label}.` }
+  } catch (error) {
+    outcome = { error: error instanceof Error ? error.message : "Rates were not saved." }
+  } finally {
+    await Promise.all([recruitment.close(), payroll.close()])
+  }
+  revalidatePath("/hr/payroll")
+  redirect(`/hr/payroll?${new URLSearchParams({ view: "rates", ...(Number.isInteger(year) ? { year: String(year) } : {}), ...outcome })}`)
 }

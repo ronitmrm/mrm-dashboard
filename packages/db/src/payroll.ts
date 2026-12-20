@@ -76,6 +76,16 @@ export type SalarySlip = SalarySlipInput & {
   status: SalaryMonthStatus
 }
 
+/** Company costs HR sets for CTC, per April–March year. */
+export type CtcRates = {
+  mealPricePerPlate: number
+  mealCostPerPlate: number
+  uniformYearly: number
+  accommodationMonthly: number
+}
+
+export type SavedCtcRates = CtcRates & { yearStart: number; updatedAt: string; updatedBy: string | null }
+
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/
 
 function monthDate(month: string) {
@@ -189,6 +199,38 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
         await audit(client, input.organizationId,
           input.status === "FINAL" ? "recruitment.salary.month_finalized" : "recruitment.salary.month_reopened",
           input.month, input.actorUserId, {})
+      })
+    },
+    /** Saved CTC rates, latest year first. */
+    async listCtcRates(organizationId: string) {
+      const result = await pool.query<SavedCtcRates>(
+        `SELECT rates.year_start::int AS "yearStart", rates.meal_price_per_plate::float8 AS "mealPricePerPlate",
+           rates.meal_cost_per_plate::float8 AS "mealCostPerPlate", rates.uniform_yearly::float8 AS "uniformYearly",
+           rates.accommodation_monthly::float8 AS "accommodationMonthly", rates.updated_at::text AS "updatedAt",
+           COALESCE(updater.name, updater.email) AS "updatedBy"
+         FROM recruitment.ctc_rates rates
+         LEFT JOIN identity.users updater ON updater.id = rates.updated_by
+         WHERE rates.organization_id = $1
+         ORDER BY rates.year_start DESC`,
+        [organizationId]
+      )
+      return result.rows
+    },
+    async saveCtcRates(input: { organizationId: string; yearStart: number; rates: CtcRates; actorUserId: string | null }) {
+      const { rates } = input
+      await withTransaction(pool, async (client) => {
+        await client.query(
+          `INSERT INTO recruitment.ctc_rates (organization_id, year_start, meal_price_per_plate, meal_cost_per_plate,
+             uniform_yearly, accommodation_monthly, updated_by, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+           ON CONFLICT (organization_id, year_start) DO UPDATE SET
+             meal_price_per_plate = EXCLUDED.meal_price_per_plate, meal_cost_per_plate = EXCLUDED.meal_cost_per_plate,
+             uniform_yearly = EXCLUDED.uniform_yearly, accommodation_monthly = EXCLUDED.accommodation_monthly,
+             updated_by = EXCLUDED.updated_by, updated_at = now()`,
+          [input.organizationId, input.yearStart, rates.mealPricePerPlate, rates.mealCostPerPlate,
+            rates.uniformYearly, rates.accommodationMonthly, input.actorUserId]
+        )
+        await audit(client, input.organizationId, "recruitment.salary.ctc_rates_saved", `${input.yearStart}-04`, input.actorUserId, rates)
       })
     },
     async employeeCodeForUser(organizationId: string, userId: string) {
