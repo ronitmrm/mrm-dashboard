@@ -1,6 +1,6 @@
 "use server"
 
-import { companyCalendarKinds, createCompanyCalendarRepository, type CompanyCalendarKind } from "@workspace/db"
+import { companyCalendarKinds, companyCalendarShifts, createCompanyCalendarRepository, type CompanyCalendarKind, type CompanyCalendarShift } from "@workspace/db"
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 
@@ -36,11 +36,14 @@ export async function changeCompanyCalendarDayAction(formData: FormData) {
   const kindValue = formData.get("kind")?.toString() ?? ""
   const kind = kindValue in companyCalendarKinds ? (kindValue as CompanyCalendarKind) : null
   const name = (formData.get("name")?.toString() ?? "").trim().slice(0, 200)
+  const shiftsOff = formData.getAll("shifts_off").map(String)
+    .filter((shift): shift is CompanyCalendarShift => shift in companyCalendarShifts)
+  const workStopsAt = formData.get("work_stops_at")?.toString() || null
   let outcome: { error?: string; success?: string }
   const calendar = createCompanyCalendarRepository({ connectionString: readAuthEnvironment().connectionString })
   try {
     if (!kind && kindValue !== "REMOVE") throw new Error("Choose what the day is.")
-    await calendar.changeDay({ day, kind, name, actorUserId: session.user.id })
+    await calendar.changeDay({ day, entry: kind && { kind, name, shiftsOff, workStopsAt }, actorUserId: session.user.id })
     const shown = day.split("-").reverse().join("-")
     outcome = { success: kind ? `${shown} is now ${companyCalendarKinds[kind]}.` : `${shown} is now a normal working day.` }
   } catch (error) {

@@ -8,7 +8,7 @@ import { requiredToolingCodes } from "./tooling-availability";
 export { requiredToolingCodes } from "./tooling-availability";
 import { qualityParameterCode } from "./quality-parameter-code";
 import { buildDashboardSnapshot, type AttendanceRecord, type DashboardFilters, type ProductionEntry, type TrainingRecord } from "./dashboard-domain";
-import { isActivePlannerDecision, isPlanningWorkday, isWorkingFriday, machineFamilyMatches, machineMasterFamily, planningCalendarExceptions, planningProductionDate, priorityLabel, priorityScore, sourcePlannerDecisions } from "./planning-rules";
+import { isActivePlannerDecision, isPlanningWorkday, isShortShift, isWorkingFriday, machineFamilyMatches, machineMasterFamily, planningCalendarExceptions, planningProductionDate, priorityLabel, priorityScore, sourcePlannerDecisions } from "./planning-rules";
 import { isBlastingMachine } from "./production-cycle";
 import type { ProductionFloorCode } from "./production-floors";
 
@@ -7248,7 +7248,8 @@ function planningHolidayViewRows(rows: Record<string, unknown>[]) {
     return {
       date: dateLabel(date),
       dateValue: date,
-      dayType: isWorkingFriday(row) ? "Working Friday" : "Holiday",
+      dayType: isWorkingFriday(row) ? "Working Friday" : isShortShift(row) ? "Short Shift" : "Holiday",
+      ...(isShortShift(row) ? { endsAt: rowText(row, "endsAt"), openFraction: row.openFraction } : {}),
       reason: rowText(row, "reason", "holidayReason") || "Plant holiday",
       scope: rowText(row, "scope") || "Plant",
       calendarScope: rowText(row, "calendarScope") || "factory",
