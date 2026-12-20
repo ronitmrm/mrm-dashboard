@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto"
 
 import { repositoryPool, withTransaction, type RepositoryPoolOptions } from "./postgres-runtime"
 
+export const quartersRoomCategories = ["Delux Room", "Family Room", "General Room"] as const
+
 export type QuartersRoom = {
   roomNo: string
   floor: string
@@ -105,6 +107,44 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
       )
       return result.rows
     },
+    /** Adds a new room, or changes an existing room's floor, category and capacity. The room number never changes. */
+    async saveRoom(input: { organizationId: string; room: QuartersRoom; isNew: boolean; actorUserId: string | null }) {
+      const { room } = input
+      if (!room.roomNo.trim()) throw new Error("Enter the room number.")
+      if (!quartersRoomCategories.some((category) => category === room.category)) throw new Error("Choose the room category.")
+      if (!Number.isInteger(room.capacity) || room.capacity < 1) throw new Error("People per room must be 1 or more.")
+      const values = [input.organizationId, room.roomNo.trim(), room.floor, room.category, room.capacity]
+      const saved = input.isNew
+        ? await pool.query(
+          `INSERT INTO recruitment.quarters_rooms (organization_id, room_no, floor, category, capacity)
+           VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, values)
+        : await pool.query(
+          `UPDATE recruitment.quarters_rooms SET floor = $3, category = $4, capacity = $5
+           WHERE organization_id = $1 AND room_no = $2`, values)
+      if (!saved.rowCount) throw new Error(input.isNew ? `Room ${room.roomNo} already exists.` : `Room ${room.roomNo} no longer exists.`)
+      await audit(pool, input.organizationId, input.isNew ? "recruitment.quarters.room_added" : "recruitment.quarters.room_changed",
+        null, input.actorUserId, room)
+    },
+    /** Deletes a room nobody has ever stayed in. */
+    async deleteRoom(input: { organizationId: string; roomNo: string; actorUserId: string | null }) {
+      const deleted = await pool.query(
+        `DELETE FROM recruitment.quarters_rooms room
+         WHERE room.organization_id = $1 AND room.room_no = $2
+           AND NOT EXISTS (SELECT 1 FROM recruitment.quarters_stays stay
+             WHERE stay.organization_id = room.organization_id AND stay.room_no = room.room_no)`,
+        [input.organizationId, input.roomNo]
+      )
+      if (!deleted.rowCount) throw new Error(`Room ${input.roomNo} has people in its in/out records, so it cannot be deleted.`)
+      await audit(pool, input.organizationId, "recruitment.quarters.room_deleted", null, input.actorUserId, { roomNo: input.roomNo })
+    },
+    /** Room numbers that have any in/out record. */
+    async usedRoomNumbers(organizationId: string) {
+      const result = await pool.query<{ room_no: string }>(
+        `SELECT DISTINCT room_no FROM recruitment.quarters_stays WHERE organization_id = $1`,
+        [organizationId]
+      )
+      return new Set(result.rows.map((row) => row.room_no))
+    },
     /** A person comes in. An employee already inside must be moved or marked out instead. */
     async addStay(input: { organizationId: string; stay: QuartersStayInput; actorUserId: string | null }) {
       const { stay } = input
@@ -174,20 +214,21 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
           null, input.actorUserId, { stayIds: input.stayIds, toRoom: input.toRoom ?? null, outDate: input.outDate, outRemark: input.outRemark })
       })
     },
-    /** Replaces every room and stay with an uploaded register (the HR quarters Excel). */
-    async replaceRegister(input: { organizationId: string; rooms: QuartersRoom[]; stays: QuartersStayInput[]; actorUserId: string | null }) {
+    /** Replaces every in/out entry with an uploaded register (the HR quarters Excel). Rooms are kept; each must already exist. */
+    async replaceStays(input: { organizationId: string; stays: QuartersStayInput[]; actorUserId: string | null }) {
       await withTransaction(pool, async (client) => {
+        const existing = await client.query<{ room_no: string }>(
+          `SELECT room_no FROM recruitment.quarters_rooms WHERE organization_id = $1`, [input.organizationId])
+        const known = new Set(existing.rows.map((row) => row.room_no))
+        const missing = [...new Set(input.stays.map((stay) => stay.roomNo).filter((roomNo) => !known.has(roomNo)))]
+        if (missing.length) {
+          throw new Error(`Nothing was uploaded. Add these rooms in Masters → HR → Quarters Rooms first: ${
+            missing.sort((left, right) => left.localeCompare(right, undefined, { numeric: true })).join(", ")}.`)
+        }
         await client.query(`DELETE FROM recruitment.quarters_stays WHERE organization_id = $1`, [input.organizationId])
-        await client.query(`DELETE FROM recruitment.quarters_rooms WHERE organization_id = $1`, [input.organizationId])
-        await client.query(
-          `INSERT INTO recruitment.quarters_rooms (organization_id, room_no, floor, category, capacity)
-           SELECT $1, room."roomNo", room.floor, room.category, room.capacity
-           FROM jsonb_to_recordset($2::jsonb) AS room("roomNo" text, floor text, category text, capacity int)`,
-          [input.organizationId, JSON.stringify(input.rooms)]
-        )
         await insertStays(client, input.organizationId, input.stays, input.actorUserId)
         await audit(client, input.organizationId, "recruitment.quarters.register_uploaded", null, input.actorUserId,
-          { rooms: input.rooms.length, stays: input.stays.length })
+          { stays: input.stays.length })
       })
     },
     close,

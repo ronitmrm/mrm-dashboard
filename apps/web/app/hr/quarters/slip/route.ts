@@ -19,13 +19,16 @@ export async function GET(request: Request) {
   const quarters = createStaffQuartersRepository({ connectionString })
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
-    const members = (await quarters.listStays(organizationId))
-      .filter((stay) => stay.roomNo === roomNo && (direction === "in" ? stay.inDate === date : stay.outDate === date))
+    const roomStays = (await quarters.listStays(organizationId)).filter((stay) => stay.roomNo === roomNo)
+    const members = roomStays
+      .filter((stay) => direction === "in" ? stay.inDate === date : stay.outDate === date)
       .sort((left, right) => Number(!left.employeeCode) - Number(!right.employeeCode) || left.personName.localeCompare(right.personName))
     if (!members.length) return new Response("Slip not found.", { status: 404 })
+    // Nobody is left in the room after that day: the out slip then carries the room check points.
+    const roomEmptied = !roomStays.some((stay) => stay.inDate <= date && (!stay.outDate || stay.outDate > date))
     const directory = employeeDirectory(await recruitment.listEmployeeAssignments(organizationId))
     const employeeNames = new Map([...directory].map(([code, employee]) => [code, employee.name]))
-    const bytes = await buildQuartersSlipPdf({ direction, roomNo, date, members, employeeNames })
+    const bytes = await buildQuartersSlipPdf({ direction, roomNo, date, members, employeeNames, roomEmptied })
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Cache-Control": "private, no-store",

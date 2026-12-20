@@ -51,7 +51,8 @@ export async function createEmploymentLetterPdf(
   function addPage() {
     doc.addPage()
     doc.image(header, 38.7, 23.5, { width: 521.1, height: 69.1 })
-    doc.image(footer, 38.7, 737.1, { width: 524, height: 89.4 })
+    // Quarters slips are kept short: no company footer.
+    if (!type.startsWith("quarters")) doc.image(footer, 38.7, 737.1, { width: 524, height: 89.4 })
   }
   async function finish() {
     doc.end()

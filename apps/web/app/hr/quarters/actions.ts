@@ -129,11 +129,11 @@ export async function uploadQuartersRegisterAction(formData: FormData) {
     const file = formData.get("quarters_file")
     if (!(file instanceof File) || file.size === 0) throw new Error("Choose the Staff Quarters Excel file.")
     if (!/\.xlsx?$/i.test(file.name)) throw new Error("Only Excel files (.xlsx) are accepted.")
-    const { rooms, stays, notes } = readQuartersWorkbook(Buffer.from(await file.arrayBuffer()))
+    const { stays, notes } = readQuartersWorkbook(Buffer.from(await file.arrayBuffer()))
     const { recruitment, quarters } = repositories()
     try {
       const organizationId = await recruitment.organizationIdForCode("MRMPL")
-      await quarters.replaceRegister({ organizationId, rooms, stays, actorUserId: session.user.id })
+      await quarters.replaceStays({ organizationId, stays, actorUserId: session.user.id })
     } finally {
       await Promise.all([recruitment.close(), quarters.close()])
     }
@@ -141,7 +141,7 @@ export async function uploadQuartersRegisterAction(formData: FormData) {
     const inside = stays.filter((stay) => !stay.outDate).length
     const shown = notes.slice(0, 8).join(" ")
     return {
-      message: `${rooms.length} rooms and ${stays.length} in/out entries loaded; ${inside} people are inside now.` +
+      message: `${stays.length} in/out entries loaded; ${inside} people are inside now.` +
         (notes.length ? ` ${notes.length} rows were skipped or corrected: ${shown}${notes.length > 8 ? ` …and ${notes.length - 8} more.` : ""}` : ""),
     }
   }, "Staff Quarters Excel was not uploaded.")

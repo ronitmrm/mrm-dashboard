@@ -14,7 +14,6 @@ const labels = {
   entry: ["પ્રવેશ", "प्रवेश", "Entry"],
   exit: ["નિષ્ક્રમણ", "निकास", "Exit"],
   name: ["નામ", "नाम", "Name"],
-  aadhaar: ["આધાર કાર્ડ", "आधार कार्ड", "Aadhaar Card"],
   room: ["રૂમ નં.", "रूम नं.", "Room No."],
   date: ["તારીખ", "तारीख", "Date"],
   time: ["સમય", "समय", "Time"],
@@ -23,7 +22,7 @@ const labels = {
   damage: ["નુકસાન", "नुकसान", "Damage"],
 } as const satisfies Record<string, Label>
 
-/** Checked by HR or the warden before anyone leaves the room. */
+/** Checked by HR or the warden when the last people leave a room. */
 const exitCheckPoints: Label[] = [
   ["બાથરૂમનું બારણું", "बाथरूम का दरवाज़ा", "Bathroom Door"],
   ["બાથરૂમની લાઇટ", "बाथरूम की लाइट", "Bathroom Light"],
@@ -41,7 +40,8 @@ export const quartersSlipNumber = (direction: Direction, roomNo: string, date: s
 
 /**
  * Entry or exit slip for everyone moving into or out of one room on one day. HR prints it, the people sign it,
- * and the guard lets them through only against it and writes the time.
+ * and the guard lets them through only against it and writes the time. The room check points print only when
+ * the room is left empty.
  */
 export async function buildQuartersSlipPdf(input: {
   direction: Direction
@@ -49,6 +49,7 @@ export async function buildQuartersSlipPdf(input: {
   date: string
   members: QuartersStay[]
   employeeNames: ReadonlyMap<string, string>
+  roomEmptied: boolean
 }) {
   const { direction, roomNo, date, members } = input
   const head = members.find((member) => member.employeeCode) ?? members[0]
@@ -83,22 +84,18 @@ export async function buildQuartersSlipPdf(input: {
   doc.font("medium").fontSize(10).fillColor(LETTER_GREEN)
     .text(`Slip No. ${quartersSlipNumber(direction, roomNo, date)}`, LETTER_LEFT, 160, { width: LETTER_BODY_WIDTH, align: "right" })
 
-  // Details: Name, Aadhaar, Room, Date, Time (written by the guard).
+  // Room, Date, Time (written by the guard).
   let y = 178
   const half = LETTER_BODY_WIDTH / 2
-  const details: Array<[Label, string]> = [
-    [labels.name, head.personName], [labels.aadhaar, head.aadhaar || ""],
-    [labels.room, roomNo], [labels.date, formatCalendarDate(date)],
-    [labels.time, ""],
-  ]
+  const third = LETTER_BODY_WIDTH / 3
+  const details: Array<[Label, string]> = [[labels.room, roomNo], [labels.date, formatCalendarDate(date)], [labels.time, ""]]
   details.forEach(([text, filled], index) => {
-    const x = LETTER_LEFT + (index % 2) * half
-    const rowY = y + Math.floor(index / 2) * 40
-    box(x, rowY, half, 40)
-    label(text, x + 8, rowY + 5, 8.5)
-    value(filled, x + 8, rowY + 20, half - 16)
+    const x = LETTER_LEFT + index * third
+    box(x, y, third, 40)
+    label(text, x + 8, y + 5, 8.5)
+    value(filled, x + 8, y + 20, third - 16)
   })
-  y += Math.ceil(details.length / 2) * 40 + 14
+  y += 40 + 14
 
   // Members: everyone in this room going in or out together.
   const widths = [58, 58, 135, LETTER_BODY_WIDTH - 58 - 58 - 135 - 80, 80]
@@ -133,7 +130,7 @@ export async function buildQuartersSlipPdf(input: {
   })
   y += 14
 
-  if (direction === "out") {
+  if (direction === "out" && input.roomEmptied) {
     // Damage check points, ticked at the room before the people leave.
     const pointWidth = half
     doc.font("medium").fontSize(10).fillColor(LETTER_GREEN).text("CHECK POINTS WHILE EXIT", LETTER_LEFT, y, { continued: true, lineBreak: false })
@@ -162,12 +159,13 @@ export async function buildQuartersSlipPdf(input: {
       : "Guard: check the people and their luggage, let only the people listed above leave, write the time, and send this slip to HR.",
     LETTER_LEFT, y, { width: LETTER_BODY_WIDTH, lineGap: 1.5 },
   )
-  const signY = Math.max(doc.y + 46, 690)
-  const third = LETTER_BODY_WIDTH / 3
-  ;["Issued By (HR)", direction === "out" ? "Room Checked By" : "Employee", "Guard"].forEach((text, index) => {
-    const signX = LETTER_LEFT + third * index
-    doc.lineWidth(0.75).strokeColor("#000000").moveTo(signX + 8, signY).lineTo(signX + third - 8, signY).stroke()
-    doc.font("medium").fontSize(9.5).text(text, signX, signY + 5, { width: third, align: "center" })
+  const signY = doc.y + 46
+  const signers = ["Issued By (HR)", ...(direction === "out" && input.roomEmptied ? ["Room Checked By"] : []), "Guard"]
+  const signWidth = LETTER_BODY_WIDTH / signers.length
+  signers.forEach((text, index) => {
+    const signX = LETTER_LEFT + signWidth * index
+    doc.lineWidth(0.75).strokeColor("#000000").moveTo(signX + 8, signY).lineTo(signX + signWidth - 8, signY).stroke()
+    doc.font("medium").fontSize(9.5).text(text, signX, signY + 5, { width: signWidth, align: "center" })
   })
   return finish()
 }

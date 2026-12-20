@@ -57,6 +57,7 @@ export function supportedMasterActions(
     return ["read", "create", "update", "delete"]
   if (master.master === "employee_assignments")
     return ["read", "save", "import"]
+  if (master.master === "quarters_rooms") return ["read", "save", "delete"]
   const actions: MasterAction[] = ["read", "save"]
   const commercialReference =
     master.main === "commercial_pricing_masters" ||
@@ -198,6 +199,7 @@ export function previousMasterCapabilities(
   if (master.main === "store_masters")
     return [action === "read" ? "store.masters.read" : "store.masters.write"]
   if (master.main === "hr_masters") {
+    if (master.master === "quarters_rooms") return ["hr.quarters.manage"]
     if (action === "read" && master.master === "candidates")
       return ["hr.candidate_entry.read"]
     const prefixes: Record<string, string> = {
