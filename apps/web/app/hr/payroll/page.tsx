@@ -1,28 +1,30 @@
 import Link from "next/link"
-import { CheckCircle2, FileText, RotateCcw } from "lucide-react"
+import { CheckCircle2, FileText, Pencil, RotateCcw } from "lucide-react"
 
-import { createPayrollRepository, createRecruitmentRepository, type SalaryMonth } from "@workspace/db"
+import { createPayrollRepository, createRecruitmentRepository, type SalaryMonth, type SavedCtcRates } from "@workspace/db"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
+import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
+import { Input } from "@workspace/ui/components/input"
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 
 import { DataDownloadButton } from "@/components/data-download-button"
 import { MasterDataCsvImportButton } from "@/components/master-data-csv-import-button"
 import { ConfirmSubmitButton } from "@/components/ui/confirm-submit-button"
-import { PageHeader } from "@/components/ui/golden-patterns"
+import { FormGrid, FormSection, PageHeader, ViewTabs } from "@/components/ui/golden-patterns"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
 import { formatIstDateTime, istDateValue } from "@/lib/date-time"
-import { monthLabel, salaryMonthsUntil } from "@/lib/hr/payroll-rules"
+import { bonusYear, ctcRatesForYear, FIRST_SALARY_MONTH, monthLabel, salaryMonthsUntil, yearStartOf } from "@/lib/hr/payroll-rules"
 
-import { finalizeSalaryMonthAction, reopenSalaryMonthAction, uploadSalarySheetAction } from "./actions"
+import { finalizeSalaryMonthAction, reopenSalaryMonthAction, saveCtcRatesAction, uploadSalarySheetAction } from "./actions"
 
 export const dynamic = "force-dynamic"
 
 export default async function PayrollPage({ searchParams }: {
-  searchParams: Promise<{ month?: string; success?: string; error?: string }>
+  searchParams: Promise<{ month?: string; view?: string; year?: string; success?: string; error?: string }>
 }) {
   const params = await searchParams
   const session = await requireCapability("hr.payroll.read", "/hr/payroll")
@@ -30,9 +32,13 @@ export default async function PayrollPage({ searchParams }: {
   const connectionString = readAuthEnvironment().connectionString
   const recruitment = createRecruitmentRepository({ connectionString })
   const payroll = createPayrollRepository({ connectionString })
+  const showRates = params.view === "rates"
   let months: SalaryMonth[] = []
+  let ctcRates: SavedCtcRates[] = []
   try {
-    months = await payroll.listMonths(await recruitment.organizationIdForCode("MRMPL"))
+    const organizationId = await recruitment.organizationIdForCode("MRMPL")
+    if (showRates) ctcRates = await payroll.listCtcRates(organizationId)
+    else months = await payroll.listMonths(organizationId)
   } finally {
     await Promise.all([recruitment.close(), payroll.close()])
   }
@@ -42,11 +48,15 @@ export default async function PayrollPage({ searchParams }: {
     <PageHeader
       title="Salary"
       description="Upload each month's salary Excel, check it, then Finalise. CTC for each employee is on their Employee Data page."
-      actions={<DataDownloadButton href="/hr/payroll/template" label="Download Template" />}
+      actions={showRates ? undefined : <DataDownloadButton href="/hr/payroll/template" label="Download Template" />}
     />
     {params.error ? <Alert variant="destructive"><AlertDescription>{params.error}</AlertDescription></Alert> : null}
     {params.success ? <Alert><AlertDescription>{params.success}</AlertDescription></Alert> : null}
-    <SectionCard>
+    <ViewTabs active={showRates ? "rates" : "months"} label="Salary view" views={[
+      { key: "months", label: "Salary Months", href: "/hr/payroll" },
+      { key: "rates", label: "CTC Rates", href: "/hr/payroll?view=rates" },
+    ]} />
+    {showRates ? <CtcRatesView canManage={canManage} saved={ctcRates} year={params.year} /> : <SectionCard>
       <CardHeader>
         <CardTitle>Salary Months</CardTitle>
         <CardDescription>
@@ -106,6 +116,80 @@ export default async function PayrollPage({ searchParams }: {
           })}</TableBody>
         </OperationalTable>
       </CardContent>
-    </SectionCard>
+    </SectionCard>}
   </main>
+}
+
+const rateFields = [
+  { key: "mealPricePerPlate", label: "Meal Price Charged per Plate (Rs.)", hint: "What the Meal Deduction in the salary Excel charges for one plate." },
+  { key: "mealCostPerPlate", label: "Company Meal Cost per Plate (Rs.)", hint: "What one plate costs the company. The difference is added to CTC." },
+  { key: "uniformYearly", label: "Uniform per Employee per Year (Rs.)", hint: "Added to everyone's CTC." },
+  { key: "accommodationMonthly", label: "Room per Person per Month (Rs.)", hint: "Added only for employees with Accommodation On in Employee Data." },
+] as const
+
+/** Company costs added to CTC, one set per April–March year. A year not saved uses the latest earlier year's rates. */
+function CtcRatesView({ canManage, saved, year }: { canManage: boolean; saved: SavedCtcRates[]; year: string | undefined }) {
+  const currentYear = yearStartOf(istDateValue().slice(0, 7))
+  const years: number[] = []
+  for (let value = currentYear + 1; value >= yearStartOf(FIRST_SALARY_MONTH); value -= 1) years.push(value)
+  const editing = years.find((value) => String(value) === year) ?? currentYear
+  const label = (value: number) => bonusYear(`${value}-04`).label
+  const editingRates = ctcRatesForYear(saved, editing)
+  const money = (value: number) => value.toLocaleString("en-IN", { maximumFractionDigits: 2 })
+
+  return <>
+    <SectionCard>
+      <CardHeader>
+        <CardTitle>CTC Rates</CardTitle>
+        <CardDescription>
+          Company costs added to every CTC, one set for each April–March year. A year without its own rates uses the year before.
+          Changing a year&apos;s rates changes that year&apos;s CTC and letters.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="min-w-0">
+        <OperationalTable containerClassName="rounded-md border" filterStorageKey="hr-ctc-rates">
+          <TableHeader><TableRow>
+            <TableHead>Year</TableHead><TableHead className="text-right">Meal Price Charged</TableHead>
+            <TableHead className="text-right">Company Meal Cost</TableHead><TableHead className="text-right">Meal Subsidy per Plate</TableHead>
+            <TableHead className="text-right">Uniform per Year</TableHead><TableHead className="text-right">Room per Month</TableHead>
+            <TableHead>Set</TableHead>{canManage ? <TableHead>Actions</TableHead> : null}
+          </TableRow></TableHeader>
+          <TableBody>{years.map((value) => {
+            const rates = ctcRatesForYear(saved, value)
+            const own = saved.find((row) => row.yearStart === value)
+            const from = saved.find((row) => row.yearStart < value)
+            return <TableRow data-state={value === editing ? "selected" : undefined} key={value}>
+              <TableCell className="font-medium">{label(value)}</TableCell>
+              <TableCell className="text-right">{money(rates.mealPricePerPlate)}</TableCell>
+              <TableCell className="text-right">{money(rates.mealCostPerPlate)}</TableCell>
+              <TableCell className="text-right">{money(rates.mealCostPerPlate - rates.mealPricePerPlate)}</TableCell>
+              <TableCell className="text-right">{money(rates.uniformYearly)}</TableCell>
+              <TableCell className="text-right">{rates.accommodationMonthly ? money(rates.accommodationMonthly) : "Not set"}</TableCell>
+              <TableCell>
+                {own ? <>{formatIstDateTime(own.updatedAt)}<span className="block text-xs text-muted-foreground">{own.updatedBy ?? ""}</span></>
+                  : <StatusBadge tone="inactive">{from ? `Same as ${label(from.yearStart)}` : "Starting rates"}</StatusBadge>}
+              </TableCell>
+              {canManage ? <TableCell>
+                <Button asChild size="sm" variant="outline">
+                  <Link href={`/hr/payroll?view=rates&year=${value}`} scroll={false}><Pencil data-icon="inline-start" /> Change</Link>
+                </Button>
+              </TableCell> : null}
+            </TableRow>
+          })}</TableBody>
+        </OperationalTable>
+      </CardContent>
+    </SectionCard>
+    {canManage ? <FormSection title={`Change Rates for ${label(editing)}`}
+      description={`Used for CTCs of April ${editing} to March ${editing + 1}. Click Change on another year above to set that year.`}>
+      <form action={saveCtcRatesAction} className="grid gap-4" key={editing}>
+        <input name="year" type="hidden" value={editing} />
+        <FormGrid>{rateFields.map((field) => <Field key={field.key}>
+          <FieldLabel htmlFor={field.key}>{field.label}</FieldLabel>
+          <Input defaultValue={editingRates[field.key]} id={field.key} min="0" name={field.key} required step="0.01" type="number" />
+          <FieldDescription>{field.hint}</FieldDescription>
+        </Field>)}</FormGrid>
+        <Button className="w-fit" type="submit">Save Rates</Button>
+      </form>
+    </FormSection> : null}
+  </>
 }

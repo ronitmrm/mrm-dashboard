@@ -5,7 +5,7 @@ import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { buildCtcLetterPdf } from "@/lib/hr/ctc-letter-pdf"
 import { ctcSwitchesForMonth } from "@/lib/hr/payroll-cover"
-import { ctcSwitches } from "@/lib/hr/payroll-rules"
+import { ctcRatesForYear, ctcSwitches } from "@/lib/hr/payroll-rules"
 
 /** CTC letter for one April–March year. HR with View Salary opens anyone's; an employee opens only their own. */
 export async function GET(request: Request, { params }: { params: Promise<{ code: string; year: string }> }) {
@@ -34,7 +34,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       .filter((term) => term.employeeCode.trim() === employeeCode)
     const cover = (await ctcSwitchesForMonth({ employeeData, organizationId, terms, month: basis.month })).get(employeeCode) ??
       ctcSwitches({ pfStatus: "", esicStatus: "", accommodation: "" }, basis.designation)
-    const bytes = await buildCtcLetterPdf(basis, cover)
+    const rates = ctcRatesForYear(await payroll.listCtcRates(organizationId), Number(year))
+    const bytes = await buildCtcLetterPdf(basis, cover, rates)
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Cache-Control": "private, no-store",
