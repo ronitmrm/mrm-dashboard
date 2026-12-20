@@ -13,7 +13,6 @@ export const masterDataEntryTypes = [
   "rejection_remark_master",
   "rejection_reason_master",
   "quality_parameter_master",
-  "planning_holiday",
   "store_masters",
 ] as const
 
@@ -92,7 +91,6 @@ const identityFieldsByEntryType: Record<string, readonly string[]> = {
   machine_master: ["machineNo"],
   maintenance_checklist_master: ["checklistCode", "sequence"],
   maintenance_master: ["maintenanceCode"],
-  planning_holiday: ["date", "calendarScope", "shift"],
   quality_parameter_master: [
     "partNo",
     "optionNumber",
@@ -121,7 +119,6 @@ export function masterEditDefaults(
   const entryId = String(row._id ?? "").trim()
   return {
     ...row,
-    ...(entryType === "planning_holiday" ? { date: row.dateValue ?? row.date, calendarScope: row.calendarScope || "factory", shift: row.shift || "All" } : {}),
     __editingMaster: true,
     ...(entryId ? { __entryId: entryId } : {}),
     __returnTab: "masterTablesTab",

@@ -467,7 +467,7 @@ export function OrderAcceptanceWorkspace({
             {input.mode === "deadline"
               ? `Proposed products can start from ${formatIstDate(input.tentativeRmDate && input.tentativeRmDate > input.startDate ? input.tentativeRmDate : input.startDate)} and must finish by ${formatIstDate(input.deadline)}. Existing jobs retain their planning dates.`
               : "Enter RM-ready dates to estimate when machining will finish. The review end date sets the period for the machine-capacity summary."}{" "}
-            Closed Fridays and holidays follow the Universal Planning Calendar.
+            Weekly offs and holidays follow the Company Calendar.
           </p>
           <details>
             <summary className="cursor-pointer text-sm font-medium">

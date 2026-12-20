@@ -14,8 +14,6 @@ import {
   machineTypeForFamily,
   machineFamilyMatches,
   isActivePlannerDecision,
-  planningCalendarScope,
-  planningCalendarShift,
   validConfirmedPrioritySetupNumbers,
   workOrderIdentityMatches,
 } from "./planning-rules"
@@ -2029,100 +2027,6 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
         const results = []
         for (const input of inputs) results.push(await upsertToolingClient(client, input))
         return results
-      })
-    },
-
-    async upsertPlanningCalendarException(input: {
-      rejectDuplicates?: boolean
-      recordId?: string
-      actorUserId?: string | null
-      exceptionDate: string
-      dayType?: string
-      name: string
-      organizationId: string
-      sourcePayload?: unknown
-    }) {
-      return transaction(pool, async (client) => {
-        const payload = sourcePayloadRecord(input.sourcePayload)
-        const calendarScope = planningCalendarScope(payload.calendarScope)
-        const shift = planningCalendarShift(payload.shift, calendarScope)
-        const exceptionType = calendarScope === "factory" && shift === "All"
-          ? "calendar" : `calendar:${calendarScope}:${shift}`
-        const date = (await client.query<{ date: string | null }>(
-          "SELECT migration.try_date($1)::text AS date", [input.exceptionDate.trim()]
-        )).rows[0]?.date
-        if (!date) throw new RangeError("Enter a valid calendar date.")
-        const parsedDate = new Date(`${date}T00:00:00Z`)
-        const requestedType = input.dayType?.trim().toLowerCase() || "holiday"
-        if (requestedType !== "holiday" && requestedType !== "working friday")
-          throw new RangeError("Choose Holiday or Working Friday.")
-        const dayType = requestedType === "working friday" ? "Working Friday" : "Holiday"
-        if (dayType === "Working Friday" && shift !== "All")
-          throw new RangeError("Working Friday applies to all shifts of the selected unit.")
-        if (dayType === "Working Friday" && parsedDate.getUTCDay() !== 5)
-          throw new RangeError("Choose a Friday to cancel its weekly holiday.")
-        await businessKeyLock(
-          client,
-          "manufacturing.calendar",
-          `${input.organizationId}:${date}:${exceptionType}`
-        )
-        const existing = await client.query<{ id: string; source_id: string }>(
-          `
-            SELECT id, source_id FROM manufacturing.planning_calendar_exceptions
-            WHERE organization_id = $1
-              AND exception_date = migration.try_date($2)
-              AND lower(exception_type) = lower($3)
-            FOR UPDATE
-          `,
-          [input.organizationId, date, exceptionType]
-        )
-        if (input.recordId && existing.rows[0]?.source_id !== input.recordId)
-          throw new RangeError("The calendar entry changed. Reload View Records and edit it again.")
-        const sourcePayload = { date, dayType, reason: requiredText(input.name, "Reason"), remark: String(payload.remark ?? ""),
-          ...(calendarScope !== "factory" || shift !== "All" ? { calendarScope, shift } : {}) }
-        rejectDuplicateMaster(input.rejectDuplicates && !input.recordId, !!existing.rows[0])
-        const result = existing.rows[0]
-          ? await client.query<{ id: string }>(
-              `
-                UPDATE manufacturing.planning_calendar_exceptions
-                SET name = $1, working_minutes = $2,
-                  updated_by_user_id = $3, source_payload = $4,
-                  updated_at = now(),
-                  row_version = row_version + 1
-                WHERE id = $5 RETURNING id
-              `,
-              [
-                requiredText(input.name, "Calendar name"),
-                dayType === "Holiday" ? 0 : null,
-                input.actorUserId ?? null,
-                sourcePayload,
-                existing.rows[0].id,
-              ]
-            )
-          : await client.query<{ id: string }>(
-              `
-                INSERT INTO manufacturing.planning_calendar_exceptions (
-                  organization_id, exception_date, exception_type, name,
-                  working_minutes, created_by_user_id, updated_by_user_id,
-                  source_system, source_table, source_id, source_payload
-                )
-                VALUES ($1, migration.try_date($2), $3, $4, $5, $6, $6,
-                  'mrm-dashboard', 'planning_holiday', $7, $8)
-                RETURNING id
-              `,
-              [
-                input.organizationId,
-                date,
-                exceptionType,
-                requiredText(input.name, "Calendar name"),
-                dayType === "Holiday" ? 0 : null,
-                input.actorUserId ?? null,
-                randomUUID(),
-                sourcePayload,
-              ]
-            )
-        await queueDashboardRefresh(client, input.organizationId)
-        return result.rows[0]!
       })
     },
 

@@ -83,7 +83,6 @@ const unitMasterDefinitions = [
 ] as const satisfies readonly MasterDefinition[]
 
 export const sharedOperationalMasterDefinitions = [
-  { id: "planning_holiday", label: "Planning Calendar", access: "operations", scope: "universal" },
   { id: "parameter_master", label: "Parameter", access: "operations", scope: "universal" },
   { id: "measuring_instrument_master", label: "Measuring Instrument", access: "operations", scope: "universal" },
   {

@@ -33,11 +33,6 @@ const masterTargets = {
   machine_master: ["catalog", "machines", "source_id"],
   maintenance_checklist_master: ["maintenance", "checklist_items", "source_id"],
   maintenance_master: ["maintenance", "definitions", "source_id"],
-  planning_holiday: [
-    "manufacturing",
-    "planning_calendar_exceptions",
-    "source_id",
-  ],
   quality_parameter_master: ["quality", "parameter_definitions", "source_id"],
   parameter_master: ["quality", "parameter_names", "source_id"],
   measuring_instrument_master: ["quality", "measuring_instruments", "source_id"],

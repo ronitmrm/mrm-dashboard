@@ -180,7 +180,6 @@ const masterButtonLabels: Readonly<
   production_break_schedule: { save: "Add break / Save schedule" },
   maintenance_master: { save: "Create Schedule / Update Schedule" },
   maintenance_checklist_master: { save: "Save Checklist" },
-  planning_holiday: { save: "Save Planning Calendar" },
   parameter_master: { save: "Save Parameter Master" },
   measuring_instrument_master: { save: "Save Measuring Instrument Master" },
   rejection_type_master: { save: "Save Rejection Type Master" },

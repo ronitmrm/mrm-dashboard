@@ -54,7 +54,6 @@ export type DashboardTabId =
   | "dataEntryTab"
   | "operationalEntryTab"
   | "operationalTablesTab"
-  | "planningHolidayTab"
   | "setupChecklistMasterTab"
   | "maintenanceMastersTab"
   | "qualityMastersTab"
@@ -171,7 +170,6 @@ export function dashboardTabHref(
 const legacyMasterEntryByDashboardTab: Partial<Record<DashboardTabId, string>> =
   {
     maintenanceMastersTab: "maintenance_master",
-    planningHolidayTab: "planning_holiday",
     qualityMastersTab: "quality_parameter_master",
     setupChecklistMasterTab: "setup_checklist_master",
   }
@@ -410,13 +408,6 @@ export const dashboardNavigation: readonly DashboardNavigationItem[] = [
     title: "Machines",
   },
   {
-    href: dashboardTabHref("planningHolidayTab"),
-    icon: CalendarDays,
-    id: "planningHolidayTab",
-    subtitle: "Holidays And Working Fridays",
-    title: "Planning Calendar",
-  },
-  {
     href: dashboardTabHref("setupChecklistMasterTab"),
     icon: ListChecks,
     id: "setupChecklistMasterTab",
@@ -438,10 +429,6 @@ export const dashboardNavigation: readonly DashboardNavigationItem[] = [
     title: "Quality Masters",
   },
 ]
-
-export const planningHolidayNavigation = dashboardNavigation.find(
-  (item) => item.id === "planningHolidayTab"
-)!
 
 export const machineMasterNavigation = dashboardNavigation.find(
   (item) => item.id === "machineMasterTab"
@@ -486,7 +473,6 @@ export const operationalEntryNavigation = dashboardNavigation.filter((item) =>
 export const productionFloorNavigation = dashboardNavigation
   .filter(
     (item) =>
-      item.id !== planningHolidayNavigation.id &&
       !universalProductionNavigationIds.has(item.id) &&
       ![
         "dataEntryTab",
@@ -829,20 +815,11 @@ export const hrNavigation = [
   {
     href: "/hr?panel=interviewWorkspacePanel",
     icon: ClipboardList,
-/** Staff quarters rooms and in/out register, for HR only. */
-export const hrQuartersNavigation = {
-  href: "/hr/quarters",
-  icon: BedDouble,
-  label: "Staff Quarters",
-  requiredCapability: "hr.quarters.manage",
-} as const
-
     label: "Interview Workspace",
     panelId: "interviewWorkspacePanel",
     requiredCapability: "hr.interview_workspace.read",
   },
 ] as const
-  hrQuartersNavigation,
 
 /** Salary has its own page and permission; it is not an /hr panel. */
 export const hrPayrollNavigation = {
@@ -852,11 +829,20 @@ export const hrPayrollNavigation = {
   requiredCapability: "hr.payroll.read",
 } as const
 
+/** Staff quarters rooms and in/out register, for HR only. */
+export const hrQuartersNavigation = {
+  href: "/hr/quarters",
+  icon: BedDouble,
+  label: "Staff Quarters",
+  requiredCapability: "hr.quarters.manage",
+} as const
+
 export const hrSidebarNavigation = [
   hrNavigation[0],
   hrEmployeeMasterNavigation,
   ...hrNavigation.slice(1),
   hrPayrollNavigation,
+  hrQuartersNavigation,
 ] as const
 
 export const administrationNavigation = [

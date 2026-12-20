@@ -138,21 +138,6 @@ export function isWorkingFriday(row: Record<string, unknown>) {
   return text(row.dayType).toLowerCase() === "working friday";
 }
 
-export function planningCalendarScope(value: unknown) {
-  const scope = text(value).toLowerCase() || "factory";
-  if (!["factory", "cnc", "conventional", "conventional-02", "forging"].includes(scope))
-    throw new RangeError("Choose Whole Factory or a production unit.");
-  return scope;
-}
-
-export function planningCalendarShift(value: unknown, scope: string) {
-  const shift = text(value) || "All";
-  const allowed = scope === "cnc" ? ["All", "A", "B", "C"]
-    : scope === "factory" ? ["All", "A", "B", "C", "General"] : ["All", "General"];
-  if (!allowed.includes(shift)) throw new RangeError("Choose a shift used by the selected unit.");
-  return shift;
-}
-
 // Dates supplied here are ISO Production Dates, including overnight CNC Shift C.
 export function planningCalendarExceptions(rows: Record<string, unknown>[], floor: string) {
   const shifts = floor === "cnc" ? ["A", "B", "C"] : ["General"];

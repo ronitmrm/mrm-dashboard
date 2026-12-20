@@ -319,7 +319,6 @@ const dataEntryTemplateFields: Record<string, string[]> = {
     "inputType",
     "remark",
   ],
-  planning_holiday: ["date", "dayType", "reason", "remark"],
   first_piece_inspection_master: [
     "jcNo",
     "uid",
@@ -914,23 +913,9 @@ async function savePlanningMasterEntry(
     return { id: results[0]!.id, ids: results.map((result) => result.id) }
   }
 
-  if (entryType === "planning_holiday") {
-    try {
-      return await repository.upsertPlanningCalendarException({
-        rejectDuplicates,
-        recordId,
-        actorUserId,
-        exceptionDate: text(payload.date),
-        dayType: text(payload.dayType) || "Holiday",
-        name: requiredDashboardText(payload.reason, "Reason"),
-        organizationId,
-        sourcePayload: payload,
-      })
-    } catch (error) {
-      if (error instanceof RangeError) throw new RouteError(400, error.message)
-      throw error
-    }
-  }
+  // Off days come only from the Company Calendar, which writes the planner's calendar itself.
+  if (entryType === "planning_holiday")
+    throw new RouteError(400, "Holidays and weekly offs are set only in Company Calendar.")
 
   throw new RouteError(
     400,
@@ -2891,9 +2876,6 @@ function dataEntryKey(entryType: string, payload: Record<string, unknown>) {
   }
   if (entryType === "machine_master") {
     return text(payload.machineNo)
-  }
-  if (entryType === "planning_holiday") {
-    return text(payload.date)
   }
   return undefined
 }

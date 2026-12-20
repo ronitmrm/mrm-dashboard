@@ -64,7 +64,7 @@ export default async function CompanyCalendarPage({ searchParams }: {
   return <main className="grid min-w-0 gap-6">
     <PageHeader
       title="Company Calendar"
-      description="Weekly offs, holidays, vacation and shifted weekly offs for the whole company. Days not shown are normal working days."
+      description="Weekly offs, holidays, vacation and shifted weekly offs for the whole company. Days not shown are normal working days. Production planning and delivery dates follow this calendar."
       actions={canManage ? <>
         <DataDownloadButton href="/account/calendar/template" label="Download Template" />
         <MasterDataCsvImportButton accept=".xlsx,.xls" action={uploadCompanyCalendarAction} fileField="calendar_file" label="Upload Year Excel" />

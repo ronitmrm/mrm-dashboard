@@ -832,26 +832,6 @@ const dataEntrySpecs: DataEntrySpec[] = [
     ],
   },
   {
-    entryType: "planning_holiday",
-    title: "Planning Calendar",
-    description:
-      "Choose Whole Factory or a production unit, then All shifts or one shift. CNC uses A/B/C; other units use General. Fridays remain closed unless marked Working Friday (All shifts).",
-    fields: [
-      { name: "date", label: "Date", type: "date", required: true },
-      { name: "calendarScope", label: "Applies to", options: ["factory", ...productionFloors.map((floor) => floor.code)], defaultValue: "factory", required: true },
-      { name: "shift", label: "Shift", options: ["All", "A", "B", "C", "General"], defaultValue: "All", required: true },
-      {
-        name: "dayType",
-        label: "Day type",
-        options: ["Holiday", "Working Friday"],
-        defaultValue: "Holiday",
-        required: true,
-      },
-      { name: "reason", label: "Reason", required: true },
-      { name: "remark", label: "Remark" },
-    ],
-  },
-  {
     entryType: "setup_checklist_master",
     title: "Setup Checklist",
     description:
@@ -15062,7 +15042,7 @@ function DataEntryForm({
     >
       <CardHeader>
         <CardTitle>{spec.title}</CardTitle>
-        {spec.entryType === "planning_holiday" || spec.entryType.startsWith("rework_") ? (
+        {spec.entryType.startsWith("rework_") ? (
           <CardDescription>{spec.description}</CardDescription>
         ) : null}
         {spec.entryType === "route" ? (
@@ -17406,16 +17386,7 @@ function LegacyActionForm({
   const [values, setValues] = useState(defaults)
   const [formError, setFormError] = useState("")
   const derivedValues = deriveValues?.(values) ?? {}
-  const displayedFields = fields.map((field) => {
-    if (field.name === "dayType" && fields.some((candidate) => candidate.name === "shift" && candidate.readOnly) && str(defaults.shift) !== "All")
-      return { ...field, options: ["Holiday"] }
-    if (field.name !== "shift" || !fields.some((candidate) => candidate.name === "calendarScope")) return field
-    const scope = str(values.calendarScope) || "factory"
-    const options = str(values.dayType) === "Working Friday" ? ["All"]
-      : scope === "factory" ? ["All", "A", "B", "C", "General"]
-        : scope === "cnc" ? ["All", "A", "B", "C"] : ["All", "General"]
-    return { ...field, options }
-  })
+  const displayedFields = fields
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -17483,11 +17454,9 @@ function LegacyActionForm({
                 >
                   {field.options.map((option) => (
                     <option key={option} value={option}>
-                      {field.name === "calendarScope" && option === "factory"
-                        ? "Whole Factory"
-                        : field.name === "shift" && option === "All"
+                      {field.name === "shift" && option === "All"
                           ? "All shifts"
-                          : field.name === "productionFloorCode" || field.name === "calendarScope"
+                          : field.name === "productionFloorCode"
                         ? (productionFloors.find(
                             (floor) => floor.code === option
                           )?.label ?? option)
@@ -19993,9 +19962,6 @@ function dataEntryKey(entryType: string, payload: Record<string, unknown>) {
     entryType === "rejection_remark_master"
   )
     return str(payload.code).toLowerCase()
-  if (entryType === "planning_holiday") {
-    return [str(payload.date), str(payload.calendarScope) || "factory", str(payload.shift) || "All"].join("|")
-  }
   if (entryType === "work_order" || entryType === "rm_inward")
     return str(payload.jcNo)
   if (
