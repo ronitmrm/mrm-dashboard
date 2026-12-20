@@ -43,10 +43,25 @@ function readingStatus(point: Point, value: string) {
     (point.upperLimit === null || reading <= Number(point.upperLimit))
 }
 
-/** Sample measurement entry: the saved parameter details beside each reading, with a live limits check. */
-export function RenewalReadingsTable({ points, saved }: { points: Point[]; saved: Record<string, string> }) {
-  const [values, setValues] = useState(saved)
-  const update = (id: string, value: string) => setValues((current) => ({ ...current, [id]: value }))
+/** Drafts saved before two samples were keyed by point id alone (sample 1). */
+function savedReading(saved: Record<string, string>, sample: number, pointId: string) {
+  return saved[`${sample}:${pointId}`] ?? (sample === 1 ? saved[pointId] : undefined) ?? ""
+}
+
+/** Sample measurement entry: the saved parameter details beside each sample's reading, with a live limits check. */
+export function RenewalReadingsTable({
+  points,
+  samples,
+  saved,
+}: {
+  points: Point[]
+  samples: readonly number[]
+  saved: Record<string, string>
+}) {
+  const [values, setValues] = useState(() => Object.fromEntries(
+    samples.flatMap((sample) => points.map((point) => [`${sample}:${point.id}`, savedReading(saved, sample, point.id)]))
+  ))
+  const update = (key: string, value: string) => setValues((current) => ({ ...current, [key]: value }))
 
   return (
     <div className="min-w-0 rounded-lg border">
@@ -61,60 +76,60 @@ export function RenewalReadingsTable({ points, saved }: { points: Point[]; saved
             <TableHead className="min-w-28">Limits</TableHead>
             <TableHead className="min-w-36">Instrument</TableHead>
             <TableHead className="min-w-36">Remark</TableHead>
-            <TableHead className="min-w-36">Reading</TableHead>
-            <TableHead className="min-w-28">Status</TableHead>
+            {samples.map((sample) => (
+              <TableHead className="min-w-36" key={sample}>Sample {sample}</TableHead>
+            ))}
           </TableRow>
         </TableHeader>
         <TableBody>
-          {points.map((point, index) => {
-            const status = readingStatus(point, values[point.id] ?? "")
-            return (
-              <TableRow key={point.id}>
-                <TableCell>{index + 1}</TableCell>
-                <TableCell className="font-medium">{point.name}</TableCell>
-                <TableCell>{point.specification || "—"}</TableCell>
-                <TableCell>{point.tolerancePlus || "—"}</TableCell>
-                <TableCell>{point.toleranceMinus || "—"}</TableCell>
-                <TableCell>{limitsLabel(point)}</TableCell>
-                <TableCell>{point.instrument || "—"}</TableCell>
-                <TableCell>{point.remark || "—"}</TableCell>
-                <TableCell>
-                  {point.inputType === "pass_fail" ? (
-                    <NativeSelect
-                      aria-label={`${point.name} reading`}
-                      className="h-8 min-w-32"
-                      defaultValue={saved[point.id] ?? ""}
-                      name={`reading_${point.id}`}
-                      onChange={(event) => update(point.id, event.target.value)}
-                      required
-                    >
-                      <NativeSelectOption value="">Select</NativeSelectOption>
-                      <NativeSelectOption value="OK">OK</NativeSelectOption>
-                      <NativeSelectOption value="NOT_OK">Not OK</NativeSelectOption>
-                    </NativeSelect>
-                  ) : (
-                    <Input
-                      aria-label={`${point.name} reading`}
-                      className="h-8 min-w-32"
-                      defaultValue={saved[point.id] ?? ""}
-                      name={`reading_${point.id}`}
-                      onChange={(event) => update(point.id, event.target.value)}
-                      required
-                      {...(point.inputType === "number" ? { inputMode: "decimal" as const, step: "any", type: "number" } : {})}
-                    />
-                  )}
-                </TableCell>
-                <TableCell>
-                  {status === null ? "—" : (
-                    <StatusBadge
-                      tone={status ? "positive" : "warning"}
-                      value={status ? "Within limits" : point.inputType === "pass_fail" ? "Not OK" : "Out of limits"}
-                    />
-                  )}
-                </TableCell>
-              </TableRow>
-            )
-          })}
+          {points.map((point, index) => (
+            <TableRow key={point.id}>
+              <TableCell>{index + 1}</TableCell>
+              <TableCell className="font-medium">{point.name}</TableCell>
+              <TableCell>{point.specification || "—"}</TableCell>
+              <TableCell>{point.tolerancePlus || "—"}</TableCell>
+              <TableCell>{point.toleranceMinus || "—"}</TableCell>
+              <TableCell>{limitsLabel(point)}</TableCell>
+              <TableCell>{point.instrument || "—"}</TableCell>
+              <TableCell>{point.remark || "—"}</TableCell>
+              {samples.map((sample) => {
+                const key = `${sample}:${point.id}`
+                const field = {
+                  "aria-label": `${point.name} sample ${sample} reading`,
+                  className: "h-8 min-w-32",
+                  defaultValue: savedReading(saved, sample, point.id),
+                  name: `reading_${sample}_${point.id}`,
+                  required: true,
+                }
+                const status = readingStatus(point, values[key] ?? "")
+                return (
+                  <TableCell key={sample}>
+                    <div className="flex flex-col items-start gap-1">
+                      {point.inputType === "pass_fail" ? (
+                        <NativeSelect {...field} onChange={(event) => update(key, event.target.value)}>
+                          <NativeSelectOption value="">Select</NativeSelectOption>
+                          <NativeSelectOption value="OK">OK</NativeSelectOption>
+                          <NativeSelectOption value="NOT_OK">Not OK</NativeSelectOption>
+                        </NativeSelect>
+                      ) : (
+                        <Input
+                          {...field}
+                          onChange={(event) => update(key, event.target.value)}
+                          {...(point.inputType === "number" ? { inputMode: "decimal" as const, step: "any", type: "number" } : {})}
+                        />
+                      )}
+                      {status === null ? null : (
+                        <StatusBadge
+                          tone={status ? "positive" : "warning"}
+                          value={status ? "Within limits" : point.inputType === "pass_fail" ? "Not OK" : "Out of limits"}
+                        />
+                      )}
+                    </div>
+                  </TableCell>
+                )
+              })}
+            </TableRow>
+          ))}
         </TableBody>
       </OperationalTable>
     </div>

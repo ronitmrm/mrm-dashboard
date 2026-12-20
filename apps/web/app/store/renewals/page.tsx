@@ -30,7 +30,7 @@ import { listGrantedCapabilities, requireAuthenticatedSession } from "@/lib/auth
 import { formatIstDate } from "@/lib/date-time"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
 import { readRenewalAccess } from "@/lib/store/renewal-access"
-import { renewalHref, renewalPointColumns, renewalSteps } from "@/lib/store/renewal-labels"
+import { renewalHref, renewalNextStep, renewalPointColumns, renewalSteps } from "@/lib/store/renewal-labels"
 import { importRenewalPointsAction } from "./actions"
 
 export default async function RenewalRequestsPage() {
@@ -55,12 +55,13 @@ export default async function RenewalRequestsPage() {
     ? all.filter((row) => readableStores.has(accountableStorePermission(row.storeCode, "read")))
     : all
   const open = rows.filter((row) => !["REJECTED", "COMPLETED", "CANCELLED"].includes(row.status))
+  const billPending = (row: (typeof rows)[number]) => row.status === "COMPLETED" && row.cost === null
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader
         title="Renewals"
-        description="Renewal requests for dies and other assets: sample checks by Design & Engineering, supplier trips, and the final bill."
+        description="Renewal requests for dies and other assets: sample checks by Design & Engineering, supplier trips, and the supplier bill (can be added after completion)."
         actions={access.canHandle ? (
           <Button asChild size="sm"><Link href="/store/renewals/new">New Request</Link></Button>
         ) : null}
@@ -71,6 +72,7 @@ export default async function RenewalRequestsPage() {
           { label: "Open", value: open.length, tone: "warning" },
           { label: "At Supplier", value: rows.filter((row) => row.status === "AT_VENDOR").length, tone: "information" },
           { label: "Completed", value: rows.filter((row) => row.status === "COMPLETED").length, tone: "positive" },
+          { label: "Bill Pending", value: rows.filter(billPending).length, tone: "warning" },
         ]}
       />
       {access.canInspect ? (
@@ -137,11 +139,17 @@ export default async function RenewalRequestsPage() {
                   <TableCell>
                     <StatusBadge tone={renewalSteps[row.status].tone} value={renewalSteps[row.status].label} />
                   </TableCell>
-                  <TableCell>{renewalSteps[row.status].next}</TableCell>
+                  <TableCell>{renewalNextStep(row)}</TableCell>
                   <TableCell>{row.reason}</TableCell>
                   <TableCell>{row.supplierName || "—"}</TableCell>
                   <TableCell>{row.trips}</TableCell>
-                  <TableCell>{row.cost ? `₹ ${row.cost}` : "—"}</TableCell>
+                  <TableCell>
+                    {billPending(row) && access.canHandle ? (
+                      <Button asChild size="sm" variant="outline">
+                        <Link href={`${renewalHref(row.id)}#supplier-bill`}>Add Bill</Link>
+                      </Button>
+                    ) : row.cost ? `₹ ${row.cost}` : "—"}
+                  </TableCell>
                   <TableCell>{row.completedOn ? formatCalendarDate(row.completedOn) : "—"}</TableCell>
                 </TableRow>
               ))}
