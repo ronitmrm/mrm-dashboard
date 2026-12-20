@@ -35,8 +35,13 @@ export type RenewalPointInput = {
   remark: string
 }
 
+/** Design & Engineering measures this many sample pieces in every check. */
+export const renewalSamples = [1, 2] as const
+
 export type RenewalReading = {
   pointId: string
+  /** Sample piece number; absent on checks recorded before two samples (sample 1). */
+  sample?: number
   name: string
   specification?: string
   tolerancePlus?: string
@@ -188,6 +193,49 @@ function decimal(value: string, label: string) {
   if (!value.trim() || !Number.isFinite(parsed))
     throw new Error(`${label} must be a number.`)
   return parsed
+}
+
+/**
+ * Renewed and checked OK: the die can be used again, the renewal goes to Service History
+ * and the unit goes back to its holder. Cost and supplier bill are added later.
+ */
+async function completeRenewalRequest(
+  client: PoolClient,
+  input: Actor & {
+    requestId: string
+    request: Awaited<ReturnType<typeof lockRequest>>
+    completedBy: string
+    completedOn: string | null
+  }
+) {
+  await client.query(
+    `UPDATE store.assets SET
+       status = CASE WHEN current_holder_type = 'STORE' THEN 'AVAILABLE' ELSE 'ASSIGNED' END,
+       updated_at = now(), updated_by_user_id = $2
+     WHERE id = $1 AND status = 'UNDER_MAINTENANCE'`,
+    [input.request.assetId, input.actorUserId]
+  )
+  const record = await client.query<{ id: string; completedOn: string }>(
+    `INSERT INTO store.asset_maintenance_records (organization_id, asset_id,
+       maintenance_type, completed_on, completed_by, supplier_name, work_done, remark,
+       created_by_user_id)
+     SELECT $1, $2, 'RENEWAL', COALESCE($3::date, (now() AT TIME ZONE 'Asia/Kolkata')::date),
+       $4, $5, request.reason, format('Renewal request, %s supplier trip(s)', request.trips), $6
+     FROM store.renewal_requests request WHERE request.id = $7
+     RETURNING id, completed_on::text AS "completedOn"`,
+    [input.organizationId, input.request.assetId, input.completedOn,
+      text(input.completedBy, "Completed by"), input.request.supplierName,
+      input.actorUserId, input.requestId]
+  )
+  await returnToOriginalHolder(client, input)
+  await client.query(
+    `UPDATE store.renewal_requests
+     SET status = 'COMPLETED', completed_on = $3::date, maintenance_record_id = $4,
+       updated_at = now(), updated_by_user_id = $5
+     WHERE organization_id = $1 AND id = $2`,
+    [input.organizationId, input.requestId, record.rows[0]!.completedOn, record.rows[0]!.id,
+      input.actorUserId]
+  )
 }
 
 async function lockRequest(
@@ -588,7 +636,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
     async saveRenewalCheckDraft(
       input: Actor & {
         requestId: string
-        readings: Array<{ pointId: string; value: string }>
+        readings: Array<{ pointId: string; sample: number; value: string }>
         remark: string | null
         savedBy: string
       }
@@ -601,7 +649,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         const first = request.status === "REQUESTED"
         const readings = Object.fromEntries(
           input.readings
-            .map((reading) => [reading.pointId, reading.value.trim()] as const)
+            .map((reading) => [`${reading.sample}:${reading.pointId}`, reading.value.trim()] as const)
             .filter(([, value]) => value)
         )
         await client.query(
@@ -623,12 +671,14 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
       input: Actor & {
         requestId: string
         result: "OK" | "NOT_OK"
-        readings: Array<{ pointId: string; value: string }>
+        readings: Array<{ pointId: string; sample: number; value: string }>
         remark: string | null
         checkedBy: string
       }
     ) {
       return withTransaction(pool, async (client) => {
+        // A final check OK hands the unit back to its holder.
+        await lockToolingAllocation(client, input.organizationId)
         const request = await lockRequest(client, input.organizationId, input.requestId, [
           "REQUESTED",
           "RETURNED",
@@ -639,13 +689,15 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
            WHERE organization_id = $1 AND item_type_id = $2 ORDER BY sequence`,
           [input.organizationId, request.itemTypeId]
         )
-        const values = new Map(input.readings.map((reading) => [reading.pointId, reading.value]))
-        const readings: RenewalReading[] = points.rows.map((point) => {
-          const raw = values.get(point.id) ?? ""
+        const values = new Map(input.readings.map((reading) => [`${reading.sample}:${reading.pointId}`, reading.value]))
+        const readings: RenewalReading[] = renewalSamples.flatMap((sample) => points.rows.map((point) => {
+          const raw = values.get(`${sample}:${point.id}`) ?? ""
+          const label = `${point.name} (sample ${sample})`
           const lowerLimit = point.lowerLimit === null ? null : Number(point.lowerLimit)
           const upperLimit = point.upperLimit === null ? null : Number(point.upperLimit)
           const snapshot = {
             pointId: point.id,
+            sample,
             name: point.name,
             specification: point.specification,
             tolerancePlus: point.tolerancePlus,
@@ -656,19 +708,19 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
           }
           if (point.inputType === "pass_fail") {
             if (raw !== "OK" && raw !== "NOT_OK")
-              throw new Error(`Choose OK or Not OK for ${point.name}.`)
+              throw new Error(`Choose OK or Not OK for ${label}.`)
             return { ...snapshot, value: raw, withinLimits: raw === "OK" }
           }
           if (point.inputType === "text")
-            return { ...snapshot, value: text(raw, `${point.name} reading`), withinLimits: true }
-          const value = decimal(raw, `${point.name} reading`)
+            return { ...snapshot, value: text(raw, `${label} reading`), withinLimits: true }
+          const value = decimal(raw, `${label} reading`)
           return {
             ...snapshot,
             value,
             withinLimits: (lowerLimit === null || value >= lowerLimit) &&
               (upperLimit === null || value <= upperLimit),
           }
-        })
+        }))
         const first = request.status === "REQUESTED"
         // First check is D&E's approve/reject call; a die needing renewal often fails readings.
         if (!first && input.result === "OK" && readings.some((reading) => !reading.withinLimits))
@@ -689,8 +741,12 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         await client.query(`DELETE FROM store.renewal_check_drafts WHERE request_id = $1`, [input.requestId])
         const status: RenewalStatus = first
           ? input.result === "OK" ? "APPROVED" : "REJECTED"
-          : input.result === "OK" ? "PASSED" : "APPROVED"
-        await setStatus(client, { ...input, status })
+          : input.result === "OK" ? "COMPLETED" : "APPROVED"
+        if (status === "COMPLETED") {
+          await completeRenewalRequest(client, { ...input, completedBy: input.checkedBy, completedOn: null, request })
+        } else {
+          await setStatus(client, { ...input, status })
+        }
         if (status === "REJECTED") {
           // Rejections go to Service History too, so the unit's story is complete.
           await client.query(
@@ -708,16 +764,6 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
              FROM saved WHERE store.renewal_requests.id = $6`,
             [input.organizationId, request.assetId, input.checkedBy.trim(),
               input.remark?.trim() ?? "", input.actorUserId, input.requestId]
-          )
-        }
-        if (status === "PASSED") {
-          // Renewed and checked: the die can be used again.
-          await client.query(
-            `UPDATE store.assets SET
-               status = CASE WHEN current_holder_type = 'STORE' THEN 'AVAILABLE' ELSE 'ASSIGNED' END,
-               updated_at = now(), updated_by_user_id = $2
-             WHERE id = $1 AND status = 'UNDER_MAINTENANCE'`,
-            [request.assetId, input.actorUserId]
           )
         }
         return { checkId: check.rows[0]!.id, status }
@@ -791,42 +837,42 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
       })
     },
 
+    /** Requests whose final check passed before checks completed renewals by themselves. */
     async completeRenewal(
-      input: Actor & {
-        requestId: string
-        cost: string
-        billNumber: string
-        billDate: string | null
-        completedOn: string
-        completedBy: string
-      }
+      input: Actor & { requestId: string; completedOn: string; completedBy: string }
     ) {
-      const cost = decimal(input.cost, "Cost")
-      if (cost < 0) throw new Error("Cost cannot be negative.")
       return withTransaction(pool, async (client) => {
         await lockToolingAllocation(client, input.organizationId)
         const request = await lockRequest(client, input.organizationId, input.requestId, ["PASSED"])
-        const record = await client.query<{ id: string }>(
-          `INSERT INTO store.asset_maintenance_records (organization_id, asset_id,
-             maintenance_type, completed_on, completed_by, supplier_name, bill_number,
-             work_done, cost, remark, created_by_user_id)
-           SELECT $1, $2, 'RENEWAL', $3::date, $4, $5, $6, request.reason, $7,
-             format('Renewal request, %s supplier trip(s)', request.trips), $8
-           FROM store.renewal_requests request WHERE request.id = $9
-           RETURNING id`,
-          [input.organizationId, request.assetId, text(input.completedOn, "Completed on"),
-            text(input.completedBy, "Completed by"), request.supplierName,
-            text(input.billNumber, "Bill number"), cost, input.actorUserId, input.requestId]
-        )
-        await returnToOriginalHolder(client, { ...input, request })
-        await client.query(
+        await completeRenewalRequest(client, {
+          ...input,
+          completedOn: text(input.completedOn, "Completed on"),
+          request,
+        })
+      })
+    },
+
+    /** Cost and supplier bill, entered any time after the renewal is completed. */
+    async saveRenewalBill(
+      input: Actor & { requestId: string; cost: string; billNumber: string; billDate: string | null }
+    ) {
+      const cost = decimal(input.cost, "Cost")
+      if (cost < 0) throw new Error("Cost cannot be negative.")
+      const billNumber = text(input.billNumber, "Bill number")
+      return withTransaction(pool, async (client) => {
+        await lockRequest(client, input.organizationId, input.requestId, ["COMPLETED"])
+        const updated = await client.query<{ recordId: string }>(
           `UPDATE store.renewal_requests
-           SET status = 'COMPLETED', cost = $3, bill_number = $4, bill_date = $5::date,
-             completed_on = $6::date, maintenance_record_id = $7,
-             updated_at = now(), updated_by_user_id = $8
-           WHERE organization_id = $1 AND id = $2`,
-          [input.organizationId, input.requestId, cost, input.billNumber.trim(),
-            input.billDate || null, input.completedOn, record.rows[0]!.id, input.actorUserId]
+           SET cost = $3, bill_number = $4, bill_date = $5::date,
+             updated_at = now(), updated_by_user_id = $6
+           WHERE organization_id = $1 AND id = $2
+           RETURNING maintenance_record_id AS "recordId"`,
+          [input.organizationId, input.requestId, cost, billNumber, input.billDate || null,
+            input.actorUserId]
+        )
+        await client.query(
+          `UPDATE store.asset_maintenance_records SET cost = $2, bill_number = $3 WHERE id = $1`,
+          [updated.rows[0]!.recordId, cost, billNumber]
         )
       })
     },

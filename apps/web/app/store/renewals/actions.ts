@@ -98,9 +98,11 @@ export async function createRenewalRequestAction(data: FormData) {
 
 export async function recordRenewalCheckAction(data: FormData) {
   return withCsvImportFeedback(() => withRequest(data, "canInspect", async ({ actorName, actorUserId, organizationId, renewals, requestId }) => {
-    const readings = [...data.entries()]
-      .filter(([key]) => key.startsWith("reading_"))
-      .map(([key, value]) => ({ pointId: key.slice("reading_".length), value: value.toString() }))
+    // Fields are named reading_<sample>_<pointId>.
+    const readings = [...data.entries()].flatMap(([key, value]) => {
+      const [, sample, pointId] = /^reading_(\d+)_(.+)$/.exec(key) ?? []
+      return sample && pointId ? [{ pointId, sample: Number(sample), value: value.toString() }] : []
+    })
     if (data.get("intent") === "draft") {
       await renewals.saveRenewalCheckDraft({
         actorUserId,
@@ -218,10 +220,20 @@ export async function completeRenewalAction(data: FormData) {
   await withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) =>
     renewals.completeRenewal({
       actorUserId,
-      billDate: optional(data, "bill_date"),
-      billNumber: required(data, "bill_number"),
       completedBy: actorName,
       completedOn: required(data, "completed_on"),
+      organizationId,
+      requestId,
+    })
+  )
+}
+
+export async function saveRenewalBillAction(data: FormData) {
+  await withRequest(data, "canHandle", ({ actorUserId, organizationId, renewals, requestId }) =>
+    renewals.saveRenewalBill({
+      actorUserId,
+      billDate: optional(data, "bill_date"),
+      billNumber: required(data, "bill_number"),
       cost: required(data, "cost"),
       organizationId,
       requestId,

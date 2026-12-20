@@ -1,9 +1,10 @@
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { RefreshCw } from "lucide-react"
-import { createStoreRenewalRepository } from "@workspace/db"
+import { createStoreRenewalRepository, renewalSamples, type RenewalReading } from "@workspace/db"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
+import { Dialog, DialogTrigger } from "@workspace/ui/components/dialog"
 import {
   CardContent,
   CardDescription,
@@ -28,17 +29,18 @@ import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 import { AttachmentViewerLink } from "@/components/attachment-viewer-link"
 import { PendingRetainedUploadForm } from "@/components/pending-retained-upload-form"
 import { RenewalReadingsTable } from "@/components/store/renewal-readings-table"
-import { FormGrid, PageHeader, RecordDetails } from "@/components/ui/golden-patterns"
+import { FormGrid, PageHeader, RecordDetails, StandardDialogContent } from "@/components/ui/golden-patterns"
 import { requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { formatIstDate, formatIstDateTime, istDateValue } from "@/lib/date-time"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
 import { readRenewalAccess } from "@/lib/store/renewal-access"
-import { renewalHref, renewalSteps } from "@/lib/store/renewal-labels"
+import { renewalHref, renewalNextStep, renewalSteps } from "@/lib/store/renewal-labels"
 import {
   cancelRenewalAction,
   completeRenewalAction,
   receiveRenewalFromSupplierAction,
   recordRenewalCheckAction,
+  saveRenewalBillAction,
   sendRenewalToSupplierAction,
 } from "../actions"
 
@@ -84,7 +86,7 @@ export default async function RenewalRequestPage({
       <SectionCard>
         <CardHeader>
           <CardTitle>Request</CardTitle>
-          <CardDescription>Next step: {step.next}</CardDescription>
+          <CardDescription>Next step: {renewalNextStep(request)}</CardDescription>
         </CardHeader>
         <CardContent>
           <RecordDetails
@@ -105,12 +107,12 @@ export default async function RenewalRequestPage({
               { label: "Supplier trips", value: String(request.trips) },
               ...(request.status === "COMPLETED"
                 ? [
-                    { label: "Cost", value: `₹ ${request.cost}` },
+                    { label: "Cost", value: request.cost === null ? "Not entered yet" : `₹ ${request.cost}` },
                     {
                       label: "Supplier bill",
                       value: [request.billNumber, request.billDate ? formatCalendarDate(request.billDate) : null]
                         .filter(Boolean)
-                        .join(" · "),
+                        .join(" · ") || "Not entered yet",
                     },
                     { label: "Completed on", value: request.completedOn ? formatCalendarDate(request.completedOn) : "—" },
                   ]
@@ -127,7 +129,7 @@ export default async function RenewalRequestPage({
             <CardDescription>
               {firstCheck
                 ? "Record the readings, then approve the renewal (die goes to the supplier) or reject it (die is used as it is). Readings outside limits do not block approval."
-                : "OK lets the store close the request with the bill. Not OK sends the die back for renewal."}
+                : "OK completes the renewal: it goes to Service History and the unit goes back to its holder. The store adds the bill later. Not OK sends the die back for renewal."}
               {" "}Not ready to decide? Save Progress keeps the readings and remark; attach the report and photos when you decide.
             </CardDescription>
             {request.draft ? (
@@ -149,7 +151,7 @@ export default async function RenewalRequestPage({
             >
               {hidden}
               {points.length ? (
-                <RenewalReadingsTable points={points} saved={request.draft?.readings ?? {}} />
+                <RenewalReadingsTable points={points} samples={renewalSamples} saved={request.draft?.readings ?? {}} />
               ) : (
                 <p className="text-sm text-muted-foreground">
                   No measurement points are set for {request.typeCode}. Add them on the{" "}
@@ -242,34 +244,53 @@ export default async function RenewalRequestPage({
       {access.canHandle && request.status === "PASSED" ? (
         <SectionCard>
           <CardHeader>
-            <CardTitle>Complete with supplier bill</CardTitle>
+            <CardTitle>Complete renewal</CardTitle>
             <CardDescription>
-              One cost and one bill for the whole renewal. It is added to the Unit ID&apos;s Service History.
+              The final check is OK. Completing adds the renewal to the Unit ID&apos;s Service History.
               {request.originalHolderName ? ` The Unit ID then goes back to ${request.originalHolderName}.` : ""}
+              {" "}Add the supplier bill after.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={completeRenewalAction} className="grid gap-4">
+            <form action={completeRenewalAction} className="grid max-w-xl gap-4">
+              {hidden}
+              <Field>
+                <FieldLabel htmlFor="renewal-completed-on">Completed on</FieldLabel>
+                <Input defaultValue={istDateValue()} id="renewal-completed-on" max={istDateValue()} name="completed_on" required type="date" />
+              </Field>
+              <Button className="w-fit" type="submit">Complete Renewal</Button>
+            </form>
+          </CardContent>
+        </SectionCard>
+      ) : null}
+
+      {access.canHandle && request.status === "COMPLETED" ? (
+        <SectionCard id="supplier-bill">
+          <CardHeader>
+            <CardTitle>Supplier bill</CardTitle>
+            <CardDescription>
+              One cost and one bill for the whole renewal. Enter it when the bill arrives, or correct it later;
+              the Service History entry is updated too.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form action={saveRenewalBillAction} className="grid gap-4">
               {hidden}
               <FormGrid>
                 <Field>
                   <FieldLabel htmlFor="renewal-cost">Cost (₹)</FieldLabel>
-                  <Input id="renewal-cost" min="0" name="cost" required step="0.01" type="number" />
+                  <Input defaultValue={request.cost ?? ""} id="renewal-cost" min="0" name="cost" required step="0.01" type="number" />
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="renewal-bill">Supplier bill number</FieldLabel>
-                  <Input id="renewal-bill" name="bill_number" required />
+                  <Input defaultValue={request.billNumber ?? ""} id="renewal-bill" name="bill_number" required />
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="renewal-bill-date">Bill date</FieldLabel>
-                  <Input id="renewal-bill-date" name="bill_date" type="date" />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="renewal-completed-on">Completed on</FieldLabel>
-                  <Input defaultValue={istDateValue()} id="renewal-completed-on" max={istDateValue()} name="completed_on" required type="date" />
+                  <Input defaultValue={request.billDate ?? ""} id="renewal-bill-date" name="bill_date" type="date" />
                 </Field>
               </FormGrid>
-              <Button className="w-fit" type="submit">Complete Renewal</Button>
+              <Button className="w-fit" type="submit">Save Bill</Button>
             </form>
           </CardContent>
         </SectionCard>
@@ -286,7 +307,7 @@ export default async function RenewalRequestPage({
                 <TableHead>Checked At</TableHead>
                 <TableHead>Check</TableHead>
                 <TableHead>Result</TableHead>
-                <TableHead>Measurements</TableHead>
+                <TableHead>Readings</TableHead>
                 <TableHead>Remark</TableHead>
                 <TableHead>Checked By</TableHead>
                 <TableHead>Report & Photos</TableHead>
@@ -307,15 +328,10 @@ export default async function RenewalRequestPage({
                   </TableCell>
                   <TableCell>
                     {check.readings.length ? (
-                      <ul className="grid gap-0.5">
-                        {check.readings.map((reading) => (
-                          <li className={reading.withinLimits ? undefined : "font-medium text-destructive"} key={reading.pointId}>
-                            {reading.name}: {reading.value === "OK" ? "OK" : reading.value === "NOT_OK" ? "Not OK" : reading.value}
-                            {reading.unit ? ` ${reading.unit}` : ""}
-                            {pointLimits(reading) ? ` (${pointLimits(reading)})` : ""}
-                          </li>
-                        ))}
-                      </ul>
+                      <CheckReadingsDialog
+                        readings={check.readings}
+                        title={`${check.stage === "FIRST" ? "First check" : `Final check · trip ${check.trip}`} · ${formatIstDateTime(check.checkedAt)}`}
+                      />
                     ) : "—"}
                   </TableCell>
                   <TableCell>{check.remark || "—"}</TableCell>
@@ -355,7 +371,54 @@ export default async function RenewalRequestPage({
   )
 }
 
-/** "Spec 20 (+0.1 / -0.05)", or the old min–max range on early readings. */
+/** Button that opens one check's readings: a row per parameter, a column per sample. */
+function CheckReadingsDialog({ readings, title }: { readings: RenewalReading[]; title: string }) {
+  const samples = [...new Set(readings.map((reading) => reading.sample ?? 1))]
+  const parameters = [...new Map(readings.map((reading) => [reading.pointId, reading])).values()]
+  const outOfLimits = readings.filter((reading) => !reading.withinLimits).length
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <Dialog>
+        <DialogTrigger asChild><Button size="sm" variant="outline">View Readings</Button></DialogTrigger>
+        <StandardDialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl" title="Readings" description={title}>
+          <OperationalTable excelFilters={false}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Parameter</TableHead>
+                <TableHead>Spec & Tolerance</TableHead>
+                {samples.map((sample) => <TableHead key={sample}>Sample {sample}</TableHead>)}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {parameters.map((parameter) => (
+                <TableRow key={parameter.pointId}>
+                  <TableCell className="font-medium">{parameter.name}</TableCell>
+                  <TableCell>{pointLimits(parameter) || "—"}</TableCell>
+                  {samples.map((sample) => {
+                    const reading = readings.find((row) => row.pointId === parameter.pointId && (row.sample ?? 1) === sample)
+                    return (
+                      <TableCell className={reading && !reading.withinLimits ? "font-medium text-destructive" : undefined} key={sample}>
+                        {reading ? readingLabel(reading) : "—"}
+                      </TableCell>
+                    )
+                  })}
+                </TableRow>
+              ))}
+            </TableBody>
+          </OperationalTable>
+        </StandardDialogContent>
+      </Dialog>
+      {outOfLimits ? <span className="text-xs font-medium text-destructive">{outOfLimits} out of limits</span> : null}
+    </div>
+  )
+}
+
+function readingLabel(reading: RenewalReading) {
+  const value = reading.value === "OK" ? "OK" : reading.value === "NOT_OK" ? "Not OK" : String(reading.value)
+  return reading.unit ? `${value} ${reading.unit}` : value
+}
+
+/** "20 (+0.1 / -0.05)", or the old min–max range on early readings. */
 function pointLimits(point: {
   specification?: string
   tolerancePlus?: string
@@ -367,5 +430,5 @@ function pointLimits(point: {
   const tolerance = point.tolerancePlus || point.toleranceMinus
     ? ` (+${point.tolerancePlus || 0} / -${point.toleranceMinus || 0})`
     : ""
-  return point.specification ? `Spec ${point.specification}${tolerance}` : ""
+  return point.specification ? `${point.specification}${tolerance}` : ""
 }
