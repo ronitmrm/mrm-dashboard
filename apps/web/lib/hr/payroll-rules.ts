@@ -2,10 +2,10 @@ import type { CtcRates, SalaryFigures, SalaryUserType } from "@workspace/db"
 
 export const BONUS_RATE = 0.0833
 export const WORKER_BONUS_MIN_PRESENT_DAYS = 180
-export const STAFF_LEAVE_ENCASHMENT_DAYS = 18
-export const STAFF_TRIP_AMOUNT = 5000
 /** Used until HR saves a year's rates on Salary → CTC Rates. */
-export const DEFAULT_CTC_RATES: CtcRates = { mealPricePerPlate: 20, mealCostPerPlate: 70, uniformYearly: 4000, accommodationMonthly: 0 }
+export const DEFAULT_CTC_RATES: CtcRates = {
+  mealPricePerPlate: 20, mealCostPerPlate: 70, uniformYearly: 4000, accommodationMonthly: 0, leaveEncashmentDays: 18, tripYearly: 5000,
+}
 /** Months before April 2026 are not loaded. */
 export const FIRST_SALARY_MONTH = "2026-04"
 
@@ -76,6 +76,7 @@ export function ctcRatesForYear(saved: readonly ({ yearStart: number } & CtcRate
   return rates ? {
     mealPricePerPlate: rates.mealPricePerPlate, mealCostPerPlate: rates.mealCostPerPlate,
     uniformYearly: rates.uniformYearly, accommodationMonthly: rates.accommodationMonthly,
+    leaveEncashmentDays: rates.leaveEncashmentDays, tripYearly: rates.tripYearly,
   } : DEFAULT_CTC_RATES
 }
 
@@ -110,9 +111,9 @@ export function annualCtc(
     employerEsic: cover.esic ? figures.employerEsic * 12 : 0,
     bonus: Math.round(yearlySalary * BONUS_RATE),
     leaveEncashment: staff && figures.workingDays > 0
-      ? Math.round((figures.grossSalary / figures.workingDays) * STAFF_LEAVE_ENCASHMENT_DAYS)
+      ? Math.round((figures.grossSalary / figures.workingDays) * rates.leaveEncashmentDays)
       : 0,
-    trip: staff ? STAFF_TRIP_AMOUNT : 0,
+    trip: staff ? rates.tripYearly : 0,
     // Plates eaten in the CTC month (Meal Deduction ÷ price per plate) × the company's share per plate × 12.
     mealSubsidy: Math.round((figures.mealDeduction / rates.mealPricePerPlate) * (rates.mealCostPerPlate - rates.mealPricePerPlate) * 12),
     accommodation: cover.accommodation ? rates.accommodationMonthly * 12 : 0,

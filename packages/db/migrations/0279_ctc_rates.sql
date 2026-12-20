@@ -10,6 +10,9 @@ CREATE TABLE recruitment.ctc_rates (
   uniform_yearly numeric(12, 2) NOT NULL CHECK (uniform_yearly >= 0),
   -- Room cost per person per month, for employees with Accommodation On.
   accommodation_monthly numeric(12, 2) NOT NULL CHECK (accommodation_monthly >= 0),
+  -- Staff only: paid leave days encashed per year (valued at Gross Salary ÷ Working Days) and the yearly trip.
+  leave_encashment_days numeric(5, 2) NOT NULL CHECK (leave_encashment_days >= 0),
+  trip_yearly numeric(12, 2) NOT NULL CHECK (trip_yearly >= 0),
   updated_by uuid REFERENCES identity.users(id) ON DELETE SET NULL,
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, year_start),

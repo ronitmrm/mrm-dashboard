@@ -45,10 +45,10 @@ export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches, ra
       .filter(([, yearly]) => yearly > 0)
       .map(([label, yearly]): [string, number, number] => [label, yearly / 12, yearly]),
     ["Bonus (8.33% of yearly salary)", null, ctc.bonus],
-    ...(staff ? [
-      ["Leave Encashment (18 days)", null, ctc.leaveEncashment],
+    ...(([
+      [`Leave Encashment (${rates.leaveEncashmentDays.toLocaleString("en-IN")} days)`, null, ctc.leaveEncashment],
       ["Yearly Trip", null, ctc.trip],
-    ] as Array<[string, null, number]> : []),
+    ] as Array<[string, null, number]>).filter(([, , yearly]) => yearly > 0)),
     ...(ctc.mealSubsidy > 0 ? [[`Meal Subsidy (Rs. ${mealShare} per plate)`, ctc.mealSubsidy / 12, ctc.mealSubsidy] as [string, number, number]] : []),
     ...(ctc.uniform > 0 ? [["Uniform", null, ctc.uniform] as [string, null, number]] : []),
     ...(ctc.accommodation > 0 ? [["Accommodation", ctc.accommodation / 12, ctc.accommodation] as [string, number, number]] : []),
