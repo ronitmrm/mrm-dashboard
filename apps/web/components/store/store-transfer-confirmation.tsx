@@ -109,7 +109,8 @@ export function StoreTransferConfirmation({
       <p className="text-sm text-muted-foreground">
         Main Store units with no acquisition date are assigned first, then the
         oldest dated stock. Check the Unit IDs and receiving locations below.
-        Change either selection if needed.
+        Change either selection if needed. Only lines with a Unit ID move now;
+        the rest stay open on the request.
       </p>
       <FieldSet disabled={pending}>
         <OperationalTable
@@ -145,16 +146,23 @@ export function StoreTransferConfirmation({
                     <span className="block">{line.assetName}</span>
                   </TableCell>
                   <TableCell data-filter-value={selected[line.id] ?? ""}>
-                    <input
-                      name="requisition_id"
-                      type="hidden"
-                      value={line.id}
-                    />
+                    {selected[line.id] ? (
+                      <>
+                        <input
+                          name="requisition_id"
+                          type="hidden"
+                          value={line.id}
+                        />
+                        <input
+                          name="asset_code"
+                          type="hidden"
+                          value={selected[line.id]}
+                        />
+                      </>
+                    ) : null}
                     <NativeSelect
                       aria-label={line.typeCode + " Unit ID " + (index + 1)}
                       className="w-full min-w-44"
-                      name="asset_code"
-                      required
                       value={selected[line.id] ?? ""}
                       onValueChange={(assetCode) =>
                         setSelected((current) => ({
@@ -188,7 +196,7 @@ export function StoreTransferConfirmation({
                       {!unit
                         ? line.requestedUnitCode
                           ? "Select a replacement; the assigned unit is unavailable."
-                          : "No unit was free when requested. Select one once stock arrives."
+                          : "No unit free yet. This line stays open; transfer it once stock arrives."
                         : unit.assetCode === line.requestedUnitCode
                           ? "Automatically assigned"
                           : "Changed by you"}
@@ -239,9 +247,9 @@ export function StoreTransferConfirmation({
       ) : null}
       <DialogFooter className="items-center">
         <p className="mr-auto text-sm text-muted-foreground">
-          {lines.length}{" "}
-          {lines.length === 1 ? "unit will move" : "units will move together"}{" "}
-          to {destinationStoreName}.
+          {selectedCount} of {lines.length}{" "}
+          {selectedCount === 1 ? "unit will move" : "units will move"} to{" "}
+          {destinationStoreName}.
         </p>
         <DialogClose asChild>
           <Button disabled={pending} type="button" variant="outline">
@@ -249,12 +257,12 @@ export function StoreTransferConfirmation({
           </Button>
         </DialogClose>
         <Button
-          disabled={pending || selectedCount !== lines.length || !lines.length}
+          disabled={pending || !selectedCount}
           type="submit"
         >
           {pending
             ? "Transferring…"
-            : "Confirm Transfer (" + lines.length + ")"}
+            : "Confirm Transfer (" + selectedCount + ")"}
         </Button>
       </DialogFooter>
     </form>

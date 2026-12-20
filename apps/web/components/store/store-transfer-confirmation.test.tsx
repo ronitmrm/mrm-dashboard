@@ -91,3 +91,17 @@ test("keeps matching items together and orders their assigned Unit IDs", () => {
   expect(html).toContain("3 of 3 units selected")
   expect(html).toContain("Confirm Transfer (3)")
 })
+
+test("transfers only the lines that have a Unit ID and leaves the rest open", () => {
+  const lines = [props.lines[0]!, { ...props.lines[0]!, id: "waiting", requestedUnitCode: null }]
+  const html = renderToStaticMarkup(
+    <Dialog>
+      <StoreTransferConfirmation {...props} lines={lines} />
+    </Dialog>
+  )
+  expect([...html.matchAll(/name="requisition_id"[^>]*value="([^"]+)"/g)].map((match) => match[1]))
+    .toEqual(["line"])
+  expect(html).toContain("1 of 2 units selected")
+  expect(html).toContain("Confirm Transfer (1)")
+  expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*type="submit"/)
+})

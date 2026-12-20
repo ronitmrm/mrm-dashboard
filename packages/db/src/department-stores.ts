@@ -1633,18 +1633,7 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
         if (requests.rows.length !== requestIds.length ||
           requests.rows.some((request) => request.status !== "Pending" ||
             request.headerId !== requests.rows[0]!.headerId)) {
-          throw new Error("Select all open physical units from one Store request.")
-        }
-        const openCount = await client.query<{ count: number }>(
-          `SELECT count(*)::int AS count FROM store.requisitions request
-           JOIN store.item_types item ON item.id = request.item_type_id
-           WHERE request.request_header_id = $1
-             AND request.status IN ('Pending', 'Partially Issued')
-             AND item.tracking_mode = 'SERIALIZED'`,
-          [requests.rows[0]!.headerId]
-        )
-        if (openCount.rows[0]!.count !== requestIds.length) {
-          throw new Error("Confirm every open physical Unit ID on this request together.")
+          throw new Error("Select open physical units from one Store request.")
         }
         const assets = await client.query<{
           assetCode: string
