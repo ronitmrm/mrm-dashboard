@@ -4,7 +4,7 @@ import path from "node:path"
 import type { QuartersStay } from "@workspace/db"
 import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 
-import { createEmploymentLetterPdf, LETTER_BODY_WIDTH, LETTER_GREEN, LETTER_LEFT, LETTER_WIDTH } from "./employment-letter-layout"
+import { A5_HEIGHT, A5_WIDTH, createEmploymentLetterPdf, LETTER_BODY_WIDTH, LETTER_GREEN, LETTER_LEFT, LETTER_WIDTH } from "./employment-letter-layout"
 
 type Direction = "in" | "out"
 /** Gujarati, Hindi, English: the order on the slip HR used before. */
@@ -77,9 +77,12 @@ export async function buildQuartersSlipPdf(input: {
   const withCheckPoints = direction === "out" && input.roomEmptied
   const memberRowHeight = 26
   const pointRowHeight = 30
-  // Only as tall as the slip: heading, details, members, check points, guard note and signatures.
-  addPage(178 + 54 + 30 + members.length * memberRowHeight + 14
-    + (withCheckPoints ? 16 + Math.ceil(exitCheckPoints.length / 2) * pointRowHeight + 12 : 0) + 26 + 46 + 40)
+  // Printed on A5: the layout (letterhead 38.7–559.8 wide) shrinks to fit the width with a small margin,
+  // and further if many people would run past the bottom.
+  const layoutHeight = 178 + 54 + 30 + members.length * memberRowHeight + 14
+    + (withCheckPoints ? 16 + Math.ceil(exitCheckPoints.length / 2) * pointRowHeight + 12 : 0) + 26 + 46 + 30
+  const scale = Math.min((A5_WIDTH - 24) / (559.8 - 38.7), A5_HEIGHT / layoutHeight)
+  addPage({ scale, offsetX: (A5_WIDTH - LETTER_WIDTH * scale) / 2 })
   const [gu, hi, en] = direction === "in" ? labels.entry : labels.exit
   doc.font("title").fontSize(20).fillColor(LETTER_GREEN)
     .text(`STAFF QUARTERS ${en.toUpperCase()} SLIP`, 0, 112, { width: LETTER_WIDTH, align: "center" })
