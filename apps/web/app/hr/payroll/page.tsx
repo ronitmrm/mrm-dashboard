@@ -125,6 +125,8 @@ const rateFields = [
   { key: "mealCostPerPlate", label: "Company Meal Cost per Plate (Rs.)", hint: "What one plate costs the company. The difference is added to CTC." },
   { key: "uniformYearly", label: "Uniform per Employee per Year (Rs.)", hint: "Added to everyone's CTC." },
   { key: "accommodationMonthly", label: "Room per Person per Month (Rs.)", hint: "Added only for employees with Accommodation On in Employee Data." },
+  { key: "leaveEncashmentDays", label: "Leave Encashment Days per Year", hint: "Staff only. Each day is valued at Gross Salary ÷ Working Days." },
+  { key: "tripYearly", label: "Trip per Staff per Year (Rs.)", hint: "Staff only." },
 ] as const
 
 /** Company costs added to CTC, one set per April–March year. A year not saved uses the latest earlier year's rates. */
@@ -152,6 +154,7 @@ function CtcRatesView({ canManage, saved, year }: { canManage: boolean; saved: S
             <TableHead>Year</TableHead><TableHead className="text-right">Meal Price Charged</TableHead>
             <TableHead className="text-right">Company Meal Cost</TableHead><TableHead className="text-right">Meal Subsidy per Plate</TableHead>
             <TableHead className="text-right">Uniform per Year</TableHead><TableHead className="text-right">Room per Month</TableHead>
+            <TableHead className="text-right">Leave Encashment Days</TableHead><TableHead className="text-right">Trip per Year</TableHead>
             <TableHead>Set</TableHead>{canManage ? <TableHead>Actions</TableHead> : null}
           </TableRow></TableHeader>
           <TableBody>{years.map((value) => {
@@ -165,6 +168,8 @@ function CtcRatesView({ canManage, saved, year }: { canManage: boolean; saved: S
               <TableCell className="text-right">{money(rates.mealCostPerPlate - rates.mealPricePerPlate)}</TableCell>
               <TableCell className="text-right">{money(rates.uniformYearly)}</TableCell>
               <TableCell className="text-right">{rates.accommodationMonthly ? money(rates.accommodationMonthly) : "Not set"}</TableCell>
+              <TableCell className="text-right">{money(rates.leaveEncashmentDays)}</TableCell>
+              <TableCell className="text-right">{money(rates.tripYearly)}</TableCell>
               <TableCell>
                 {own ? <>{formatIstDateTime(own.updatedAt)}<span className="block text-xs text-muted-foreground">{own.updatedBy ?? ""}</span></>
                   : <StatusBadge tone="inactive">{from ? `Same as ${label(from.yearStart)}` : "Starting rates"}</StatusBadge>}

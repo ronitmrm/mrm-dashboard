@@ -108,6 +108,8 @@ export async function saveCtcRatesAction(formData: FormData) {
       mealCostPerPlate: amount("mealCostPerPlate", "Company Meal Cost per Plate"),
       uniformYearly: amount("uniformYearly", "Uniform per Year"),
       accommodationMonthly: amount("accommodationMonthly", "Room per Month"),
+      leaveEncashmentDays: amount("leaveEncashmentDays", "Leave Encashment Days"),
+      tripYearly: amount("tripYearly", "Trip per Year"),
     }
     if (rates.mealPricePerPlate <= 0) throw new Error("Meal Price Charged per Plate must be more than 0.")
     if (rates.mealCostPerPlate < rates.mealPricePerPlate) throw new Error("Company Meal Cost per Plate cannot be less than the price charged.")
