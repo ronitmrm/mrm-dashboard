@@ -1,12 +1,12 @@
 import Link from "next/link"
-import { ArrowLeft, DoorOpen, LogOut, Pencil, UserPlus } from "lucide-react"
+import { ArrowLeft, DoorOpen, LogOut, Pencil, Printer, UserPlus } from "lucide-react"
 
 import {
   createRecruitmentRepository, createStaffQuartersRepository, type QuartersRoom, type QuartersStay,
 } from "@workspace/db"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { StatusBadge } from "@workspace/ui/components/badge"
-import { Button } from "@workspace/ui/components/button"
+import { Button, buttonVariants } from "@workspace/ui/components/button"
 import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
 import { Checkbox } from "@workspace/ui/components/checkbox"
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
@@ -29,12 +29,17 @@ import { addPersonInAction, markOutAction, updateStayAction, uploadQuartersRegis
 
 export const dynamic = "force-dynamic"
 
-const linkClass = "font-medium text-primary underline underline-offset-4"
-const statusTone: Record<ReturnType<typeof roomOccupancy>[number]["status"], SemanticTone> = {
+type Occupancy = ReturnType<typeof roomOccupancy>[number]
+type Directory = ReturnType<typeof employeeDirectory>
+
+const statusTone: Record<Occupancy["status"], SemanticTone> = {
   Empty: "inactive", Space: "positive", Full: "information", Over: "warning",
 }
+const statusLabel = ({ status, space }: Occupancy) =>
+  status === "Space" ? `${space} Free` : status === "Over" ? `Over by ${-space}` : status
 const leavingReasons = ["Native Place", "Went Out for Vacation", "Did Not Want To Work With Us", "Terminated", "Left the Company"]
-type Directory = ReturnType<typeof employeeDirectory>
+const roomHref = (roomNo: string, extra = "") => `/hr/quarters?room=${encodeURIComponent(roomNo)}${extra}`
+const tableTitle = (title: string) => <span className="font-medium">{title}</span>
 
 export default async function StaffQuartersPage({ searchParams }: {
   searchParams: Promise<{ view?: string; room?: string; tab?: string; edit?: string; date?: string; success?: string; error?: string }>
@@ -61,8 +66,11 @@ export default async function StaffQuartersPage({ searchParams }: {
   const occupancy = roomOccupancy(rooms, inside)
   const room = occupancy.find((entry) => entry.room.roomNo === params.room)
   const view = params.view === "people" || params.view === "history" ? params.view : "rooms"
+  const employees = inside.filter((stay) => stay.employeeCode).length
+  const withSpace = occupancy.filter((entry) => entry.space > 0)
+  const over = occupancy.filter((entry) => entry.status === "Over")
 
-  return <main className="grid min-w-0 gap-6">
+  return <main className="grid min-w-0 gap-4">
     <PageHeader
       title="Staff Quarters"
       description="Rooms, who is staying in them, and every in and out. Only HR allots rooms; print the In or Out Slip for the guard."
@@ -72,110 +80,94 @@ export default async function StaffQuartersPage({ searchParams }: {
     {params.success ? <Alert><AlertDescription>{params.success}</AlertDescription></Alert> : null}
     {!rooms.length ? <StandardState title="No Rooms Yet"
       description="Upload the Staff Quarters Excel (the INWARD OUTWARD and STRUCTURE sheets). It replaces all rooms and in/out entries." />
-      : <>
-        <MetricSummary scope="Now" items={[
-          { label: "People Inside", value: inside.length, tone: "brand" },
-          { label: "Employees", value: inside.filter((stay) => stay.employeeCode).length, tone: "information" },
-          { label: "Family / Others", value: inside.filter((stay) => !stay.employeeCode).length, tone: "accent" },
-          { label: "Rooms with Space", value: occupancy.filter((entry) => entry.status === "Space" || entry.status === "Empty").length, tone: "positive" },
-          { label: "Rooms Over Capacity", value: occupancy.filter((entry) => entry.status === "Over").length, tone: "warning" },
-        ]} />
-        {room ? <RoomView date={params.date} directory={directory} edit={params.edit} entry={room} occupancy={occupancy} stays={stays} tab={params.tab} />
-          : <>
-            <ViewTabs active={view} label="Staff Quarters view" views={[
-              { key: "rooms", label: "Rooms", href: "/hr/quarters", count: rooms.length },
-              { key: "people", label: "People Inside", href: "/hr/quarters?view=people", count: inside.length },
-              { key: "history", label: "In / Out History", href: "/hr/quarters?view=history", count: stays.length },
-            ]} />
-            {view === "rooms" ? <RoomsTable occupancy={occupancy} />
-              : <StaysTable directory={directory} history={view === "history"} stays={view === "history" ? stays : inside} />}
-          </>}
-      </>}
+      : room ? <RoomView date={params.date} directory={directory} edit={params.edit} entry={room} occupancy={occupancy} stays={stays} tab={params.tab} />
+        : <>
+          <MetricSummary scope="Staying in the quarters now" items={[
+            { label: "People Inside", value: inside.length, tone: "brand", description: `${employees} employees · ${inside.length - employees} family / others` },
+            { label: "Rooms with Space", value: withSpace.length, tone: "positive", description: `${withSpace.reduce((sum, entry) => sum + entry.space, 0)} beds free` },
+            { label: "Rooms Over Capacity", value: over.length, tone: "warning", description: `${over.reduce((sum, entry) => sum - entry.space, 0)} people more than capacity` },
+          ]} />
+          <ViewTabs active={view} label="Staff Quarters view" views={[
+            { key: "rooms", label: "Rooms", href: "/hr/quarters", count: rooms.length },
+            { key: "people", label: "People Inside", href: "/hr/quarters?view=people", count: inside.length },
+            { key: "history", label: "In / Out History", href: "/hr/quarters?view=history", count: stays.length },
+          ]} />
+          {view === "rooms" ? <RoomsTable occupancy={occupancy} />
+            : view === "people" ? <StaysTable directory={directory} storageKey="hr-quarters-inside" stays={inside} title="People Inside" />
+              : <StaysTable directory={directory} history storageKey="hr-quarters-history" stays={stays} title="In / Out History" />}
+        </>}
   </main>
 }
 
-function RoomsTable({ occupancy }: { occupancy: ReturnType<typeof roomOccupancy> }) {
-  return <SectionCard>
-    <CardHeader>
-      <CardTitle>Rooms</CardTitle>
-      <CardDescription>Capacity is the number of people a room is meant for. Open a room to add people, mark them out, move them or print slips.</CardDescription>
-    </CardHeader>
-    <CardContent className="min-w-0">
-      <OperationalTable containerClassName="rounded-md border" filterStorageKey="hr-quarters-rooms">
-        <TableHeader><TableRow>
-          <TableHead>Room</TableHead><TableHead>Floor</TableHead><TableHead>Category</TableHead>
-          <TableHead className="text-right">Capacity</TableHead><TableHead className="text-right">Inside</TableHead>
-          <TableHead className="text-right">Space</TableHead><TableHead>Status</TableHead><TableHead>People</TableHead><TableHead>Actions</TableHead>
-        </TableRow></TableHeader>
-        <TableBody>{occupancy.map(({ room, people, space, status }) => <TableRow key={room.roomNo}>
-          <TableCell className="font-medium">{room.roomNo}</TableCell>
-          <TableCell>{room.floor}</TableCell>
-          <TableCell>{room.category}</TableCell>
-          <TableCell className="text-right">{room.capacity}</TableCell>
-          <TableCell className="text-right">{people.length}</TableCell>
-          <TableCell className="text-right">{space}</TableCell>
-          <TableCell><StatusBadge tone={statusTone[status]}>{status}</StatusBadge></TableCell>
-          <TableCell className="max-w-80 truncate">{people.map((stay) => stay.personName).join(", ")}</TableCell>
-          <TableCell>
-            <Button asChild size="sm" variant="outline">
-              <Link href={`/hr/quarters?room=${encodeURIComponent(room.roomNo)}`}><DoorOpen data-icon="inline-start" /> Open</Link>
-            </Button>
-          </TableCell>
-        </TableRow>)}</TableBody>
-      </OperationalTable>
-    </CardContent>
-  </SectionCard>
+function RoomsTable({ occupancy }: { occupancy: Occupancy[] }) {
+  return <OperationalTable containerClassName="rounded-md border" filterStorageKey="hr-quarters-rooms" fitViewport toolbarStart={tableTitle("Rooms")}>
+    <TableHeader><TableRow>
+      <TableHead>Room</TableHead><TableHead>Floor</TableHead><TableHead>Category</TableHead>
+      <TableHead className="text-right">Capacity</TableHead><TableHead className="text-right">Inside</TableHead>
+      <TableHead>Status</TableHead><TableHead>People</TableHead>
+    </TableRow></TableHeader>
+    <TableBody>{occupancy.map((entry) => <TableRow key={entry.room.roomNo}>
+      <TableCell>
+        <Button asChild size="sm" variant="outline">
+          <Link aria-label={`Open Room ${entry.room.roomNo}`} href={roomHref(entry.room.roomNo)}><DoorOpen data-icon="inline-start" /> {entry.room.roomNo}</Link>
+        </Button>
+      </TableCell>
+      <TableCell>{entry.room.floor}</TableCell>
+      <TableCell>{entry.room.category}</TableCell>
+      <TableCell className="text-right tabular-nums">{entry.room.capacity}</TableCell>
+      <TableCell className="text-right tabular-nums">{entry.people.length}</TableCell>
+      <TableCell><StatusBadge tone={statusTone[entry.status]}>{statusLabel(entry)}</StatusBadge></TableCell>
+      <TableCell className="min-w-64 whitespace-normal text-muted-foreground">{entry.people.map((stay) => stay.personName).join(", ")}</TableCell>
+    </TableRow>)}</TableBody>
+  </OperationalTable>
 }
 
 const familyOf = (stay: QuartersStay, directory: Directory) =>
   stay.familyOfCode ? `${stay.familyOfCode} ${directory.get(stay.familyOfCode)?.name ?? ""}`.trim() : ""
 
-function slipLink(direction: "in" | "out", roomNo: string, date: string) {
-  const number = quartersSlipNumber(direction, roomNo, date)
-  return <AttachmentViewerLink className={linkClass} fileName={`${number}.pdf`} mediaType="application/pdf"
-    href={`/hr/quarters/slip?${new URLSearchParams({ direction, room: roomNo, date })}`}>{direction === "in" ? "In Slip" : "Out Slip"}</AttachmentViewerLink>
+function SlipLink({ direction, roomNo, date }: { direction: "in" | "out"; roomNo: string; date: string }) {
+  return <AttachmentViewerLink className={buttonVariants({ size: "xs", variant: "outline" })} fileName={`${quartersSlipNumber(direction, roomNo, date)}.pdf`}
+    href={`/hr/quarters/slip?${new URLSearchParams({ direction, room: roomNo, date })}`} mediaType="application/pdf">
+    <Printer data-icon="inline-start" /> {direction === "in" ? "In Slip" : "Out Slip"}
+  </AttachmentViewerLink>
 }
 
-function StaysTable({ stays, directory, history, roomLinks = true }: { stays: QuartersStay[]; directory: Directory; history: boolean; roomLinks?: boolean }) {
+function StaysTable({ stays, directory, title, storageKey, history = false, showRoom = true }: {
+  stays: QuartersStay[]; directory: Directory; title: string; storageKey: string; history?: boolean; showRoom?: boolean
+}) {
   // OperationalTable keeps the first row order it saw; remount when entries change so new ones land in place.
   const version = `${stays.length}-${stays.reduce((latest, stay) => stay.updatedAt > latest ? stay.updatedAt : latest, "")}`
-  const table = <OperationalTable containerClassName="rounded-md border" key={version} filterStorageKey={!roomLinks ? "hr-quarters-room-history" : history ? "hr-quarters-history" : "hr-quarters-inside"}>
+  return <OperationalTable containerClassName="rounded-md border" filterStorageKey={storageKey} fitViewport key={version} toolbarStart={tableTitle(title)}>
     <TableHeader><TableRow>
-      <TableHead>Room</TableHead><TableHead>Emp Code</TableHead><TableHead>Name</TableHead><TableHead>Family Of</TableHead>
-      <TableHead>Gender</TableHead><TableHead>Age</TableHead><TableHead>Works At</TableHead><TableHead>Mobile</TableHead>
-      <TableHead>In Date</TableHead>{history ? <><TableHead>Out Date</TableHead><TableHead>Reason</TableHead></> : null}<TableHead>Slips</TableHead>
+      {showRoom ? <TableHead>Room</TableHead> : null}
+      <TableHead>Name</TableHead><TableHead>In Date</TableHead>{history ? <><TableHead>Out Date</TableHead><TableHead>Reason</TableHead></> : null}
+      <TableHead>Slips</TableHead><TableHead>Emp Code</TableHead><TableHead>Family Of</TableHead><TableHead>Works At</TableHead>
+      <TableHead>Gender</TableHead><TableHead>Age</TableHead><TableHead>Mobile</TableHead>
     </TableRow></TableHeader>
     <TableBody>{stays.map((stay) => <TableRow key={stay.id}>
-      <TableCell className="font-medium">
-        {roomLinks ? <Link className={linkClass} href={`/hr/quarters?room=${encodeURIComponent(stay.roomNo)}`}>{stay.roomNo}</Link> : stay.roomNo}
-      </TableCell>
-      <TableCell>{stay.employeeCode ?? "—"}</TableCell>
-      <TableCell>{stay.personName}</TableCell>
-      <TableCell>{familyOf(stay, directory)}</TableCell>
-      <TableCell>{stay.gender}</TableCell>
-      <TableCell>{stay.age}</TableCell>
-      <TableCell>{stay.workLocation}</TableCell>
-      <TableCell>{stay.mobile}</TableCell>
-      <TableCell>{formatCalendarDate(stay.inDate)}{stay.inRemark ? <span className="block text-xs text-muted-foreground">{stay.inRemark}</span> : null}</TableCell>
+      {showRoom ? <TableCell>
+        <Link className="font-medium text-primary underline underline-offset-4" href={roomHref(stay.roomNo)}>{stay.roomNo}</Link>
+      </TableCell> : null}
+      <TableCell className="font-medium">{stay.personName}</TableCell>
+      <TableCell>{formatCalendarDate(stay.inDate)}{stay.inRemark ? <div className="text-xs text-muted-foreground">{stay.inRemark}</div> : null}</TableCell>
       {history ? <>
         <TableCell>{stay.outDate ? formatCalendarDate(stay.outDate) : <StatusBadge tone="positive">Inside</StatusBadge>}</TableCell>
         <TableCell>{stay.outRemark}</TableCell>
       </> : null}
       <TableCell>
-        <div className="flex flex-wrap gap-3">
-          {slipLink("in", stay.roomNo, stay.inDate)}
-          {stay.outDate ? slipLink("out", stay.roomNo, stay.outDate) : null}
-        </div>
+        <span className="flex gap-2">
+          <SlipLink date={stay.inDate} direction="in" roomNo={stay.roomNo} />
+          {stay.outDate ? <SlipLink date={stay.outDate} direction="out" roomNo={stay.roomNo} /> : null}
+        </span>
       </TableCell>
+      <TableCell>{stay.employeeCode ?? "—"}</TableCell>
+      <TableCell>{familyOf(stay, directory)}</TableCell>
+      <TableCell>{stay.workLocation}</TableCell>
+      <TableCell>{stay.gender}</TableCell>
+      <TableCell>{stay.age}</TableCell>
+      <TableCell className="tabular-nums">{stay.mobile}</TableCell>
     </TableRow>)}</TableBody>
   </OperationalTable>
-  return roomLinks ? <SectionCard>
-    <CardHeader>
-      <CardTitle>{history ? "In / Out History" : "People Inside"}</CardTitle>
-      <CardDescription>{history ? "Every stay, latest first. Use the column filters to find a person or room." : "Everyone staying in the quarters now."}</CardDescription>
-    </CardHeader>
-    <CardContent className="min-w-0">{table}</CardContent>
-  </SectionCard> : table
 }
 
 function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<QuartersStay>; withOut?: boolean; idPrefix: string }) {
@@ -183,15 +175,13 @@ function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<Quar
   return <FormGrid>
     <Field>
       <FieldLabel htmlFor={id("employeeCode")}>Emp Code</FieldLabel>
-      <Input defaultValue={stay?.employeeCode ?? ""} id={id("employeeCode")} maxLength={40} name="employeeCode" />
-      <FieldDescription>For an employee. Leave blank for family; the name fills in from Employee Master.</FieldDescription>
+      <Input defaultValue={stay?.employeeCode ?? ""} id={id("employeeCode")} maxLength={40} name="employeeCode" placeholder="Employees only" />
     </Field>
     <Field>
       <FieldLabel htmlFor={id("familyOfCode")}>Family Of (Emp Code)</FieldLabel>
-      <Input defaultValue={stay?.familyOfCode ?? ""} id={id("familyOfCode")} maxLength={40} name="familyOfCode" />
-      <FieldDescription>For a family member who does not work here: the employee&apos;s Emp Code.</FieldDescription>
+      <Input defaultValue={stay?.familyOfCode ?? ""} id={id("familyOfCode")} maxLength={40} name="familyOfCode" placeholder="Family members only" />
     </Field>
-    <Field><FieldLabel htmlFor={id("personName")}>Name</FieldLabel><Input defaultValue={stay?.personName ?? ""} id={id("personName")} maxLength={200} name="personName" /></Field>
+    <Field><FieldLabel htmlFor={id("personName")}>Name</FieldLabel><Input defaultValue={stay?.personName ?? ""} id={id("personName")} maxLength={200} name="personName" placeholder="Fills in for employees" /></Field>
     <Field>
       <FieldLabel htmlFor={id("gender")}>Gender</FieldLabel>
       <NativeSelect className="w-full" defaultValue={stay?.gender ?? ""} id={id("gender")} name="gender">
@@ -201,8 +191,8 @@ function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<Quar
       </NativeSelect>
     </Field>
     <Field><FieldLabel htmlFor={id("age")}>Age</FieldLabel><Input defaultValue={stay?.age ?? ""} id={id("age")} maxLength={20} name="age" placeholder="e.g. 34 or 8 months" /></Field>
-    <Field><FieldLabel htmlFor={id("workLocation")}>Works At</FieldLabel><Input defaultValue={stay?.workLocation ?? ""} id={id("workLocation")} maxLength={200} name="workLocation" placeholder="Department, or Not Working" /></Field>
     <Field><FieldLabel htmlFor={id("mobile")}>Mobile No.</FieldLabel><Input defaultValue={stay?.mobile ?? ""} id={id("mobile")} maxLength={20} name="mobile" /></Field>
+    <Field><FieldLabel htmlFor={id("workLocation")}>Works At</FieldLabel><Input defaultValue={stay?.workLocation ?? ""} id={id("workLocation")} maxLength={200} name="workLocation" placeholder="Department, or Not Working" /></Field>
     <Field><FieldLabel htmlFor={id("aadhaar")}>Aadhaar Card No</FieldLabel><Input defaultValue={stay?.aadhaar ?? ""} id={id("aadhaar")} maxLength={20} name="aadhaar" /></Field>
     <Field><FieldLabel htmlFor={id("inDate")}>In Date</FieldLabel><Input defaultValue={stay?.inDate ?? istDateValue()} id={id("inDate")} name="inDate" required type="date" /></Field>
     <Field><FieldLabel htmlFor={id("inRemark")}>In Remark</FieldLabel><Input defaultValue={stay?.inRemark ?? ""} id={id("inRemark")} maxLength={500} name="inRemark" /></Field>
@@ -213,9 +203,28 @@ function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<Quar
   </FormGrid>
 }
 
+function PersonRow({ stay, directory, roomNo }: { stay: QuartersStay; directory: Directory; roomNo: string }) {
+  const kind = stay.employeeCode ? { tone: "information" as const, label: `Emp Code ${stay.employeeCode}` }
+    : stay.familyOfCode ? { tone: "accent" as const, label: `Family of ${familyOf(stay, directory)}` }
+      : { tone: "neutral" as const, label: "Not an employee" }
+  return <div className="flex flex-wrap items-center gap-3 rounded-md border px-3 py-2.5 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-[var(--color-brand-tint)]">
+    <Checkbox aria-label={`Select ${stay.personName}`} id={`stay-${stay.id}`} name="stayId" value={stay.id} />
+    <label className="grid min-w-48 flex-1 cursor-pointer gap-0.5" htmlFor={`stay-${stay.id}`}>
+      <span className="font-medium">{stay.personName}</span>
+      <span className="text-xs text-muted-foreground">
+        {[stay.workLocation, stay.gender, stay.age ? `Age ${stay.age}` : "", `In ${formatCalendarDate(stay.inDate)}`].filter(Boolean).join(" · ")}
+      </span>
+    </label>
+    <StatusBadge tone={kind.tone}>{kind.label}</StatusBadge>
+    <Button asChild size="xs" variant="ghost">
+      <Link href={roomHref(roomNo, `&edit=${stay.id}`)} scroll={false}><Pencil data-icon="inline-start" /> Correct</Link>
+    </Button>
+  </div>
+}
+
 function RoomView({ entry, occupancy, stays, directory, edit, date, tab }: {
-  entry: ReturnType<typeof roomOccupancy>[number]
-  occupancy: ReturnType<typeof roomOccupancy>
+  entry: Occupancy
+  occupancy: Occupancy[]
   stays: QuartersStay[]
   directory: Directory
   edit: string | undefined
@@ -225,90 +234,77 @@ function RoomView({ entry, occupancy, stays, directory, edit, date, tab }: {
   const { room, people, space, status } = entry
   const roomStays = stays.filter((stay) => stay.roomNo === room.roomNo)
   const editing = roomStays.find((stay) => stay.id === edit)
-  const roomHref = `/hr/quarters?room=${encodeURIComponent(room.roomNo)}`
   const showHistory = tab === "history"
   return <>
-    <Button asChild className="w-fit" variant="ghost">
+    <Button asChild className="w-fit" size="sm" variant="ghost">
       <Link href="/hr/quarters"><ArrowLeft data-icon="inline-start" /> All Rooms</Link>
     </Button>
-    <ViewTabs active={showHistory ? "history" : "room"} label={`Room ${room.roomNo} view`} views={[
-      { key: "room", label: `Room ${room.roomNo}`, href: roomHref, count: people.length },
-      { key: "history", label: "History", href: `${roomHref}&tab=history`, count: roomStays.length },
+    <MetricSummary scope={[`Room ${room.roomNo}`, room.category, room.floor ? `Floor ${room.floor}` : ""].filter(Boolean).join(" · ")} items={[
+      { label: "Staying Now", value: people.length, tone: "brand", description: <StatusBadge tone={statusTone[status]}>{statusLabel(entry)}</StatusBadge> },
+      { label: "Capacity", value: room.capacity, tone: "information" },
+      status === "Over"
+        ? { label: "Over Capacity By", value: -space, tone: "warning" }
+        : { label: "Free Beds", value: space, tone: space > 0 ? "positive" : "information" },
     ]} />
-    {showHistory ? <SectionCard>
-      <CardHeader>
-        <CardTitle>Room {room.roomNo} History</CardTitle>
-        <CardDescription>
-          Every in and out for this room, latest first. Each line has its In Slip and Out Slip; a slip lists everyone from this room
-          who came in or went out on the same day. Print it and give it to the guard.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="min-w-0"><StaysTable directory={directory} history roomLinks={false} stays={roomStays} /></CardContent>
-    </SectionCard> : <>
-    <SectionCard>
-      <CardHeader>
-        <div className="flex flex-wrap items-center gap-2">
-          <CardTitle>Room {room.roomNo}</CardTitle>
-          <StatusBadge tone={statusTone[status]}>{status}</StatusBadge>
-        </div>
-        <CardDescription>
-          {[room.category, room.floor ? `Floor ${room.floor}` : "", `Capacity ${room.capacity}`, `${people.length} inside`, `Space ${space}`].filter(Boolean).join(" · ")}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid min-w-0 gap-4">
-        {people.length ? <form action={markOutAction} className="grid gap-4">
-          <input name="roomNo" type="hidden" value={room.roomNo} />
-          <div className="grid gap-2">
-            {people.map((stay) => <div className="flex flex-wrap items-center gap-3 rounded-md border px-3 py-2" key={stay.id}>
-              <Checkbox aria-label={`Select ${stay.personName}`} id={`stay-${stay.id}`} name="stayId" value={stay.id} />
-              <label className="min-w-48 flex-1 text-sm" htmlFor={`stay-${stay.id}`}>
-                <span className="font-medium">{stay.personName}</span>
-                <span className="text-muted-foreground"> · {stay.employeeCode ? `Emp Code ${stay.employeeCode}` : stay.familyOfCode ? `Family of ${familyOf(stay, directory)}` : "Not an employee"}
-                  {stay.workLocation ? ` · ${stay.workLocation}` : ""} · In {formatCalendarDate(stay.inDate)}</span>
-              </label>
-              <Link className={linkClass} href={`/hr/quarters?room=${encodeURIComponent(room.roomNo)}&edit=${stay.id}`} scroll={false}>
-                <Pencil className="inline size-3.5" /> Correct
-              </Link>
-            </div>)}
-          </div>
-          <FormGrid>
-            <Field><FieldLabel htmlFor="outDate">Out / Move Date</FieldLabel><Input defaultValue={istDateValue()} id="outDate" name="outDate" required type="date" /></Field>
-            <Field>
-              <FieldLabel htmlFor="outRemark">Reason</FieldLabel>
-              <Input id="outRemark" list="quarters-leaving-reasons" maxLength={500} name="outRemark" placeholder="e.g. Native Place" />
-              <datalist id="quarters-leaving-reasons">{leavingReasons.map((reason) => <option key={reason} value={reason} />)}</datalist>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="toRoom">Move To Room</FieldLabel>
-              <NativeSelect className="w-full" defaultValue="" id="toRoom" name="toRoom">
-                <NativeSelectOption value="">— Leaving the quarters —</NativeSelectOption>
-                {occupancy.filter((other) => other.room.roomNo !== room.roomNo).map((other) => <NativeSelectOption key={other.room.roomNo} value={other.room.roomNo}>
-                  Room {other.room.roomNo} ({other.people.length}/{other.room.capacity})
-                </NativeSelectOption>)}
-              </NativeSelect>
-              <FieldDescription>Choose a room only when they shift inside the quarters.</FieldDescription>
-            </Field>
-          </FormGrid>
-          <Button className="w-fit" type="submit"><LogOut data-icon="inline-start" /> Mark Ticked People Out / Move</Button>
-        </form> : <StandardState title="Room Is Empty" description="Add people below." />}
-      </CardContent>
-    </SectionCard>
-    {editing ? <FormSection title={`Correct ${editing.personName}`} description="Fix details or dates for this entry. To record someone leaving, use Mark Out above so the Out Slip is right.">
-      <form action={updateStayAction} className="grid gap-4" key={editing.id}>
-        <input name="roomNo" type="hidden" value={room.roomNo} />
-        <input name="stayId" type="hidden" value={editing.id} />
-        <PersonFields idPrefix="correct" stay={editing} withOut />
-        <Button className="w-fit" type="submit">Save Correction</Button>
-      </form>
-    </FormSection> : null}
-    <FormSection title={`Add Person In to Room ${room.roomNo}`}
-      description="Add each member one by one with the same In Date; the In Slip then lists everyone who came in that day.">
-      <form action={addPersonInAction} className="grid gap-4" key={`${room.roomNo}-${date ?? ""}`}>
-        <input name="roomNo" type="hidden" value={room.roomNo} />
-        <PersonFields idPrefix="add" stay={date ? { inDate: date } : undefined} />
-        <Button className="w-fit" type="submit"><UserPlus data-icon="inline-start" /> Add In</Button>
-      </form>
-    </FormSection>
-    </>}
+    <ViewTabs active={showHistory ? "history" : "room"} label={`Room ${room.roomNo} view`} views={[
+      { key: "room", label: `Room ${room.roomNo}`, href: roomHref(room.roomNo), count: people.length },
+      { key: "history", label: "History", href: roomHref(room.roomNo, "&tab=history"), count: roomStays.length },
+    ]} />
+    {showHistory ? <StaysTable directory={directory} history showRoom={false} stays={roomStays} storageKey="hr-quarters-room-history" title={`Room ${room.roomNo} History`} />
+      : <>
+        <SectionCard width="wide">
+          <CardHeader>
+            <CardTitle>Staying Now</CardTitle>
+            <CardDescription>Tick the people who are leaving or shifting, then fill in the date below.</CardDescription>
+          </CardHeader>
+          <CardContent className="min-w-0">
+            {people.length ? <form action={markOutAction} className="grid gap-4">
+              <input name="roomNo" type="hidden" value={room.roomNo} />
+              <div className="grid gap-2">{people.map((stay) => <PersonRow directory={directory} key={stay.id} roomNo={room.roomNo} stay={stay} />)}</div>
+              <div className="grid gap-4 border-t pt-4">
+                <p className="font-medium">Mark Out or Move</p>
+                <FormGrid>
+                  <Field><FieldLabel htmlFor="outDate">Out / Move Date</FieldLabel><Input defaultValue={istDateValue()} id="outDate" name="outDate" required type="date" /></Field>
+                  <Field>
+                    <FieldLabel htmlFor="outRemark">Reason</FieldLabel>
+                    <Input id="outRemark" list="quarters-leaving-reasons" maxLength={500} name="outRemark" placeholder="e.g. Native Place" />
+                    <datalist id="quarters-leaving-reasons">{leavingReasons.map((reason) => <option key={reason} value={reason} />)}</datalist>
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="toRoom">Move To Room</FieldLabel>
+                    <NativeSelect className="w-full" defaultValue="" id="toRoom" name="toRoom">
+                      <NativeSelectOption value="">Leaving the quarters</NativeSelectOption>
+                      {occupancy.filter((other) => other.room.roomNo !== room.roomNo).map((other) => <NativeSelectOption key={other.room.roomNo} value={other.room.roomNo}>
+                        Room {other.room.roomNo} ({other.people.length} of {other.room.capacity})
+                      </NativeSelectOption>)}
+                    </NativeSelect>
+                    <FieldDescription>Only when they shift to another room.</FieldDescription>
+                  </Field>
+                </FormGrid>
+                <Button className="w-fit" type="submit"><LogOut data-icon="inline-start" /> Mark Out / Move Ticked People</Button>
+              </div>
+            </form> : <StandardState title="Room Is Empty" description="Add people with the form below." />}
+          </CardContent>
+        </SectionCard>
+        {editing ? <FormSection title={`Correct ${editing.personName}`} description="Fix details or dates for this entry. To record someone leaving, use Mark Out above so the Out Slip is right.">
+          <form action={updateStayAction} className="grid gap-4" key={editing.id}>
+            <input name="roomNo" type="hidden" value={room.roomNo} />
+            <input name="stayId" type="hidden" value={editing.id} />
+            <PersonFields idPrefix="correct" stay={editing} withOut />
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit">Save Correction</Button>
+              <Button asChild variant="outline"><Link href={roomHref(room.roomNo)} scroll={false}>Cancel</Link></Button>
+            </div>
+          </form>
+        </FormSection> : null}
+        <FormSection title={`Add Person In to Room ${room.roomNo}`}
+          description="Employee: enter the Emp Code and the name fills in. Family member: leave Emp Code blank and enter the employee's code under Family Of. Add each member with the same In Date so one In Slip lists them all.">
+          <form action={addPersonInAction} className="grid gap-4" key={`${room.roomNo}-${date ?? ""}`}>
+            <input name="roomNo" type="hidden" value={room.roomNo} />
+            <PersonFields idPrefix="add" stay={date ? { inDate: date } : undefined} />
+            <Button className="w-fit" type="submit"><UserPlus data-icon="inline-start" /> Add In</Button>
+          </form>
+        </FormSection>
+      </>}
   </>
 }
