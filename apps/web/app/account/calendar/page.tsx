@@ -1,7 +1,8 @@
-import { companyCalendarKinds, companyCalendarPartDaySummary, companyCalendarShifts, createCompanyCalendarRepository, type CompanyCalendarDay, type CompanyCalendarKind, type CompanyCalendarShift } from "@workspace/db"
+import { companyCalendarKinds, companyCalendarPartDaySummary, createCompanyCalendarRepository, type CompanyCalendarDay, type CompanyCalendarKind } from "@workspace/db"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { StatusBadge, statusToneClassNames } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
+import { Dialog, DialogTrigger } from "@workspace/ui/components/dialog"
 import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
@@ -11,9 +12,11 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@works
 import type { SemanticTone } from "@workspace/ui/lib/semantic-tone"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { CalendarCog } from "lucide-react"
+
 import { DataDownloadButton } from "@/components/data-download-button"
 import { MasterDataCsvImportButton } from "@/components/master-data-csv-import-button"
-import { FormGrid, MetricSummary, PageHeader, StandardState, ViewTabs } from "@/components/ui/golden-patterns"
+import { FormGrid, MetricSummary, PageHeader, StandardDialogContent, StandardState, ViewTabs } from "@/components/ui/golden-patterns"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { formatIstDate, istDateValue } from "@/lib/date-time"
@@ -28,10 +31,19 @@ const kindTones = {
   VACATION: "brand",
   WORKING_DAY: "warning",
   PART_DAY: "accent",
+  CELEBRATION: "positive",
 } as const satisfies Record<CompanyCalendarKind, SemanticTone>
 
 const kinds = Object.keys(companyCalendarKinds) as CompanyCalendarKind[]
-const shifts = Object.keys(companyCalendarShifts) as CompanyCalendarShift[]
+/** When to choose each type, shown in Change a Day. */
+const kindHelp = {
+  WEEKLY_OFF: "The regular day off: Friday, or Monday during Shravan.",
+  HOLIDAY: "One festival or national holiday. The factory is closed.",
+  VACATION: "Several days closed in a row, like Diwali or Janmashtami.",
+  WORKING_DAY: "A usual weekly off that becomes a working day because the off moved to another date.",
+  PART_DAY: "A working day where work stops early. Enter the time; everything after it is off.",
+  CELEBRATION: "A working day with an event, like cricket, pickleball or Navratri. Production is not affected.",
+} as const satisfies Record<CompanyCalendarKind, string>
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay()
@@ -61,16 +73,17 @@ export default async function CompanyCalendarPage({ searchParams }: {
   }
   const byDay = new Map(days.map((entry) => [entry.day, entry]))
   const count = (kind: CompanyCalendarKind) => days.filter((entry) => entry.kind === kind).length
-  const nextOff = days.find((entry) => entry.day >= today && !["WORKING_DAY", "PART_DAY"].includes(entry.kind))
+  const nextOff = days.find((entry) => entry.day >= today && !["WORKING_DAY", "PART_DAY", "CELEBRATION"].includes(entry.kind))
   const tabYears = [...new Set([...years, currentYear, year])].sort()
 
   return <main className="grid min-w-0 gap-6">
     <PageHeader
       title="Company Calendar"
-      description="Weekly offs, holidays, vacation, shifted weekly offs and part days (shifts off or early finish) for the whole company. Days not shown are normal working days. Production planning and delivery dates follow this calendar. Point at a day to see why."
+      description="Weekly offs, holidays, vacation, shifted weekly offs, part days (work stops early) and celebrations for the whole company. Days not shown are normal working days. Production planning and delivery dates follow this calendar. Point at a day to see why."
       actions={canManage ? <>
         <DataDownloadButton href="/account/calendar/template" label="Download Template" />
         <MasterDataCsvImportButton accept=".xlsx,.xls" action={uploadCompanyCalendarAction} fileField="calendar_file" label="Upload Year Excel" />
+        <ChangeDayDialog key={params.success ?? params.error ?? "closed"} />
       </> : undefined}
     />
     {params.error ? <Alert variant="destructive"><AlertDescription>{params.error}</AlertDescription></Alert> : null}
@@ -87,6 +100,7 @@ export default async function CompanyCalendarPage({ searchParams }: {
           { label: "Vacation Days", value: count("VACATION"), tone: "brand" },
           { label: "Working Days (Off Shifted)", value: count("WORKING_DAY"), tone: "warning" },
           { label: "Part Days", value: count("PART_DAY"), tone: "accent" },
+          { label: "Celebrations", value: count("CELEBRATION"), tone: "positive" },
         ]} />
         <SectionCard>
           <CardHeader>
@@ -109,7 +123,7 @@ export default async function CompanyCalendarPage({ searchParams }: {
           <CardContent className="min-w-0">
             <OperationalTable containerClassName="rounded-md border" filterStorageKey="company-calendar-days">
               <TableHeader><TableRow>
-                <TableHead>Date</TableHead><TableHead>Day</TableHead><TableHead>Type</TableHead><TableHead>Name</TableHead><TableHead>Shifts</TableHead><TableHead>Changed</TableHead>
+                <TableHead>Date</TableHead><TableHead>Day</TableHead><TableHead>Type</TableHead><TableHead>Name</TableHead><TableHead>Work Stops</TableHead><TableHead>Changed</TableHead>
               </TableRow></TableHeader>
               <TableBody>{days.map((entry) => <TableRow data-state={entry.day === today ? "selected" : undefined} key={entry.day}>
                 <TableCell className="font-medium">{formatIstDate(entry.day)}</TableCell>
@@ -123,52 +137,52 @@ export default async function CompanyCalendarPage({ searchParams }: {
           </CardContent>
         </SectionCard>
       </>}
-    {canManage ? <SectionCard width="wide">
-      <CardHeader>
-        <CardTitle>Change a Day</CardTitle>
-        <CardDescription>
-          For changes after the yearly upload. Everyone sees the day marked Changed. To cancel a holiday, set it to Working Day so people notice.
-          For a working day with a shift off or an early finish, choose Part Day.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form action={changeCompanyCalendarDayAction} className="grid gap-4">
-          <FormGrid>
-            <Field><FieldLabel htmlFor="calendar-day">Date</FieldLabel><Input id="calendar-day" name="day" required type="date" /></Field>
-            <Field>
-              <FieldLabel htmlFor="calendar-kind">Type</FieldLabel>
-              <NativeSelect id="calendar-kind" name="kind" required defaultValue="">
-                <NativeSelectOption disabled value="">Choose</NativeSelectOption>
-                {kinds.map((kind) => <NativeSelectOption key={kind} value={kind}>{companyCalendarKinds[kind]}</NativeSelectOption>)}
-                <NativeSelectOption value="REMOVE">Normal working day (remove from calendar)</NativeSelectOption>
-              </NativeSelect>
-            </Field>
-            <Field><FieldLabel htmlFor="calendar-name">Name</FieldLabel><Input id="calendar-name" maxLength={200} name="name" placeholder="e.g. Weekly Off shifted to 14-01-2027" /></Field>
-          </FormGrid>
-          <fieldset className="grid gap-3 rounded-md border p-4">
-            <legend className="px-1 text-sm font-medium">Part Day only</legend>
-            <FormGrid>
-              <Field>
-                <FieldLabel>Shifts off</FieldLabel>
-                <div className="grid gap-2">
-                  {shifts.map((shift) => <label className="flex items-center gap-2 text-sm" key={shift}>
-                    <input className="size-4 accent-primary" name="shifts_off" type="checkbox" value={shift} />
-                    {companyCalendarShifts[shift].label} <span className="text-muted-foreground">({companyCalendarShifts[shift].hours}{shift === "General" ? ", non-CNC units" : ", CNC"})</span>
-                  </label>)}
-                </div>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="calendar-stops">Work stops at</FieldLabel>
-                <Input id="calendar-stops" name="work_stops_at" type="time" />
-                <FieldDescription>All work ends at this time that day. Shifts that end later are cut short; shifts that start later are off. Example: 9:00 PM ends Shift B early and turns Shift C off.</FieldDescription>
-              </Field>
-            </FormGrid>
-          </fieldset>
-          <Button className="w-fit" type="submit">Save Day</Button>
-        </form>
-      </CardContent>
-    </SectionCard> : null}
   </main>
+}
+
+/** Opens from the page header; remounted after each save so it closes. */
+function ChangeDayDialog() {
+  return <Dialog>
+    <DialogTrigger asChild><Button><CalendarCog aria-hidden="true" />Change a Day</Button></DialogTrigger>
+    <StandardDialogContent className="sm:max-w-2xl"
+      description="For changes after the yearly upload. Everyone sees the day marked Changed."
+      title="Change a Day">
+      <form action={changeCompanyCalendarDayAction} className="group/day grid gap-4">
+        <FormGrid className="sm:grid-cols-2 xl:grid-cols-2">
+          <Field><FieldLabel htmlFor="calendar-day">Date</FieldLabel><Input id="calendar-day" name="day" required type="date" /></Field>
+          <Field>
+            <FieldLabel htmlFor="calendar-kind">Type</FieldLabel>
+            <NativeSelect id="calendar-kind" name="kind" required defaultValue="">
+              <NativeSelectOption disabled value="">Choose</NativeSelectOption>
+              {kinds.map((kind) => <NativeSelectOption data-part-day={kind === "PART_DAY" || undefined} key={kind} value={kind}>{companyCalendarKinds[kind]}</NativeSelectOption>)}
+              <NativeSelectOption value="REMOVE">Normal working day (remove from calendar)</NativeSelectOption>
+            </NativeSelect>
+          </Field>
+          {/* Shown only while Type is Part Day. */}
+          <Field className="hidden group-has-[option[data-part-day]:checked]/day:flex">
+            <FieldLabel htmlFor="calendar-stops">Work stops at</FieldLabel>
+            <Input id="calendar-stops" name="work_stops_at" type="time" />
+            <FieldDescription>Example: 9:00 PM ends Shift B at 9 PM and turns Shift C off.</FieldDescription>
+          </Field>
+          <Field><FieldLabel htmlFor="calendar-name">Name</FieldLabel><Input id="calendar-name" maxLength={200} name="name" placeholder="e.g. Weekly Off shifted to 14-01-2027" /></Field>
+        </FormGrid>
+        <details className="rounded-md border p-3 text-sm">
+          <summary className="cursor-pointer font-medium">Which type should I choose?</summary>
+          <dl className="mt-2 grid gap-1.5">
+            {kinds.map((kind) => <div className="grid gap-x-3 sm:grid-cols-[8rem_1fr]" key={kind}>
+              <dt><StatusBadge tone={kindTones[kind]}>{companyCalendarKinds[kind]}</StatusBadge></dt>
+              <dd className="text-muted-foreground">{kindHelp[kind]}</dd>
+            </div>)}
+            <div className="grid gap-x-3 sm:grid-cols-[8rem_1fr]">
+              <dt className="font-medium">Normal working day</dt>
+              <dd className="text-muted-foreground">Takes the date off the calendar, e.g. to undo a mistake. To cancel a holiday people already know about, choose Working Day instead so it shows as Changed.</dd>
+            </div>
+          </dl>
+        </details>
+        <Button className="w-fit" type="submit">Save Day</Button>
+      </form>
+    </StandardDialogContent>
+  </Dialog>
 }
 
 function MonthGrid({ byDay, month, monthName, today, year }: {

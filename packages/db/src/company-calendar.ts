@@ -12,6 +12,7 @@ export const companyCalendarKinds = {
   VACATION: "Vacation",
   WORKING_DAY: "Working Day",
   PART_DAY: "Part Day",
+  CELEBRATION: "Celebration",
 } as const
 
 export type CompanyCalendarKind = keyof typeof companyCalendarKinds
@@ -19,26 +20,22 @@ export type CompanyCalendarKind = keyof typeof companyCalendarKinds
 const offKinds = new Set<CompanyCalendarKind>(["WEEKLY_OFF", "HOLIDAY", "VACATION"])
 
 /**
- * Shifts a Part Day can turn off or cut short, in minutes from midnight of the
+ * Shifts a Part Day cuts short or turns off, in minutes from midnight of the
  * production date (same times as productionShiftEndInstant). A/B/C run in CNC;
  * General runs in every other unit.
  */
-export const companyCalendarShifts = {
-  A: { label: "Shift A", hours: "6 AM–2 PM", start: 360, end: 840 },
-  B: { label: "Shift B", hours: "2 PM–10 PM", start: 840, end: 1320 },
-  C: { label: "Shift C (night)", hours: "10 PM–6 AM", start: 1320, end: 1800 },
-  General: { label: "General shift", hours: "8:30 AM–8 PM", start: 510, end: 1200 },
+const plannerShifts = {
+  A: { start: 360, end: 840 },
+  B: { start: 840, end: 1320 },
+  C: { start: 1320, end: 1800 },
+  General: { start: 510, end: 1200 },
 } as const
-
-export type CompanyCalendarShift = keyof typeof companyCalendarShifts
 
 export type CompanyCalendarDayInput = {
   day: string
   kind: CompanyCalendarKind
   name: string
-  /** Part Day only: shifts that are off. */
-  shiftsOff: CompanyCalendarShift[]
-  /** Part Day only: "HH:MM" India time when all work stops that day. */
+  /** Part Day only: "HH:MM" India time when all work stops that day; every shift after it is off. */
   workStopsAt: string | null
 }
 
@@ -56,24 +53,20 @@ function checkDay(day: string) {
   return day
 }
 
-/** Clears Part Day details on other day types; a Part Day needs shifts off or a stop time. */
+/** Clears the stop time on other day types; a Part Day needs one. */
 export function normalizedCompanyCalendarDay(input: CompanyCalendarDayInput): CompanyCalendarDayInput {
-  if (input.kind !== "PART_DAY") return { ...input, shiftsOff: [], workStopsAt: null }
-  const shiftsOff = [...new Set(input.shiftsOff)].filter((shift) => shift in companyCalendarShifts)
+  if (input.kind !== "PART_DAY") return { ...input, workStopsAt: null }
   const workStopsAt = input.workStopsAt?.trim() || null
-  if (workStopsAt && !clockTime.test(workStopsAt)) throw new Error("Work stops at must be a time like 21:00.")
-  if (!shiftsOff.length && !workStopsAt) throw new Error("For a Part Day, choose the shifts that are off or the time work stops.")
-  return { ...input, shiftsOff, workStopsAt }
+  if (!workStopsAt) throw new Error("For a Part Day, enter the time work stops.")
+  if (!clockTime.test(workStopsAt)) throw new Error("Work stops at must be a time like 21:00.")
+  return { ...input, workStopsAt }
 }
 
-/** Short readable summary of a Part Day, e.g. "Shift C (night) off · work stops at 9:00 PM". */
-export function companyCalendarPartDaySummary(day: Pick<CompanyCalendarDayInput, "shiftsOff" | "workStopsAt">) {
-  const parts = day.shiftsOff.length ? [`${day.shiftsOff.map((shift) => companyCalendarShifts[shift].label).join(", ")} off`] : []
-  if (day.workStopsAt) {
-    const [hour, minute] = day.workStopsAt.split(":").map(Number) as [number, number]
-    parts.push(`work stops at ${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`)
-  }
-  return parts.join(" · ")
+/** "Work stops at 9:00 PM" for a Part Day. */
+export function companyCalendarPartDaySummary(day: Pick<CompanyCalendarDayInput, "workStopsAt">) {
+  if (!day.workStopsAt) return ""
+  const [hour, minute] = day.workStopsAt.split(":").map(Number) as [number, number]
+  return `Work stops at ${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`
 }
 
 type PlannerCalendarRow = { day: string; type: string; name: string; minutes: number | null; payload: Record<string, unknown> }
@@ -81,8 +74,9 @@ type PlannerCalendarRow = { day: string; type: string; name: string; minutes: nu
 /**
  * Production Planning Calendar rows for one year of the Company Calendar: every
  * off day closes the factory, every Friday that is not off becomes a Working Friday
- * (the planner treats Friday as closed by default), and a Part Day closes or
- * shortens the shifts it affects.
+ * (the planner treats Friday as closed by default), and a Part Day cuts short
+ * the shifts running at its stop time and closes the ones that start later.
+ * Celebrations are working days.
  */
 function plannerCalendarRows(year: number, days: CompanyCalendarDayInput[]) {
   const byDay = new Map(days.map((entry) => [entry.day, entry]))
@@ -98,15 +92,15 @@ function plannerCalendarRows(year: number, days: CompanyCalendarDayInput[]) {
     }
     if (new Date(time).getUTCDay() === 5)
       rows.push({ day, type: "calendar", name, minutes: null, payload: { ...base, dayType: "Working Friday" } })
-    if (entry?.kind !== "PART_DAY") continue
-    const [hour, minute] = (entry.workStopsAt ?? "").split(":").map(Number)
-    const stop = entry.workStopsAt ? hour! * 60 + minute! : null
-    for (const [shift, { start, end }] of Object.entries(companyCalendarShifts)) {
+    if (entry?.kind !== "PART_DAY" || !entry.workStopsAt) continue
+    const [hour, minute] = entry.workStopsAt.split(":").map(Number) as [number, number]
+    const stop = hour * 60 + minute
+    for (const [shift, { start, end }] of Object.entries(plannerShifts)) {
       const shiftBase = { ...base, calendarScope: "factory", shift }
       const type = `calendar:factory:${shift}`
-      if (entry.shiftsOff.includes(shift as CompanyCalendarShift) || (stop !== null && stop <= start))
+      if (stop <= start)
         rows.push({ day, type, name, minutes: 0, payload: { ...shiftBase, dayType: "Holiday" } })
-      else if (stop !== null && stop < end)
+      else if (stop < end)
         rows.push({ day, type, name, minutes: stop - start, payload: {
           ...shiftBase, dayType: "Short Shift", endsAt: entry.workStopsAt, openFraction: (stop - start) / (end - start),
         } })
@@ -116,7 +110,7 @@ function plannerCalendarRows(year: number, days: CompanyCalendarDayInput[]) {
 }
 
 const dayColumns = `to_char(entry.day, 'YYYY-MM-DD') AS day, entry.kind, entry.name,
-  entry.shifts_off AS "shiftsOff", to_char(entry.work_stops_at, 'HH24:MI') AS "workStopsAt"`
+  to_char(entry.work_stops_at, 'HH24:MI') AS "workStopsAt"`
 
 /**
  * The Company Calendar is the only place to set off days. For a year it covers,
@@ -198,9 +192,9 @@ export function createCompanyCalendarRepository(options: RepositoryPoolOptions) 
           [organization, input.year]
         )
         await client.query(
-          `INSERT INTO recruitment.company_calendar_days (organization_id, day, kind, name, shifts_off, work_stops_at, updated_by)
-           SELECT $1, entry.day, entry.kind, entry.name, entry."shiftsOff", entry."workStopsAt", $3
-           FROM jsonb_to_recordset($2::jsonb) AS entry(day date, kind text, name text, "shiftsOff" text[], "workStopsAt" time)`,
+          `INSERT INTO recruitment.company_calendar_days (organization_id, day, kind, name, work_stops_at, updated_by)
+           SELECT $1, entry.day, entry.kind, entry.name, entry."workStopsAt", $3
+           FROM jsonb_to_recordset($2::jsonb) AS entry(day date, kind text, name text, "workStopsAt" time)`,
           [organization, JSON.stringify(days), input.actorUserId]
         )
         await syncPlanningCalendar(client, organization, input.year, input.actorUserId)
@@ -217,12 +211,12 @@ export function createCompanyCalendarRepository(options: RepositoryPoolOptions) 
         if (entry) {
           await client.query(
             `INSERT INTO recruitment.company_calendar_days
-               (organization_id, day, kind, name, shifts_off, work_stops_at, updated_by, changed_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+               (organization_id, day, kind, name, work_stops_at, updated_by, changed_at)
+             VALUES ($1, $2, $3, $4, $5, $6, now())
              ON CONFLICT (organization_id, day) DO UPDATE SET kind = EXCLUDED.kind, name = EXCLUDED.name,
-               shifts_off = EXCLUDED.shifts_off, work_stops_at = EXCLUDED.work_stops_at,
+               work_stops_at = EXCLUDED.work_stops_at,
                updated_by = EXCLUDED.updated_by, updated_at = now(), changed_at = now()`,
-            [organization, day, entry.kind, entry.name, entry.shiftsOff, entry.workStopsAt, input.actorUserId]
+            [organization, day, entry.kind, entry.name, entry.workStopsAt, input.actorUserId]
           )
         } else {
           const removed = await client.query(

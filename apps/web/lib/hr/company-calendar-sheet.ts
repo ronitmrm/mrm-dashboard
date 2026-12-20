@@ -1,11 +1,11 @@
 import * as XLSX from "xlsx"
 
-import { companyCalendarKinds, companyCalendarShifts, type CompanyCalendarDayInput, type CompanyCalendarKind, type CompanyCalendarShift } from "@workspace/db"
+import { companyCalendarKinds, type CompanyCalendarDayInput, type CompanyCalendarKind } from "@workspace/db"
 import { parseCalendarDateInput } from "@workspace/ui/lib/calendar-date"
 
 export const companyCalendarHeadings = ["Date", "Type", "Name"] as const
-/** Optional columns, used only for Part Day rows. */
-export const companyCalendarPartDayHeadings = ["Shifts Off", "Work Stops At"] as const
+/** Optional column, used only for Part Day rows. */
+export const companyCalendarPartDayHeading = "Work Stops At"
 
 const headingKey = (value: unknown) => String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")
 const kindByLabel = new Map(
@@ -19,17 +19,6 @@ function cellDate(value: unknown) {
     return parseCalendarDateInput(`${String(parsed.d).padStart(2, "0")}/${String(parsed.m).padStart(2, "0")}/${parsed.y}`)
   }
   return parseCalendarDateInput(String(value ?? "").trim().replace(/[-.]/g, "/"))
-}
-
-const shiftByKey = new Map(
-  (Object.keys(companyCalendarShifts) as CompanyCalendarShift[]).map((shift) => [headingKey(shift), shift])
-)
-
-/** "C", "A, C" or "General" → shifts; undefined when a name is not a shift. */
-function cellShifts(value: unknown) {
-  const names = String(value ?? "").split(/[,/&+]|\band\b/i).map(headingKey).filter(Boolean)
-  const shifts = names.map((name) => shiftByKey.get(name.replace(/^shift/, "")))
-  return shifts.every(Boolean) ? (shifts as CompanyCalendarShift[]) : undefined
 }
 
 /** Excel time (fraction of a day), "21:00" or "9 PM" / "9:00 PM" → "HH:MM"; "" when blank; undefined when unreadable. */
@@ -63,7 +52,7 @@ export function readCompanyCalendarSheet(data: Buffer): { year: number; days: Co
   const missing = companyCalendarHeadings.filter((_, index) => columns[index]! < 0)
   if (missing.length) throw new Error(`These columns are missing: ${missing.join(", ")}.`)
   const [dateColumn, typeColumn, nameColumn] = columns as [number, number, number]
-  const [shiftsColumn, stopsColumn] = companyCalendarPartDayHeadings.map((heading) => header.indexOf(headingKey(heading)))
+  const stopsColumn = header.indexOf(headingKey(companyCalendarPartDayHeading))
 
   const errors: string[] = []
   const days = new Map<string, CompanyCalendarDayInput>()
@@ -75,14 +64,11 @@ export function readCompanyCalendarSheet(data: Buffer): { year: number; days: Co
     if (!day) errors.push(`Row ${rowNumber}: Date must be a date like 15-01-2027.`)
     if (!kind) errors.push(`Row ${rowNumber}: Type must be one of ${Object.values(companyCalendarKinds).join(", ")}.`)
     if (day && days.has(day)) errors.push(`Row ${rowNumber}: ${day.split("-").reverse().join("-")} appears more than once.`)
-    const shiftsOff = shiftsColumn! < 0 ? [] : cellShifts(row[shiftsColumn!])
-    const workStopsAt = stopsColumn! < 0 ? "" : cellTime(row[stopsColumn!])
-    if (!shiftsOff) errors.push(`Row ${rowNumber}: Shifts Off must be A, B, C or General (several separated by commas).`)
+    const workStopsAt = stopsColumn < 0 ? "" : cellTime(row[stopsColumn])
     if (workStopsAt === undefined) errors.push(`Row ${rowNumber}: Work Stops At must be a time like 21:00 or 9 PM.`)
-    if (kind === "PART_DAY" && shiftsOff && workStopsAt !== undefined && !shiftsOff.length && !workStopsAt)
-      errors.push(`Row ${rowNumber}: a Part Day needs Shifts Off or Work Stops At.`)
-    if (day && kind && shiftsOff && workStopsAt !== undefined)
-      days.set(day, { day, kind, name: String(row[nameColumn] ?? "").trim().slice(0, 200), shiftsOff, workStopsAt: workStopsAt || null })
+    if (kind === "PART_DAY" && workStopsAt === "") errors.push(`Row ${rowNumber}: a Part Day needs Work Stops At.`)
+    if (day && kind && workStopsAt !== undefined)
+      days.set(day, { day, kind, name: String(row[nameColumn] ?? "").trim().slice(0, 200), workStopsAt: workStopsAt || null })
   })
   const years = new Set([...days.keys()].map((day) => day.slice(0, 4)))
   if (years.size > 1) errors.push(`All dates must be in one year; this file has ${[...years].sort().join(", ")}.`)
@@ -97,13 +83,14 @@ export function readCompanyCalendarSheet(data: Buffer): { year: number; days: Co
 export function companyCalendarTemplate() {
   const workbook = XLSX.utils.book_new()
   const sheet = XLSX.utils.aoa_to_sheet([
-    [...companyCalendarHeadings, ...companyCalendarPartDayHeadings],
+    [...companyCalendarHeadings, companyCalendarPartDayHeading],
     ["01-01-2027", companyCalendarKinds.WEEKLY_OFF, "Company Weekly Off"],
     ["14-01-2027", companyCalendarKinds.HOLIDAY, "Makar Sankranti"],
     ["15-01-2027", companyCalendarKinds.WORKING_DAY, "Weekly Off shifted to 14-01-2027"],
-    ["28-10-2027", companyCalendarKinds.PART_DAY, "Diwali evening", "C", "21:00"],
+    ["11-02-2027", companyCalendarKinds.CELEBRATION, "Pickleball Ground To Be Booked"],
+    ["28-10-2027", companyCalendarKinds.PART_DAY, "Diwali evening", "21:00"],
   ])
-  sheet["!cols"] = [{ wch: 14 }, { wch: 14 }, { wch: 40 }, { wch: 14 }, { wch: 14 }]
+  sheet["!cols"] = [{ wch: 14 }, { wch: 14 }, { wch: 40 }, { wch: 14 }]
   XLSX.utils.book_append_sheet(workbook, sheet, "Calendar")
   return workbook
 }
