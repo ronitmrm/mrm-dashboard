@@ -80,25 +80,26 @@ export function ctcRatesForYear(saved: readonly ({ yearStart: number } & CtcRate
   } : DEFAULT_CTC_RATES
 }
 
-export type CtcSwitches = { pf: boolean; esic: boolean; accommodation: boolean }
+export type CtcSwitches = { pf: boolean; esic: boolean }
 
 const switchedOn = /^(on|yes|y|active|applicable|true)$/i
 const switchedOff = /^(off|no|n|inactive|not active|not applicable|na|n\/a|false)$/i
 
-/**
- * CTC switches from Employee Data ("On"/"Off"). Blank PF/ESIC follows the designation: on for staff, off for Worker.
- * Blank accommodation is off: only people given a room get it.
- */
-export function ctcSwitches(term: { pfStatus: string; esicStatus: string; accommodation: string }, designation: string | null): CtcSwitches {
+/** PF/ESIC switches from Employee Data ("On"/"Off"). Blank follows the designation: on for staff, off for Worker. */
+export function ctcSwitches(term: { pfStatus: string; esicStatus: string }, designation: string | null): CtcSwitches {
   const fallback = !/\bworker\b/i.test(designation ?? "")
-  const read = (value: string, blank = fallback) => switchedOn.test(value.trim()) ? true : switchedOff.test(value.trim()) ? false : blank
-  return { pf: read(term.pfStatus), esic: read(term.esicStatus), accommodation: read(term.accommodation, false) }
+  const read = (value: string) => switchedOn.test(value.trim()) ? true : switchedOff.test(value.trim()) ? false : fallback
+  return { pf: read(term.pfStatus), esic: read(term.esicStatus) }
 }
+
+/** Whether any staff quarters stay covers part of a month (the CTC month gets the room cost). */
+export const stayedInMonth = (stays: readonly { inDate: string; outDate: string | null }[], month: string) =>
+  stays.some((stay) => stay.inDate <= `${month}-31` && (!stay.outDate || stay.outDate >= `${month}-01`))
 
 /** Yearly CTC from one month's slip. Company PF/ESIC count only when switched on; leave encashment and the trip are for staff only. */
 export function annualCtc(
   slip: { userType: SalaryUserType; figures: Pick<SalaryFigures, "grossSalary" | "employerPf" | "employerEsic" | "workingDays" | "mealDeduction"> },
-  cover: CtcSwitches,
+  cover: CtcSwitches & { accommodation: boolean },
   rates: CtcRates,
 ) {
   const { figures } = slip
@@ -130,6 +131,7 @@ export function yearlyCtcs<T extends { month: string } & Parameters<typeof annua
   slips: readonly T[],
   cover: CtcSwitches,
   savedRates: Parameters<typeof ctcRatesForYear>[0],
+  quartersStays: Parameters<typeof stayedInMonth>[0],
 ) {
   const firstSlipByYear = new Map<string, T>()
   for (const slip of [...slips].sort((left, right) => left.month.localeCompare(right.month))) {
@@ -137,7 +139,9 @@ export function yearlyCtcs<T extends { month: string } & Parameters<typeof annua
     if (!firstSlipByYear.has(fromMonth)) firstSlipByYear.set(fromMonth, slip)
   }
   return [...firstSlipByYear.values()].reverse().map((slip) => ({
-    year: bonusYear(slip.month), slip, ctc: annualCtc(slip, cover, ctcRatesForYear(savedRates, yearStartOf(slip.month))),
+    year: bonusYear(slip.month), slip, ctc: annualCtc(
+      slip, { ...cover, accommodation: stayedInMonth(quartersStays, slip.month) }, ctcRatesForYear(savedRates, yearStartOf(slip.month)),
+    ),
   }))
 }
 

@@ -43,7 +43,7 @@ const nextConfig: NextConfig = {
   },
   outputFileTracingRoot: workspaceRoot,
   outputFileTracingIncludes: {
-    "/hr/**": ["./lib/hr/assets/**/*", "./lib/pricing/assets/Outfit-*.ttf"],
+    "/hr/**": ["./lib/hr/assets/**/*", "./lib/pricing/assets/Outfit-*.ttf", "./lib/branding/assets/Hind*-Regular.ttf"],
     "/account/salary/**": ["./lib/hr/assets/**/*", "./lib/pricing/assets/Outfit-*.ttf"],
     "/commercial/**": ["./lib/pricing/assets/**/*"],
     "/brand-kit/**": ["./lib/brand-kit/**/*"],

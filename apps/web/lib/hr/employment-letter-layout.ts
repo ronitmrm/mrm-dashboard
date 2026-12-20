@@ -9,7 +9,7 @@ export const LETTER_BODY_WIDTH = LETTER_WIDTH - LETTER_LEFT * 2
 export const LETTER_GREEN = "#006B4A"
 
 export async function createEmploymentLetterPdf(
-  type: "offer" | "appointment" | "relieving" | "increment" | "salary" | "ctc",
+  type: "offer" | "appointment" | "relieving" | "increment" | "salary" | "ctc" | "quarters-in" | "quarters-out",
   employeeName: string
 ) {
   // Title fonts are subsets from the supplied templates; newer letters use Outfit Medium.
@@ -25,6 +25,8 @@ export async function createEmploymentLetterPdf(
   ])
   const documentName = type === "salary" ? "Salary Slip"
     : type === "ctc" ? "CTC Letter"
+      : type === "quarters-in" ? "Staff Quarters In Slip"
+      : type === "quarters-out" ? "Staff Quarters Out Slip"
       : `${type[0]!.toUpperCase()}${type.slice(1)} Letter`
   const doc = new PDFDocument({
     autoFirstPage: false,

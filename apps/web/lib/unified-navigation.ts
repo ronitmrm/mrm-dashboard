@@ -1,5 +1,6 @@
 import {
   ArrowRightLeft,
+  BedDouble,
   Boxes,
   BriefcaseBusiness,
   Calculator,
@@ -828,11 +829,20 @@ export const hrNavigation = [
   {
     href: "/hr?panel=interviewWorkspacePanel",
     icon: ClipboardList,
+/** Staff quarters rooms and in/out register, for HR only. */
+export const hrQuartersNavigation = {
+  href: "/hr/quarters",
+  icon: BedDouble,
+  label: "Staff Quarters",
+  requiredCapability: "hr.quarters.manage",
+} as const
+
     label: "Interview Workspace",
     panelId: "interviewWorkspacePanel",
     requiredCapability: "hr.interview_workspace.read",
   },
 ] as const
+  hrQuartersNavigation,
 
 /** Salary has its own page and permission; it is not an /hr panel. */
 export const hrPayrollNavigation = {
