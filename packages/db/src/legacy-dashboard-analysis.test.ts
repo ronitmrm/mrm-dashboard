@@ -882,14 +882,20 @@ test("material waits release upstream machines while running downstream retains 
   expect(parallelRows.find(row => row.jcNo === 'WAIT-JC' && row.machine === 'WAIT-1B')).toMatchObject({ runningStatus: 'Running', rawActualQty: 1000 });
   expect(parallelRows.find(row => row.jcNo === 'WAIT-JC' && row.setupNo === '2')).toMatchObject({ physicalWipQty: 1000 });
   expect(parallelRows.find(row => row.jcNo === 'NEXT-JC' && row.setupNo === '1')).toMatchObject({ machine: 'WAIT-1', shopFloorTaskReady: true });
-  const interrupted = buildLegacyDashboardSnapshot({ ...parallel, planOverrides: [...parallel.planOverrides,
+  const movedOverrides = [...parallel.planOverrides,
     { target: 'WAIT-JC', setupNo: '1', fromMachine: 'WAIT-1', toMachine: 'WAIT-1B', assignmentMode: 'move', createdAt,
-      interruptedSetups: [{ jobCardNumber: 'WAIT-JC', setupNumber: 1, machineNumber: 'WAIT-1', finishedQuantity: 5000 }] }],
-  }, { calculationTime }).productionControl.machinePlanDetailRows;
+      interruptedSetups: [{ jobCardNumber: 'WAIT-JC', setupNumber: 1, machineNumber: 'WAIT-1', finishedQuantity: 5000 }] }];
+  const interrupted = buildLegacyDashboardSnapshot({ ...parallel, planOverrides: movedOverrides }, { calculationTime }).productionControl.machinePlanDetailRows;
   expect(interrupted.find(row => row.jcNo === 'WAIT-JC' && row.machine === 'WAIT-1B')).toMatchObject({ pendingGoodQty: 4000 });
   const parallelResumed = buildLegacyDashboardSnapshot({ ...parallel, dataEntries: parallel.dataEntries.map(row => row.entryType === 'work_order' && row.payload.jcNo === 'WAIT-JC'
     ? { ...row, payload: { ...row.payload, rmInwardKg: 50.22 } } : row) }, { calculationTime }).productionControl.machinePlanDetailRows;
   expect(parallelResumed.find(row => row.jcNo === 'WAIT-JC' && row.machine === 'WAIT-1')).toMatchObject({ shopFloorStage: 'planned', pendingGoodQty: 2000 });
+  // Once material is back, the machine the setup was moved off keeps none of the remaining qty.
+  const movedResumed = buildLegacyDashboardSnapshot({ ...parallel, planOverrides: movedOverrides,
+    dataEntries: parallel.dataEntries.map(row => row.entryType === 'work_order' && row.payload.jcNo === 'WAIT-JC'
+      ? { ...row, payload: { ...row.payload, rmInwardKg: 50.22 } } : row) }, { calculationTime }).productionControl.machinePlanDetailRows;
+  expect(movedResumed.find(row => row.jcNo === 'WAIT-JC' && row.setupNo === '1' && row.machine === 'WAIT-1B')).toMatchObject({ pendingGoodQty: 4000 });
+  expect(movedResumed.find(row => row.jcNo === 'WAIT-JC' && row.setupNo === '1' && row.machine === 'WAIT-1')?.pendingGoodQty ?? 0).toBe(0);
 });
 
 test("new work goes to an idle machine before one holding a running setup", () => {

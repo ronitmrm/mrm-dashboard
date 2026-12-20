@@ -3911,12 +3911,16 @@ function initializeMachinePlanDetails(
           ?? rawBySetup.get(productionSetupKey({ jcNo: rowText(row, "jcNo"), partCode, setupNo, machine }));
         if (actual?.rows) routeProductionActuals.push({ ...actual, machine });
       }
-      const resumedRemainingPerMachine = assignedMachineOrderPcs(setupRemainingQty, assignedMachines.length);
+      // A machine the setup was moved off keeps only its recorded output.
+      const resumeMachines = setupInterruption && assignedMachines.length > 1
+        ? assignedMachines.filter(machine => canonicalKey(machine) !== canonicalKey(setupInterruption.machine))
+        : assignedMachines;
+      const resumedRemainingPerMachine = assignedMachineOrderPcs(setupRemainingQty, resumeMachines.length);
       const releasedAssignments = releasedSetup ? [...new Set([...productionActualMachines, ...assignedMachines])]
         .filter(machine => !awaitingMaterialMachines.has(canonicalKey(machine))).map(machine => {
         const actual = rawBySetup.get(productionSetupKey({ jcNo: rowText(row, "jcNo"), partCode, setupNo: displaySetupNo, machine }))
           ?? rawBySetup.get(productionSetupKey({ jcNo: rowText(row, "jcNo"), partCode, setupNo, machine }));
-        const index = assignedMachines.indexOf(machine);
+        const index = resumeMachines.indexOf(machine);
         const remaining = index < 0 ? 0 : Math.min(resumedRemainingPerMachine, Math.max(setupRemainingQty - index * resumedRemainingPerMachine, 0));
         return { machine, role: "" as MachineUnavailableSplitRole | "",
           orderPcs: (actual?.actualQty ?? 0) + remaining };
