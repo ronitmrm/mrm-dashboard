@@ -35,6 +35,8 @@ export type CompanyCalendarDayInput = {
   day: string
   kind: CompanyCalendarKind
   name: string
+  /** Longer text anyone can open and read: celebration plan, holiday note, notice. */
+  details: string
   /** Part Day only: "HH:MM" India time when all work stops that day; every shift after it is off. */
   workStopsAt: string | null
 }
@@ -45,6 +47,8 @@ export type CompanyCalendarDay = CompanyCalendarDayInput & {
   changedAt: string | null
 }
 
+export const companyCalendarDetailsLimit = 4000
+
 const isoDate = /^\d{4}-\d{2}-\d{2}$/
 const clockTime = /^([01]\d|2[0-3]):[0-5]\d$/
 
@@ -54,7 +58,8 @@ function checkDay(day: string) {
 }
 
 /** Clears the stop time on other day types; a Part Day needs one. */
-export function normalizedCompanyCalendarDay(input: CompanyCalendarDayInput): CompanyCalendarDayInput {
+export function normalizedCompanyCalendarDay(day: CompanyCalendarDayInput): CompanyCalendarDayInput {
+  const input = { ...day, details: day.details.trim().slice(0, companyCalendarDetailsLimit) }
   if (input.kind !== "PART_DAY") return { ...input, workStopsAt: null }
   const workStopsAt = input.workStopsAt?.trim() || null
   if (!workStopsAt) throw new Error("For a Part Day, enter the time work stops.")
@@ -109,7 +114,7 @@ function plannerCalendarRows(year: number, days: CompanyCalendarDayInput[]) {
   return rows
 }
 
-const dayColumns = `to_char(entry.day, 'YYYY-MM-DD') AS day, entry.kind, entry.name,
+const dayColumns = `to_char(entry.day, 'YYYY-MM-DD') AS day, entry.kind, entry.name, entry.details,
   to_char(entry.work_stops_at, 'HH24:MI') AS "workStopsAt"`
 
 /**
@@ -192,9 +197,9 @@ export function createCompanyCalendarRepository(options: RepositoryPoolOptions) 
           [organization, input.year]
         )
         await client.query(
-          `INSERT INTO recruitment.company_calendar_days (organization_id, day, kind, name, work_stops_at, updated_by)
-           SELECT $1, entry.day, entry.kind, entry.name, entry."workStopsAt", $3
-           FROM jsonb_to_recordset($2::jsonb) AS entry(day date, kind text, name text, "workStopsAt" time)`,
+          `INSERT INTO recruitment.company_calendar_days (organization_id, day, kind, name, details, work_stops_at, updated_by)
+           SELECT $1, entry.day, entry.kind, entry.name, entry.details, entry."workStopsAt", $3
+           FROM jsonb_to_recordset($2::jsonb) AS entry(day date, kind text, name text, details text, "workStopsAt" time)`,
           [organization, JSON.stringify(days), input.actorUserId]
         )
         await syncPlanningCalendar(client, organization, input.year, input.actorUserId)
@@ -211,12 +216,13 @@ export function createCompanyCalendarRepository(options: RepositoryPoolOptions) 
         if (entry) {
           await client.query(
             `INSERT INTO recruitment.company_calendar_days
-               (organization_id, day, kind, name, work_stops_at, updated_by, changed_at)
-             VALUES ($1, $2, $3, $4, $5, $6, now())
+               (organization_id, day, kind, name, details, work_stops_at, updated_by, changed_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, now())
              ON CONFLICT (organization_id, day) DO UPDATE SET kind = EXCLUDED.kind, name = EXCLUDED.name,
+               details = EXCLUDED.details,
                work_stops_at = EXCLUDED.work_stops_at,
                updated_by = EXCLUDED.updated_by, updated_at = now(), changed_at = now()`,
-            [organization, day, entry.kind, entry.name, entry.workStopsAt, input.actorUserId]
+            [organization, day, entry.kind, entry.name, entry.details, entry.workStopsAt, input.actorUserId]
           )
         } else {
           const removed = await client.query(

@@ -36,12 +36,13 @@ export async function changeCompanyCalendarDayAction(formData: FormData) {
   const kindValue = formData.get("kind")?.toString() ?? ""
   const kind = kindValue in companyCalendarKinds ? (kindValue as CompanyCalendarKind) : null
   const name = (formData.get("name")?.toString() ?? "").trim().slice(0, 200)
+  const details = formData.get("details")?.toString() ?? ""
   const workStopsAt = formData.get("work_stops_at")?.toString() || null
   let outcome: { error?: string; success?: string }
   const calendar = createCompanyCalendarRepository({ connectionString: readAuthEnvironment().connectionString })
   try {
     if (!kind && kindValue !== "REMOVE") throw new Error("Choose what the day is.")
-    await calendar.changeDay({ day, entry: kind && { kind, name, workStopsAt }, actorUserId: session.user.id })
+    await calendar.changeDay({ day, entry: kind && { kind, name, details, workStopsAt }, actorUserId: session.user.id })
     const shown = day.split("-").reverse().join("-")
     outcome = { success: kind ? `${shown} is now ${companyCalendarKinds[kind]}.` : `${shown} is now a normal working day.` }
   } catch (error) {

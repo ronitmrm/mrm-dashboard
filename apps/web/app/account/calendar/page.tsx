@@ -1,4 +1,4 @@
-import { companyCalendarKinds, companyCalendarPartDaySummary, createCompanyCalendarRepository, type CompanyCalendarDay, type CompanyCalendarKind } from "@workspace/db"
+import { companyCalendarDetailsLimit, companyCalendarKinds, companyCalendarPartDaySummary, createCompanyCalendarRepository, type CompanyCalendarDay, type CompanyCalendarKind } from "@workspace/db"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { StatusBadge, statusToneClassNames } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -6,13 +6,15 @@ import { Dialog, DialogTrigger } from "@workspace/ui/components/dialog"
 import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
+import { Textarea } from "@workspace/ui/components/textarea"
 import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@workspace/ui/components/tooltip"
 import type { SemanticTone } from "@workspace/ui/lib/semantic-tone"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { CalendarCog } from "lucide-react"
+import { CalendarCog, FileText, Pencil } from "lucide-react"
+import type { ReactNode } from "react"
 
 import { DataDownloadButton } from "@/components/data-download-button"
 import { MasterDataCsvImportButton } from "@/components/master-data-csv-import-button"
@@ -79,11 +81,12 @@ export default async function CompanyCalendarPage({ searchParams }: {
   return <main className="grid min-w-0 gap-6">
     <PageHeader
       title="Company Calendar"
-      description="Weekly offs, holidays, vacation, shifted weekly offs, part days (work stops early) and celebrations for the whole company. Days not shown are normal working days. Production planning and delivery dates follow this calendar. Point at a day to see why."
+      description="Weekly offs, holidays, vacation, shifted weekly offs, part days (work stops early) and celebrations for the whole company. Days not shown are normal working days. Production planning and delivery dates follow this calendar. Click a coloured day to read about it; a dot means it has details or a notice."
       actions={canManage ? <>
         <DataDownloadButton href="/account/calendar/template" label="Download Template" />
         <MasterDataCsvImportButton accept=".xlsx,.xls" action={uploadCompanyCalendarAction} fileField="calendar_file" label="Upload Year Excel" />
-        <ChangeDayDialog key={params.success ?? params.error ?? "closed"} />
+        <ChangeDayDialog key={params.success ?? params.error ?? "closed"}
+          trigger={<Button><CalendarCog aria-hidden="true" />Change a Day</Button>} />
       </> : undefined}
     />
     {params.error ? <Alert variant="destructive"><AlertDescription>{params.error}</AlertDescription></Alert> : null}
@@ -123,7 +126,7 @@ export default async function CompanyCalendarPage({ searchParams }: {
           <CardContent className="min-w-0">
             <OperationalTable containerClassName="rounded-md border" filterStorageKey="company-calendar-days">
               <TableHeader><TableRow>
-                <TableHead>Date</TableHead><TableHead>Day</TableHead><TableHead>Type</TableHead><TableHead>Name</TableHead><TableHead>Work Stops</TableHead><TableHead>Changed</TableHead>
+                <TableHead>Date</TableHead><TableHead>Day</TableHead><TableHead>Type</TableHead><TableHead>Name</TableHead><TableHead>Work Stops</TableHead><TableHead>Details</TableHead><TableHead>Changed</TableHead>{canManage ? <TableHead>Action</TableHead> : null}
               </TableRow></TableHeader>
               <TableBody>{days.map((entry) => <TableRow data-state={entry.day === today ? "selected" : undefined} key={entry.day}>
                 <TableCell className="font-medium">{formatIstDate(entry.day)}</TableCell>
@@ -131,7 +134,13 @@ export default async function CompanyCalendarPage({ searchParams }: {
                 <TableCell><StatusBadge tone={kindTones[entry.kind]}>{companyCalendarKinds[entry.kind]}</StatusBadge></TableCell>
                 <TableCell>{entry.name}</TableCell>
                 <TableCell>{entry.kind === "PART_DAY" ? companyCalendarPartDaySummary(entry) : ""}</TableCell>
+                <TableCell>{entry.details ? <DayDetailsDialog entry={entry}
+                  trigger={<Button size="sm" variant="outline"><FileText aria-hidden="true" />Read</Button>} /> : ""}</TableCell>
                 <TableCell>{entry.changedAt ? <StatusBadge tone="warning">Changed {formatIstDate(entry.changedAt)}</StatusBadge> : ""}</TableCell>
+                {canManage ? <TableCell>
+                  <ChangeDayDialog entry={entry} key={`${entry.updatedAt}-${params.success ?? params.error ?? ""}`}
+                    trigger={<Button size="sm" variant="outline"><Pencil aria-hidden="true" />Change</Button>} />
+                </TableCell> : null}
               </TableRow>)}</TableBody>
             </OperationalTable>
           </CardContent>
@@ -140,19 +149,43 @@ export default async function CompanyCalendarPage({ searchParams }: {
   </main>
 }
 
-/** Opens from the page header; remounted after each save so it closes. */
-function ChangeDayDialog() {
+/** Everything about one day, with its details or notice in full. */
+function DayDetailsDialog({ entry, trigger }: { entry: CompanyCalendarDay; trigger: ReactNode }) {
   return <Dialog>
-    <DialogTrigger asChild><Button><CalendarCog aria-hidden="true" />Change a Day</Button></DialogTrigger>
+    <DialogTrigger asChild>{trigger}</DialogTrigger>
+    <StandardDialogContent className="sm:max-w-lg" description={entry.name || undefined}
+      title={`${weekdays[weekdayOf(entry.day)]} ${formatIstDate(entry.day)}`}>
+      <div className="grid gap-3 text-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge tone={kindTones[entry.kind]}>{companyCalendarKinds[entry.kind]}</StatusBadge>
+          {entry.kind === "PART_DAY" ? <span>{companyCalendarPartDaySummary(entry)}</span> : null}
+          {entry.changedAt ? <StatusBadge tone="warning">Changed {formatIstDate(entry.changedAt)}</StatusBadge> : null}
+        </div>
+        {entry.details
+          ? <p className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap break-words">{entry.details}</p>
+          : <p className="text-muted-foreground">No details for this day.</p>}
+      </div>
+    </StandardDialogContent>
+  </Dialog>
+}
+
+/**
+ * From the page header (blank) or a row of All Days (filled in with that day).
+ * Remounted after each save so it closes.
+ */
+function ChangeDayDialog({ entry, trigger }: { entry?: CompanyCalendarDay; trigger: ReactNode }) {
+  const id = (field: string) => `calendar-${field}${entry ? `-${entry.day}` : ""}`
+  return <Dialog>
+    <DialogTrigger asChild>{trigger}</DialogTrigger>
     <StandardDialogContent className="sm:max-w-2xl"
       description="For changes after the yearly upload. Everyone sees the day marked Changed."
-      title="Change a Day">
+      title={entry ? `Change ${formatIstDate(entry.day)}` : "Change a Day"}>
       <form action={changeCompanyCalendarDayAction} className="group/day grid gap-4">
         <FormGrid className="sm:grid-cols-2 xl:grid-cols-2">
-          <Field><FieldLabel htmlFor="calendar-day">Date</FieldLabel><Input id="calendar-day" name="day" required type="date" /></Field>
+          <Field><FieldLabel htmlFor={id("day")}>Date</FieldLabel><Input defaultValue={entry?.day} id={id("day")} name="day" required type="date" /></Field>
           <Field>
-            <FieldLabel htmlFor="calendar-kind">Type</FieldLabel>
-            <NativeSelect id="calendar-kind" name="kind" required defaultValue="">
+            <FieldLabel htmlFor={id("kind")}>Type</FieldLabel>
+            <NativeSelect defaultValue={entry?.kind ?? ""} id={id("kind")} name="kind" required>
               <NativeSelectOption disabled value="">Choose</NativeSelectOption>
               {kinds.map((kind) => <NativeSelectOption data-part-day={kind === "PART_DAY" || undefined} key={kind} value={kind}>{companyCalendarKinds[kind]}</NativeSelectOption>)}
               <NativeSelectOption value="REMOVE">Normal working day (remove from calendar)</NativeSelectOption>
@@ -160,11 +193,17 @@ function ChangeDayDialog() {
           </Field>
           {/* Shown only while Type is Part Day. */}
           <Field className="hidden group-has-[option[data-part-day]:checked]/day:flex">
-            <FieldLabel htmlFor="calendar-stops">Work stops at</FieldLabel>
-            <Input id="calendar-stops" name="work_stops_at" type="time" />
+            <FieldLabel htmlFor={id("stops")}>Work stops at</FieldLabel>
+            <Input defaultValue={entry?.workStopsAt ?? undefined} id={id("stops")} name="work_stops_at" type="time" />
             <FieldDescription>Example: 9:00 PM ends Shift B at 9 PM and turns Shift C off.</FieldDescription>
           </Field>
-          <Field><FieldLabel htmlFor="calendar-name">Name</FieldLabel><Input id="calendar-name" maxLength={200} name="name" placeholder="e.g. Weekly Off shifted to 14-01-2027" /></Field>
+          <Field><FieldLabel htmlFor={id("name")}>Name</FieldLabel><Input defaultValue={entry?.name} id={id("name")} maxLength={200} name="name" placeholder="e.g. Weekly Off shifted to 14-01-2027" /></Field>
+          <Field className="sm:col-span-2">
+            <FieldLabel htmlFor={id("details")}>Details or Notice</FieldLabel>
+            <Textarea className="max-h-72" defaultValue={entry?.details} id={id("details")} maxLength={companyCalendarDetailsLimit} name="details"
+              placeholder="e.g. Matches start at 5 PM at the company ground. Give your name to HR by Monday." rows={4} />
+            <FieldDescription>Optional. Everyone can click the day on the calendar to read this.</FieldDescription>
+          </Field>
         </FormGrid>
         <details className="rounded-md border p-3 text-sm">
           <summary className="cursor-pointer font-medium">Which type should I choose?</summary>
@@ -207,15 +246,19 @@ function MonthGrid({ byDay, month, monthName, today, year }: {
           day === today && "ring-2 ring-primary")
         if (!entry) return <span className={className} key={day}>{index + 1}</span>
         return <Tooltip key={day}>
-          <TooltipTrigger asChild>
-            <span aria-label={`${formatIstDate(day)}: ${companyCalendarKinds[entry.kind]}${entry.name ? `, ${entry.name}` : ""}`}
-              className={cn(className, "cursor-help")} tabIndex={0}>{index + 1}</span>
-          </TooltipTrigger>
+          <DayDetailsDialog entry={entry} trigger={<TooltipTrigger asChild>
+            <button aria-label={`${formatIstDate(day)}: ${companyCalendarKinds[entry.kind]}${entry.name ? `, ${entry.name}` : ""}${entry.details ? ", has details" : ""}`}
+              className={cn(className, "relative cursor-pointer")} type="button">
+              {index + 1}
+              {entry.details ? <span aria-hidden="true" className="absolute bottom-0.5 left-1/2 size-1 -translate-x-1/2 rounded-full bg-current" /> : null}
+            </button>
+          </TooltipTrigger>} />
           <TooltipContent className="grid max-w-64 gap-0.5 text-left">
             <span className="font-semibold">{weekdays[weekdayOf(day)]} {formatIstDate(day)} · {companyCalendarKinds[entry.kind]}</span>
             {entry.name ? <span>{entry.name}</span> : null}
             {entry.kind === "PART_DAY" ? <span>{companyCalendarPartDaySummary(entry)}</span> : null}
             {entry.changedAt ? <span>Changed {formatIstDate(entry.changedAt)}</span> : null}
+            <span className="opacity-80">{entry.details ? "Click to read the details." : "Click to open."}</span>
           </TooltipContent>
         </Tooltip>
       })}
