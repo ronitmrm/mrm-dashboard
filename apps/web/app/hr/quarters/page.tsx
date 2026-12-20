@@ -37,7 +37,7 @@ const leavingReasons = ["Native Place", "Went Out for Vacation", "Did Not Want T
 type Directory = ReturnType<typeof employeeDirectory>
 
 export default async function StaffQuartersPage({ searchParams }: {
-  searchParams: Promise<{ view?: string; room?: string; edit?: string; date?: string; success?: string; error?: string }>
+  searchParams: Promise<{ view?: string; room?: string; tab?: string; edit?: string; date?: string; success?: string; error?: string }>
 }) {
   const params = await searchParams
   await requireCapability("hr.quarters.manage", "/hr/quarters")
@@ -80,7 +80,7 @@ export default async function StaffQuartersPage({ searchParams }: {
           { label: "Rooms with Space", value: occupancy.filter((entry) => entry.status === "Space" || entry.status === "Empty").length, tone: "positive" },
           { label: "Rooms Over Capacity", value: occupancy.filter((entry) => entry.status === "Over").length, tone: "warning" },
         ]} />
-        {room ? <RoomView date={params.date} directory={directory} edit={params.edit} entry={room} occupancy={occupancy} stays={stays} />
+        {room ? <RoomView date={params.date} directory={directory} edit={params.edit} entry={room} occupancy={occupancy} stays={stays} tab={params.tab} />
           : <>
             <ViewTabs active={view} label="Staff Quarters view" views={[
               { key: "rooms", label: "Rooms", href: "/hr/quarters", count: rooms.length },
@@ -213,30 +213,38 @@ function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<Quar
   </FormGrid>
 }
 
-function RoomView({ entry, occupancy, stays, directory, edit, date }: {
+function RoomView({ entry, occupancy, stays, directory, edit, date, tab }: {
   entry: ReturnType<typeof roomOccupancy>[number]
   occupancy: ReturnType<typeof roomOccupancy>
   stays: QuartersStay[]
   directory: Directory
   edit: string | undefined
   date: string | undefined
+  tab: string | undefined
 }) {
   const { room, people, space, status } = entry
   const roomStays = stays.filter((stay) => stay.roomNo === room.roomNo)
   const editing = roomStays.find((stay) => stay.id === edit)
-  const slips = [
-    ...new Set(roomStays.map((stay) => `in|${stay.inDate}`)),
-    ...new Set(roomStays.flatMap((stay) => stay.outDate ? [`out|${stay.outDate}`] : [])),
-  ].map((key) => {
-    const [direction, slipDate] = key.split("|") as ["in" | "out", string]
-    const count = roomStays.filter((stay) => (direction === "in" ? stay.inDate : stay.outDate) === slipDate).length
-    return { direction, slipDate, count }
-  }).sort((left, right) => right.slipDate.localeCompare(left.slipDate) || left.direction.localeCompare(right.direction)).slice(0, 12)
-
+  const roomHref = `/hr/quarters?room=${encodeURIComponent(room.roomNo)}`
+  const showHistory = tab === "history"
   return <>
     <Button asChild className="w-fit" variant="ghost">
       <Link href="/hr/quarters"><ArrowLeft data-icon="inline-start" /> All Rooms</Link>
     </Button>
+    <ViewTabs active={showHistory ? "history" : "room"} label={`Room ${room.roomNo} view`} views={[
+      { key: "room", label: `Room ${room.roomNo}`, href: roomHref, count: people.length },
+      { key: "history", label: "History", href: `${roomHref}&tab=history`, count: roomStays.length },
+    ]} />
+    {showHistory ? <SectionCard>
+      <CardHeader>
+        <CardTitle>Room {room.roomNo} History</CardTitle>
+        <CardDescription>
+          Every in and out for this room, latest first. Each line has its In Slip and Out Slip; a slip lists everyone from this room
+          who came in or went out on the same day. Print it and give it to the guard.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="min-w-0"><StaysTable directory={directory} history roomLinks={false} stays={roomStays} /></CardContent>
+    </SectionCard> : <>
     <SectionCard>
       <CardHeader>
         <div className="flex flex-wrap items-center gap-2">
@@ -301,27 +309,6 @@ function RoomView({ entry, occupancy, stays, directory, edit, date }: {
         <Button className="w-fit" type="submit"><UserPlus data-icon="inline-start" /> Add In</Button>
       </form>
     </FormSection>
-    <SectionCard>
-      <CardHeader>
-        <CardTitle>Slips</CardTitle>
-        <CardDescription>One slip per day for everyone who came in or went out together. Print it and give it to the guard.</CardDescription>
-      </CardHeader>
-      <CardContent className="min-w-0">
-        <OperationalTable containerClassName="rounded-md border" filterStorageKey="hr-quarters-room-slips"
-          key={slips.map(({ direction, slipDate, count }) => `${direction}${slipDate}${count}`).join()}>
-          <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Type</TableHead><TableHead className="text-right">People</TableHead><TableHead>Slip</TableHead></TableRow></TableHeader>
-          <TableBody>{slips.map(({ direction, slipDate, count }) => <TableRow key={`${direction}-${slipDate}`}>
-            <TableCell>{formatCalendarDate(slipDate)}</TableCell>
-            <TableCell><StatusBadge tone={direction === "in" ? "positive" : "warning"}>{direction === "in" ? "In" : "Out"}</StatusBadge></TableCell>
-            <TableCell className="text-right">{count}</TableCell>
-            <TableCell>{slipLink(direction, room.roomNo, slipDate)}</TableCell>
-          </TableRow>)}</TableBody>
-        </OperationalTable>
-      </CardContent>
-    </SectionCard>
-    <SectionCard>
-      <CardHeader><CardTitle>Room {room.roomNo} History</CardTitle></CardHeader>
-      <CardContent className="min-w-0"><StaysTable directory={directory} history roomLinks={false} stays={roomStays} /></CardContent>
-    </SectionCard>
+    </>}
   </>
 }
