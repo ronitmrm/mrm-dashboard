@@ -138,10 +138,26 @@ export function isWorkingFriday(row: Record<string, unknown>) {
   return text(row.dayType).toLowerCase() === "working friday";
 }
 
+export function isShortShift(row: Record<string, unknown>) {
+  return text(row.dayType).toLowerCase() === "short shift";
+}
+
+/** A factory-wide (all shifts) closure, as opposed to one shift off or shortened. */
+export function isWholeDayClosure(row: Record<string, unknown>) {
+  return !isWorkingFriday(row) && !isShortShift(row) && (text(row.shift) || "All") === "All";
+}
+
+// Share of a shift still open: 0 when it is off, the worked share when it stops early.
+function openShare(row: Record<string, unknown>) {
+  if (!isShortShift(row)) return 0;
+  const share = Number(row.openFraction);
+  return Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 1;
+}
+
 // Dates supplied here are ISO Production Dates, including overnight CNC Shift C.
 export function planningCalendarExceptions(rows: Record<string, unknown>[], floor: string) {
   const shifts = floor === "cnc" ? ["A", "B", "C"] : ["General"];
-  const closed = new Map<string, Set<string>>();
+  const open = new Map<string, Map<string, number>>();
   const workingDates = new Set<string>();
   for (const row of rows) {
     const scope = text(row.calendarScope) || "factory";
@@ -153,29 +169,41 @@ export function planningCalendarExceptions(rows: Record<string, unknown>[], floo
       continue;
     }
     const shift = text(row.shift) || "All";
-    const stopped = closed.get(date) ?? new Set<string>();
+    const shares = open.get(date) ?? new Map<string, number>();
     for (const selected of shifts) {
-      if (shift === "All" || shift === selected) stopped.add(selected);
+      if (shift === "All" || shift === selected)
+        shares.set(selected, Math.min(shares.get(selected) ?? 1, openShare(row)));
     }
-    if (stopped.size) closed.set(date, stopped);
+    if (shares.size) open.set(date, shares);
   }
   const holidayDates = new Set<string>();
   const capacityFractions: Record<string, number> = {};
-  for (const [date, stopped] of closed) {
-    const fraction = (shifts.length - stopped.size) / shifts.length;
+  for (const [date, shares] of open) {
+    const fraction = shifts.reduce((sum, shift) => sum + (shares.get(shift) ?? 1), 0) / shifts.length;
     capacityFractions[date] = fraction;
     if (!fraction) holidayDates.add(date);
   }
   return { holidayDates, workingDates, capacityFractions };
 }
 
+function ownCalendarRows(rows: Record<string, unknown>[], floor: string, date: string) {
+  return rows.filter((row) =>
+    text(row.date) === date && ["factory", floor].includes(text(row.calendarScope) || "factory"));
+}
+
 // Whether the Planning Calendar stops a unit's shift on a production date:
 // a holiday for the factory or unit, or a Friday not marked Working Friday.
+// A shift that only stops early is still open (see planningShiftStopsAt).
 export function isPlanningShiftClosed(rows: Record<string, unknown>[], floor: string, date: string, shift: string) {
-  const own = rows.filter((row) =>
-    text(row.date) === date && ["factory", floor].includes(text(row.calendarScope) || "factory"));
-  if (own.some((row) => !isWorkingFriday(row) && ["All", shift].includes(text(row.shift) || "All"))) return true;
+  const own = ownCalendarRows(rows, floor, date);
+  if (own.some((row) => !isWorkingFriday(row) && !isShortShift(row) && ["All", shift].includes(text(row.shift) || "All"))) return true;
   return new Date(`${date}T12:00:00Z`).getUTCDay() === 5 && !own.some(isWorkingFriday);
+}
+
+/** "HH:MM" (India time, on the production date) when the calendar stops this shift early. */
+export function planningShiftStopsAt(rows: Record<string, unknown>[], floor: string, date: string, shift: string) {
+  const row = ownCalendarRows(rows, floor, date).find((entry) => isShortShift(entry) && text(entry.shift) === shift);
+  return row ? text(row.endsAt) || null : null;
 }
 
 export function isPlanningWorkday(value: Date, workingFriday = false) {

@@ -1,5 +1,5 @@
 import { dateSortValue } from "./dashboard-view-model";
-import { isWorkingFriday } from "@workspace/db/planning-rules";
+import { isWholeDayClosure, isWorkingFriday } from "@workspace/db/planning-rules";
 import { shopFloorRowIsProductionCurrent } from "./shop-floor-workflow";
 import { nextCalendarDateLabel, priorityPlanWindow, type PriorityPlanWindow, type PriorityPlanWindowBlocker, type PriorityToolingReservation } from "./priority-plan-scenarios";
 
@@ -72,7 +72,7 @@ export function priorityChangePlan(productionControl: DashboardPayload, partCode
         startDate: displayValue(isRunning ? targetRow.actualProductionStartDate || targetRow.actualStartDate || plannedSetupDate(targetRow) : plannedSetupDate(targetRow)),
         endDate: displayValue(targetRow.plannedProductionEndDate || targetRow.endDate),
         blockers,
-        holidays: asArray(productionControl.planningHolidayRows).filter((row) => !isWorkingFriday(row)).map((row) => row.date ?? row.holidayDate),
+        holidays: asArray(productionControl.planningHolidayRows).filter(isWholeDayClosure).map((row) => row.date ?? row.holidayDate),
         workingDates: asArray(productionControl.planningHolidayRows).filter(isWorkingFriday).map((row) => row.date ?? row.holidayDate),
         toolingCapacity: Object.fromEntries(toolingCodes(targetRow).map((code) => [code,
           Number(asRecord(targetRow.toolingAllocatedQuantities)[code] ?? 0) - Math.max(0,

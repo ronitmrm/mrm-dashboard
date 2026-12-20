@@ -437,8 +437,10 @@ export function UnifiedSidebarNavigation({
   )
   const dashboardMatchesSearch =
     !normalizedMenuSearch ||
-    "dashboard home my dashboard company calendar holiday weekly off".includes(normalizedMenuSearch) ||
+    "dashboard home my dashboard".includes(normalizedMenuSearch) ||
     departmentDashboards.length > 0
+  const calendarMatchesSearch =
+    !normalizedMenuSearch || "company calendar holiday weekly off vacation shift".includes(normalizedMenuSearch)
   const salaryRecordMatchesSearch =
     !normalizedMenuSearch || "salary record slips ctc pay".includes(normalizedMenuSearch)
   const dashboardFilters = new URLSearchParams()
@@ -507,7 +509,7 @@ export function UnifiedSidebarNavigation({
       {dashboardMatchesSearch ? (
         <NavigationSection
           icon={LayoutDashboard}
-          isActive={pathname.startsWith("/home") || pathname === "/account/calendar"}
+          isActive={pathname.startsWith("/home")}
           label="Dashboard"
           open={normalizedMenuSearch ? true : expandedSections.dashboard}
           onOpenChange={(open) => {
@@ -534,22 +536,6 @@ export function UnifiedSidebarNavigation({
               </Link>
             </SidebarMenuSubButton>
           </SidebarMenuSubItem>
-          <SidebarMenuSubItem>
-            <SidebarMenuSubButton
-              asChild
-              className={submoduleButtonClassName}
-              isActive={pathname === "/account/calendar"}
-            >
-              <Link
-                aria-current={pathname === "/account/calendar" ? "page" : undefined}
-                href="/account/calendar"
-                onNavigate={() => setOpenMobile(false)}
-              >
-                <CalendarDays aria-hidden="true" />
-                <span>Company Calendar</span>
-              </Link>
-            </SidebarMenuSubButton>
-          </SidebarMenuSubItem>
           {departmentDashboards.map(({ id, label, href }) => {
             const Icon = cncDepartmentIcons[id] ?? LayoutDashboard
             return (
@@ -572,6 +558,31 @@ export function UnifiedSidebarNavigation({
             )
           })}
         </NavigationSection>
+      ) : null}
+
+      {calendarMatchesSearch ? (
+        <SidebarGroup className="px-3 py-0.5">
+          <SidebarGroupContent>
+            <SidebarMenu className="gap-3">
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  className={topLevelButtonClassName}
+                  isActive={pathname.startsWith("/account/calendar")}
+                >
+                  <Link
+                    aria-current={pathname === "/account/calendar" ? "page" : undefined}
+                    href="/account/calendar"
+                    onNavigate={() => setOpenMobile(false)}
+                  >
+                    <CalendarDays aria-hidden="true" />
+                    <span>Company Calendar</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
       ) : null}
 
       {salaryRecordMatchesSearch ? (
@@ -1067,6 +1078,7 @@ export function UnifiedSidebarNavigation({
       !filteredUniversalProductionNavigation.length &&
       !filteredProductionNavigation.length &&
       !dashboardMatchesSearch &&
+      !calendarMatchesSearch &&
       !salaryRecordMatchesSearch &&
       !filteredAdministrationNavigation.length ? (
         <p className="px-6 py-8 text-center text-sm text-muted-foreground">

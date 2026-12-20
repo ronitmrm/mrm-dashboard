@@ -363,8 +363,11 @@ export {
 } from "./payroll"
 export {
   companyCalendarKinds,
+  companyCalendarPartDaySummary,
+  companyCalendarShifts,
   createCompanyCalendarRepository,
   type CompanyCalendarDay,
   type CompanyCalendarDayInput,
   type CompanyCalendarKind,
+  type CompanyCalendarShift,
 } from "./company-calendar"

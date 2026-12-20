@@ -1,4 +1,4 @@
-import { isPlanningShiftClosed } from "@workspace/db/planning-rules"
+import { isPlanningShiftClosed, planningShiftStopsAt } from "@workspace/db/planning-rules"
 import {
   productionFloors,
   type ProductionFloorCode,
@@ -94,8 +94,13 @@ export function calendarShiftWindows(
   filters: ShiftFilters,
   calendar: Record<string, unknown>[]
 ) {
-  return selectedShifts(floor, filters).map(({ date, shift }) => ({
-    window: shiftWindow(floor, date, shift),
-    closed: isPlanningShiftClosed(calendar, floor, date, shift),
-  }))
+  return selectedShifts(floor, filters).map(({ date, shift }) => {
+    const [start, end] = shiftWindow(floor, date, shift)
+    const stopsAt = planningShiftStopsAt(calendar, floor, date, shift)
+    const stop = stopsAt ? Date.parse(`${date}T${stopsAt}:00.000+05:30`) : end
+    return {
+      window: [start, Math.max(start, Math.min(end, stop))] as [number, number],
+      closed: isPlanningShiftClosed(calendar, floor, date, shift),
+    }
+  })
 }

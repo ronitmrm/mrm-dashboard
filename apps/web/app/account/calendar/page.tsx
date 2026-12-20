@@ -1,12 +1,13 @@
-import { companyCalendarKinds, createCompanyCalendarRepository, type CompanyCalendarDay, type CompanyCalendarKind } from "@workspace/db"
+import { companyCalendarKinds, companyCalendarPartDaySummary, companyCalendarShifts, createCompanyCalendarRepository, type CompanyCalendarDay, type CompanyCalendarKind, type CompanyCalendarShift } from "@workspace/db"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { StatusBadge, statusToneClassNames } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
-import { Field, FieldLabel } from "@workspace/ui/components/field"
+import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@workspace/ui/components/tooltip"
 import type { SemanticTone } from "@workspace/ui/lib/semantic-tone"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -26,9 +27,11 @@ const kindTones = {
   HOLIDAY: "danger",
   VACATION: "brand",
   WORKING_DAY: "warning",
+  PART_DAY: "accent",
 } as const satisfies Record<CompanyCalendarKind, SemanticTone>
 
 const kinds = Object.keys(companyCalendarKinds) as CompanyCalendarKind[]
+const shifts = Object.keys(companyCalendarShifts) as CompanyCalendarShift[]
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay()
@@ -58,13 +61,13 @@ export default async function CompanyCalendarPage({ searchParams }: {
   }
   const byDay = new Map(days.map((entry) => [entry.day, entry]))
   const count = (kind: CompanyCalendarKind) => days.filter((entry) => entry.kind === kind).length
-  const nextOff = days.find((entry) => entry.day >= today && entry.kind !== "WORKING_DAY")
+  const nextOff = days.find((entry) => entry.day >= today && !["WORKING_DAY", "PART_DAY"].includes(entry.kind))
   const tabYears = [...new Set([...years, currentYear, year])].sort()
 
   return <main className="grid min-w-0 gap-6">
     <PageHeader
       title="Company Calendar"
-      description="Weekly offs, holidays, vacation and shifted weekly offs for the whole company. Days not shown are normal working days. Production planning and delivery dates follow this calendar."
+      description="Weekly offs, holidays, vacation, shifted weekly offs and part days (shifts off or early finish) for the whole company. Days not shown are normal working days. Production planning and delivery dates follow this calendar. Point at a day to see why."
       actions={canManage ? <>
         <DataDownloadButton href="/account/calendar/template" label="Download Template" />
         <MasterDataCsvImportButton accept=".xlsx,.xls" action={uploadCompanyCalendarAction} fileField="calendar_file" label="Upload Year Excel" />
@@ -83,6 +86,7 @@ export default async function CompanyCalendarPage({ searchParams }: {
           { label: "Holidays", value: count("HOLIDAY"), tone: "danger" },
           { label: "Vacation Days", value: count("VACATION"), tone: "brand" },
           { label: "Working Days (Off Shifted)", value: count("WORKING_DAY"), tone: "warning" },
+          { label: "Part Days", value: count("PART_DAY"), tone: "accent" },
         ]} />
         <SectionCard>
           <CardHeader>
@@ -91,9 +95,11 @@ export default async function CompanyCalendarPage({ searchParams }: {
               {kinds.map((kind) => <StatusBadge key={kind} tone={kindTones[kind]}>{companyCalendarKinds[kind]}</StatusBadge>)}
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid min-w-0 gap-6 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-            {monthNames.map((monthName, month) => <MonthGrid byDay={byDay} key={monthName} month={month} monthName={monthName} today={today} year={year} />)}
-          </CardContent>
+          <TooltipProvider delayDuration={100}>
+            <CardContent className="grid min-w-0 gap-6 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+              {monthNames.map((monthName, month) => <MonthGrid byDay={byDay} key={monthName} month={month} monthName={monthName} today={today} year={year} />)}
+            </CardContent>
+          </TooltipProvider>
         </SectionCard>
         <SectionCard>
           <CardHeader>
@@ -103,13 +109,14 @@ export default async function CompanyCalendarPage({ searchParams }: {
           <CardContent className="min-w-0">
             <OperationalTable containerClassName="rounded-md border" filterStorageKey="company-calendar-days">
               <TableHeader><TableRow>
-                <TableHead>Date</TableHead><TableHead>Day</TableHead><TableHead>Type</TableHead><TableHead>Name</TableHead><TableHead>Changed</TableHead>
+                <TableHead>Date</TableHead><TableHead>Day</TableHead><TableHead>Type</TableHead><TableHead>Name</TableHead><TableHead>Shifts</TableHead><TableHead>Changed</TableHead>
               </TableRow></TableHeader>
               <TableBody>{days.map((entry) => <TableRow data-state={entry.day === today ? "selected" : undefined} key={entry.day}>
                 <TableCell className="font-medium">{formatIstDate(entry.day)}</TableCell>
                 <TableCell>{weekdays[weekdayOf(entry.day)]}</TableCell>
                 <TableCell><StatusBadge tone={kindTones[entry.kind]}>{companyCalendarKinds[entry.kind]}</StatusBadge></TableCell>
                 <TableCell>{entry.name}</TableCell>
+                <TableCell>{entry.kind === "PART_DAY" ? companyCalendarPartDaySummary(entry) : ""}</TableCell>
                 <TableCell>{entry.changedAt ? <StatusBadge tone="warning">Changed {formatIstDate(entry.changedAt)}</StatusBadge> : ""}</TableCell>
               </TableRow>)}</TableBody>
             </OperationalTable>
@@ -121,6 +128,7 @@ export default async function CompanyCalendarPage({ searchParams }: {
         <CardTitle>Change a Day</CardTitle>
         <CardDescription>
           For changes after the yearly upload. Everyone sees the day marked Changed. To cancel a holiday, set it to Working Day so people notice.
+          For a working day with a shift off or an early finish, choose Part Day.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -137,6 +145,25 @@ export default async function CompanyCalendarPage({ searchParams }: {
             </Field>
             <Field><FieldLabel htmlFor="calendar-name">Name</FieldLabel><Input id="calendar-name" maxLength={200} name="name" placeholder="e.g. Weekly Off shifted to 14-01-2027" /></Field>
           </FormGrid>
+          <fieldset className="grid gap-3 rounded-md border p-4">
+            <legend className="px-1 text-sm font-medium">Part Day only</legend>
+            <FormGrid>
+              <Field>
+                <FieldLabel>Shifts off</FieldLabel>
+                <div className="grid gap-2">
+                  {shifts.map((shift) => <label className="flex items-center gap-2 text-sm" key={shift}>
+                    <input className="size-4 accent-primary" name="shifts_off" type="checkbox" value={shift} />
+                    {companyCalendarShifts[shift].label} <span className="text-muted-foreground">({companyCalendarShifts[shift].hours}{shift === "General" ? ", non-CNC units" : ", CNC"})</span>
+                  </label>)}
+                </div>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="calendar-stops">Work stops at</FieldLabel>
+                <Input id="calendar-stops" name="work_stops_at" type="time" />
+                <FieldDescription>All work ends at this time that day. Shifts that end later are cut short; shifts that start later are off. Example: 9:00 PM ends Shift B early and turns Shift C off.</FieldDescription>
+              </Field>
+            </FormGrid>
+          </fieldset>
           <Button className="w-fit" type="submit">Save Day</Button>
         </form>
       </CardContent>
@@ -161,13 +188,22 @@ function MonthGrid({ byDay, month, monthName, today, year }: {
       {Array.from({ length }, (_, index) => {
         const day = `${year}-${String(month + 1).padStart(2, "0")}-${String(index + 1).padStart(2, "0")}`
         const entry = byDay.get(day)
-        return <span
-          className={cn("rounded border border-transparent py-1 tabular-nums",
-            entry && statusToneClassNames[kindTones[entry.kind]],
-            day === today && "ring-2 ring-primary")}
-          key={day}
-          title={entry ? `${companyCalendarKinds[entry.kind]}${entry.name ? ` · ${entry.name}` : ""}` : undefined}
-        >{index + 1}</span>
+        const className = cn("rounded border border-transparent py-1 tabular-nums",
+          entry && statusToneClassNames[kindTones[entry.kind]],
+          day === today && "ring-2 ring-primary")
+        if (!entry) return <span className={className} key={day}>{index + 1}</span>
+        return <Tooltip key={day}>
+          <TooltipTrigger asChild>
+            <span aria-label={`${formatIstDate(day)}: ${companyCalendarKinds[entry.kind]}${entry.name ? `, ${entry.name}` : ""}`}
+              className={cn(className, "cursor-help")} tabIndex={0}>{index + 1}</span>
+          </TooltipTrigger>
+          <TooltipContent className="grid max-w-64 gap-0.5 text-left">
+            <span className="font-semibold">{weekdays[weekdayOf(day)]} {formatIstDate(day)} · {companyCalendarKinds[entry.kind]}</span>
+            {entry.name ? <span>{entry.name}</span> : null}
+            {entry.kind === "PART_DAY" ? <span>{companyCalendarPartDaySummary(entry)}</span> : null}
+            {entry.changedAt ? <span>Changed {formatIstDate(entry.changedAt)}</span> : null}
+          </TooltipContent>
+        </Tooltip>
       })}
     </div>
   </section>
