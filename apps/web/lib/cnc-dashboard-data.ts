@@ -517,7 +517,7 @@ export async function loadCncSessionDashboard(
     }
 
     // Elapsed shift windows (with configured breaks) per unit's shift pattern.
-    // Windows the Planning Calendar closes (weekly off Friday, holidays) count
+    // Windows the Company Calendar closes (weekly offs, holidays) count
     // only for a machine that recorded a session in them.
     const calendar = showFleet
       ? await createShiftIdleOperatorRepository({ pool }).readCalendar(

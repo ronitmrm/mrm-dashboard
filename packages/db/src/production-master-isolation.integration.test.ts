@@ -43,19 +43,6 @@ afterAll(async () => {
   await pool.end()
 })
 
-test("holidays are shared and a Friday can be changed to a working day", async () => {
-  const input = { organizationId, exceptionDate: "2026-10-16", name: "Plant holiday", sourcePayload: { productionFloorCode: "cnc" } }
-  const saved = await planning.upsertPlanningCalendarException(input)
-  const row = (await pool.query<{ source_id: string }>("SELECT source_id FROM manufacturing.planning_calendar_exceptions WHERE id = $1", [saved.id])).rows[0]!
-  expect(await planning.upsertPlanningCalendarException({ ...input, recordId: row.source_id, rejectDuplicates: true, dayType: "Working Friday", name: "Extra machining day" })).toEqual(saved)
-  expect((await pool.query("SELECT source_payload FROM manufacturing.planning_calendar_exceptions WHERE id = $1", [saved.id])).rows[0].source_payload).toEqual({ date: "2026-10-16", dayType: "Working Friday", reason: "Extra machining day", remark: "" })
-  await expect(planning.upsertPlanningCalendarException({ ...input, exceptionDate: "2026-10-17", dayType: "Working Friday" })).rejects.toThrow("Choose a Friday")
-  await expect(planning.upsertPlanningCalendarException({ ...input, rejectDuplicates: true })).rejects.toThrow()
-  await planning.upsertPlanningCalendarException({ ...input, sourcePayload: { calendarScope: "cnc", shift: "A" }, rejectDuplicates: true })
-  expect((await pool.query("SELECT count(*)::integer AS count FROM manufacturing.planning_calendar_exceptions WHERE organization_id = $1 AND exception_date = '2026-10-16'", [organizationId])).rows[0].count).toBe(2)
-  await expect(planning.upsertPlanningCalendarException({ ...input, sourcePayload: { calendarScope: "conventional", shift: "A" } })).rejects.toThrow("Choose a shift")
-})
-
 test("saving a machine from another unit is rejected instead of moving or overwriting it", async () => {
   const conventional = await planning.upsertMachine({ organizationId, machineNumber, productionFloorCode: "conventional", name: "Conventional machine" })
   await expect(planning.upsertMachine({ organizationId, machineNumber, productionFloorCode: "cnc", name: "CNC machine" })).rejects.toThrow("another Production Unit")
@@ -104,16 +91,15 @@ test("delete authorization resolves the stored route unit rather than trusting i
   await pool.query("INSERT INTO manufacturing.operation_cycle_standards (organization_id, operation_setup_id, cycle_time_seconds, source_system, source_table, source_id, source_payload) VALUES ($1, $2, 12, 'test', 'unit-isolation', $3, '{\"productionFloorCode\":\"forging\"}')", [organizationId, setupId, suffix])
   await pool.query("INSERT INTO manufacturing.operation_tooling (organization_id, operation_setup_id, tool_code, source_system, source_table, source_id, source_payload) VALUES ($1, $2, $3, 'test', 'unit-isolation', $3, '{\"productionFloorCode\":\"forging\"}')", [organizationId, setupId, suffix])
   await pool.query("INSERT INTO quality.parameter_definitions (organization_id, item_id, route_option_id, operation_setup_id, parameter_code, name, data_type, source_system, source_table, source_id, source_payload) SELECT organization_id, item_id, id, $2, $3, 'Permission fixture', 'text', 'test', 'unit-isolation', $3, '{\"productionFloorCode\":\"forging\"}' FROM manufacturing.route_options WHERE id = $1", [route.id, setupId, suffix])
-  await pool.query("INSERT INTO manufacturing.planning_calendar_exceptions (organization_id, exception_date, exception_type, name, source_system, source_table, source_id, source_payload) VALUES ($1, '2099-01-02', $2, 'CNC holiday', 'test', 'unit-isolation', $2, '{\"productionFloorCode\":\"cnc\"}')", [organizationId, suffix])
 
-  for (const kind of ["route", "cycle", "tooling", "quality_parameter_master", "planning_holiday"] as const) {
+  for (const kind of ["route", "cycle", "tooling", "quality_parameter_master"] as const) {
     await expect(lifecycle.deleteMaster({
       organizationId,
       kind,
       recordId: suffix,
       reason: "Check stored unit authorization",
       authorize: async (record) => {
-        expect(record.productionFloorCode).toBe(kind === "planning_holiday" ? null : "cnc")
+        expect(record.productionFloorCode).toBe("cnc")
         throw new Error("Fixture access denied")
       },
     })).rejects.toThrow("Fixture access denied")

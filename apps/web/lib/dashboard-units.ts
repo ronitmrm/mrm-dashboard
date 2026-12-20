@@ -88,7 +88,7 @@ export function shiftWindows(floor: ProductionFloorCode, filters: ShiftFilters) 
   )
 }
 
-/** Selected shift windows, flagged when the Planning Calendar closes them (weekly off Friday, holidays). */
+/** Selected shift windows, flagged when the Company Calendar closes them (weekly offs, holidays). */
 export function calendarShiftWindows(
   floor: ProductionFloorCode,
   filters: ShiftFilters,

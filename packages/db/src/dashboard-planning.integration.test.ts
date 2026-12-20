@@ -1024,14 +1024,8 @@ describe("dashboard planning writes", () => {
       setupNumber: 1,
       toolCode: toolingAssetCode,
     })
-    await repository.upsertPlanningCalendarException({
-      exceptionDate: "2026-08-15",
-      name: "Independence Day",
-      organizationId,
-    })
 
     const counts = await pool.query<{
-      calendar: string
       cycles: string
       machines: string
       routes: string
@@ -1057,14 +1051,11 @@ describe("dashboard planning writes", () => {
           (SELECT count(*) FROM manufacturing.operation_tooling tooling
             JOIN manufacturing.operation_setups setup ON setup.id = tooling.operation_setup_id
             JOIN manufacturing.route_options route ON route.id = setup.route_option_id
-            WHERE route.item_id = $4) AS tooling,
-          (SELECT count(*) FROM manufacturing.planning_calendar_exceptions
-            WHERE organization_id = $1 AND exception_date = '2026-08-15') AS calendar
+            WHERE route.item_id = $4) AS tooling
       `,
       [organizationId, `MC-${suffix}-%`, `JC-${suffix}-%`, itemId]
     )
     expect(counts.rows[0]).toMatchObject({
-      calendar: "1",
       cycles: "1",
       machines: "2",
       routes: "2",
