@@ -437,8 +437,10 @@ export function UnifiedSidebarNavigation({
   )
   const dashboardMatchesSearch =
     !normalizedMenuSearch ||
-    "dashboard home my dashboard my salary slips ctc company calendar holiday weekly off".includes(normalizedMenuSearch) ||
+    "dashboard home my dashboard company calendar holiday weekly off".includes(normalizedMenuSearch) ||
     departmentDashboards.length > 0
+  const salaryRecordMatchesSearch =
+    !normalizedMenuSearch || "salary record slips ctc pay".includes(normalizedMenuSearch)
   const dashboardFilters = new URLSearchParams()
   if (pathname.startsWith("/home")) {
     for (const key of ["from", "to", "shift"]) {
@@ -505,7 +507,7 @@ export function UnifiedSidebarNavigation({
       {dashboardMatchesSearch ? (
         <NavigationSection
           icon={LayoutDashboard}
-          isActive={pathname.startsWith("/home") || pathname === "/account/salary" || pathname === "/account/calendar"}
+          isActive={pathname.startsWith("/home") || pathname === "/account/calendar"}
           label="Dashboard"
           open={normalizedMenuSearch ? true : expandedSections.dashboard}
           onOpenChange={(open) => {
@@ -529,22 +531,6 @@ export function UnifiedSidebarNavigation({
               >
                 <LayoutDashboard aria-hidden="true" />
                 <span>My Dashboard</span>
-              </Link>
-            </SidebarMenuSubButton>
-          </SidebarMenuSubItem>
-          <SidebarMenuSubItem>
-            <SidebarMenuSubButton
-              asChild
-              className={submoduleButtonClassName}
-              isActive={pathname === "/account/salary"}
-            >
-              <Link
-                aria-current={pathname === "/account/salary" ? "page" : undefined}
-                href="/account/salary"
-                onNavigate={() => setOpenMobile(false)}
-              >
-                <IndianRupee aria-hidden="true" />
-                <span>Salary Slips</span>
               </Link>
             </SidebarMenuSubButton>
           </SidebarMenuSubItem>
@@ -586,6 +572,31 @@ export function UnifiedSidebarNavigation({
             )
           })}
         </NavigationSection>
+      ) : null}
+
+      {salaryRecordMatchesSearch ? (
+        <SidebarGroup className="px-3 py-0.5">
+          <SidebarGroupContent>
+            <SidebarMenu className="gap-3">
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  className={topLevelButtonClassName}
+                  isActive={pathname.startsWith("/account/salary")}
+                >
+                  <Link
+                    aria-current={pathname === "/account/salary" ? "page" : undefined}
+                    href="/account/salary"
+                    onNavigate={() => setOpenMobile(false)}
+                  >
+                    <IndianRupee aria-hidden="true" />
+                    <span>Salary Record</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
       ) : null}
 
       {filteredMasterDataNavigation.length ? (
@@ -1056,6 +1067,7 @@ export function UnifiedSidebarNavigation({
       !filteredUniversalProductionNavigation.length &&
       !filteredProductionNavigation.length &&
       !dashboardMatchesSearch &&
+      !salaryRecordMatchesSearch &&
       !filteredAdministrationNavigation.length ? (
         <p className="px-6 py-8 text-center text-sm text-muted-foreground">
           No menu items found.
