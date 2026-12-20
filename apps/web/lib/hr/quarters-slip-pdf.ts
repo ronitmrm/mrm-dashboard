@@ -1,47 +1,64 @@
-import { readFile } from "node:fs/promises"
-import path from "node:path"
+import PDFDocument from "pdfkit"
 
 import type { QuartersStay } from "@workspace/db"
 import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 
-import { A5_HEIGHT, A5_WIDTH, createEmploymentLetterPdf, LETTER_BODY_WIDTH, LETTER_GREEN, LETTER_LEFT, LETTER_WIDTH } from "./employment-letter-layout"
+import { registerPdfKitBrandFonts } from "@/lib/branding/pdfkit-fonts"
+import { BLACK, CREAM, drawLogo, GREEN, mm } from "@/lib/branding/pdfkit-layout"
 
 type Direction = "in" | "out"
-/** Gujarati, Hindi, English: the order on the slip HR used before. */
+/** Gujarati, Hindi, English. On the floor the local languages lead and English supports (brand guide 11.1). */
 type Label = readonly [string, string, string]
 
+const TENNIS = "#8BC341"
+const DANGER = "#D32F2F"
+const [WIDTH, HEIGHT] = [mm(148), mm(210)]
+const MARGIN = mm(8)
+const BODY = WIDTH - MARGIN * 2
+
 const labels = {
-  entry: ["પ્રવેશ", "प्रवेश", "Entry"],
-  exit: ["નિષ્ક્રમણ", "निकास", "Exit"],
+  in: ["પ્રવેશ", "प्रवेश", "Entry"],
+  out: ["નિષ્ક્રમણ", "निकास", "Exit"],
   name: ["નામ", "नाम", "Name"],
-  room: ["રૂમ નં.", "रूम नं.", "Room No."],
   date: ["તારીખ", "तारीख", "Date"],
   time: ["સમય", "समय", "Time"],
-  member: ["સભ્ય", "सदस्य", "Member"],
   sign: ["સહી", "हस्ताक्षर", "Sign"],
-  damage: ["નુકસાન", "नुकसान", "Damage"],
+  check: ["રૂમ ચેક", "कमरे की जाँच", "Room check"],
 } as const satisfies Record<string, Label>
+
+const guardNote: Record<Direction, Label> = {
+  in: [
+    "ગાર્ડ: ફક્ત ઉપર લખેલા લોકોને જ અંદર આવવા દો, સમય લખો અને આ સ્લિપ HR ને આપો.",
+    "गार्ड: केवल ऊपर लिखे लोगों को ही अंदर आने दें, समय लिखें और यह पर्ची HR को दें।",
+    "Guard: let in only the people listed above, write the time and hand this slip to HR.",
+  ],
+  out: [
+    "ગાર્ડ: લોકો અને સામાન તપાસો, ફક્ત ઉપર લખેલા લોકોને જ બહાર જવા દો, સમય લખો અને આ સ્લિપ HR ને આપો.",
+    "गार्ड: लोगों और सामान की जाँच करें, केवल ऊपर लिखे लोगों को ही बाहर जाने दें, समय लिखें और यह पर्ची HR को दें।",
+    "Guard: check the people and their luggage, let out only the people listed above, write the time and hand this slip to HR.",
+  ],
+}
 
 /** Checked by HR or the warden when the last people leave a room. */
 const exitCheckPoints: Label[] = [
-  ["બાથરૂમનું બારણું", "बाथरूम का दरवाज़ा", "Bathroom Door"],
-  ["બાથરૂમની લાઇટ", "बाथरूम की लाइट", "Bathroom Light"],
+  ["બાથરૂમનું બારણું", "बाथरूम का दरवाज़ा", "Bathroom door"],
+  ["બાથરૂમની લાઇટ", "बाथरूम की लाइट", "Bathroom light"],
   ["દિવાલો", "दीवारें", "Walls"],
-  ["મુખ્ય બારણું", "मुख्य दरवाज़ा", "Main Door"],
+  ["મુખ્ય બારણું", "मुख्य दरवाज़ा", "Main door"],
   ["જમીન", "फर्श", "Floor"],
-  ["રૂમની બારી", "कमरे की खिड़की", "Room Window"],
-  ["રૂમની લાઇટો", "कमरे की लाइट्स", "Room Lights"],
-  ["રૂમનો પંખો", "कमरे का पंखा", "Room Fan"],
-  ["તાળું અને ચાવી", "ताला और चाबी", "Lock and Key"],
+  ["રૂમની બારી", "कमरे की खिड़की", "Room window"],
+  ["રૂમની લાઇટો", "कमरे की लाइट्स", "Room lights"],
+  ["રૂમનો પંખો", "कमरे का पंखा", "Room fan"],
+  ["તાળું અને ચાવી", "ताला और चाबी", "Lock and key"],
 ]
 
 export const quartersSlipNumber = (direction: Direction, roomNo: string, date: string) =>
   `${direction === "in" ? "IN" : "OUT"}-R${roomNo}-${date.replaceAll("-", "")}`
 
 /**
- * Entry or exit slip for everyone moving into or out of one room on one day. HR prints it, the people sign it,
- * and the guard lets them through only against it and writes the time. The room check points print only when
- * the room is left empty.
+ * A5 entry or exit slip for everyone moving into or out of one room on one day, in the brand's operational register:
+ * block logo and title, a green panel with the room, then cards. HR prints it, the people sign it, and the guard lets
+ * them through only against it and writes the time. The room check points print only when the room is left empty.
  */
 export async function buildQuartersSlipPdf(input: {
   direction: Direction
@@ -52,126 +69,149 @@ export async function buildQuartersSlipPdf(input: {
   roomEmptied: boolean
 }) {
   const { direction, roomNo, date, members } = input
-  const head = members.find((member) => member.employeeCode) ?? members[0]
-  if (!head) throw new Error("No one is recorded for this slip.")
-  const { doc, addPage, finish } = await createEmploymentLetterPdf(direction === "in" ? "quarters-in" : "quarters-out", head.personName)
-  const [gujarati, hindi] = await Promise.all([
-    readFile(path.join(process.cwd(), "lib/branding/assets/HindVadodara-Regular.ttf")),
-    readFile(path.join(process.cwd(), "lib/branding/assets/Hind-Regular.ttf")),
-  ])
-  doc.registerFont("gujarati", gujarati)
-  doc.registerFont("hindi", hindi)
+  if (!members.length) throw new Error("No one is recorded for this slip.")
+  const slipNumber = quartersSlipNumber(direction, roomNo, date)
+  const doc = new PDFDocument({
+    autoFirstPage: false,
+    size: [WIDTH, HEIGHT],
+    margins: { top: 0, bottom: 0, left: 0, right: 0 },
+    info: { Title: `Staff Quarters ${direction === "in" ? "Entry" : "Exit"} Slip ${slipNumber}`, Creator: "MRM Dashboard", Producer: "MRM Dashboard" },
+  })
+  const chunks: Buffer[] = []
+  const done = new Promise<Uint8Array>((resolve, reject) => {
+    doc.on("data", (chunk: Buffer) => chunks.push(chunk))
+    doc.on("end", () => resolve(new Uint8Array(Buffer.concat(chunks))))
+    doc.on("error", reject)
+  })
+  const fonts = await registerPdfKitBrandFonts(doc)
+  doc.addPage()
 
-  /** "Gujarati / Hindi / English", each part in a font that has its script. */
-  const label = ([gu, hi, en]: Label, x: number, y: number, size = 9) => {
-    doc.fillColor("#000000").fontSize(size)
-      .font("gujarati").text(`${gu} / `, x, y, { continued: true, lineBreak: false })
-      .font("hindi").text(`${hi} / `, { continued: true, lineBreak: false })
-      .font("medium").text(en, { lineBreak: false })
+  type Font = "Outfit-400" | "Outfit-500" | "Outfit-600" | "Outfit-800" | "HindVadodara-400" | "HindVadodara-700" | "Hind-400" | "Hind-700"
+  const write = (text: string, font: Font, size: number, color: string, x: number, y: number, options: PDFKit.Mixins.TextOptions = {}) =>
+    doc.font(font).fontSize(size).fillColor(color).text(text, x, y, { lineBreak: false, ...options })
+  const eyebrow = (text: string, x: number, y: number, color = GREEN, options: PDFKit.Mixins.TextOptions = {}) =>
+    write(text.toUpperCase(), "Outfit-600", 6.5, color, x, y, { characterSpacing: 0.9, ...options })
+  /** English eyebrow, then Gujarati · Hindi on the line below, each in its own face. */
+  const label = ([gu, hi, en]: Label, x: number, y: number) => {
+    eyebrow(en, x, y)
+    write(gu, "HindVadodara-400", 7, BLACK, x, y + 8.5, { continued: true })
+      .font("Outfit-400").text(" · ", { continued: true })
+      .font("Hind-400").text(hi)
   }
-  const value = (text: string, x: number, y: number, width: number, size = 11) =>
-    doc.font("regular").fontSize(size).fillColor("#000000").text(text, x, y, { width, lineBreak: false, ellipsis: true })
-  const box = (x: number, y: number, width: number, height: number) =>
-    doc.lineWidth(0.6).strokeColor("#8FB3A2").rect(x, y, width, height).stroke()
+  const card = (x: number, y: number, width: number, height: number) =>
+    doc.save().lineWidth(0.7).strokeColor(GREEN).roundedRect(x, y, width, height, 6).stroke().restore()
+  const hairline = (x: number, y: number, width: number) =>
+    doc.save().lineWidth(0.5).strokeOpacity(0.3).strokeColor(GREEN).moveTo(x, y).lineTo(x + width, y).stroke().restore()
 
+  // 1 · Header: block logo, title, slip number. Internal paper: no tagline.
+  let y = MARGIN
+  drawLogo({ doc, fonts }, MARGIN, y, 18)
+  write("STAFF QUARTERS", "Outfit-800", 11, GREEN, MARGIN + 26, y + 1)
+  write(direction === "in" ? "Entry slip" : "Exit slip", "Outfit-500", 8, BLACK, MARGIN + 26, y + 12)
+  eyebrow("Slip No.", MARGIN, y + 1, GREEN, { width: BODY, align: "right" })
+  write(slipNumber, "Outfit-600", 8.5, BLACK, MARGIN, y + 10, { width: BODY, align: "right" })
+  y += 28
+
+  // 2 · Title panel: the movement in Gujarati and Hindi, and the room in large figures.
+  const panelHeight = 58
+  doc.roundedRect(MARGIN, y, BODY, panelHeight, 8).fill(GREEN)
+  const [gu, hi] = labels[direction]
+  write(gu, "HindVadodara-700", 17, CREAM, MARGIN + 14, y + 6)
+  write(hi, "Hind-700", 17, CREAM, MARGIN + 14, y + 29)
+  eyebrow("Room", MARGIN, y + 10, TENNIS, { width: BODY - 14, align: "right" })
+  write(roomNo, "Outfit-800", 28, CREAM, MARGIN, y + 18, { width: BODY - 14, align: "right" })
+  y += panelHeight + 8
+
+  // 3 · Date (filled) and Time (written by the guard).
+  const half = (BODY - 8) / 2
+  ;([[labels.date, formatCalendarDate(date)], [labels.time, ""]] as const).forEach(([text, value], index) => {
+    const x = MARGIN + index * (half + 8)
+    card(x, y, half, 40)
+    label(text, x + 10, y + 6)
+    if (value) write(value, "Outfit-600", 11, BLACK, x + 10, y + 24)
+  })
+  y += 48
+
+  // Everything below the people fits above the fixed signature line at the foot.
   const withCheckPoints = direction === "out" && input.roomEmptied
-  const memberRowHeight = 26
-  const pointRowHeight = 30
-  // Printed on A5: the layout (letterhead 38.7–559.8 wide) shrinks to fit the width with a small margin,
-  // and further if many people would run past the bottom.
-  const layoutHeight = 178 + 54 + 30 + members.length * memberRowHeight + 14
-    + (withCheckPoints ? 16 + Math.ceil(exitCheckPoints.length / 2) * pointRowHeight + 12 : 0) + 26 + 46 + 30
-  const scale = Math.min((A5_WIDTH - 24) / (559.8 - 38.7), A5_HEIGHT / layoutHeight)
-  addPage({ scale, offsetX: (A5_WIDTH - LETTER_WIDTH * scale) / 2 })
-  const [gu, hi, en] = direction === "in" ? labels.entry : labels.exit
-  doc.font("title").fontSize(20).fillColor(LETTER_GREEN)
-    .text(`STAFF QUARTERS ${en.toUpperCase()} SLIP`, 0, 112, { width: LETTER_WIDTH, align: "center" })
-  doc.fontSize(11).font("gujarati")
-  const subtitleWidth = doc.widthOfString(`${gu} / `) + doc.font("hindi").widthOfString(`${hi} / `) + doc.font("medium").widthOfString(en)
-  label(direction === "in" ? labels.entry : labels.exit, (LETTER_WIDTH - subtitleWidth) / 2, 138, 11)
-  doc.font("medium").fontSize(10).fillColor(LETTER_GREEN)
-    .text(`Slip No. ${quartersSlipNumber(direction, roomNo, date)}`, LETTER_LEFT, 160, { width: LETTER_BODY_WIDTH, align: "right" })
+  const checkRowHeight = 21
+  const checkHeight = withCheckPoints ? 26 + Math.ceil(exitCheckPoints.length / 2) * checkRowHeight + 8 : 0
+  const noteHeight = direction === "in" ? 40 : 48
+  const signY = HEIGHT - MARGIN - 14
+  const tableHeadHeight = 24
+  const rowHeight = Math.max(13, Math.min(20, (signY - 26 - noteHeight - checkHeight - y - tableHeadHeight - 8) / members.length))
 
-  // Room, Date, Time (written by the guard).
-  let y = 178
-  const half = LETTER_BODY_WIDTH / 2
-  const third = LETTER_BODY_WIDTH / 3
-  const details: Array<[Label, string]> = [[labels.room, roomNo], [labels.date, formatCalendarDate(date)], [labels.time, ""]]
-  details.forEach(([text, filled], index) => {
-    const x = LETTER_LEFT + index * third
-    box(x, y, third, 40)
-    label(text, x + 8, y + 5, 8.5)
-    value(filled, x + 8, y + 20, third - 16)
-  })
-  y += 40 + 14
-
-  // Members: everyone in this room going in or out together.
-  const widths = [58, 58, 135, LETTER_BODY_WIDTH - 58 - 58 - 135 - 80, 80]
-  const headers: Array<Label | string> = [labels.member, "Emp Code", labels.name, "Works At / Family Of", labels.sign]
-  doc.fillColor("#E8F1EC").rect(LETTER_LEFT, y, LETTER_BODY_WIDTH, 30).fill()
-  let x = LETTER_LEFT
-  headers.forEach((header, index) => {
-    if (typeof header === "string") doc.font("medium").fontSize(9).fillColor("#000000").text(header, x + 6, y + 10, { width: widths[index]! - 12, lineBreak: false })
-    else {
-      doc.font("medium").fontSize(9).fillColor("#000000").text(header[2], x + 6, y + 4, { width: widths[index]! - 12, lineBreak: false })
-      doc.fontSize(7.5).font("gujarati").text(`${header[0]} / `, x + 6, y + 16, { width: widths[index]! - 12, continued: true, lineBreak: false })
-        .font("hindi").text(header[1], { lineBreak: false })
-    }
-    box(x, y, widths[index]!, 30)
-    x += widths[index]!
-  })
-  y += 30
+  // 4 · People: one card, rules only between rows.
+  const columns: Array<{ title: Label | string; width: number }> = [
+    { title: "#", width: 18 },
+    { title: labels.name, width: 112 },
+    { title: "Emp Code", width: 50 },
+    { title: "Works at / Family of", width: BODY - 18 - 112 - 50 - 72 },
+    { title: labels.sign, width: 72 },
+  ]
+  const tableHeight = tableHeadHeight + members.length * rowHeight
+  card(MARGIN, y, BODY, tableHeight)
+  let x = MARGIN
+  for (const column of columns) {
+    if (typeof column.title === "string") eyebrow(column.title, x + 7, y + 7)
+    else label(column.title, x + 7, y + 4)
+    x += column.width
+  }
   members.forEach((member, index) => {
-    const familyOf = member.familyOfCode
+    const rowY = y + tableHeadHeight + index * rowHeight
+    hairline(MARGIN, rowY, BODY)
+    const worksAt = member.familyOfCode
       ? `Family of ${member.familyOfCode} ${input.employeeNames.get(member.familyOfCode) ?? ""}`.trim()
-      : member.workLocation || ""
-    const cells = [String(index + 1), member.employeeCode ?? "—", member.personName, member.employeeCode ? member.workLocation : familyOf, ""]
-    let cellX = LETTER_LEFT
+      : member.workLocation
+    const cells = [String(index + 1), member.personName, member.employeeCode ?? "—", worksAt, ""]
+    let cellX = MARGIN
     cells.forEach((cell, cellIndex) => {
-      box(cellX, y, widths[cellIndex]!, memberRowHeight)
-      doc.font("regular").fontSize(9.5).fillColor("#000000")
-        .text(cell, cellX + 6, y + 8, { width: widths[cellIndex]! - 12, height: 12, ellipsis: true })
-      cellX += widths[cellIndex]!
+      const width = columns[cellIndex]!.width
+      write(cell, cellIndex === 1 ? "Outfit-500" : "Outfit-400", 8, BLACK, cellX + (cellIndex === 0 ? 5 : 7), rowY + (rowHeight - 8) / 2 - 1,
+        cellIndex === 0 ? {} : { width: width - 10, ellipsis: true })
+      cellX += width
     })
-    y += memberRowHeight
   })
-  y += 14
+  y += tableHeight + 8
 
+  // 5 · Room check, only when the room is left empty.
   if (withCheckPoints) {
-    // Damage check points, ticked at the room before the people leave.
-    const pointWidth = half
-    doc.font("medium").fontSize(10).fillColor(LETTER_GREEN).text("CHECK POINTS WHILE EXIT", LETTER_LEFT, y, { continued: true, lineBreak: false })
-      .fillColor("#000000").text("  (tick OK or Damage)", { lineBreak: false })
-    y += 16
+    card(MARGIN, y, BODY, checkHeight - 8)
+    label(labels.check, MARGIN + 10, y + 6)
+    write("Tick OK or Damage", "Outfit-400", 7, BLACK, MARGIN, y + 7, { width: BODY - 10, align: "right" })
+    const pointWidth = BODY / 2
     exitCheckPoints.forEach(([pointGu, pointHi, pointEn], index) => {
-      const pointX = LETTER_LEFT + (index % 2) * pointWidth
-      const pointY = y + Math.floor(index / 2) * pointRowHeight
-      box(pointX, pointY, pointWidth, pointRowHeight)
-      doc.font("medium").fontSize(9).fillColor("#000000").text(pointEn, pointX + 6, pointY + 4, { lineBreak: false })
-      doc.fontSize(7.5).font("gujarati").text(`${pointGu} / `, pointX + 6, pointY + 16, { continued: true, lineBreak: false })
-        .font("hindi").text(pointHi, { lineBreak: false })
+      const pointX = MARGIN + (index % 2) * pointWidth
+      const pointY = y + 26 + Math.floor(index / 2) * checkRowHeight
+      if (index % 2 === 0) hairline(MARGIN, pointY, BODY)
+      write(pointEn, "Outfit-500", 7.5, BLACK, pointX + 10, pointY + 3)
+      write(pointGu, "HindVadodara-400", 6, BLACK, pointX + 10, pointY + 11.5, { continued: true })
+        .font("Outfit-400").text(" · ", { continued: true })
+        .font("Hind-400").text(pointHi)
       ;(["OK", "Damage"] as const).forEach((choice, choiceIndex) => {
-        const boxX = pointX + pointWidth - 100 + choiceIndex * 48
-        doc.lineWidth(0.8).strokeColor("#000000").rect(boxX, pointY + 10, 9, 9).stroke()
-        doc.font("regular").fontSize(8).text(choice, boxX + 12, pointY + 11, { lineBreak: false })
+        const boxX = pointX + pointWidth - 78 + choiceIndex * 32
+        doc.save().lineWidth(0.7).strokeColor(choice === "Damage" ? DANGER : GREEN).roundedRect(boxX, pointY + 6, 8, 8, 1.5).stroke().restore()
+        write(choice, "Outfit-400", 6.5, BLACK, boxX + 10.5, pointY + 7)
       })
     })
-    y += Math.ceil(exitCheckPoints.length / 2) * pointRowHeight + 12
+    y += checkHeight
   }
 
-  doc.font("regular").fontSize(9).fillColor("#000000").text(
-    direction === "in"
-      ? "Guard: let only the people listed above into the staff quarters, write the time, and send this slip to HR."
-      : "Guard: check the people and their luggage, let only the people listed above leave, write the time, and send this slip to HR.",
-    LETTER_LEFT, y, { width: LETTER_BODY_WIDTH, lineGap: 1.5 },
-  )
-  const signY = doc.y + 46
-  const signers = ["Issued By (HR)", ...(withCheckPoints ? ["Room Checked By"] : []), "Guard"]
-  const signWidth = LETTER_BODY_WIDTH / signers.length
+  // 6 · Guard instruction, Gujarati and Hindi first.
+  const [noteGu, noteHi, noteEn] = guardNote[direction]
+  doc.font("HindVadodara-400").fontSize(7).fillColor(BLACK).text(noteGu, MARGIN, y, { width: BODY, lineGap: 0.5 })
+  doc.font("Hind-400").fontSize(7).text(noteHi, MARGIN, doc.y + 1, { width: BODY, lineGap: 0.5 })
+  doc.font("Outfit-400").fontSize(6.5).fillColor(GREEN).text(noteEn, MARGIN, doc.y + 1, { width: BODY })
+
+  // 7 · Signatures at the foot.
+  const signers = ["Issued by (HR)", ...(withCheckPoints ? ["Room checked by"] : []), "Guard"]
+  const signWidth = BODY / signers.length
   signers.forEach((text, index) => {
-    const signX = LETTER_LEFT + signWidth * index
-    doc.lineWidth(0.75).strokeColor("#000000").moveTo(signX + 8, signY).lineTo(signX + signWidth - 8, signY).stroke()
-    doc.font("medium").fontSize(9.5).text(text, signX, signY + 5, { width: signWidth, align: "center" })
+    const signX = MARGIN + signWidth * index
+    doc.save().lineWidth(0.6).strokeColor(BLACK).moveTo(signX + 6, signY).lineTo(signX + signWidth - 6, signY).stroke().restore()
+    write(text, "Outfit-500", 7, BLACK, signX, signY + 4, { width: signWidth, align: "center" })
   })
-  return finish()
+
+  doc.end()
+  return done
 }
