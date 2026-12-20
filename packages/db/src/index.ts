@@ -364,6 +364,7 @@ export {
   type SalaryUserType,
 } from "./payroll"
 export {
+  companyCalendarDetailsLimit,
   companyCalendarKinds,
   companyCalendarPartDaySummary,
   createCompanyCalendarRepository,
