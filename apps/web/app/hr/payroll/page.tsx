@@ -61,7 +61,7 @@ export default async function PayrollPage({ searchParams }: {
         <CardTitle>Salary Months</CardTitle>
         <CardDescription>
           Uploading again replaces that month&apos;s Draft. In March, and in a staff member&apos;s leaving month, the app adds the yearly bonus.
-          Employees see a month in Salary Slips only once it is Final.
+          Employees see a month in Salary Record only once it is Final.
         </CardDescription>
       </CardHeader>
       <CardContent className="min-w-0">

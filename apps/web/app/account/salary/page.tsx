@@ -23,7 +23,7 @@ import { CtcTable, SalarySlipsTable } from "./salary-tables"
 export const dynamic = "force-dynamic"
 
 /** HR with View Salary sees everyone's salary month by month; everyone else sees only their own Final slips and CTC. */
-export default async function SalarySlipsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+export default async function SalaryRecordPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const params = await searchParams
   const session = await requireAuthenticatedSession("/account/salary")
   const canViewAll = (await listGrantedCapabilities(session.user.id, ["hr.payroll.read"])).includes("hr.payroll.read")
@@ -66,7 +66,7 @@ export default async function SalarySlipsPage({ searchParams }: { searchParams: 
 
   return <main className="grid min-w-0 gap-6">
     <PageHeader
-      title="Salary Slips"
+      title="Salary Record"
       description={canViewAll ? "Everyone's salary, month by month. Open any slip to view or print it." : "Your salary slips and yearly CTC."}
     />
     {canViewAll ? <AllSalary months={months} selected={selected} slips={slips} />
@@ -126,7 +126,7 @@ function OwnSalary({ cover, ctcRates, quartersStays, slips }: {
   return <>
     <SectionCard>
       <CardHeader>
-        <CardTitle>My Salary Slips</CardTitle>
+        <CardTitle>My Salary Record</CardTitle>
         <CardDescription>A month appears here once HR finalises it.</CardDescription>
       </CardHeader>
       <CardContent className="min-w-0">
