@@ -92,6 +92,9 @@ export type PfBasicCap = { basicCap: number }
 /** Company PF costs as % of PF basic. */
 export type PfPercentages = { employerPfPercent: number; edliPercent: number; adminPercent: number }
 
+/** All the yearly figures one CTC needs, set together on Salary → CTC Rates. */
+export type CtcInputs = CtcRates & PfBasicCap & PfPercentages
+
 export type SavedYearRow<T> = T & { yearStart: number; updatedAt: string; updatedBy: string | null }
 export type SavedCtcRates = SavedYearRow<CtcRates>
 
@@ -239,8 +242,9 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
       ])
       return { rates, basicCaps, pfPercentages }
     },
-    async saveCtcRates(input: { organizationId: string; yearStart: number; rates: CtcRates; actorUserId: string | null }) {
-      const { rates } = input
+    /** Saves one year's CTC rates, PF basic cap and PF percentages together. */
+    async saveCtcRates(input: { organizationId: string; yearStart: number; rates: CtcInputs; actorUserId: string | null }) {
+      const { organizationId, yearStart, rates, actorUserId } = input
       await withTransaction(pool, async (client) => {
         await client.query(
           `INSERT INTO recruitment.ctc_rates (organization_id, year_start, meal_price_per_plate, meal_cost_per_plate,
@@ -251,36 +255,25 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
              uniform_yearly = EXCLUDED.uniform_yearly, accommodation_monthly = EXCLUDED.accommodation_monthly,
              leave_encashment_days = EXCLUDED.leave_encashment_days, trip_yearly = EXCLUDED.trip_yearly,
              updated_by = EXCLUDED.updated_by, updated_at = now()`,
-          [input.organizationId, input.yearStart, rates.mealPricePerPlate, rates.mealCostPerPlate,
-            rates.uniformYearly, rates.accommodationMonthly, rates.leaveEncashmentDays, rates.tripYearly, input.actorUserId]
+          [organizationId, yearStart, rates.mealPricePerPlate, rates.mealCostPerPlate,
+            rates.uniformYearly, rates.accommodationMonthly, rates.leaveEncashmentDays, rates.tripYearly, actorUserId]
         )
-        await audit(client, input.organizationId, "recruitment.salary.ctc_rates_saved", `${input.yearStart}-04`, input.actorUserId, rates)
-      })
-    },
-    async savePfBasicCap(input: { organizationId: string; yearStart: number; rates: PfBasicCap; actorUserId: string | null }) {
-      await withTransaction(pool, async (client) => {
         await client.query(
           `INSERT INTO recruitment.pf_basic_caps (organization_id, year_start, basic_cap, updated_by, updated_at)
            VALUES ($1, $2, $3, $4, now())
            ON CONFLICT (organization_id, year_start) DO UPDATE SET
              basic_cap = EXCLUDED.basic_cap, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-          [input.organizationId, input.yearStart, input.rates.basicCap, input.actorUserId]
+          [organizationId, yearStart, rates.basicCap, actorUserId]
         )
-        await audit(client, input.organizationId, "recruitment.salary.pf_basic_cap_saved", `${input.yearStart}-04`, input.actorUserId, input.rates)
-      })
-    },
-    async savePfPercentages(input: { organizationId: string; yearStart: number; rates: PfPercentages; actorUserId: string | null }) {
-      const { rates } = input
-      await withTransaction(pool, async (client) => {
         await client.query(
           `INSERT INTO recruitment.pf_percentages (organization_id, year_start, employer_pf_percent, edli_percent, admin_percent, updated_by, updated_at)
            VALUES ($1, $2, $3, $4, $5, $6, now())
            ON CONFLICT (organization_id, year_start) DO UPDATE SET
              employer_pf_percent = EXCLUDED.employer_pf_percent, edli_percent = EXCLUDED.edli_percent,
              admin_percent = EXCLUDED.admin_percent, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-          [input.organizationId, input.yearStart, rates.employerPfPercent, rates.edliPercent, rates.adminPercent, input.actorUserId]
+          [organizationId, yearStart, rates.employerPfPercent, rates.edliPercent, rates.adminPercent, actorUserId]
         )
-        await audit(client, input.organizationId, "recruitment.salary.pf_percentages_saved", `${input.yearStart}-04`, input.actorUserId, rates)
+        await audit(client, organizationId, "recruitment.salary.ctc_rates_saved", `${yearStart}-04`, actorUserId, rates)
       })
     },
     async employeeCodeForUser(organizationId: string, userId: string) {

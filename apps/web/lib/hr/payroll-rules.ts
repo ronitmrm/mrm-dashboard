@@ -1,4 +1,4 @@
-import type { CtcRates, CtcSettings, PfBasicCap, PfPercentages, SalaryFigures, SalaryUserType } from "@workspace/db"
+import type { CtcInputs, CtcRates, CtcSettings, PfBasicCap, PfPercentages, SalaryFigures, SalaryUserType } from "@workspace/db"
 
 export const BONUS_RATE = 0.0833
 export const WORKER_BONUS_MIN_PRESENT_DAYS = 180
@@ -12,8 +12,8 @@ export const DEFAULT_PF_BASIC_CAP: PfBasicCap = { basicCap: 25000 }
 export const DEFAULT_PF_PERCENTAGES: PfPercentages = { employerPfPercent: 12, edliPercent: 0.5, adminPercent: 0.5 }
 export const NO_CTC_SETTINGS: CtcSettings = { rates: [], basicCaps: [], pfPercentages: [] }
 
-/** All the yearly figures one CTC needs. */
-export type CtcInputs = CtcRates & PfBasicCap & PfPercentages
+export type { CtcInputs }
+export const DEFAULT_CTC_INPUTS: CtcInputs = { ...DEFAULT_CTC_RATES, ...DEFAULT_PF_BASIC_CAP, ...DEFAULT_PF_PERCENTAGES }
 /** Months before April 2026 are not loaded. */
 export const FIRST_SALARY_MONTH = "2026-04"
 
@@ -81,6 +81,16 @@ export const yearStartOf = (month: string) => Number(bonusYear(month).fromMonth.
 /** A year's saved row, else the latest earlier year's. */
 export const savedForYear = <T extends { yearStart: number }>(saved: readonly T[], yearStart: number) =>
   saved.filter((row) => row.yearStart <= yearStart).sort((left, right) => right.yearStart - left.yearStart)[0]
+
+/** One row per year that has anything saved, with every figure resolved for that year; latest year first. */
+export function savedCtcInputs(settings: CtcSettings) {
+  const rows = [...settings.rates, ...settings.basicCaps, ...settings.pfPercentages]
+  const years = [...new Set(rows.map((row) => row.yearStart))].sort((left, right) => right - left)
+  return years.map((yearStart) => {
+    const latest = rows.filter((row) => row.yearStart === yearStart).sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0]
+    return { ...ctcInputsForYear(settings, yearStart), yearStart, updatedAt: latest?.updatedAt ?? "", updatedBy: latest?.updatedBy ?? null }
+  })
+}
 
 /** Each setting from its own saved year (or the latest earlier one), else the defaults. */
 export function ctcInputsForYear(settings: CtcSettings, yearStart: number): CtcInputs {

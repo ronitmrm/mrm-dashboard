@@ -352,6 +352,7 @@ export {
 } from "./staff-quarters"
 export {
   createPayrollRepository,
+  type CtcInputs,
   type CtcRates,
   type CtcSettings,
   type PfBasicCap,
