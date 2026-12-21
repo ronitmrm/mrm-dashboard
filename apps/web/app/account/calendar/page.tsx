@@ -34,10 +34,12 @@ const kindColours = {
   WEEKLY_OFF: "border-[#2f5fb3] bg-[#2f5fb3] text-white",
   HOLIDAY: "border-[#c62828] bg-[#c62828] text-white",
   VACATION: "border-[#7b3fb5] bg-[#7b3fb5] text-white",
-  WORKING_DAY: "border-[#f9c80e] bg-[#f9c80e] text-[#2b2100]",
+  WORKING_DAY: "border-[#2e7d32] bg-[#2e7d32] text-white",
   PART_DAY: "border-[#e8650a] bg-[#e8650a] text-white",
-  CELEBRATION: "border-[#2e7d32] bg-[#2e7d32] text-white",
+  CELEBRATION: "border-[#f9c80e] bg-[#f9c80e] text-[#2b2100]",
 } as const satisfies Record<CompanyCalendarKind, string>
+/** Days not on the calendar are normal working days: same green as Working Day. */
+const normalDayColour = kindColours.WORKING_DAY
 
 const kinds = Object.keys(companyCalendarKinds) as CompanyCalendarKind[]
 /** When to choose each type, shown in Change a Day. */
@@ -84,7 +86,7 @@ export default async function CompanyCalendarPage({ searchParams }: {
   return <main className="grid min-w-0 gap-6">
     <PageHeader
       title="Company Calendar"
-      description="Weekly offs, holidays, vacation, shifted weekly offs, part days (work stops early) and celebrations for the whole company. Days not shown are normal working days. Production planning and delivery dates follow this calendar. Click a coloured day to read about it; a dot means it has details or a notice."
+      description="Weekly offs, holidays, vacation, shifted weekly offs, partial working days (work stops early) and activities/celebrations for the whole company. Green days are working days. Production planning and delivery dates follow this calendar. Click a coloured day to read about it; a dot means it has details or a notice."
       actions={canManage ? <>
         <DataDownloadButton href="/account/calendar/template" label="Download Template" />
         <MasterDataCsvImportButton accept=".xlsx,.xls" action={uploadCompanyCalendarAction} fileField="calendar_file" label="Upload Year Excel" />
@@ -104,14 +106,15 @@ export default async function CompanyCalendarPage({ searchParams }: {
           { label: "Weekly Offs", value: count("WEEKLY_OFF"), tone: "information" },
           { label: "Holidays", value: count("HOLIDAY"), tone: "danger" },
           { label: "Vacation Days", value: count("VACATION"), tone: "brand" },
-          { label: "Working Days (Off Shifted)", value: count("WORKING_DAY"), tone: "warning" },
-          { label: "Part Days", value: count("PART_DAY"), tone: "accent" },
-          { label: "Celebrations", value: count("CELEBRATION"), tone: "positive" },
+          { label: "Working Days (Off Shifted)", value: count("WORKING_DAY"), tone: "positive" },
+          { label: "Partial Working Days", value: count("PART_DAY"), tone: "accent" },
+          { label: "Activities/Celebrations", value: count("CELEBRATION"), tone: "warning" },
         ]} />
         <SectionCard>
           <CardHeader>
             <CardTitle>{year} at a Glance</CardTitle>
             <CardDescription className="flex flex-wrap gap-2">
+              <StatusBadge className={normalDayColour}>Normal Working Day</StatusBadge>
               {kinds.map((kind) => <StatusBadge className={kindColours[kind]} key={kind}>{companyCalendarKinds[kind]}</StatusBadge>)}
             </CardDescription>
           </CardHeader>
@@ -194,7 +197,7 @@ function ChangeDayDialog({ entry, trigger }: { entry?: CompanyCalendarDay; trigg
               <NativeSelectOption value="REMOVE">Normal working day (remove from calendar)</NativeSelectOption>
             </NativeSelect>
           </Field>
-          {/* Shown only while Type is Part Day. */}
+          {/* Shown only while Type is Partial Working Day. */}
           <Field className="hidden group-has-[option[data-part-day]:checked]/day:flex">
             <FieldLabel htmlFor={id("stops")}>Work stops at</FieldLabel>
             <Input defaultValue={entry?.workStopsAt ?? undefined} id={id("stops")} name="work_stops_at" type="time" />
@@ -211,11 +214,11 @@ function ChangeDayDialog({ entry, trigger }: { entry?: CompanyCalendarDay; trigg
         <details className="rounded-md border p-3 text-sm">
           <summary className="cursor-pointer font-medium">Which type should I choose?</summary>
           <dl className="mt-2 grid gap-1.5">
-            {kinds.map((kind) => <div className="grid gap-x-3 sm:grid-cols-[8rem_1fr]" key={kind}>
+            {kinds.map((kind) => <div className="grid gap-x-3 sm:grid-cols-[10rem_1fr]" key={kind}>
               <dt><StatusBadge className={kindColours[kind]}>{companyCalendarKinds[kind]}</StatusBadge></dt>
               <dd className="text-muted-foreground">{kindHelp[kind]}</dd>
             </div>)}
-            <div className="grid gap-x-3 sm:grid-cols-[8rem_1fr]">
+            <div className="grid gap-x-3 sm:grid-cols-[10rem_1fr]">
               <dt className="font-medium">Normal working day</dt>
               <dd className="text-muted-foreground">Takes the date off the calendar, e.g. to undo a mistake. To cancel a holiday people already know about, choose Working Day instead so it shows as Changed.</dd>
             </div>
@@ -244,8 +247,8 @@ function MonthGrid({ byDay, month, monthName, today, year }: {
       {Array.from({ length }, (_, index) => {
         const day = `${year}-${String(month + 1).padStart(2, "0")}-${String(index + 1).padStart(2, "0")}`
         const entry = byDay.get(day)
-        const className = cn("rounded border border-transparent py-1 tabular-nums",
-          entry && cn("font-semibold", kindColours[entry.kind]),
+        const className = cn("rounded border py-1 tabular-nums",
+          entry ? cn("font-semibold", kindColours[entry.kind]) : normalDayColour,
           day === today && "ring-2 ring-foreground ring-offset-1 ring-offset-background")
         if (!entry) return <span className={className} key={day}>{index + 1}</span>
         return <Tooltip key={day}>
