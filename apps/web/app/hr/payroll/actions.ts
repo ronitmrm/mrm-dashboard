@@ -110,12 +110,7 @@ export async function saveCtcRatesAction(formData: FormData) {
       accommodationMonthly: amount("accommodationMonthly", "Room per Month"),
       leaveEncashmentDays: amount("leaveEncashmentDays", "Leave Encashment Days"),
       tripYearly: amount("tripYearly", "Trip per Year"),
-      pfWageLimit: amount("pfWageLimit", "PF Wage Limit"),
-      employerPfPercent: amount("employerPfPercent", "Company PF %"),
-      edliPercent: amount("edliPercent", "EDLI Insurance %"),
-      pfAdminPercent: amount("pfAdminPercent", "PF Admin Charges %"),
     }
-    if ([rates.employerPfPercent, rates.edliPercent, rates.pfAdminPercent].some((percent) => percent > 100)) throw new Error("PF percentages cannot be more than 100.")
     if (rates.mealPricePerPlate <= 0) throw new Error("Meal Price Charged per Plate must be more than 0.")
     if (rates.mealCostPerPlate < rates.mealPricePerPlate) throw new Error("Company Meal Cost per Plate cannot be less than the price charged.")
     const organizationId = await recruitment.organizationIdForCode("MRMPL")

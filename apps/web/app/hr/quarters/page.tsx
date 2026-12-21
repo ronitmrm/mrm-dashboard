@@ -172,7 +172,7 @@ function StaysTable({ stays, directory, title, storageKey, history = false, show
 
 function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<QuartersStay>; withOut?: boolean; idPrefix: string }) {
   const id = (name: string) => `${idPrefix}-${name}`
-  return <FormGrid>
+  return <FormGrid className="max-w-none 2xl:grid-cols-4">
     <Field>
       <FieldLabel htmlFor={id("employeeCode")}>Emp Code</FieldLabel>
       <Input defaultValue={stay?.employeeCode ?? ""} id={id("employeeCode")} maxLength={40} name="employeeCode" placeholder="Leave blank until they join" />
@@ -266,7 +266,7 @@ function RoomView({ entry, occupancy, stays, directory, edit, date, tab }: {
     ]} />
     {showHistory ? <StaysTable directory={directory} history showRoom={false} stays={roomStays} storageKey="hr-quarters-room-history" title={`Room ${room.roomNo} History`} />
       : <>
-        <SectionCard width="wide">
+        <SectionCard>
           <CardHeader>
             <CardTitle>Staying Now</CardTitle>
             <CardDescription>Tick the people who are leaving or shifting, then fill in the date below. Use Correct to fix details or add an Emp Code after joining.</CardDescription>
@@ -300,7 +300,7 @@ function RoomView({ entry, occupancy, stays, directory, edit, date, tab }: {
             </form> : <StandardState title="Room Is Empty" description="Add people with the form below." />}
           </CardContent>
         </SectionCard>
-        {editing ? <FormSection title={`Correct ${editing.personName}`} description="Fix details or dates. When this person has joined, enter their Emp Code here: their details are then taken from the joining record. To record someone leaving, use Mark Out above so the Out Slip is right.">
+        {editing ? <FormSection title={`Correct ${editing.personName}`} width="full" description="Fix details or dates. When this person has joined, enter their Emp Code here: their details are then taken from the joining record. To record someone leaving, use Mark Out above so the Out Slip is right.">
           <form action={updateStayAction} className="grid gap-4" key={editing.id}>
             <input name="roomNo" type="hidden" value={room.roomNo} />
             <input name="stayId" type="hidden" value={editing.id} />
@@ -311,7 +311,7 @@ function RoomView({ entry, occupancy, stays, directory, edit, date, tab }: {
             </div>
           </form>
         </FormSection> : null}
-        <FormSection title={`Add Person In to Room ${room.roomNo}`}
+        <FormSection title={`Add Person In to Room ${room.roomNo}`} width="full"
           description="New person not yet joined: leave Emp Code blank, fill in the details, Works At stays Not Working. After they join, use Correct to add the Emp Code. Rejoining employee: enter the Emp Code and their details fill in. Family member: enter the employee's code under Family Of. Add each member with the same In Date so one In Slip lists them all.">
           <form action={addPersonInAction} className="grid gap-4" key={`${room.roomNo}-${date ?? ""}`}>
             <input name="roomNo" type="hidden" value={room.roomNo} />
