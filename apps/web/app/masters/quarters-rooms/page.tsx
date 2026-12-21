@@ -9,14 +9,15 @@ import { Input } from "@workspace/ui/components/input"
 import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 
+import { MasterDataCsvDownloadButton, MasterDataCsvImportButton } from "@/components/master-data-csv-import-button"
 import { MasterDataViewTabs } from "@/components/master-data-view-tabs"
 import { FormGrid, FormSection, StandardState } from "@/components/ui/golden-patterns"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { masterCapability } from "@/lib/auth/master-capabilities"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
-import { quartersRoomsMasterHref } from "@/lib/hr/quarters"
+import { quartersRoomsCsvColumns, quartersRoomsMasterHref } from "@/lib/hr/quarters"
 
-import { deleteQuartersRoomAction, saveQuartersRoomAction } from "./actions"
+import { deleteQuartersRoomAction, importQuartersRoomsCsvAction, saveQuartersRoomAction } from "./actions"
 
 export default async function QuartersRoomsMasterPage({ searchParams }: {
   searchParams: Promise<{ masterView?: string; edit?: string; success?: string; error?: string }>
@@ -41,7 +42,9 @@ export default async function QuartersRoomsMasterPage({ searchParams }: {
   const editing = canSave && view === "masterTables" ? rooms.find((room) => room.roomNo === params.edit) : undefined
 
   return <section className="grid gap-4">
-    <MasterDataViewTabs activeView={view} dataEntryHref={quartersRoomsMasterHref("dataEntry")} masterTablesHref={quartersRoomsMasterHref("masterTables")} />
+    <MasterDataViewTabs activeView={view} dataEntryHref={quartersRoomsMasterHref("dataEntry")} masterTablesHref={quartersRoomsMasterHref("masterTables")}
+      csvDownloadAction={canSave ? <MasterDataCsvDownloadButton columns={quartersRoomsCsvColumns} fileName="quarters-rooms-template.csv" label="Download Template" /> : null}
+      csvImportAction={canSave ? <MasterDataCsvImportButton action={importQuartersRoomsCsvAction} /> : null} />
     {params.error ? <Alert variant="destructive"><AlertDescription>{params.error}</AlertDescription></Alert> : null}
     {params.success ? <Alert><AlertDescription>{params.success}</AlertDescription></Alert> : null}
     {view === "dataEntry"
@@ -80,7 +83,7 @@ export default async function QuartersRoomsMasterPage({ searchParams }: {
 function RoomForm({ room }: { room?: QuartersRoom }) {
   const id = (name: string) => `quarters-room-${name}`
   return <FormSection title={room ? `Edit Room ${room.roomNo}` : "Add Room"}
-    description={room ? "The room number stays fixed. To fix a wrong number, delete the room (only possible before anyone stays in it) and add it again." : "Add each staff quarters room once. HR then puts people in rooms on the Staff Quarters page."}>
+    description={room ? "The room number stays fixed. To fix a wrong number, delete the room (only possible before anyone stays in it) and add it again." : `Add each staff quarters room once, or upload many at once with the CSV template (Category: ${quartersRoomCategories.join(", ")}). Uploading a room that already exists updates it. HR then puts people in rooms on the Staff Quarters page.`}>
     <form action={saveQuartersRoomAction} className="grid gap-4" key={room?.roomNo ?? "new"}>
       <input name="isNew" type="hidden" value={room ? "0" : "1"} />
       <FormGrid>
