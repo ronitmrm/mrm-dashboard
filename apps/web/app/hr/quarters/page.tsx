@@ -8,7 +8,6 @@ import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button, buttonVariants } from "@workspace/ui/components/button"
 import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
-import { Checkbox } from "@workspace/ui/components/checkbox"
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
@@ -176,13 +175,14 @@ function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<Quar
   return <FormGrid>
     <Field>
       <FieldLabel htmlFor={id("employeeCode")}>Emp Code</FieldLabel>
-      <Input defaultValue={stay?.employeeCode ?? ""} id={id("employeeCode")} maxLength={40} name="employeeCode" placeholder="Employees only" />
+      <Input defaultValue={stay?.employeeCode ?? ""} id={id("employeeCode")} maxLength={40} name="employeeCode" placeholder="Leave blank until they join" />
+      <FieldDescription>Once given, name, department, gender, age, mobile and Aadhaar come from their joining record.</FieldDescription>
     </Field>
     <Field>
       <FieldLabel htmlFor={id("familyOfCode")}>Family Of (Emp Code)</FieldLabel>
       <Input defaultValue={stay?.familyOfCode ?? ""} id={id("familyOfCode")} maxLength={40} name="familyOfCode" placeholder="Family members only" />
     </Field>
-    <Field><FieldLabel htmlFor={id("personName")}>Name</FieldLabel><Input defaultValue={stay?.personName ?? ""} id={id("personName")} maxLength={200} name="personName" placeholder="Fills in for employees" /></Field>
+    <Field><FieldLabel htmlFor={id("personName")}>Name</FieldLabel><Input defaultValue={stay?.personName ?? ""} id={id("personName")} maxLength={200} name="personName" placeholder="Needed when there is no Emp Code" /></Field>
     <Field>
       <FieldLabel htmlFor={id("gender")}>Gender</FieldLabel>
       <NativeSelect className="w-full" defaultValue={stay?.gender ?? ""} id={id("gender")} name="gender">
@@ -193,7 +193,7 @@ function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<Quar
     </Field>
     <Field><FieldLabel htmlFor={id("age")}>Age</FieldLabel><Input defaultValue={stay?.age ?? ""} id={id("age")} maxLength={20} name="age" placeholder="e.g. 34 or 8 months" /></Field>
     <Field><FieldLabel htmlFor={id("mobile")}>Mobile No.</FieldLabel><Input defaultValue={stay?.mobile ?? ""} id={id("mobile")} maxLength={20} name="mobile" /></Field>
-    <Field><FieldLabel htmlFor={id("workLocation")}>Works At</FieldLabel><Input defaultValue={stay?.workLocation ?? ""} id={id("workLocation")} maxLength={200} name="workLocation" placeholder="Department, or Not Working" /></Field>
+    <Field><FieldLabel htmlFor={id("workLocation")}>Works At</FieldLabel><Input defaultValue={stay?.workLocation ?? ""} id={id("workLocation")} maxLength={200} name="workLocation" placeholder="Not Working until they join" /></Field>
     <Field><FieldLabel htmlFor={id("aadhaar")}>Aadhaar Card No</FieldLabel><Input defaultValue={stay?.aadhaar ?? ""} id={id("aadhaar")} maxLength={20} name="aadhaar" /></Field>
     <Field><FieldLabel htmlFor={id("inDate")}>In Date</FieldLabel><Input defaultValue={stay?.inDate ?? istDateValue()} id={id("inDate")} name="inDate" required type="date" /></Field>
     <Field><FieldLabel htmlFor={id("inRemark")}>In Remark</FieldLabel><Input defaultValue={stay?.inRemark ?? ""} id={id("inRemark")} maxLength={500} name="inRemark" /></Field>
@@ -204,23 +204,36 @@ function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<Quar
   </FormGrid>
 }
 
-function PersonRow({ stay, directory, roomNo }: { stay: QuartersStay; directory: Directory; roomNo: string }) {
-  const kind = stay.employeeCode ? { tone: "information" as const, label: `Emp Code ${stay.employeeCode}` }
-    : stay.familyOfCode ? { tone: "accent" as const, label: `Family of ${familyOf(stay, directory)}` }
-      : { tone: "neutral" as const, label: "Not an employee" }
-  return <div className="flex flex-wrap items-center gap-3 rounded-md border px-3 py-2.5 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-[var(--color-brand-tint)]">
-    <Checkbox aria-label={`Select ${stay.personName}`} id={`stay-${stay.id}`} name="stayId" value={stay.id} />
-    <label className="grid min-w-48 flex-1 cursor-pointer gap-0.5" htmlFor={`stay-${stay.id}`}>
-      <span className="font-medium">{stay.personName}</span>
-      <span className="text-xs text-muted-foreground">
-        {[stay.workLocation, stay.gender, stay.age ? `Age ${stay.age}` : "", `In ${formatCalendarDate(stay.inDate)}`].filter(Boolean).join(" · ")}
-      </span>
-    </label>
-    <StatusBadge tone={kind.tone}>{kind.label}</StatusBadge>
-    <Button asChild size="xs" variant="ghost">
-      <Link href={roomHref(roomNo, `&edit=${stay.id}`)} scroll={false}><Pencil data-icon="inline-start" /> Correct</Link>
-    </Button>
-  </div>
+/** Who is in the room now, one row each, with every detail HR needs and a tick box for Mark Out / Move. */
+function StayingNowTable({ people, directory, roomNo }: { people: QuartersStay[]; directory: Directory; roomNo: string }) {
+  const version = people.map((stay) => `${stay.id}${stay.updatedAt}`).join("|")
+  return <OperationalTable containerClassName="rounded-md border" filteredSelection={{ checkboxName: "stayId", label: "Select All" }}
+    filterStorageKey="hr-quarters-staying-now" key={version}>
+    <TableHeader><TableRow>
+      <TableHead>Select</TableHead><TableHead>Name</TableHead><TableHead>Type</TableHead><TableHead>Emp Code</TableHead>
+      <TableHead>Family Of</TableHead><TableHead>Works At</TableHead><TableHead>Gender</TableHead><TableHead>Age</TableHead>
+      <TableHead>Mobile</TableHead><TableHead>In Date</TableHead><TableHead className="text-right">Actions</TableHead>
+    </TableRow></TableHeader>
+    <TableBody>{people.map((stay) => <TableRow key={stay.id}>
+      <TableCell><input aria-label={`Select ${stay.personName}`} className="size-4 accent-primary" name="stayId" type="checkbox" value={stay.id} /></TableCell>
+      <TableCell className="font-medium">{stay.personName}</TableCell>
+      <TableCell>{stay.employeeCode ? <StatusBadge tone="information">Employee</StatusBadge>
+        : stay.familyOfCode ? <StatusBadge tone="accent">Family</StatusBadge>
+          : <StatusBadge tone="neutral">No Emp Code</StatusBadge>}</TableCell>
+      <TableCell>{stay.employeeCode ?? "—"}</TableCell>
+      <TableCell>{familyOf(stay, directory) || "—"}</TableCell>
+      <TableCell>{stay.workLocation}</TableCell>
+      <TableCell>{stay.gender}</TableCell>
+      <TableCell>{stay.age}</TableCell>
+      <TableCell className="tabular-nums">{stay.mobile}</TableCell>
+      <TableCell>{formatCalendarDate(stay.inDate)}{stay.inRemark ? <div className="text-xs text-muted-foreground">{stay.inRemark}</div> : null}</TableCell>
+      <TableCell className="text-right">
+        <Button asChild size="xs" variant="outline">
+          <Link href={roomHref(roomNo, `&edit=${stay.id}`)} scroll={false}><Pencil data-icon="inline-start" /> Correct</Link>
+        </Button>
+      </TableCell>
+    </TableRow>)}</TableBody>
+  </OperationalTable>
 }
 
 function RoomView({ entry, occupancy, stays, directory, edit, date, tab }: {
@@ -256,12 +269,12 @@ function RoomView({ entry, occupancy, stays, directory, edit, date, tab }: {
         <SectionCard width="wide">
           <CardHeader>
             <CardTitle>Staying Now</CardTitle>
-            <CardDescription>Tick the people who are leaving or shifting, then fill in the date below.</CardDescription>
+            <CardDescription>Tick the people who are leaving or shifting, then fill in the date below. Use Correct to fix details or add an Emp Code after joining.</CardDescription>
           </CardHeader>
           <CardContent className="min-w-0">
             {people.length ? <form action={markOutAction} className="grid gap-4">
               <input name="roomNo" type="hidden" value={room.roomNo} />
-              <div className="grid gap-2">{people.map((stay) => <PersonRow directory={directory} key={stay.id} roomNo={room.roomNo} stay={stay} />)}</div>
+              <StayingNowTable directory={directory} people={people} roomNo={room.roomNo} />
               <div className="grid gap-4 border-t pt-4">
                 <p className="font-medium">Mark Out or Move</p>
                 <FormGrid>
@@ -287,7 +300,7 @@ function RoomView({ entry, occupancy, stays, directory, edit, date, tab }: {
             </form> : <StandardState title="Room Is Empty" description="Add people with the form below." />}
           </CardContent>
         </SectionCard>
-        {editing ? <FormSection title={`Correct ${editing.personName}`} description="Fix details or dates for this entry. To record someone leaving, use Mark Out above so the Out Slip is right.">
+        {editing ? <FormSection title={`Correct ${editing.personName}`} description="Fix details or dates. When this person has joined, enter their Emp Code here: their details are then taken from the joining record. To record someone leaving, use Mark Out above so the Out Slip is right.">
           <form action={updateStayAction} className="grid gap-4" key={editing.id}>
             <input name="roomNo" type="hidden" value={room.roomNo} />
             <input name="stayId" type="hidden" value={editing.id} />
@@ -299,7 +312,7 @@ function RoomView({ entry, occupancy, stays, directory, edit, date, tab }: {
           </form>
         </FormSection> : null}
         <FormSection title={`Add Person In to Room ${room.roomNo}`}
-          description="Employee: enter the Emp Code and the name fills in. Family member: leave Emp Code blank and enter the employee's code under Family Of. Add each member with the same In Date so one In Slip lists them all.">
+          description="New person not yet joined: leave Emp Code blank, fill in the details, Works At stays Not Working. After they join, use Correct to add the Emp Code. Rejoining employee: enter the Emp Code and their details fill in. Family member: enter the employee's code under Family Of. Add each member with the same In Date so one In Slip lists them all.">
           <form action={addPersonInAction} className="grid gap-4" key={`${room.roomNo}-${date ?? ""}`}>
             <input name="roomNo" type="hidden" value={room.roomNo} />
             <PersonFields idPrefix="add" stay={date ? { inDate: date } : undefined} />

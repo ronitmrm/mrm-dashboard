@@ -160,6 +160,19 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
       if (!deleted.rowCount) throw new Error(`Room ${input.roomNo} has people in its in/out records, so it cannot be deleted.`)
       await audit(pool, input.organizationId, "recruitment.quarters.room_deleted", null, input.actorUserId, { roomNo: input.roomNo })
     },
+    /** Personal details HR filled in Employee Data at joining, for an Emp Code. Blank when not filled. */
+    async joiningDetails(organizationId: string, employeeCode: string) {
+      const result = await pool.query<{ details: Record<string, unknown> }>(
+        `SELECT details FROM recruitment.employee_profiles WHERE organization_id = $1 AND employee_code = $2`,
+        [organizationId, employeeCode]
+      )
+      const details = result.rows[0]?.details
+      const text = (key: string) => {
+        const value = details?.[key]
+        return typeof value === "string" ? value.trim() : ""
+      }
+      return { gender: text("gender"), dateOfBirth: text("dateOfBirth"), mobile: text("contactNo"), aadhaar: text("aadhaarCardNo") }
+    },
     /** Room numbers that have any in/out record. */
     async usedRoomNumbers(organizationId: string) {
       const result = await pool.query<{ room_no: string }>(
