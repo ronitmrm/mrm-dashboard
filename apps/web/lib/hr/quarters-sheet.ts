@@ -49,7 +49,8 @@ function findTable(workbook: XLSX.WorkBook, headings: string[]) {
 }
 
 /**
- * Reads the in/out register of HR's Staff Quarters workbook (Emp Code, Emp Name, Room No., Joining Date, Leaving Date …).
+ * Reads the in/out register of HR's Staff Quarters workbook (Emp Code, Emp Name, Room No., Joining Date, Leaving Date,
+ * and optionally Date of Birth …).
  * Rooms come from Masters, not the sheet.
  * Returns notes for rows it skipped or corrected so HR can check them.
  */
@@ -74,13 +75,17 @@ export function readQuartersWorkbook(data: Buffer) {
     const outValue = register.at(row, "Leaving Date")
     const outDate = isoDate(outValue)
     if (text(outValue) && !outDate) notes.push(`${where}: Leaving Date "${text(outValue)}" not understood; kept as still inside.`)
+    const birthValue = register.at(row, "Date of Birth", "Birth Date", "DOB")
+    const birthDate = isoDate(birthValue)
+    const dateOfBirth = birthDate && birthDate >= "1900-01-01" && birthDate <= inDate ? birthDate : null
+    if (text(birthValue) && !notAvailable(text(birthValue)) && !dateOfBirth) notes.push(`${where}: Date of Birth "${text(birthValue)}" is not a valid birth date; left blank.`)
     const stay: QuartersStayInput = {
       roomNo,
       employeeCode: notAvailable(code) ? null : code,
       personName,
       gender: notAvailable(text(register.at(row, "Gender"))) ? "" : text(register.at(row, "Gender")),
       age: notAvailable(text(register.at(row, "Age"))) ? "" : text(register.at(row, "Age")),
-      dateOfBirth: null,
+      dateOfBirth,
       workLocation: notAvailable(text(register.at(row, "Location"))) ? "" : text(register.at(row, "Location")),
       mobile: text(register.at(row, "Mobile No.", "Mobile")),
       aadhaar: text(register.at(row, "Aadhaar Card No", "Aadhaar No", "Aadhaar")),
