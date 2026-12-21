@@ -1,13 +1,19 @@
-import type { CtcRates, SalaryFigures, SalaryUserType } from "@workspace/db"
+import type { CtcRates, CtcSettings, PfBasicCap, PfPercentages, SalaryFigures, SalaryUserType } from "@workspace/db"
 
 export const BONUS_RATE = 0.0833
 export const WORKER_BONUS_MIN_PRESENT_DAYS = 180
 /** Used until HR saves a year's rates on Salary → CTC Rates. */
 export const DEFAULT_CTC_RATES: CtcRates = {
   mealPricePerPlate: 20, mealCostPerPlate: 70, uniformYearly: 4000, accommodationMonthly: 0, leaveEncashmentDays: 18, tripYearly: 5000,
-  // EPFO wage ceiling ₹25,000 from 17 Sep 2026; company PF 12% (EPS 8.33% + EPF 3.67%), EDLI 0.5%, admin 0.5%.
-  pfWageLimit: 25000, employerPfPercent: 12, edliPercent: 0.5, pfAdminPercent: 0.5,
 }
+/** EPFO wage ceiling from 17 Sep 2026. Used until HR saves a year on Salary → PF Basic Cap. */
+export const DEFAULT_PF_BASIC_CAP: PfBasicCap = { basicCap: 25000 }
+/** Company PF 12% (EPS 8.33% + EPF 3.67%), EDLI 0.5%, admin 0.5%. Used until HR saves a year on Salary → PF Percentages. */
+export const DEFAULT_PF_PERCENTAGES: PfPercentages = { employerPfPercent: 12, edliPercent: 0.5, adminPercent: 0.5 }
+export const NO_CTC_SETTINGS: CtcSettings = { rates: [], basicCaps: [], pfPercentages: [] }
+
+/** All the yearly figures one CTC needs. */
+export type CtcInputs = CtcRates & PfBasicCap & PfPercentages
 /** Months before April 2026 are not loaded. */
 export const FIRST_SALARY_MONTH = "2026-04"
 
@@ -72,16 +78,22 @@ export function assessBonus(input: { userType: SalaryUserType; term: EmploymentT
 /** Financial year start (2026 for 2026-27) of a month. */
 export const yearStartOf = (month: string) => Number(bonusYear(month).fromMonth.slice(0, 4))
 
-/** A year's saved rates, else the latest earlier year's, else the defaults. */
-export function ctcRatesForYear(saved: readonly ({ yearStart: number } & CtcRates)[], yearStart: number): CtcRates {
-  const rates = saved.filter((row) => row.yearStart <= yearStart).sort((left, right) => right.yearStart - left.yearStart)[0]
-  return rates ? {
+/** A year's saved row, else the latest earlier year's. */
+export const savedForYear = <T extends { yearStart: number }>(saved: readonly T[], yearStart: number) =>
+  saved.filter((row) => row.yearStart <= yearStart).sort((left, right) => right.yearStart - left.yearStart)[0]
+
+/** Each setting from its own saved year (or the latest earlier one), else the defaults. */
+export function ctcInputsForYear(settings: CtcSettings, yearStart: number): CtcInputs {
+  const rates = savedForYear(settings.rates, yearStart) ?? DEFAULT_CTC_RATES
+  const cap = savedForYear(settings.basicCaps, yearStart) ?? DEFAULT_PF_BASIC_CAP
+  const percentages = savedForYear(settings.pfPercentages, yearStart) ?? DEFAULT_PF_PERCENTAGES
+  return {
     mealPricePerPlate: rates.mealPricePerPlate, mealCostPerPlate: rates.mealCostPerPlate,
     uniformYearly: rates.uniformYearly, accommodationMonthly: rates.accommodationMonthly,
     leaveEncashmentDays: rates.leaveEncashmentDays, tripYearly: rates.tripYearly,
-    pfWageLimit: rates.pfWageLimit, employerPfPercent: rates.employerPfPercent,
-    edliPercent: rates.edliPercent, pfAdminPercent: rates.pfAdminPercent,
-  } : DEFAULT_CTC_RATES
+    basicCap: cap.basicCap,
+    employerPfPercent: percentages.employerPfPercent, edliPercent: percentages.edliPercent, adminPercent: percentages.adminPercent,
+  }
 }
 
 export type CtcSwitches = { pf: boolean; esic: boolean }
@@ -100,13 +112,13 @@ export function ctcSwitches(term: { pfStatus: string; esicStatus: string }, desi
 export const stayedInMonth = (stays: readonly { inDate: string; outDate: string | null }[], month: string) =>
   stays.some((stay) => stay.inDate <= `${month}-31` && (!stay.outDate || stay.outDate >= `${month}-01`))
 
-/** Monthly company PF cost when PF is On: PF wage is Gross Salary up to the PF wage limit. */
-export function companyPf(grossSalary: number, rates: CtcRates) {
-  const pfWage = Math.min(grossSalary, rates.pfWageLimit)
+/** Monthly company PF cost when PF is On: PF basic is Gross Salary up to the basic cap. */
+export function companyPf(grossSalary: number, rates: PfBasicCap & PfPercentages) {
+  const pfBasic = Math.min(grossSalary, rates.basicCap)
   return {
-    pfWage,
-    employerPf: Math.round(pfWage * rates.employerPfPercent / 100),
-    edliAndAdmin: Math.round(pfWage * (rates.edliPercent + rates.pfAdminPercent) / 100),
+    pfBasic,
+    employerPf: Math.round(pfBasic * rates.employerPfPercent / 100),
+    edliAndAdmin: Math.round(pfBasic * (rates.edliPercent + rates.adminPercent) / 100),
   }
 }
 
@@ -114,7 +126,7 @@ export function companyPf(grossSalary: number, rates: CtcRates) {
 export function annualCtc(
   slip: { userType: SalaryUserType; figures: Pick<SalaryFigures, "grossSalary" | "employerEsic" | "workingDays" | "mealDeduction"> },
   cover: CtcSwitches & { accommodation: boolean },
-  rates: CtcRates,
+  rates: CtcInputs,
 ) {
   const { figures } = slip
   const staff = slip.userType === "Employee"
@@ -146,7 +158,7 @@ export function annualCtc(
 export function yearlyCtcs<T extends { month: string } & Parameters<typeof annualCtc>[0]>(
   slips: readonly T[],
   cover: CtcSwitches,
-  savedRates: Parameters<typeof ctcRatesForYear>[0],
+  settings: CtcSettings,
   quartersStays: Parameters<typeof stayedInMonth>[0],
 ) {
   const firstSlipByYear = new Map<string, T>()
@@ -156,7 +168,7 @@ export function yearlyCtcs<T extends { month: string } & Parameters<typeof annua
   }
   return [...firstSlipByYear.values()].reverse().map((slip) => ({
     year: bonusYear(slip.month), slip, ctc: annualCtc(
-      slip, { ...cover, accommodation: stayedInMonth(quartersStays, slip.month) }, ctcRatesForYear(savedRates, yearStartOf(slip.month)),
+      slip, { ...cover, accommodation: stayedInMonth(quartersStays, slip.month) }, ctcInputsForYear(settings, yearStartOf(slip.month)),
     ),
   }))
 }
