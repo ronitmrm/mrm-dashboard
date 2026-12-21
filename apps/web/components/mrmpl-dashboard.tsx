@@ -17537,8 +17537,12 @@ function MachinePlanningBoard({
   const [itemCodeFilter, setItemCodeFilter] = useState("")
   const [runningFilter, setRunningFilter] = useState("all")
   const [selectedMachine, setSelectedMachine] = useState("")
+  // A machine a setup was moved off, with nothing left to make, is not planned work there.
   const plannedByMachine = useMemo(
-    () => groupPlannedRowsByMachine(plannedRows),
+    () =>
+      groupPlannedRowsByMachine(
+        plannedRows.filter((row) => !shopFloorRowIsProducedHistory(row))
+      ),
     [plannedRows]
   )
   const jobCardOptions = useMemo(
