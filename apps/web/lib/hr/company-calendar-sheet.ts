@@ -10,9 +10,13 @@ export const companyCalendarPartDayHeading = "Work Stops At"
 export const companyCalendarDetailsHeading = "Details"
 
 const headingKey = (value: unknown) => String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")
-const kindByLabel = new Map(
-  Object.entries(companyCalendarKinds).map(([kind, label]) => [headingKey(label), kind as CompanyCalendarKind])
-)
+const kindByLabel = new Map<string, CompanyCalendarKind>([
+  // Old names, so files filled in before the rename still upload.
+  ["partday", "PART_DAY"],
+  ["celebration", "CELEBRATION"],
+  ["activity", "CELEBRATION"],
+  ...Object.entries(companyCalendarKinds).map(([kind, label]) => [headingKey(label), kind as CompanyCalendarKind] as const),
+])
 
 function cellDate(value: unknown) {
   if (typeof value === "number") {
@@ -69,7 +73,7 @@ export function readCompanyCalendarSheet(data: Buffer): { year: number; days: Co
     if (day && days.has(day)) errors.push(`Row ${rowNumber}: ${day.split("-").reverse().join("-")} appears more than once.`)
     const workStopsAt = stopsColumn < 0 ? "" : cellTime(row[stopsColumn])
     if (workStopsAt === undefined) errors.push(`Row ${rowNumber}: Work Stops At must be a time like 21:00 or 9 PM.`)
-    if (kind === "PART_DAY" && workStopsAt === "") errors.push(`Row ${rowNumber}: a Part Day needs Work Stops At.`)
+    if (kind === "PART_DAY" && workStopsAt === "") errors.push(`Row ${rowNumber}: a Partial Working Day needs Work Stops At.`)
     if (day && kind && workStopsAt !== undefined)
       days.set(day, {
         day, kind,

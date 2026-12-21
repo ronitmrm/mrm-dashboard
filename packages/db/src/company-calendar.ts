@@ -11,8 +11,8 @@ export const companyCalendarKinds = {
   HOLIDAY: "Holiday",
   VACATION: "Vacation",
   WORKING_DAY: "Working Day",
-  PART_DAY: "Part Day",
-  CELEBRATION: "Celebration",
+  PART_DAY: "Partial Working Day",
+  CELEBRATION: "Activity/Celebration",
 } as const
 
 export type CompanyCalendarKind = keyof typeof companyCalendarKinds
@@ -62,7 +62,7 @@ export function normalizedCompanyCalendarDay(day: CompanyCalendarDayInput): Comp
   const input = { ...day, details: day.details.trim().slice(0, companyCalendarDetailsLimit) }
   if (input.kind !== "PART_DAY") return { ...input, workStopsAt: null }
   const workStopsAt = input.workStopsAt?.trim() || null
-  if (!workStopsAt) throw new Error("For a Part Day, enter the time work stops.")
+  if (!workStopsAt) throw new Error("For a Partial Working Day, enter the time work stops.")
   if (!clockTime.test(workStopsAt)) throw new Error("Work stops at must be a time like 21:00.")
   return { ...input, workStopsAt }
 }
