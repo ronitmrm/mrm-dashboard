@@ -18,12 +18,12 @@ import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
 import { formatIstDateTime, istDateValue } from "@/lib/date-time"
 import {
-  bonusYear, DEFAULT_CTC_RATES, DEFAULT_PF_BASIC_CAP, DEFAULT_PF_PERCENTAGES, FIRST_SALARY_MONTH, monthLabel, NO_CTC_SETTINGS,
-  salaryMonthsUntil, savedForYear, yearStartOf,
+  bonusYear, DEFAULT_CTC_INPUTS, FIRST_SALARY_MONTH, monthLabel, NO_CTC_SETTINGS,
+  salaryMonthsUntil, savedCtcInputs, savedForYear, yearStartOf,
 } from "@/lib/hr/payroll-rules"
 
 import {
-  finalizeSalaryMonthAction, reopenSalaryMonthAction, saveCtcRatesAction, savePfBasicCapAction, savePfPercentagesAction, uploadSalarySheetAction,
+  finalizeSalaryMonthAction, reopenSalaryMonthAction, saveCtcRatesAction, uploadSalarySheetAction,
 } from "./actions"
 
 export const dynamic = "force-dynamic"
@@ -37,7 +37,7 @@ export default async function PayrollPage({ searchParams }: {
   const connectionString = readAuthEnvironment().connectionString
   const recruitment = createRecruitmentRepository({ connectionString })
   const payroll = createPayrollRepository({ connectionString })
-  const settingsView = params.view === "rates" || params.view === "pfCap" || params.view === "pfPercent" ? params.view : null
+  const settingsView = params.view === "rates" ? params.view : null
   let months: SalaryMonth[] = []
   let settings: CtcSettings = NO_CTC_SETTINGS
   try {
@@ -60,12 +60,12 @@ export default async function PayrollPage({ searchParams }: {
     <ViewTabs active={settingsView ?? "months"} label="Salary view" views={[
       { key: "months", label: "Salary Months", href: "/hr/payroll" },
       { key: "rates", label: "CTC Rates", href: "/hr/payroll?view=rates" },
-      { key: "pfCap", label: "PF Basic Cap", href: "/hr/payroll?view=pfCap" },
-      { key: "pfPercent", label: "PF Percentages", href: "/hr/payroll?view=pfPercent" },
     ]} />
     {settingsView === "rates" ? <YearSettingsView
-      action={saveCtcRatesAction} canManage={canManage} defaults={DEFAULT_CTC_RATES} saved={settings.rates} view="rates" year={params.year}
-      title="CTC Rates" description="Company costs added to every CTC." fields={ctcRateFields} columns={[
+      action={saveCtcRatesAction} canManage={canManage} defaults={DEFAULT_CTC_INPUTS} saved={savedCtcInputs(settings)} view="rates" year={params.year}
+      title="CTC Rates"
+      description="Company costs added to every CTC. Company PF is worked out on Gross Salary up to the PF Basic Cap, only for employees with PF On."
+      fields={ctcRateFields} columns={[
         { label: "Meal Price Charged", value: (rates) => money(rates.mealPricePerPlate) },
         { label: "Company Meal Cost", value: (rates) => money(rates.mealCostPerPlate) },
         { label: "Meal Subsidy per Plate", value: (rates) => money(rates.mealCostPerPlate - rates.mealPricePerPlate) },
@@ -73,27 +73,10 @@ export default async function PayrollPage({ searchParams }: {
         { label: "Room per Month", value: (rates) => rates.accommodationMonthly ? money(rates.accommodationMonthly) : "Not set" },
         { label: "Leave Encashment Days", value: (rates) => money(rates.leaveEncashmentDays) },
         { label: "Trip per Year", value: (rates) => money(rates.tripYearly) },
-      ]} />
-    : settingsView === "pfCap" ? <YearSettingsView
-      action={savePfBasicCapAction} canManage={canManage} defaults={DEFAULT_PF_BASIC_CAP} saved={settings.basicCaps} view="pfCap" year={params.year}
-      title="PF Basic Cap"
-      description="Company PF is worked out on Gross Salary up to this cap. Example with a Rs. 25,000 cap: Gross Rs. 18,000 → PF on Rs. 18,000; Gross Rs. 40,000 → PF on Rs. 25,000. Only for employees with PF On."
-      fields={[{ key: "basicCap", label: "PF Basic Cap per Month (Rs.)", hint: "EPFO limit is Rs. 25,000 from 17 Sep 2026." }]}
-      columns={[{ label: "PF Basic Cap per Month", value: (rates) => money(rates.basicCap) }]} />
-    : settingsView === "pfPercent" ? <YearSettingsView
-      action={savePfPercentagesAction} canManage={canManage} defaults={DEFAULT_PF_PERCENTAGES} saved={settings.pfPercentages} view="pfPercent" year={params.year}
-      title="PF Percentages"
-      description="What the company pays on top of salary, as % of PF basic (see PF Basic Cap). Only for employees with PF On."
-      fields={[
-        { key: "employerPfPercent", label: "Company PF (%)", hint: "EPS 8.33% + EPF 3.67% = 12%.", max: 100 },
-        { key: "edliPercent", label: "EDLI Insurance (%)", hint: "Paid fully by the company.", max: 100 },
-        { key: "adminPercent", label: "PF Admin Charges (%)", hint: "Paid fully by the company.", max: 100 },
-      ]}
-      columns={[
+        { label: "PF Basic Cap", value: (rates) => money(rates.basicCap) },
         { label: "Company PF", value: (rates) => `${money(rates.employerPfPercent)}%` },
-        { label: "EDLI Insurance", value: (rates) => `${money(rates.edliPercent)}%` },
-        { label: "PF Admin Charges", value: (rates) => `${money(rates.adminPercent)}%` },
-        { label: "Total Company Cost", value: (rates) => `${money(rates.employerPfPercent + rates.edliPercent + rates.adminPercent)}%` },
+        { label: "EDLI", value: (rates) => `${money(rates.edliPercent)}%` },
+        { label: "PF Admin", value: (rates) => `${money(rates.adminPercent)}%` },
       ]} />
     : <SectionCard>
       <CardHeader>
@@ -168,6 +151,10 @@ const ctcRateFields = [
   { key: "accommodationMonthly", label: "Room per Person per Month (Rs.)", hint: "Added for employees staying in Staff Quarters in the CTC month." },
   { key: "leaveEncashmentDays", label: "Leave Encashment Days per Year", hint: "Staff only. Each day is valued at Gross Salary ÷ Working Days." },
   { key: "tripYearly", label: "Trip per Staff per Year (Rs.)", hint: "Staff only." },
+  { key: "basicCap", label: "PF Basic Cap per Month (Rs.)", hint: "PF is on Gross Salary up to this. EPFO limit is Rs. 25,000 from 17 Sep 2026." },
+  { key: "employerPfPercent", label: "Company PF (%)", hint: "EPS 8.33% + EPF 3.67% = 12%.", max: 100 },
+  { key: "edliPercent", label: "EDLI Insurance (%)", hint: "Paid fully by the company.", max: 100 },
+  { key: "adminPercent", label: "PF Admin Charges (%)", hint: "Paid fully by the company.", max: 100 },
 ] as const
 
 /** Settings saved per April–March year. A year not saved uses the latest earlier year's, else the defaults. */

@@ -87,7 +87,7 @@ export async function reopenSalaryMonthAction(formData: FormData) {
   await changeMonthStatus(formData, "DRAFT")
 }
 
-type YearSettingsView = "rates" | "pfCap" | "pfPercent"
+type YearSettingsView = "rates"
 type PayrollRepository = ReturnType<typeof createPayrollRepository>
 
 /** Saves one year's settings from a Salary settings tab, then returns to that tab with the outcome. */
@@ -130,29 +130,15 @@ export async function saveCtcRatesAction(formData: FormData) {
       accommodationMonthly: amount("accommodationMonthly", "Room per Month"),
       leaveEncashmentDays: amount("leaveEncashmentDays", "Leave Encashment Days"),
       tripYearly: amount("tripYearly", "Trip per Year"),
-    }
-    if (rates.mealPricePerPlate <= 0) throw new Error("Meal Price Charged per Plate must be more than 0.")
-    if (rates.mealCostPerPlate < rates.mealPricePerPlate) throw new Error("Company Meal Cost per Plate cannot be less than the price charged.")
-    await payroll.saveCtcRates({ ...input, rates })
-  })
-}
-
-export async function savePfBasicCapAction(formData: FormData) {
-  await saveYearSettings(formData, "pfCap", "PF basic cap", async ({ payroll, amount, ...input }) => {
-    const basicCap = amount("basicCap", "PF Basic Cap")
-    if (basicCap <= 0) throw new Error("PF Basic Cap must be more than 0.")
-    await payroll.savePfBasicCap({ ...input, rates: { basicCap } })
-  })
-}
-
-export async function savePfPercentagesAction(formData: FormData) {
-  await saveYearSettings(formData, "pfPercent", "PF percentages", async ({ payroll, amount, ...input }) => {
-    const rates = {
+      basicCap: amount("basicCap", "PF Basic Cap"),
       employerPfPercent: amount("employerPfPercent", "Company PF %"),
       edliPercent: amount("edliPercent", "EDLI Insurance %"),
       adminPercent: amount("adminPercent", "PF Admin Charges %"),
     }
-    if (Object.values(rates).some((percent) => percent > 100)) throw new Error("A percentage cannot be more than 100.")
-    await payroll.savePfPercentages({ ...input, rates })
+    if (rates.basicCap <= 0) throw new Error("PF Basic Cap must be more than 0.")
+    if ([rates.employerPfPercent, rates.edliPercent, rates.adminPercent].some((percent) => percent > 100)) throw new Error("A PF percentage cannot be more than 100.")
+    if (rates.mealPricePerPlate <= 0) throw new Error("Meal Price Charged per Plate must be more than 0.")
+    if (rates.mealCostPerPlate < rates.mealPricePerPlate) throw new Error("Company Meal Cost per Plate cannot be less than the price charged.")
+    await payroll.saveCtcRates({ ...input, rates })
   })
 }
