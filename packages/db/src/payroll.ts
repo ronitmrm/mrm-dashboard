@@ -84,6 +84,11 @@ export type CtcRates = {
   accommodationMonthly: number
   leaveEncashmentDays: number
   tripYearly: number
+  /** PF wage = Gross Salary, at most this. */
+  pfWageLimit: number
+  employerPfPercent: number
+  edliPercent: number
+  pfAdminPercent: number
 }
 
 export type SavedCtcRates = CtcRates & { yearStart: number; updatedAt: string; updatedBy: string | null }
@@ -209,7 +214,9 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
         `SELECT rates.year_start::int AS "yearStart", rates.meal_price_per_plate::float8 AS "mealPricePerPlate",
            rates.meal_cost_per_plate::float8 AS "mealCostPerPlate", rates.uniform_yearly::float8 AS "uniformYearly",
            rates.accommodation_monthly::float8 AS "accommodationMonthly",
-           rates.leave_encashment_days::float8 AS "leaveEncashmentDays", rates.trip_yearly::float8 AS "tripYearly", rates.updated_at::text AS "updatedAt",
+           rates.leave_encashment_days::float8 AS "leaveEncashmentDays", rates.trip_yearly::float8 AS "tripYearly",
+           rates.pf_wage_limit::float8 AS "pfWageLimit", rates.employer_pf_percent::float8 AS "employerPfPercent",
+           rates.edli_percent::float8 AS "edliPercent", rates.pf_admin_percent::float8 AS "pfAdminPercent", rates.updated_at::text AS "updatedAt",
            COALESCE(updater.name, updater.email) AS "updatedBy"
          FROM recruitment.ctc_rates rates
          LEFT JOIN identity.users updater ON updater.id = rates.updated_by
@@ -224,15 +231,19 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
       await withTransaction(pool, async (client) => {
         await client.query(
           `INSERT INTO recruitment.ctc_rates (organization_id, year_start, meal_price_per_plate, meal_cost_per_plate,
-             uniform_yearly, accommodation_monthly, leave_encashment_days, trip_yearly, updated_by, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
+             uniform_yearly, accommodation_monthly, leave_encashment_days, trip_yearly,
+             pf_wage_limit, employer_pf_percent, edli_percent, pf_admin_percent, updated_by, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now())
            ON CONFLICT (organization_id, year_start) DO UPDATE SET
              meal_price_per_plate = EXCLUDED.meal_price_per_plate, meal_cost_per_plate = EXCLUDED.meal_cost_per_plate,
              uniform_yearly = EXCLUDED.uniform_yearly, accommodation_monthly = EXCLUDED.accommodation_monthly,
              leave_encashment_days = EXCLUDED.leave_encashment_days, trip_yearly = EXCLUDED.trip_yearly,
+             pf_wage_limit = EXCLUDED.pf_wage_limit, employer_pf_percent = EXCLUDED.employer_pf_percent,
+             edli_percent = EXCLUDED.edli_percent, pf_admin_percent = EXCLUDED.pf_admin_percent,
              updated_by = EXCLUDED.updated_by, updated_at = now()`,
           [input.organizationId, input.yearStart, rates.mealPricePerPlate, rates.mealCostPerPlate,
-            rates.uniformYearly, rates.accommodationMonthly, rates.leaveEncashmentDays, rates.tripYearly, input.actorUserId]
+            rates.uniformYearly, rates.accommodationMonthly, rates.leaveEncashmentDays, rates.tripYearly,
+            rates.pfWageLimit, rates.employerPfPercent, rates.edliPercent, rates.pfAdminPercent, input.actorUserId]
         )
         await audit(client, input.organizationId, "recruitment.salary.ctc_rates_saved", `${input.yearStart}-04`, input.actorUserId, rates)
       })

@@ -5,6 +5,8 @@ export const WORKER_BONUS_MIN_PRESENT_DAYS = 180
 /** Used until HR saves a year's rates on Salary → CTC Rates. */
 export const DEFAULT_CTC_RATES: CtcRates = {
   mealPricePerPlate: 20, mealCostPerPlate: 70, uniformYearly: 4000, accommodationMonthly: 0, leaveEncashmentDays: 18, tripYearly: 5000,
+  // EPFO wage ceiling ₹25,000 from 17 Sep 2026; company PF 12% (EPS 8.33% + EPF 3.67%), EDLI 0.5%, admin 0.5%.
+  pfWageLimit: 25000, employerPfPercent: 12, edliPercent: 0.5, pfAdminPercent: 0.5,
 }
 /** Months before April 2026 are not loaded. */
 export const FIRST_SALARY_MONTH = "2026-04"
@@ -77,6 +79,8 @@ export function ctcRatesForYear(saved: readonly ({ yearStart: number } & CtcRate
     mealPricePerPlate: rates.mealPricePerPlate, mealCostPerPlate: rates.mealCostPerPlate,
     uniformYearly: rates.uniformYearly, accommodationMonthly: rates.accommodationMonthly,
     leaveEncashmentDays: rates.leaveEncashmentDays, tripYearly: rates.tripYearly,
+    pfWageLimit: rates.pfWageLimit, employerPfPercent: rates.employerPfPercent,
+    edliPercent: rates.edliPercent, pfAdminPercent: rates.pfAdminPercent,
   } : DEFAULT_CTC_RATES
 }
 
@@ -96,19 +100,31 @@ export function ctcSwitches(term: { pfStatus: string; esicStatus: string }, desi
 export const stayedInMonth = (stays: readonly { inDate: string; outDate: string | null }[], month: string) =>
   stays.some((stay) => stay.inDate <= `${month}-31` && (!stay.outDate || stay.outDate >= `${month}-01`))
 
+/** Monthly company PF cost when PF is On: PF wage is Gross Salary up to the PF wage limit. */
+export function companyPf(grossSalary: number, rates: CtcRates) {
+  const pfWage = Math.min(grossSalary, rates.pfWageLimit)
+  return {
+    pfWage,
+    employerPf: Math.round(pfWage * rates.employerPfPercent / 100),
+    edliAndAdmin: Math.round(pfWage * (rates.edliPercent + rates.pfAdminPercent) / 100),
+  }
+}
+
 /** Yearly CTC from one month's slip. Company PF/ESIC count only when switched on; leave encashment and the trip are for staff only. */
 export function annualCtc(
-  slip: { userType: SalaryUserType; figures: Pick<SalaryFigures, "grossSalary" | "employerPf" | "employerEsic" | "workingDays" | "mealDeduction"> },
+  slip: { userType: SalaryUserType; figures: Pick<SalaryFigures, "grossSalary" | "employerEsic" | "workingDays" | "mealDeduction"> },
   cover: CtcSwitches & { accommodation: boolean },
   rates: CtcRates,
 ) {
   const { figures } = slip
   const staff = slip.userType === "Employee"
   const yearlySalary = figures.grossSalary * 12
+  const pf = companyPf(figures.grossSalary, rates)
   const parts = {
     monthlyGross: figures.grossSalary,
     yearlySalary,
-    employerPf: cover.pf ? figures.employerPf * 12 : 0,
+    employerPf: cover.pf ? pf.employerPf * 12 : 0,
+    pfEdliAndAdmin: cover.pf ? pf.edliAndAdmin * 12 : 0,
     employerEsic: cover.esic ? figures.employerEsic * 12 : 0,
     bonus: Math.round(yearlySalary * BONUS_RATE),
     leaveEncashment: staff && figures.workingDays > 0
@@ -122,7 +138,7 @@ export function annualCtc(
   }
   return {
     ...parts,
-    total: parts.yearlySalary + parts.employerPf + parts.employerEsic + parts.bonus + parts.leaveEncashment + parts.trip + parts.mealSubsidy + parts.accommodation + parts.uniform,
+    total: parts.yearlySalary + parts.employerPf + parts.pfEdliAndAdmin + parts.employerEsic + parts.bonus + parts.leaveEncashment + parts.trip + parts.mealSubsidy + parts.accommodation + parts.uniform,
   }
 }
 
