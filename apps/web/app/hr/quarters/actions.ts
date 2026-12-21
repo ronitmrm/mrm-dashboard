@@ -10,6 +10,7 @@ import { istDateValue } from "@/lib/date-time"
 import { withCsvImportFeedback } from "@/lib/csv-import-action-feedback"
 import { employeeDirectory } from "@/lib/hr/quarters"
 import { readQuartersWorkbook } from "@/lib/hr/quarters-sheet"
+import { quartersSlipNumber } from "@/lib/hr/quarters-slip-pdf"
 
 const manageCapability = "hr.quarters.manage"
 const pagePath = "/hr/quarters"
@@ -99,7 +100,8 @@ export async function addPersonInAction(formData: FormData) {
       outRemark: "",
     }
     await quarters.addStay({ organizationId, stay, actorUserId: session.user.id })
-    return `${stay.personName} is in Room ${roomNo}. Add the next member, or print the In Slip from the History tab.`
+    return `${stay.personName} is in Room ${roomNo} on In Slip ${quartersSlipNumber("in", roomNo, stay.inDate)}. ` +
+      "Add the next member with the same In Date to put them on the same slip."
   })
 }
 
@@ -113,7 +115,18 @@ export async function markOutAction(formData: FormData) {
     if (!toRoom && !outRemark) throw new Error("Enter the reason for leaving.")
     await quarters.markOut({ organizationId, stayIds, outDate, outRemark, toRoom: toRoom || undefined, actorUserId: session.user.id })
     const people = `${stayIds.length} ${stayIds.length === 1 ? "person" : "people"}`
-    return toRoom ? `${people} moved from Room ${roomNo} to Room ${toRoom}.` : `${people} marked out of Room ${roomNo}. Print the Out Slip from the History tab.`
+    return toRoom ? `${people} moved from Room ${roomNo} to Room ${toRoom}.`
+      : `${people} marked out of Room ${roomNo} on Out Slip ${quartersSlipNumber("out", roomNo, outDate)}. Print it from the History tab.`
+  })
+}
+
+/** People given a room (and an In Slip) who never came. */
+export async function cancelStaysAction(formData: FormData) {
+  const roomNo = field(formData, "roomNo", 20)
+  await withFeedback({ room: roomNo }, async ({ session, quarters, organizationId }) => {
+    const stayIds = formData.getAll("stayId").map(String)
+    await quarters.cancelStays({ organizationId, stayIds, reason: field(formData, "outRemark", 500), actorUserId: session.user.id })
+    return `${stayIds.length} ${stayIds.length === 1 ? "person" : "people"} cancelled as Did Not Come. They are off Room ${roomNo} and its In Slip; History still shows them.`
   })
 }
 

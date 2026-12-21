@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ArrowLeft, DoorOpen, LogOut, Pencil, Printer, UserPlus } from "lucide-react"
+import { ArrowLeft, DoorOpen, LogOut, Pencil, Printer, UserPlus, UserX } from "lucide-react"
 
 import {
   createRecruitmentRepository, createStaffQuartersRepository, type QuartersRoom, type QuartersStay,
@@ -24,7 +24,7 @@ import { istDateValue } from "@/lib/date-time"
 import { ageFromBirthDate, employeeDirectory, quartersRoomsMasterHref, roomOccupancy } from "@/lib/hr/quarters"
 import { quartersSlipNumber } from "@/lib/hr/quarters-slip-pdf"
 
-import { addPersonInAction, markOutAction, updateStayAction, uploadQuartersRegisterAction } from "./actions"
+import { addPersonInAction, cancelStaysAction, markOutAction, updateStayAction, uploadQuartersRegisterAction } from "./actions"
 
 export const dynamic = "force-dynamic"
 
@@ -55,13 +55,13 @@ export default async function StaffQuartersPage({ searchParams }: {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
     ;[rooms, stays, directory] = await Promise.all([
       quarters.listRooms(organizationId),
-      quarters.listStays(organizationId),
+      quarters.listStays(organizationId, { withCancelled: true }),
       recruitment.listEmployeeAssignments(organizationId).then(employeeDirectory),
     ])
   } finally {
     await Promise.all([recruitment.close(), quarters.close()])
   }
-  const inside = stays.filter((stay) => !stay.outDate)
+  const inside = stays.filter((stay) => !stay.outDate && !stay.cancelledOn)
   const occupancy = roomOccupancy(rooms, inside)
   const room = occupancy.find((entry) => entry.room.roomNo === params.room)
   const view = params.view === "people" || params.view === "history" ? params.view : "rooms"
@@ -128,7 +128,7 @@ const familyOf = (stay: QuartersStay, directory: Directory) =>
 function SlipLink({ direction, roomNo, date }: { direction: "in" | "out"; roomNo: string; date: string }) {
   return <AttachmentViewerLink className={buttonVariants({ size: "xs", variant: "outline" })} fileName={`${quartersSlipNumber(direction, roomNo, date)}.pdf`}
     href={`/hr/quarters/slip?${new URLSearchParams({ direction, room: roomNo, date })}`} mediaType="application/pdf">
-    <Printer data-icon="inline-start" /> {direction === "in" ? "In Slip" : "Out Slip"}
+    <Printer data-icon="inline-start" /> {quartersSlipNumber(direction, roomNo, date)}
   </AttachmentViewerLink>
 }
 
@@ -152,14 +152,15 @@ function StaysTable({ stays, directory, title, storageKey, history = false, show
       <TableCell className="font-medium">{stay.personName}</TableCell>
       <TableCell>{formatCalendarDate(stay.inDate)}{stay.inRemark ? <div className="text-xs text-muted-foreground">{stay.inRemark}</div> : null}</TableCell>
       {history ? <>
-        <TableCell>{stay.outDate ? formatCalendarDate(stay.outDate) : <StatusBadge tone="positive">Inside</StatusBadge>}</TableCell>
-        <TableCell>{stay.outRemark}</TableCell>
+        <TableCell>{stay.cancelledOn ? <StatusBadge tone="warning">Did Not Come</StatusBadge>
+          : stay.outDate ? formatCalendarDate(stay.outDate) : <StatusBadge tone="positive">Inside</StatusBadge>}</TableCell>
+        <TableCell>{stay.cancelledOn ? `Cancelled on ${formatCalendarDate(stay.cancelledOn)}${stay.cancelReason ? `: ${stay.cancelReason}` : ""}` : stay.outRemark}</TableCell>
       </> : null}
       <TableCell>
-        <span className="flex gap-2">
+        {stay.cancelledOn ? "—" : <span className="flex gap-2">
           <SlipLink date={stay.inDate} direction="in" roomNo={stay.roomNo} />
           {stay.outDate ? <SlipLink date={stay.outDate} direction="out" roomNo={stay.roomNo} /> : null}
-        </span>
+        </span>}
       </TableCell>
       <TableCell>{stay.employeeCode ?? "—"}</TableCell>
       <TableCell>{familyOf(stay, directory)}</TableCell>
@@ -219,7 +220,7 @@ function StayingNowTable({ people, directory, roomNo }: { people: QuartersStay[]
     <TableHeader><TableRow>
       <TableHead>Select</TableHead><TableHead>Name</TableHead><TableHead>Type</TableHead><TableHead>Emp Code</TableHead>
       <TableHead>Family Of</TableHead><TableHead>Works At</TableHead><TableHead>Gender</TableHead><TableHead>Birth Date</TableHead><TableHead>Age</TableHead>
-      <TableHead>Mobile</TableHead><TableHead>In Date</TableHead><TableHead className="text-right">Actions</TableHead>
+      <TableHead>Mobile</TableHead><TableHead>In Date</TableHead><TableHead>In Slip</TableHead><TableHead className="text-right">Actions</TableHead>
     </TableRow></TableHeader>
     <TableBody>{people.map((stay) => <TableRow key={stay.id}>
       <TableCell><input aria-label={`Select ${stay.personName}`} className="size-4 accent-primary" name="stayId" type="checkbox" value={stay.id} /></TableCell>
@@ -235,6 +236,7 @@ function StayingNowTable({ people, directory, roomNo }: { people: QuartersStay[]
       <TableCell>{ageFromBirthDate(stay.dateOfBirth, today) || stay.age}</TableCell>
       <TableCell className="tabular-nums">{stay.mobile}</TableCell>
       <TableCell>{formatCalendarDate(stay.inDate)}{stay.inRemark ? <div className="text-xs text-muted-foreground">{stay.inRemark}</div> : null}</TableCell>
+      <TableCell><SlipLink date={stay.inDate} direction="in" roomNo={roomNo} /></TableCell>
       <TableCell className="text-right">
         <Button asChild size="xs" variant="outline">
           <Link href={roomHref(roomNo, `&edit=${stay.id}`)} scroll={false}><Pencil data-icon="inline-start" /> Correct</Link>
@@ -289,7 +291,10 @@ function RoomView({ entry, occupancy, stays, directory, edit, adding, date, tab 
         <SectionCard>
           <CardHeader>
             <CardTitle>Staying Now</CardTitle>
-            <CardDescription>Tick the people who are leaving or shifting, then fill in the date below. Use Correct to fix details or add an Emp Code after joining.</CardDescription>
+            <CardDescription>
+              Tick the people who are leaving or shifting, then fill in the date below. Got a room and an In Slip but never came? Tick them and click Did Not Come.
+              People who come in to one room on the same day share one In Slip. Use Correct to fix details or add an Emp Code after joining.
+            </CardDescription>
             {adding ? null : <CardAction>
               <Button asChild><Link href={roomHref(room.roomNo, "&add=1")} scroll={false}><UserPlus data-icon="inline-start" /> Add Person</Link></Button>
             </CardAction>}
@@ -318,7 +323,10 @@ function RoomView({ entry, occupancy, stays, directory, edit, adding, date, tab 
                     <FieldDescription>Only when they shift to another room.</FieldDescription>
                   </Field>
                 </FormGrid>
-                <Button className="w-fit" type="submit"><LogOut data-icon="inline-start" /> Mark Out / Move Ticked People</Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit"><LogOut data-icon="inline-start" /> Mark Out / Move Ticked People</Button>
+                  <Button formAction={cancelStaysAction} formNoValidate type="submit" variant="outline"><UserX data-icon="inline-start" /> Did Not Come</Button>
+                </div>
               </div>
             </form> : <StandardState title="Room Is Empty" description="Use Add Person to put someone in this room." />}
           </CardContent>
