@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   const quarters = createStaffQuartersRepository({ connectionString })
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
-    const roomStays = (await quarters.listStays(organizationId)).filter((stay) => stay.roomNo === roomNo)
+    const roomStays = (await quarters.listStays(organizationId, { withWaiting: true })).filter((stay) => stay.roomNo === roomNo)
     const members = roomStays
       .filter((stay) => direction === "in" ? stay.inDate === date : stay.outDate === date)
       .sort((left, right) => Number(!left.employeeCode) - Number(!right.employeeCode) || left.personName.localeCompare(right.personName))
