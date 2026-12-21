@@ -3674,7 +3674,9 @@ function initializeMachinePlanDetails(
         && canonicalKey(plan.partCode) === canonicalKey(partCode)
         && rowText(plan, "optionNumber") === optionNumber
         && canonicalKey(plan.setupNo) === canonicalKey(setupStepKey(previousSetupNo, optionNumber) || previousSetupNo)) : [];
-      const upstreamComplete = upstreamPlans.length > 0 && upstreamPlans.every(shopFloorRowIsComplete);
+      // A machine the upstream setup was moved off, with nothing left to make, is finished.
+      const upstreamComplete = upstreamPlans.length > 0
+        && upstreamPlans.every((plan) => shopFloorRowIsComplete(plan) || shopFloorRowIsProducedHistory(plan));
       // Forecast demand and actual stock are different obligations. Output already
       // processed (including rejects) must never be scheduled as input again.
       // Completed upstream work cannot supply the remaining customer shortfall.
