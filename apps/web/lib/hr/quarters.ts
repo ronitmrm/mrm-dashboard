@@ -23,5 +23,8 @@ export function roomOccupancy(rooms: readonly QuartersRoom[], inside: readonly Q
 }
 
 /** The Quarters Rooms master page, where HR adds and edits rooms. */
+/** Columns of the Quarters Rooms CSV template and upload. */
+export const quartersRoomsCsvColumns = ["Room No.", "Floor No.", "Category", "People / Room"] as const
+
 export const quartersRoomsMasterHref = (view: "dataEntry" | "masterTables" = "dataEntry") =>
   `/masters/quarters-rooms?masterView=${view}&masterUnit=universal&masterMain=hr_masters&masterSub=quarters_rooms`

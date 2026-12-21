@@ -34,6 +34,13 @@ export type QuartersStayInput = QuartersPerson & {
 
 export type QuartersStay = QuartersStayInput & { id: string; updatedAt: string; updatedBy: string | null }
 
+/** Throws a plain message when a room's details are not usable. */
+export function checkRoom(room: QuartersRoom) {
+  if (!room.roomNo.trim()) throw new Error("Enter the room number.")
+  if (!quartersRoomCategories.some((category) => category === room.category)) throw new Error("Choose the room category.")
+  if (!Number.isInteger(room.capacity) || room.capacity < 1) throw new Error("People per room must be 1 or more.")
+}
+
 const isoDate = /^\d{4}-\d{2}-\d{2}$/
 
 function checkDate(value: string, label: string) {
@@ -110,9 +117,7 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
     /** Adds a new room, or changes an existing room's floor, category and capacity. The room number never changes. */
     async saveRoom(input: { organizationId: string; room: QuartersRoom; isNew: boolean; actorUserId: string | null }) {
       const { room } = input
-      if (!room.roomNo.trim()) throw new Error("Enter the room number.")
-      if (!quartersRoomCategories.some((category) => category === room.category)) throw new Error("Choose the room category.")
-      if (!Number.isInteger(room.capacity) || room.capacity < 1) throw new Error("People per room must be 1 or more.")
+      checkRoom(room)
       const values = [input.organizationId, room.roomNo.trim(), room.floor, room.category, room.capacity]
       const saved = input.isNew
         ? await pool.query(
@@ -124,6 +129,24 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
       if (!saved.rowCount) throw new Error(input.isNew ? `Room ${room.roomNo} already exists.` : `Room ${room.roomNo} no longer exists.`)
       await audit(pool, input.organizationId, input.isNew ? "recruitment.quarters.room_added" : "recruitment.quarters.room_changed",
         null, input.actorUserId, room)
+    },
+    /** Adds the rooms from an uploaded list; rooms already there get the uploaded floor, category and people per room. */
+    async importRooms(input: { organizationId: string; rooms: QuartersRoom[]; actorUserId: string | null }) {
+      return withTransaction(pool, async (client) => {
+        const result = await client.query<{ added: boolean }>(
+          `INSERT INTO recruitment.quarters_rooms (organization_id, room_no, floor, category, capacity)
+           SELECT $1, room."roomNo", room.floor, room.category, room.capacity
+           FROM jsonb_to_recordset($2::jsonb) AS room("roomNo" text, floor text, category text, capacity integer)
+           ON CONFLICT (organization_id, room_no) DO UPDATE
+             SET floor = EXCLUDED.floor, category = EXCLUDED.category, capacity = EXCLUDED.capacity
+           RETURNING (xmax = 0) AS added`,
+          [input.organizationId, JSON.stringify(input.rooms)]
+        )
+        const added = result.rows.filter((row) => row.added).length
+        await audit(client, input.organizationId, "recruitment.quarters.rooms_uploaded", null, input.actorUserId,
+          { added, changed: result.rows.length - added })
+        return { added, changed: result.rows.length - added }
+      })
     },
     /** Deletes a room nobody has ever stayed in. */
     async deleteRoom(input: { organizationId: string; roomNo: string; actorUserId: string | null }) {
