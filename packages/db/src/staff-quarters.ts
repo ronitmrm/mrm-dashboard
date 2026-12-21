@@ -34,7 +34,14 @@ export type QuartersStayInput = QuartersPerson & {
   outRemark: string
 }
 
-export type QuartersStay = QuartersStayInput & { id: string; updatedAt: string; updatedBy: string | null }
+export type QuartersStay = QuartersStayInput & {
+  id: string
+  updatedAt: string
+  updatedBy: string | null
+  /** Set when the person never came: the entry no longer counts anywhere. */
+  cancelledOn: string | null
+  cancelReason: string
+}
 
 /** Throws a plain message when a room's details are not usable. */
 export function checkRoom(room: QuartersRoom) {
@@ -54,7 +61,8 @@ const stayColumns = `stay.id, stay.room_no AS "roomNo", stay.employee_code AS "e
   stay.gender, stay.age, stay.date_of_birth::text AS "dateOfBirth", stay.work_location AS "workLocation", stay.mobile,
   COALESCE(NULLIF(stay.aadhaar, ''), profile.details->>'aadhaarCardNo', '') AS aadhaar, stay.family_of_code AS "familyOfCode",
   stay.in_date::text AS "inDate", stay.in_remark AS "inRemark", stay.out_date::text AS "outDate", stay.out_remark AS "outRemark",
-  stay.updated_at::text AS "updatedAt", COALESCE(updater.name, updater.email) AS "updatedBy"`
+  stay.updated_at::text AS "updatedAt", COALESCE(updater.name, updater.email) AS "updatedBy",
+  stay.cancelled_on::text AS "cancelledOn", stay.cancel_reason AS "cancelReason"`
 
 async function insertStays(client: PoolClient, organizationId: string, stays: QuartersStayInput[], actorUserId: string | null) {
   await client.query(
@@ -85,7 +93,8 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
   async function openStayOf(client: Pool | PoolClient, organizationId: string, employeeCode: string, exceptId?: string) {
     const result = await client.query<{ room_no: string }>(
       `SELECT room_no FROM recruitment.quarters_stays
-       WHERE organization_id = $1 AND employee_code = $2 AND out_date IS NULL AND ($3::uuid IS NULL OR id <> $3)
+       WHERE organization_id = $1 AND employee_code = $2 AND out_date IS NULL AND cancelled_on IS NULL
+         AND ($3::uuid IS NULL OR id <> $3)
        LIMIT 1`,
       [organizationId, employeeCode, exceptId ?? null]
     )
@@ -101,8 +110,8 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
       )
       return result.rows
     },
-    /** Stays, latest In first. Only open stays (people inside now) unless all is set. */
-    async listStays(organizationId: string, filter: { insideOnly?: boolean; employeeCode?: string } = {}) {
+    /** Stays, latest In first. Cancelled entries (never came) only with withCancelled. */
+    async listStays(organizationId: string, filter: { insideOnly?: boolean; employeeCode?: string; withCancelled?: boolean } = {}) {
       const result = await pool.query<QuartersStay>(
         `SELECT ${stayColumns}
          FROM recruitment.quarters_stays stay
@@ -110,9 +119,9 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
          LEFT JOIN recruitment.employee_profiles profile
            ON profile.organization_id = stay.organization_id AND profile.employee_code = stay.employee_code
          WHERE stay.organization_id = $1 AND (NOT $2 OR stay.out_date IS NULL)
-           AND ($3::text IS NULL OR stay.employee_code = $3)
+           AND ($3::text IS NULL OR stay.employee_code = $3) AND ($4 OR stay.cancelled_on IS NULL)
          ORDER BY stay.in_date DESC, stay.room_no, stay.person_name`,
-        [organizationId, filter.insideOnly ?? false, filter.employeeCode ?? null]
+        [organizationId, filter.insideOnly ?? false, filter.employeeCode ?? null, filter.withCancelled ?? false]
       )
       return result.rows
     },
@@ -231,7 +240,7 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
            LEFT JOIN identity.users updater ON updater.id = stay.updated_by
            LEFT JOIN recruitment.employee_profiles profile
              ON profile.organization_id = stay.organization_id AND profile.employee_code = stay.employee_code
-           WHERE stay.organization_id = $1 AND stay.id = ANY($2::uuid[]) AND stay.out_date IS NULL
+           WHERE stay.organization_id = $1 AND stay.id = ANY($2::uuid[]) AND stay.out_date IS NULL AND stay.cancelled_on IS NULL
            FOR UPDATE OF stay`,
           [input.organizationId, input.stayIds]
         )
@@ -251,6 +260,21 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
         }
         await audit(client, input.organizationId, input.toRoom ? "recruitment.quarters.people_moved" : "recruitment.quarters.people_out",
           null, input.actorUserId, { stayIds: input.stayIds, toRoom: input.toRoom ?? null, outDate: input.outDate, outRemark: input.outRemark })
+      })
+    },
+    /** People given a room who never came: their entries stay in History as cancelled and stop counting. */
+    async cancelStays(input: { organizationId: string; stayIds: string[]; reason: string; actorUserId: string | null }) {
+      if (!input.stayIds.length) throw new Error("Tick the people who did not come.")
+      await withTransaction(pool, async (client) => {
+        const cancelled = await client.query(
+          `UPDATE recruitment.quarters_stays
+           SET cancelled_on = (now() AT TIME ZONE 'Asia/Kolkata')::date, cancel_reason = $3, updated_by = $4, updated_at = now()
+           WHERE organization_id = $1 AND id = ANY($2::uuid[]) AND out_date IS NULL AND cancelled_on IS NULL`,
+          [input.organizationId, input.stayIds, input.reason, input.actorUserId]
+        )
+        if (cancelled.rowCount !== new Set(input.stayIds).size) throw new Error("Someone ticked is already marked out or cancelled. Refresh the page.")
+        await audit(client, input.organizationId, "recruitment.quarters.stays_cancelled", null, input.actorUserId,
+          { stayIds: input.stayIds, reason: input.reason })
       })
     },
     /** Replaces every in/out entry with an uploaded register (the HR quarters Excel). Rooms are kept; each must already exist. */
