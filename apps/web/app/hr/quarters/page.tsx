@@ -7,7 +7,7 @@ import {
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button, buttonVariants } from "@workspace/ui/components/button"
-import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
+import { CardAction, CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
@@ -41,7 +41,7 @@ const roomHref = (roomNo: string, extra = "") => `/hr/quarters?room=${encodeURIC
 const tableTitle = (title: string) => <span className="font-medium">{title}</span>
 
 export default async function StaffQuartersPage({ searchParams }: {
-  searchParams: Promise<{ view?: string; room?: string; tab?: string; edit?: string; date?: string; success?: string; error?: string }>
+  searchParams: Promise<{ view?: string; room?: string; tab?: string; edit?: string; add?: string; date?: string; success?: string; error?: string }>
 }) {
   const params = await searchParams
   await requireCapability("hr.quarters.manage", "/hr/quarters")
@@ -80,7 +80,7 @@ export default async function StaffQuartersPage({ searchParams }: {
     {!rooms.length ? <StandardState title="No Rooms Yet"
       description="Add the rooms in Masters → HR → Quarters Rooms. Then add people here, or upload the old records once with Upload Quarters Excel."
       action={<Button asChild variant="outline"><Link href={quartersRoomsMasterHref()}><DoorOpen data-icon="inline-start" /> Add Rooms</Link></Button>} />
-      : room ? <RoomView date={params.date} directory={directory} edit={params.edit} entry={room} occupancy={occupancy} stays={stays} tab={params.tab} />
+      : room ? <RoomView adding={params.add === "1"} date={params.date} directory={directory} edit={params.edit} entry={room} occupancy={occupancy} stays={stays} tab={params.tab} />
         : <>
           <MetricSummary scope="Staying in the quarters now" items={[
             { label: "People Inside", value: inside.length, tone: "brand", description: `${employees} employees · ${inside.length - employees} family / others` },
@@ -244,8 +244,9 @@ function StayingNowTable({ people, directory, roomNo }: { people: QuartersStay[]
   </OperationalTable>
 }
 
-function RoomView({ entry, occupancy, stays, directory, edit, date, tab }: {
+function RoomView({ entry, occupancy, stays, directory, edit, adding, date, tab }: {
   entry: Occupancy
+  adding: boolean
   occupancy: Occupancy[]
   stays: QuartersStay[]
   directory: Directory
@@ -274,10 +275,24 @@ function RoomView({ entry, occupancy, stays, directory, edit, date, tab }: {
     ]} />
     {showHistory ? <StaysTable directory={directory} history showRoom={false} stays={roomStays} storageKey="hr-quarters-room-history" title={`Room ${room.roomNo} History`} />
       : <>
+        {adding ? <FormSection title={`Add Person In to Room ${room.roomNo}`} width="full"
+          description="New person not yet joined: leave Emp Code blank, fill in the details, Works At stays Not Working. After they join, use Correct to add the Emp Code. Rejoining employee: enter the Emp Code and their details fill in. Family member: enter the employee's code under Family Of. Add each member with the same In Date so one In Slip lists them all.">
+          <form action={addPersonInAction} className="grid gap-4" key={`${room.roomNo}-${date ?? ""}`}>
+            <input name="roomNo" type="hidden" value={room.roomNo} />
+            <PersonFields idPrefix="add" stay={date ? { inDate: date } : undefined} />
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit"><UserPlus data-icon="inline-start" /> Add In</Button>
+              <Button asChild variant="outline"><Link href={roomHref(room.roomNo)} scroll={false}>Close</Link></Button>
+            </div>
+          </form>
+        </FormSection> : null}
         <SectionCard>
           <CardHeader>
             <CardTitle>Staying Now</CardTitle>
             <CardDescription>Tick the people who are leaving or shifting, then fill in the date below. Use Correct to fix details or add an Emp Code after joining.</CardDescription>
+            {adding ? null : <CardAction>
+              <Button asChild><Link href={roomHref(room.roomNo, "&add=1")} scroll={false}><UserPlus data-icon="inline-start" /> Add Person</Link></Button>
+            </CardAction>}
           </CardHeader>
           <CardContent className="min-w-0">
             {people.length ? <form action={markOutAction} className="grid gap-4">
@@ -305,7 +320,7 @@ function RoomView({ entry, occupancy, stays, directory, edit, date, tab }: {
                 </FormGrid>
                 <Button className="w-fit" type="submit"><LogOut data-icon="inline-start" /> Mark Out / Move Ticked People</Button>
               </div>
-            </form> : <StandardState title="Room Is Empty" description="Add people with the form below." />}
+            </form> : <StandardState title="Room Is Empty" description="Use Add Person to put someone in this room." />}
           </CardContent>
         </SectionCard>
         {editing ? <FormSection title={`Correct ${editing.personName}`} width="full" description="Fix details or dates. When this person has joined, enter their Emp Code here: their details are then taken from the joining record. To record someone leaving, use Mark Out above so the Out Slip is right.">
@@ -319,14 +334,6 @@ function RoomView({ entry, occupancy, stays, directory, edit, date, tab }: {
             </div>
           </form>
         </FormSection> : null}
-        <FormSection title={`Add Person In to Room ${room.roomNo}`} width="full"
-          description="New person not yet joined: leave Emp Code blank, fill in the details, Works At stays Not Working. After they join, use Correct to add the Emp Code. Rejoining employee: enter the Emp Code and their details fill in. Family member: enter the employee's code under Family Of. Add each member with the same In Date so one In Slip lists them all.">
-          <form action={addPersonInAction} className="grid gap-4" key={`${room.roomNo}-${date ?? ""}`}>
-            <input name="roomNo" type="hidden" value={room.roomNo} />
-            <PersonFields idPrefix="add" stay={date ? { inDate: date } : undefined} />
-            <Button className="w-fit" type="submit"><UserPlus data-icon="inline-start" /> Add In</Button>
-          </form>
-        </FormSection>
       </>}
   </>
 }

@@ -87,7 +87,7 @@ function dateFrom(formData: FormData, name: string, label: string) {
 export async function addPersonInAction(formData: FormData) {
   const roomNo = field(formData, "roomNo", 20)
   const inDate = field(formData, "inDate", 10)
-  await withFeedback({ room: roomNo, date: inDate }, async (context) => {
+  await withFeedback({ room: roomNo, add: "1", date: inDate }, async (context) => {
     const { session, quarters, organizationId } = context
     if (!roomNo) throw new Error("Choose the room.")
     const stay: QuartersStayInput = {
