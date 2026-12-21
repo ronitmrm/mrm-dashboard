@@ -1,14 +1,14 @@
-import type { CtcRates, SalarySlip } from "@workspace/db"
+import type { SalarySlip } from "@workspace/db"
 import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 
 import { istDateValue } from "@/lib/date-time"
 
 import { createEmploymentLetterPdf, LETTER_BODY_WIDTH, LETTER_GREEN, LETTER_LEFT, LETTER_WIDTH } from "./employment-letter-layout"
-import { annualCtc, bonusYear, monthLabel, rupees, type CtcSwitches } from "./payroll-rules"
+import { annualCtc, bonusYear, monthLabel, rupees, type CtcInputs, type CtcSwitches } from "./payroll-rules"
 import { rupeesInWords } from "./salary-slip-pdf"
 
 /** Yearly CTC letter from the slip the CTC is based on (April, or the joining month). */
-export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches & { accommodation: boolean }, rates: CtcRates) {
+export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches & { accommodation: boolean }, rates: CtcInputs) {
   const { doc, addPage, finish } = await createEmploymentLetterPdf("ctc", slip.employeeName)
   const ctc = annualCtc(slip, cover, rates)
   const mealShare = (rates.mealCostPerPlate - rates.mealPricePerPlate).toLocaleString("en-IN")

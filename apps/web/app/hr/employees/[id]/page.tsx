@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react"
 
 import {
   createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, createStaffQuartersRepository,
-  type EmployeeDataRecord, type EmployeeIncrement, type QuartersStay, type SalarySlip, type SavedCtcRates,
+  type EmployeeDataRecord, type EmployeeIncrement, type QuartersStay, type SalarySlip, type CtcSettings,
 } from "@workspace/db"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
@@ -23,7 +23,7 @@ import { FormGrid, FormSection, PageHeader, StandardState } from "@/components/u
 import { istDateValue } from "@/lib/date-time"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
-import { FIRST_SALARY_MONTH, ctcSwitches, yearlyCtcs } from "@/lib/hr/payroll-rules"
+import { FIRST_SALARY_MONTH, ctcSwitches, yearlyCtcs, NO_CTC_SETTINGS } from "@/lib/hr/payroll-rules"
 import { masterCapability } from "@/lib/auth/master-capabilities"
 
 export const dynamic = "force-dynamic"
@@ -94,7 +94,7 @@ export default async function EmployeeDataPage({ params, searchParams }: {
   let record: EmployeeDataRecord | null
   let increments: EmployeeIncrement[] = []
   let slips: SalarySlip[] = []
-  let ctcRates: SavedCtcRates[] = []
+  let ctcSettings: CtcSettings = NO_CTC_SETTINGS
   let quartersStays: QuartersStay[] = []
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
@@ -102,7 +102,7 @@ export default async function EmployeeDataPage({ params, searchParams }: {
     if (record) increments = await employeeData.listIncrements(organizationId, record.employeeCode)
     if (record && canViewSalary) {
       slips = await payroll.listSlips(organizationId, { fromMonth: FIRST_SALARY_MONTH, toMonth: "9999-12", employeeCode: record.employeeCode, finalOnly: true })
-      ctcRates = await payroll.listCtcRates(organizationId)
+      ctcSettings = await payroll.listCtcSettings(organizationId)
       quartersStays = await quarters.listStays(organizationId, { employeeCode: record.employeeCode.trim() })
     }
   } finally {
@@ -144,7 +144,7 @@ export default async function EmployeeDataPage({ params, searchParams }: {
     </form>
     <IncrementsSection assignmentId={record.assignmentId} increments={increments} />
     {canViewSalary ? <FormSection title="CTC" description="One CTC for each April–March year, worked out from the Final April salary after the increment (or the first month for someone who joined later). Accommodation is added for a year when the employee stayed in the Staff Quarters in that CTC month. Open the letter to print and give it to the employee.">
-      {slips.length ? <CtcTable ctcs={yearlyCtcs(slips, cover, ctcRates, quartersStays)} storageKey="hr-employee-ctc" />
+      {slips.length ? <CtcTable ctcs={yearlyCtcs(slips, cover, ctcSettings, quartersStays)} storageKey="hr-employee-ctc" />
         : <StandardState title="No CTC Yet" description="CTC appears once this employee's April salary month is uploaded and Final." />}
     </FormSection> : null}
   </main>

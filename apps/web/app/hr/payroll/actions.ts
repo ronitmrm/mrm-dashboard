@@ -87,8 +87,14 @@ export async function reopenSalaryMonthAction(formData: FormData) {
   await changeMonthStatus(formData, "DRAFT")
 }
 
-export async function saveCtcRatesAction(formData: FormData) {
-  const session = await requireCapability(manageCapability, "/hr/payroll?view=rates")
+type YearSettingsView = "rates" | "pfCap" | "pfPercent"
+type PayrollRepository = ReturnType<typeof createPayrollRepository>
+
+/** Saves one year's settings from a Salary settings tab, then returns to that tab with the outcome. */
+async function saveYearSettings(formData: FormData, view: YearSettingsView, savedLabel: string, save: (input: {
+  payroll: PayrollRepository; organizationId: string; yearStart: number; actorUserId: string; amount: (name: string, label: string) => number
+}) => Promise<void>) {
+  const session = await requireCapability(manageCapability, `/hr/payroll?view=${view}`)
   const year = Number(formData.get("year"))
   let outcome: { error?: string; success?: string }
   const connectionString = readAuthEnvironment().connectionString
@@ -103,6 +109,20 @@ export async function saveCtcRatesAction(formData: FormData) {
       if (!Number.isFinite(value) || value < 0) throw new Error(`Enter ${label} as 0 or more.`)
       return Math.round(value * 100) / 100
     }
+    const organizationId = await recruitment.organizationIdForCode("MRMPL")
+    await save({ payroll, organizationId, yearStart: year, actorUserId: session.user.id, amount })
+    outcome = { success: `${savedLabel} saved for ${bonusYear(`${year}-04`).label}.` }
+  } catch (error) {
+    outcome = { error: error instanceof Error ? error.message : `${savedLabel} not saved.` }
+  } finally {
+    await Promise.all([recruitment.close(), payroll.close()])
+  }
+  revalidatePath("/hr/payroll")
+  redirect(`/hr/payroll?${new URLSearchParams({ view, ...(Number.isInteger(year) ? { year: String(year) } : {}), ...outcome })}`)
+}
+
+export async function saveCtcRatesAction(formData: FormData) {
+  await saveYearSettings(formData, "rates", "CTC rates", async ({ payroll, amount, ...input }) => {
     const rates = {
       mealPricePerPlate: amount("mealPricePerPlate", "Meal Price Charged per Plate"),
       mealCostPerPlate: amount("mealCostPerPlate", "Company Meal Cost per Plate"),
@@ -113,14 +133,26 @@ export async function saveCtcRatesAction(formData: FormData) {
     }
     if (rates.mealPricePerPlate <= 0) throw new Error("Meal Price Charged per Plate must be more than 0.")
     if (rates.mealCostPerPlate < rates.mealPricePerPlate) throw new Error("Company Meal Cost per Plate cannot be less than the price charged.")
-    const organizationId = await recruitment.organizationIdForCode("MRMPL")
-    await payroll.saveCtcRates({ organizationId, yearStart: year, rates, actorUserId: session.user.id })
-    outcome = { success: `CTC rates saved for ${bonusYear(`${year}-04`).label}.` }
-  } catch (error) {
-    outcome = { error: error instanceof Error ? error.message : "Rates were not saved." }
-  } finally {
-    await Promise.all([recruitment.close(), payroll.close()])
-  }
-  revalidatePath("/hr/payroll")
-  redirect(`/hr/payroll?${new URLSearchParams({ view: "rates", ...(Number.isInteger(year) ? { year: String(year) } : {}), ...outcome })}`)
+    await payroll.saveCtcRates({ ...input, rates })
+  })
+}
+
+export async function savePfBasicCapAction(formData: FormData) {
+  await saveYearSettings(formData, "pfCap", "PF basic cap", async ({ payroll, amount, ...input }) => {
+    const basicCap = amount("basicCap", "PF Basic Cap")
+    if (basicCap <= 0) throw new Error("PF Basic Cap must be more than 0.")
+    await payroll.savePfBasicCap({ ...input, rates: { basicCap } })
+  })
+}
+
+export async function savePfPercentagesAction(formData: FormData) {
+  await saveYearSettings(formData, "pfPercent", "PF percentages", async ({ payroll, amount, ...input }) => {
+    const rates = {
+      employerPfPercent: amount("employerPfPercent", "Company PF %"),
+      edliPercent: amount("edliPercent", "EDLI Insurance %"),
+      adminPercent: amount("adminPercent", "PF Admin Charges %"),
+    }
+    if (Object.values(rates).some((percent) => percent > 100)) throw new Error("A percentage cannot be more than 100.")
+    await payroll.savePfPercentages({ ...input, rates })
+  })
 }

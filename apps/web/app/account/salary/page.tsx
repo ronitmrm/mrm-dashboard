@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react"
 
 import {
   createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, createStaffQuartersRepository, groupEmployeeTerms,
-  type QuartersStay, type SalaryMonth, type SalarySlip, type SavedCtcRates,
+  type QuartersStay, type SalaryMonth, type SalarySlip, type CtcSettings,
 } from "@workspace/db"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -16,7 +16,7 @@ import { MetricSummary, PageHeader, StandardState } from "@/components/ui/golden
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { ctcSwitchesForMonth } from "@/lib/hr/payroll-cover"
-import { FIRST_SALARY_MONTH, monthLabel, rupees, ctcSwitches, yearlyCtcs, type CtcSwitches } from "@/lib/hr/payroll-rules"
+import { FIRST_SALARY_MONTH, monthLabel, rupees, ctcSwitches, yearlyCtcs, NO_CTC_SETTINGS, type CtcSwitches } from "@/lib/hr/payroll-rules"
 
 import { CtcTable, SalarySlipsTable } from "./salary-tables"
 
@@ -37,7 +37,7 @@ export default async function SalaryRecordPage({ searchParams }: { searchParams:
   let employeeCode: string | null = null
   let slips: SalarySlip[] = []
   let cover: CtcSwitches | undefined
-  let ctcRates: SavedCtcRates[] = []
+  let ctcSettings: CtcSettings = NO_CTC_SETTINGS
   let quartersStays: QuartersStay[] = []
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
@@ -55,7 +55,7 @@ export default async function SalaryRecordPage({ searchParams }: { searchParams:
             .filter((term) => term.employeeCode.trim() === employeeCode)
           cover = (await ctcSwitchesForMonth({ employeeData, organizationId, terms, month: latest.month })).get(employeeCode) ??
             ctcSwitches({ pfStatus: "", esicStatus: "" }, latest.designation)
-          ctcRates = await payroll.listCtcRates(organizationId)
+          ctcSettings = await payroll.listCtcSettings(organizationId)
           quartersStays = await quarters.listStays(organizationId, { employeeCode })
         }
       }
@@ -71,7 +71,7 @@ export default async function SalaryRecordPage({ searchParams }: { searchParams:
     />
     {canViewAll ? <AllSalary months={months} selected={selected} slips={slips} />
       : !employeeCode ? <StandardState title="Login Not Linked" description="Your login is not linked to an Employee ID. Please ask HR." />
-        : <OwnSalary cover={cover} ctcRates={ctcRates} quartersStays={quartersStays} slips={slips} />}
+        : <OwnSalary cover={cover} ctcSettings={ctcSettings} quartersStays={quartersStays} slips={slips} />}
   </main>
 }
 
@@ -119,10 +119,10 @@ function AllSalary({ months, selected, slips }: { months: SalaryMonth[]; selecte
   </SectionCard>
 }
 
-function OwnSalary({ cover, ctcRates, quartersStays, slips }: {
-  cover: CtcSwitches | undefined; ctcRates: SavedCtcRates[]; quartersStays: QuartersStay[]; slips: SalarySlip[]
+function OwnSalary({ cover, ctcSettings, quartersStays, slips }: {
+  cover: CtcSwitches | undefined; ctcSettings: CtcSettings; quartersStays: QuartersStay[]; slips: SalarySlip[]
 }) {
-  const ctcs = cover ? yearlyCtcs(slips, cover, ctcRates, quartersStays) : []
+  const ctcs = cover ? yearlyCtcs(slips, cover, ctcSettings, quartersStays) : []
   return <>
     <SectionCard>
       <CardHeader>

@@ -150,6 +150,8 @@ const expectedCanonicalTables = [
   "recruitment.employment_letters",
   "recruitment.interviews",
   "recruitment.job_posts",
+  "recruitment.pf_basic_caps",
+  "recruitment.pf_percentages",
   "recruitment.posts",
   "recruitment.quarters_rooms",
   "recruitment.quarters_stays",

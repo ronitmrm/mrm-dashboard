@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 
-import { assessBonus, companyPf, ctcSwitches, DEFAULT_CTC_RATES, isBonusPayMonth, stayedInMonth } from "./payroll-rules"
+import { assessBonus, companyPf, ctcSwitches, DEFAULT_PF_BASIC_CAP, DEFAULT_PF_PERCENTAGES, isBonusPayMonth, stayedInMonth } from "./payroll-rules"
 
 const month = (presentDays: number, grossEarning = 10_000) =>
   ({ figures: { grossEarning, overtimeAmount: 500, extraHoursAmount: 100, presentDays } })
@@ -37,7 +37,8 @@ it("adds accommodation when a staff quarters stay covers the CTC month", () => {
 })
 
 // EPFO FAQ: company pays 12% PF + 0.5% EDLI + 0.5% admin on PF wage, capped at ₹25,000.
-it("works out company PF on Gross Salary up to the PF wage limit", () => {
-  expect(companyPf(20_000, DEFAULT_CTC_RATES)).toEqual({ pfWage: 20_000, employerPf: 2_400, edliAndAdmin: 200 })
-  expect(companyPf(40_000, DEFAULT_CTC_RATES)).toEqual({ pfWage: 25_000, employerPf: 3_000, edliAndAdmin: 250 })
+it("works out company PF on Gross Salary up to the PF basic cap", () => {
+  const rates = { ...DEFAULT_PF_BASIC_CAP, ...DEFAULT_PF_PERCENTAGES }
+  expect(companyPf(20_000, rates)).toEqual({ pfBasic: 20_000, employerPf: 2_400, edliAndAdmin: 200 })
+  expect(companyPf(40_000, rates)).toEqual({ pfBasic: 25_000, employerPf: 3_000, edliAndAdmin: 250 })
 })

@@ -86,7 +86,21 @@ export type CtcRates = {
   tripYearly: number
 }
 
-export type SavedCtcRates = CtcRates & { yearStart: number; updatedAt: string; updatedBy: string | null }
+/** PF basic = Gross Salary, at most this. */
+export type PfBasicCap = { basicCap: number }
+
+/** Company PF costs as % of PF basic. */
+export type PfPercentages = { employerPfPercent: number; edliPercent: number; adminPercent: number }
+
+export type SavedYearRow<T> = T & { yearStart: number; updatedAt: string; updatedBy: string | null }
+export type SavedCtcRates = SavedYearRow<CtcRates>
+
+/** Everything HR sets for CTC, each saved per April–March year. */
+export type CtcSettings = {
+  rates: SavedCtcRates[]
+  basicCaps: SavedYearRow<PfBasicCap>[]
+  pfPercentages: SavedYearRow<PfPercentages>[]
+}
 
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/
 
@@ -203,21 +217,27 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
           input.month, input.actorUserId, {})
       })
     },
-    /** Saved CTC rates, latest year first. */
-    async listCtcRates(organizationId: string) {
-      const result = await pool.query<SavedCtcRates>(
-        `SELECT rates.year_start::int AS "yearStart", rates.meal_price_per_plate::float8 AS "mealPricePerPlate",
-           rates.meal_cost_per_plate::float8 AS "mealCostPerPlate", rates.uniform_yearly::float8 AS "uniformYearly",
-           rates.accommodation_monthly::float8 AS "accommodationMonthly",
-           rates.leave_encashment_days::float8 AS "leaveEncashmentDays", rates.trip_yearly::float8 AS "tripYearly", rates.updated_at::text AS "updatedAt",
+    /** Saved CTC rates, PF basic caps and PF percentages, latest year first. */
+    async listCtcSettings(organizationId: string): Promise<CtcSettings> {
+      const yearRows = async <T>(table: string, columns: string) => (await pool.query<SavedYearRow<T>>(
+        `SELECT saved.year_start::int AS "yearStart", ${columns}, saved.updated_at::text AS "updatedAt",
            COALESCE(updater.name, updater.email) AS "updatedBy"
-         FROM recruitment.ctc_rates rates
-         LEFT JOIN identity.users updater ON updater.id = rates.updated_by
-         WHERE rates.organization_id = $1
-         ORDER BY rates.year_start DESC`,
+         FROM recruitment.${table} saved
+         LEFT JOIN identity.users updater ON updater.id = saved.updated_by
+         WHERE saved.organization_id = $1
+         ORDER BY saved.year_start DESC`,
         [organizationId]
-      )
-      return result.rows
+      )).rows
+      const [rates, basicCaps, pfPercentages] = await Promise.all([
+        yearRows<CtcRates>("ctc_rates", `saved.meal_price_per_plate::float8 AS "mealPricePerPlate",
+           saved.meal_cost_per_plate::float8 AS "mealCostPerPlate", saved.uniform_yearly::float8 AS "uniformYearly",
+           saved.accommodation_monthly::float8 AS "accommodationMonthly",
+           saved.leave_encashment_days::float8 AS "leaveEncashmentDays", saved.trip_yearly::float8 AS "tripYearly"`),
+        yearRows<PfBasicCap>("pf_basic_caps", `saved.basic_cap::float8 AS "basicCap"`),
+        yearRows<PfPercentages>("pf_percentages", `saved.employer_pf_percent::float8 AS "employerPfPercent",
+           saved.edli_percent::float8 AS "edliPercent", saved.admin_percent::float8 AS "adminPercent"`),
+      ])
+      return { rates, basicCaps, pfPercentages }
     },
     async saveCtcRates(input: { organizationId: string; yearStart: number; rates: CtcRates; actorUserId: string | null }) {
       const { rates } = input
@@ -235,6 +255,32 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
             rates.uniformYearly, rates.accommodationMonthly, rates.leaveEncashmentDays, rates.tripYearly, input.actorUserId]
         )
         await audit(client, input.organizationId, "recruitment.salary.ctc_rates_saved", `${input.yearStart}-04`, input.actorUserId, rates)
+      })
+    },
+    async savePfBasicCap(input: { organizationId: string; yearStart: number; rates: PfBasicCap; actorUserId: string | null }) {
+      await withTransaction(pool, async (client) => {
+        await client.query(
+          `INSERT INTO recruitment.pf_basic_caps (organization_id, year_start, basic_cap, updated_by, updated_at)
+           VALUES ($1, $2, $3, $4, now())
+           ON CONFLICT (organization_id, year_start) DO UPDATE SET
+             basic_cap = EXCLUDED.basic_cap, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+          [input.organizationId, input.yearStart, input.rates.basicCap, input.actorUserId]
+        )
+        await audit(client, input.organizationId, "recruitment.salary.pf_basic_cap_saved", `${input.yearStart}-04`, input.actorUserId, input.rates)
+      })
+    },
+    async savePfPercentages(input: { organizationId: string; yearStart: number; rates: PfPercentages; actorUserId: string | null }) {
+      const { rates } = input
+      await withTransaction(pool, async (client) => {
+        await client.query(
+          `INSERT INTO recruitment.pf_percentages (organization_id, year_start, employer_pf_percent, edli_percent, admin_percent, updated_by, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, now())
+           ON CONFLICT (organization_id, year_start) DO UPDATE SET
+             employer_pf_percent = EXCLUDED.employer_pf_percent, edli_percent = EXCLUDED.edli_percent,
+             admin_percent = EXCLUDED.admin_percent, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+          [input.organizationId, input.yearStart, rates.employerPfPercent, rates.edliPercent, rates.adminPercent, input.actorUserId]
+        )
+        await audit(client, input.organizationId, "recruitment.salary.pf_percentages_saved", `${input.yearStart}-04`, input.actorUserId, rates)
       })
     },
     async employeeCodeForUser(organizationId: string, userId: string) {

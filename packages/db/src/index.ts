@@ -353,7 +353,11 @@ export {
 export {
   createPayrollRepository,
   type CtcRates,
+  type CtcSettings,
+  type PfBasicCap,
+  type PfPercentages,
   type SavedCtcRates,
+  type SavedYearRow,
   salarySheetColumns,
   salaryUserTypes,
   type SalaryFigureKey,
