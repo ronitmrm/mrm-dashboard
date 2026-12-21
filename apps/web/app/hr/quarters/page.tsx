@@ -21,7 +21,7 @@ import { FormGrid, FormSection, MetricSummary, PageHeader, StandardState, ViewTa
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { requireCapability } from "@/lib/auth/require-capability"
 import { istDateValue } from "@/lib/date-time"
-import { employeeDirectory, quartersRoomsMasterHref, roomOccupancy } from "@/lib/hr/quarters"
+import { ageFromBirthDate, employeeDirectory, quartersRoomsMasterHref, roomOccupancy } from "@/lib/hr/quarters"
 import { quartersSlipNumber } from "@/lib/hr/quarters-slip-pdf"
 
 import { addPersonInAction, markOutAction, updateStayAction, uploadQuartersRegisterAction } from "./actions"
@@ -137,12 +137,13 @@ function StaysTable({ stays, directory, title, storageKey, history = false, show
 }) {
   // OperationalTable keeps the first row order it saw; remount when entries change so new ones land in place.
   const version = `${stays.length}-${stays.reduce((latest, stay) => stay.updatedAt > latest ? stay.updatedAt : latest, "")}`
+  const today = istDateValue()
   return <OperationalTable containerClassName="rounded-md border" filterStorageKey={storageKey} fitViewport key={version} toolbarStart={tableTitle(title)}>
     <TableHeader><TableRow>
       {showRoom ? <TableHead>Room</TableHead> : null}
       <TableHead>Name</TableHead><TableHead>In Date</TableHead>{history ? <><TableHead>Out Date</TableHead><TableHead>Reason</TableHead></> : null}
       <TableHead>Slips</TableHead><TableHead>Emp Code</TableHead><TableHead>Family Of</TableHead><TableHead>Works At</TableHead>
-      <TableHead>Gender</TableHead><TableHead>Age</TableHead><TableHead>Mobile</TableHead>
+      <TableHead>Gender</TableHead><TableHead>Birth Date</TableHead><TableHead>Age</TableHead><TableHead>Mobile</TableHead>
     </TableRow></TableHeader>
     <TableBody>{stays.map((stay) => <TableRow key={stay.id}>
       {showRoom ? <TableCell>
@@ -164,7 +165,8 @@ function StaysTable({ stays, directory, title, storageKey, history = false, show
       <TableCell>{familyOf(stay, directory)}</TableCell>
       <TableCell>{stay.workLocation}</TableCell>
       <TableCell>{stay.gender}</TableCell>
-      <TableCell>{stay.age}</TableCell>
+      <TableCell>{stay.dateOfBirth ? formatCalendarDate(stay.dateOfBirth) : "—"}</TableCell>
+      <TableCell>{ageFromBirthDate(stay.dateOfBirth, today) || stay.age}</TableCell>
       <TableCell className="tabular-nums">{stay.mobile}</TableCell>
     </TableRow>)}</TableBody>
   </OperationalTable>
@@ -176,7 +178,7 @@ function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<Quar
     <Field>
       <FieldLabel htmlFor={id("employeeCode")}>Emp Code</FieldLabel>
       <Input defaultValue={stay?.employeeCode ?? ""} id={id("employeeCode")} maxLength={40} name="employeeCode" placeholder="Leave blank until they join" />
-      <FieldDescription>Once given, name, department, gender, age, mobile and Aadhaar come from their joining record.</FieldDescription>
+      <FieldDescription>Once given, name, department, gender, birth date, mobile and Aadhaar come from their joining record.</FieldDescription>
     </Field>
     <Field>
       <FieldLabel htmlFor={id("familyOfCode")}>Family Of (Emp Code)</FieldLabel>
@@ -191,7 +193,11 @@ function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<Quar
         <NativeSelectOption value="Female">Female</NativeSelectOption>
       </NativeSelect>
     </Field>
-    <Field><FieldLabel htmlFor={id("age")}>Age</FieldLabel><Input defaultValue={stay?.age ?? ""} id={id("age")} maxLength={20} name="age" placeholder="e.g. 34 or 8 months" /></Field>
+    <Field>
+      <FieldLabel htmlFor={id("dateOfBirth")}>Birth Date</FieldLabel>
+      <Input defaultValue={stay?.dateOfBirth ?? ""} id={id("dateOfBirth")} max={istDateValue()} name="dateOfBirth" type="date" />
+      {stay?.age && !stay.dateOfBirth ? <><input name="age" type="hidden" value={stay.age} /><FieldDescription>Old record says age {stay.age}. Enter the birth date to replace it.</FieldDescription></> : null}
+    </Field>
     <Field><FieldLabel htmlFor={id("mobile")}>Mobile No.</FieldLabel><Input defaultValue={stay?.mobile ?? ""} id={id("mobile")} maxLength={20} name="mobile" /></Field>
     <Field><FieldLabel htmlFor={id("workLocation")}>Works At</FieldLabel><Input defaultValue={stay?.workLocation ?? ""} id={id("workLocation")} maxLength={200} name="workLocation" placeholder="Not Working until they join" /></Field>
     <Field><FieldLabel htmlFor={id("aadhaar")}>Aadhaar Card No</FieldLabel><Input defaultValue={stay?.aadhaar ?? ""} id={id("aadhaar")} maxLength={20} name="aadhaar" /></Field>
@@ -207,11 +213,12 @@ function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<Quar
 /** Who is in the room now, one row each, with every detail HR needs and a tick box for Mark Out / Move. */
 function StayingNowTable({ people, directory, roomNo }: { people: QuartersStay[]; directory: Directory; roomNo: string }) {
   const version = people.map((stay) => `${stay.id}${stay.updatedAt}`).join("|")
+  const today = istDateValue()
   return <OperationalTable containerClassName="rounded-md border" filteredSelection={{ checkboxName: "stayId", label: "Select All" }}
     filterStorageKey="hr-quarters-staying-now" key={version}>
     <TableHeader><TableRow>
       <TableHead>Select</TableHead><TableHead>Name</TableHead><TableHead>Type</TableHead><TableHead>Emp Code</TableHead>
-      <TableHead>Family Of</TableHead><TableHead>Works At</TableHead><TableHead>Gender</TableHead><TableHead>Age</TableHead>
+      <TableHead>Family Of</TableHead><TableHead>Works At</TableHead><TableHead>Gender</TableHead><TableHead>Birth Date</TableHead><TableHead>Age</TableHead>
       <TableHead>Mobile</TableHead><TableHead>In Date</TableHead><TableHead className="text-right">Actions</TableHead>
     </TableRow></TableHeader>
     <TableBody>{people.map((stay) => <TableRow key={stay.id}>
@@ -224,7 +231,8 @@ function StayingNowTable({ people, directory, roomNo }: { people: QuartersStay[]
       <TableCell>{familyOf(stay, directory) || "—"}</TableCell>
       <TableCell>{stay.workLocation}</TableCell>
       <TableCell>{stay.gender}</TableCell>
-      <TableCell>{stay.age}</TableCell>
+      <TableCell>{stay.dateOfBirth ? formatCalendarDate(stay.dateOfBirth) : "—"}</TableCell>
+      <TableCell>{ageFromBirthDate(stay.dateOfBirth, today) || stay.age}</TableCell>
       <TableCell className="tabular-nums">{stay.mobile}</TableCell>
       <TableCell>{formatCalendarDate(stay.inDate)}{stay.inRemark ? <div className="text-xs text-muted-foreground">{stay.inRemark}</div> : null}</TableCell>
       <TableCell className="text-right">

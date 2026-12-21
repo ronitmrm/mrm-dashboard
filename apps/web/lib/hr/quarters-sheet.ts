@@ -80,6 +80,7 @@ export function readQuartersWorkbook(data: Buffer) {
       personName,
       gender: notAvailable(text(register.at(row, "Gender"))) ? "" : text(register.at(row, "Gender")),
       age: notAvailable(text(register.at(row, "Age"))) ? "" : text(register.at(row, "Age")),
+      dateOfBirth: null,
       workLocation: notAvailable(text(register.at(row, "Location"))) ? "" : text(register.at(row, "Location")),
       mobile: text(register.at(row, "Mobile No.", "Mobile")),
       aadhaar: text(register.at(row, "Aadhaar Card No", "Aadhaar No", "Aadhaar")),
