@@ -100,8 +100,8 @@ export async function addPersonInAction(formData: FormData) {
       outRemark: "",
     }
     await quarters.addStay({ organizationId, stay, actorUserId: session.user.id })
-    return `${stay.personName} is in Room ${roomNo} on In Slip ${quartersSlipNumber("in", roomNo, stay.inDate)}. ` +
-      "Add the next member with the same In Date to put them on the same slip."
+    return `${stay.personName} added to Room ${roomNo} as Waiting to Join, on In Slip ${quartersSlipNumber("in", roomNo, stay.inDate)}. ` +
+      "Add the others with the same In Date, then print the In Slip. Click Confirm Joined when they really come."
   })
 }
 
@@ -117,6 +117,16 @@ export async function markOutAction(formData: FormData) {
     const people = `${stayIds.length} ${stayIds.length === 1 ? "person" : "people"}`
     return toRoom ? `${people} moved from Room ${roomNo} to Room ${toRoom}.`
       : `${people} marked out of Room ${roomNo} on Out Slip ${quartersSlipNumber("out", roomNo, outDate)}. Print it from the History tab.`
+  })
+}
+
+/** People on an In Slip who have now really come. */
+export async function confirmJoinedAction(formData: FormData) {
+  const roomNo = field(formData, "roomNo", 20)
+  await withFeedback({ room: roomNo }, async ({ session, quarters, organizationId }) => {
+    const stayIds = formData.getAll("stayId").map(String)
+    await quarters.confirmJoined({ organizationId, stayIds, actorUserId: session.user.id })
+    return `${stayIds.length} ${stayIds.length === 1 ? "person" : "people"} confirmed as joined in Room ${roomNo}.`
   })
 }
 
