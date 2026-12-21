@@ -39,26 +39,39 @@ async function withFeedback(params: Record<string, string>, change: (context: Co
   redirect(`${pagePath}?${new URLSearchParams({ ...params, ...outcome })}`)
 }
 
-/** Person details from the form. An Emp Code found in Employee Master fills a blank name and Works At. */
-async function personFrom(formData: FormData, recruitment: ReturnType<typeof createRecruitmentRepository>, organizationId: string) {
+/** Whole years from a yyyy-mm-dd birth date to today; blank when unknown. */
+function ageFrom(dateOfBirth: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) return ""
+  const today = istDateValue()
+  const years = Number(today.slice(0, 4)) - Number(dateOfBirth.slice(0, 4)) - (today.slice(5) < dateOfBirth.slice(5) ? 1 : 0)
+  return years >= 0 ? String(years) : ""
+}
+
+/**
+ * Person details from the form. With an Emp Code found in Employee Master, the joining record wins:
+ * name and department from the employee, gender, age, mobile and Aadhaar from Employee Data.
+ * Form values are kept only where the joining record is blank.
+ */
+async function personFrom(formData: FormData, { recruitment, quarters, organizationId }: Context) {
   const employeeCode = field(formData, "employeeCode", 40) || null
   const familyOfCode = field(formData, "familyOfCode", 40) || null
   const employee = employeeCode || familyOfCode
     ? employeeDirectory(await recruitment.listEmployeeAssignments(organizationId))
     : new Map()
   const known = employeeCode ? employee.get(employeeCode) : undefined
-  const personName = field(formData, "personName") || known?.name || ""
+  const joined = employeeCode && known ? await quarters.joiningDetails(organizationId, employeeCode) : undefined
+  const personName = known?.name || field(formData, "personName")
   if (!personName) throw new Error(employeeCode ? `Emp Code ${employeeCode} is not in Employee Master; enter the name.` : "Enter the name.")
   if (employeeCode && familyOfCode) throw new Error("Enter either an Emp Code (employee) or Family Of (family member), not both.")
   if (familyOfCode && !employee.has(familyOfCode)) throw new Error(`Family Of: Emp Code ${familyOfCode} is not in Employee Master.`)
   return {
     employeeCode,
     personName,
-    gender: field(formData, "gender", 20),
-    age: field(formData, "age", 20),
-    workLocation: field(formData, "workLocation") || (employeeCode ? known?.department ?? "" : "Not Working"),
-    mobile: field(formData, "mobile", 20),
-    aadhaar: field(formData, "aadhaar", 20),
+    gender: joined?.gender || field(formData, "gender", 20),
+    age: ageFrom(joined?.dateOfBirth ?? "") || field(formData, "age", 20),
+    workLocation: known?.department || field(formData, "workLocation") || (employeeCode ? "" : "Not Working"),
+    mobile: joined?.mobile || field(formData, "mobile", 20),
+    aadhaar: joined?.aadhaar || field(formData, "aadhaar", 20),
     familyOfCode,
   }
 }
@@ -76,10 +89,11 @@ function dateFrom(formData: FormData, name: string, label: string) {
 export async function addPersonInAction(formData: FormData) {
   const roomNo = field(formData, "roomNo", 20)
   const inDate = field(formData, "inDate", 10)
-  await withFeedback({ room: roomNo, date: inDate }, async ({ session, recruitment, quarters, organizationId }) => {
+  await withFeedback({ room: roomNo, date: inDate }, async (context) => {
+    const { session, quarters, organizationId } = context
     if (!roomNo) throw new Error("Choose the room.")
     const stay: QuartersStayInput = {
-      ...(await personFrom(formData, recruitment, organizationId)),
+      ...(await personFrom(formData, context)),
       roomNo,
       inDate: dateFrom(formData, "inDate", "In date"),
       inRemark: field(formData, "inRemark", 500),
@@ -107,10 +121,11 @@ export async function markOutAction(formData: FormData) {
 
 export async function updateStayAction(formData: FormData) {
   const roomNo = field(formData, "roomNo", 20)
-  await withFeedback({ room: roomNo }, async ({ session, recruitment, quarters, organizationId }) => {
+  await withFeedback({ room: roomNo }, async (context) => {
+    const { session, quarters, organizationId } = context
     const outDate = field(formData, "outDate", 10) ? dateFrom(formData, "outDate", "Out date") : ""
     const stay: QuartersStayInput = {
-      ...(await personFrom(formData, recruitment, organizationId)),
+      ...(await personFrom(formData, context)),
       roomNo,
       inDate: dateFrom(formData, "inDate", "In date"),
       inRemark: field(formData, "inRemark", 500),
