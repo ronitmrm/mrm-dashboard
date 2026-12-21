@@ -41,7 +41,7 @@ export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches & {
 
   const rows: Array<[string, number | null, number]> = [
     ["Gross Salary", ctc.monthlyGross, ctc.yearlySalary],
-    ...([["Company Contribution to PF", ctc.employerPf], ["Company Contribution to ESIC", ctc.employerEsic]] as const)
+    ...([["Company Contribution to PF", ctc.employerPf], ["PF Insurance (EDLI) and Admin Charges", ctc.pfEdliAndAdmin], ["Company Contribution to ESIC", ctc.employerEsic]] as const)
       .filter(([, yearly]) => yearly > 0)
       .map(([label, yearly]): [string, number, number] => [label, yearly / 12, yearly]),
     ["Bonus (8.33% of yearly salary)", null, ctc.bonus],

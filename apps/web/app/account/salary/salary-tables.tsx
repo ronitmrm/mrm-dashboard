@@ -62,7 +62,7 @@ export function CtcTable({ ctcs, storageKey }: { ctcs: ReturnType<typeof yearlyC
       <TableCell className="font-medium">{year.label}</TableCell>
       <TableCell>{monthLabel(slip.month)} salary</TableCell>
       <TableCell className="text-right">{rupees(ctc.monthlyGross)}</TableCell>
-      <TableCell className="text-right">{rupees(ctc.employerPf + ctc.employerEsic)}</TableCell>
+      <TableCell className="text-right">{rupees(ctc.employerPf + ctc.pfEdliAndAdmin + ctc.employerEsic)}</TableCell>
       <TableCell className="text-right">{rupees(ctc.bonus)}</TableCell>
       <TableCell className="text-right">{ctc.leaveEncashment + ctc.trip ? rupees(ctc.leaveEncashment + ctc.trip) : "—"}</TableCell>
       <TableCell className="text-right">{rupees(ctc.uniform)}</TableCell>
