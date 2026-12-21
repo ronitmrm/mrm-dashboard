@@ -17,7 +17,9 @@ export type QuartersPerson = {
   employeeCode: string | null
   personName: string
   gender: string
+  /** Old age text from the HR Excel; shown only when there is no birth date. */
   age: string
+  dateOfBirth: string | null
   workLocation: string
   mobile: string
   aadhaar: string
@@ -49,20 +51,20 @@ function checkDate(value: string, label: string) {
 }
 
 const stayColumns = `stay.id, stay.room_no AS "roomNo", stay.employee_code AS "employeeCode", stay.person_name AS "personName",
-  stay.gender, stay.age, stay.work_location AS "workLocation", stay.mobile,
+  stay.gender, stay.age, stay.date_of_birth::text AS "dateOfBirth", stay.work_location AS "workLocation", stay.mobile,
   COALESCE(NULLIF(stay.aadhaar, ''), profile.details->>'aadhaarCardNo', '') AS aadhaar, stay.family_of_code AS "familyOfCode",
   stay.in_date::text AS "inDate", stay.in_remark AS "inRemark", stay.out_date::text AS "outDate", stay.out_remark AS "outRemark",
   stay.updated_at::text AS "updatedAt", COALESCE(updater.name, updater.email) AS "updatedBy"`
 
 async function insertStays(client: PoolClient, organizationId: string, stays: QuartersStayInput[], actorUserId: string | null) {
   await client.query(
-    `INSERT INTO recruitment.quarters_stays (organization_id, room_no, employee_code, person_name, gender, age,
+    `INSERT INTO recruitment.quarters_stays (organization_id, room_no, employee_code, person_name, gender, age, date_of_birth,
        work_location, mobile, aadhaar, family_of_code, in_date, in_remark, out_date, out_remark, updated_by)
-     SELECT $1, stay."roomNo", NULLIF(btrim(stay."employeeCode"), ''), btrim(stay."personName"), stay.gender, stay.age,
+     SELECT $1, stay."roomNo", NULLIF(btrim(stay."employeeCode"), ''), btrim(stay."personName"), stay.gender, stay.age, stay."dateOfBirth",
        stay."workLocation", stay.mobile, COALESCE(stay.aadhaar, ''), NULLIF(btrim(stay."familyOfCode"), ''), stay."inDate", stay."inRemark",
        stay."outDate", stay."outRemark", $3
      FROM jsonb_to_recordset($2::jsonb) AS stay("roomNo" text, "employeeCode" text, "personName" text, gender text,
-       age text, "workLocation" text, mobile text, aadhaar text, "familyOfCode" text, "inDate" date, "inRemark" text,
+       age text, "dateOfBirth" date, "workLocation" text, mobile text, aadhaar text, "familyOfCode" text, "inDate" date, "inRemark" text,
        "outDate" date, "outRemark" text)`,
     [organizationId, JSON.stringify(stays), actorUserId]
   )
@@ -208,11 +210,12 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
         const updated = await client.query(
           `UPDATE recruitment.quarters_stays SET room_no = $3, employee_code = NULLIF(btrim($4), ''), person_name = btrim($5),
              gender = $6, age = $7, work_location = $8, mobile = $9, family_of_code = NULLIF(btrim($10), ''),
-             in_date = $11, in_remark = $12, out_date = $13, out_remark = $14, updated_by = $15, updated_at = now(), aadhaar = $16
+             in_date = $11, in_remark = $12, out_date = $13, out_remark = $14, updated_by = $15, updated_at = now(), aadhaar = $16,
+             date_of_birth = $17
            WHERE organization_id = $1 AND id = $2`,
           [input.organizationId, input.stayId, stay.roomNo, stay.employeeCode ?? "", stay.personName, stay.gender, stay.age,
             stay.workLocation, stay.mobile, stay.familyOfCode ?? "", stay.inDate, stay.inRemark, stay.outDate, stay.outRemark,
-            input.actorUserId, stay.aadhaar]
+            input.actorUserId, stay.aadhaar, stay.dateOfBirth]
         )
         if (!updated.rowCount) throw new Error("This entry no longer exists.")
         await audit(client, input.organizationId, "recruitment.quarters.stay_corrected", input.stayId, input.actorUserId, stay)

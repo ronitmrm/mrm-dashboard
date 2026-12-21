@@ -12,6 +12,14 @@ export function employeeDirectory(rows: readonly { employeeCode: string | null; 
   return directory
 }
 
+/** Age today from a yyyy-mm-dd birth date: whole years, or months under one year. Blank when unknown or in the future. */
+export function ageFromBirthDate(dateOfBirth: string | null, today: string) {
+  if (!dateOfBirth || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth) || dateOfBirth > today) return ""
+  const months = (Number(today.slice(0, 4)) - Number(dateOfBirth.slice(0, 4))) * 12
+    + Number(today.slice(5, 7)) - Number(dateOfBirth.slice(5, 7)) - (today.slice(8) < dateOfBirth.slice(8) ? 1 : 0)
+  return months >= 12 ? String(Math.floor(months / 12)) : `${months} ${months === 1 ? "month" : "months"}`
+}
+
 /** People inside each room now, and how full each room is against its capacity. */
 export function roomOccupancy(rooms: readonly QuartersRoom[], inside: readonly QuartersStay[]) {
   return rooms.map((room) => {

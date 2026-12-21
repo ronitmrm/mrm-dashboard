@@ -39,17 +39,11 @@ async function withFeedback(params: Record<string, string>, change: (context: Co
   redirect(`${pagePath}?${new URLSearchParams({ ...params, ...outcome })}`)
 }
 
-/** Whole years from a yyyy-mm-dd birth date to today; blank when unknown. */
-function ageFrom(dateOfBirth: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) return ""
-  const today = istDateValue()
-  const years = Number(today.slice(0, 4)) - Number(dateOfBirth.slice(0, 4)) - (today.slice(5) < dateOfBirth.slice(5) ? 1 : 0)
-  return years >= 0 ? String(years) : ""
-}
+const datePattern = /^\d{4}-\d{2}-\d{2}$/
 
 /**
  * Person details from the form. With an Emp Code found in Employee Master, the joining record wins:
- * name and department from the employee, gender, age, mobile and Aadhaar from Employee Data.
+ * name and department from the employee, gender, birth date, mobile and Aadhaar from Employee Data.
  * Form values are kept only where the joining record is blank.
  */
 async function personFrom(formData: FormData, { recruitment, quarters, organizationId }: Context) {
@@ -60,6 +54,9 @@ async function personFrom(formData: FormData, { recruitment, quarters, organizat
     : new Map()
   const known = employeeCode ? employee.get(employeeCode) : undefined
   const joined = employeeCode && known ? await quarters.joiningDetails(organizationId, employeeCode) : undefined
+  const typedBirthDate = field(formData, "dateOfBirth", 10)
+  if (typedBirthDate && (!datePattern.test(typedBirthDate) || typedBirthDate > istDateValue())) throw new Error("Check the Birth Date.")
+  const dateOfBirth = (joined?.dateOfBirth && datePattern.test(joined.dateOfBirth) ? joined.dateOfBirth : typedBirthDate) || null
   const personName = known?.name || field(formData, "personName")
   if (!personName) throw new Error(employeeCode ? `Emp Code ${employeeCode} is not in Employee Master; enter the name.` : "Enter the name.")
   if (employeeCode && familyOfCode) throw new Error("Enter either an Emp Code (employee) or Family Of (family member), not both.")
@@ -68,7 +65,9 @@ async function personFrom(formData: FormData, { recruitment, quarters, organizat
     employeeCode,
     personName,
     gender: joined?.gender || field(formData, "gender", 20),
-    age: ageFrom(joined?.dateOfBirth ?? "") || field(formData, "age", 20),
+    // The old Excel age is kept only until a birth date is known.
+    age: dateOfBirth ? "" : field(formData, "age", 20),
+    dateOfBirth,
     workLocation: known?.department || field(formData, "workLocation") || (employeeCode ? "" : "Not Working"),
     mobile: joined?.mobile || field(formData, "mobile", 20),
     aadhaar: joined?.aadhaar || field(formData, "aadhaar", 20),
@@ -76,7 +75,6 @@ async function personFrom(formData: FormData, { recruitment, quarters, organizat
   }
 }
 
-const datePattern = /^\d{4}-\d{2}-\d{2}$/
 function dateFrom(formData: FormData, name: string, label: string) {
   const value = field(formData, name, 10)
   if (!datePattern.test(value)) throw new Error(`Enter the ${label}.`)
