@@ -6,7 +6,7 @@ import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
-import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@workspace/ui/components/field"
+import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 
@@ -129,13 +129,6 @@ const rateFields = [
   { key: "tripYearly", label: "Trip per Staff per Year (Rs.)", hint: "Staff only." },
 ] as const
 
-const pfFields = [
-  { key: "pfWageLimit", label: "PF Wage Limit per Month (Rs.)", hint: "PF is worked out on Gross Salary up to this. EPFO limit is Rs. 25,000 from 17 Sep 2026." },
-  { key: "employerPfPercent", label: "Company PF (%)", hint: "EPS 8.33% + EPF 3.67% = 12%." },
-  { key: "edliPercent", label: "EDLI Insurance (%)", hint: "Paid fully by the company." },
-  { key: "pfAdminPercent", label: "PF Admin Charges (%)", hint: "Paid fully by the company." },
-] as const
-
 /** Company costs added to CTC, one set per April–March year. A year not saved uses the latest earlier year's rates. */
 function CtcRatesView({ canManage, saved, year }: { canManage: boolean; saved: SavedCtcRates[]; year: string | undefined }) {
   const currentYear = yearStartOf(istDateValue().slice(0, 7))
@@ -162,7 +155,6 @@ function CtcRatesView({ canManage, saved, year }: { canManage: boolean; saved: S
             <TableHead className="text-right">Company Meal Cost</TableHead><TableHead className="text-right">Meal Subsidy per Plate</TableHead>
             <TableHead className="text-right">Uniform per Year</TableHead><TableHead className="text-right">Room per Month</TableHead>
             <TableHead className="text-right">Leave Encashment Days</TableHead><TableHead className="text-right">Trip per Year</TableHead>
-            <TableHead className="text-right">PF Wage Limit</TableHead><TableHead className="text-right">Company PF Cost</TableHead>
             <TableHead>Set</TableHead>{canManage ? <TableHead>Actions</TableHead> : null}
           </TableRow></TableHeader>
           <TableBody>{years.map((value) => {
@@ -178,8 +170,6 @@ function CtcRatesView({ canManage, saved, year }: { canManage: boolean; saved: S
               <TableCell className="text-right">{rates.accommodationMonthly ? money(rates.accommodationMonthly) : "Not set"}</TableCell>
               <TableCell className="text-right">{money(rates.leaveEncashmentDays)}</TableCell>
               <TableCell className="text-right">{money(rates.tripYearly)}</TableCell>
-              <TableCell className="text-right">{money(rates.pfWageLimit)}</TableCell>
-              <TableCell className="text-right">{money(rates.employerPfPercent + rates.edliPercent + rates.pfAdminPercent)}%</TableCell>
               <TableCell>
                 {own ? <>{formatIstDateTime(own.updatedAt)}<span className="block text-xs text-muted-foreground">{own.updatedBy ?? ""}</span></>
                   : <StatusBadge tone="inactive">{from ? `Same as ${label(from.yearStart)}` : "Starting rates"}</StatusBadge>}
@@ -203,18 +193,6 @@ function CtcRatesView({ canManage, saved, year }: { canManage: boolean; saved: S
           <Input defaultValue={editingRates[field.key]} id={field.key} min="0" name={field.key} required step="0.01" type="number" />
           <FieldDescription>{field.hint}</FieldDescription>
         </Field>)}</FormGrid>
-        <FieldSet className="min-w-0">
-          <FieldLegend variant="label">Company PF</FieldLegend>
-          <FieldDescription>
-            Added to CTC only for employees with PF On. PF wage is Gross Salary up to the limit.
-            Example: Gross Rs. 20,000 → 13% = Rs. 2,600 a month. Gross Rs. 40,000 → 13% of Rs. 25,000 = Rs. 3,250 a month.
-          </FieldDescription>
-          <FormGrid>{pfFields.map((field) => <Field key={field.key}>
-            <FieldLabel htmlFor={field.key}>{field.label}</FieldLabel>
-            <Input defaultValue={editingRates[field.key]} id={field.key} max={field.key === "pfWageLimit" ? undefined : "100"} min="0" name={field.key} required step="0.01" type="number" />
-            <FieldDescription>{field.hint}</FieldDescription>
-          </Field>)}</FormGrid>
-        </FieldSet>
         <Button className="w-fit" type="submit">Save Rates</Button>
       </form>
     </FormSection> : null}
