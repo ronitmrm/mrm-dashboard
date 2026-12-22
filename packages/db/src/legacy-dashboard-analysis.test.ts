@@ -191,6 +191,31 @@ test("a new remaining plan excludes earlier execution on the same route", () => 
   expect(control.workOrders[0]).toMatchObject({ rawActualQty: 100 })
 })
 
+test("a tool still to make holds its setup in Part Readiness until a real code is saved", () => {
+  const entry = (entryType: string, payload: Record<string, unknown>, createdAt = "2026-10-03T11:00:00Z") => ({ entryType, payload, createdAt })
+  const setup = { partNo: "M84", optionNumber: "1", setupNo: "1" }
+  const dataEntries = [
+    entry("work_order", { jcNo: "P1", partCode: "M84", orderPcs: 500, rmInwardDate: "2026-10-03", rmInwardKg: 1 }),
+    entry("route", { ...setup, machineType: "CNC", machineFamily: "C3" }),
+    entry("cycle", { ...setup, cycleTime: 60 }),
+    entry("machine_master", { machineNo: "HX-01", machineType: "CNC", machineFamily: "C3", status: "Active" }),
+    entry("tooling", { ...setup, fixture: "TO MAKE", tooling: "NC1259", foamTool: "" }),
+  ]
+  const build = (rows: typeof dataEntries) => buildLegacyDashboardSnapshot({
+    productionFloorCode: "cnc", workbookName: "PostgreSQL", productionEntries: [], dataEntries: rows,
+  }).productionControl
+
+  const waiting = build(dataEntries)
+  expect(waiting).toMatchObject({ allWorkOrderGaps: [{
+    jcNo: "P1", missingSetupNo: "1", toolingPlanMissing: true, currentTooling: { fixture: "TO MAKE", tooling: "NC1259", foamTool: "" },
+  }] })
+  expect(waiting.machinePlanDetailRows).toEqual([])
+
+  const ready = build([...dataEntries, entry("tooling", { ...setup, fixture: "NC1700", tooling: "NC1259" }, "2026-10-04T11:00:00Z")])
+  expect(ready).toMatchObject({ allWorkOrderGaps: [] })
+  expect(ready.machinePlanDetailRows[0]).toMatchObject({ jcNo: "P1", requiredToolingCodes: ["NC1700", "NC1259"] })
+})
+
 test("incomplete changed route stays in Part Readiness without a machine plan", () => {
   const createdAt = "2026-10-03T11:21:35Z"
   const entry = (entryType: string, payload: Record<string, unknown>) => ({ entryType, payload, createdAt })

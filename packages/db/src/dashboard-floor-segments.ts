@@ -6,7 +6,7 @@ import { planningProductionDate } from "./planning-rules"
 type JsonRecord = Record<string, unknown>
 
 // Bump when planning/output semantics or the segment input schema changes.
-export const dashboardSegmentBuilderVersion = "floor-planning-43-moved-upstream-complete"
+export const dashboardSegmentBuilderVersion = "floor-planning-44-tooling-to-make"
 
 export function floorSourceFingerprint(input: unknown, builderVersion: string, productionFloorCode?: ProductionFloorCode) {
   const serialized = JSON.stringify({ builderVersion, plantDate: planningProductionDate(productionFloorCode), input },

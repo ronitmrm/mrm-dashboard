@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg"
 import { productionFloorFromDepartment, type ProductionFloorCode } from "./production-floors"
+import { isToolingToMake } from "./tooling-requirement"
 
 export function requiredToolingCodes(row: Record<string, unknown>) {
   return [...new Set([
@@ -7,7 +8,7 @@ export function requiredToolingCodes(row: Record<string, unknown>) {
     row.tooling ?? row.TOOLING,
     row.foamTool ?? row["FOAM TOOL"],
   ].map(value => String(value ?? "").trim().toUpperCase())
-    .filter(value => value && !["-", "NA", "N/A", "NONE", "NOT REQUIRED", "NO"].includes(value)))]
+    .filter(value => value && !isToolingToMake(value) && !["-", "NA", "N/A", "NONE", "NOT REQUIRED", "NO"].includes(value)))]
 }
 
 export async function lockToolingAllocation(client: PoolClient, organizationId: string) {

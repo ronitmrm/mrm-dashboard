@@ -113,6 +113,22 @@ test("tooling can explicitly record that no special asset is required", async ()
   await pool.end()
 })
 
+test("completing a setup saved as TO MAKE may re-send the tools it already has", async () => {
+  const pool = new Pool()
+  const query = vi.fn(async () => ({ rows: [{
+    id: "existing", type_code: "NC1259", operation_setup_id: "setup",
+    source_payload: { fixture: "TO MAKE", tooling: "NC1259" },
+  }] }))
+  vi.spyOn(pool, "connect").mockImplementation(
+    async () => ({ query, release: vi.fn() }) as unknown as PoolClient
+  )
+  await expect(createDashboardPlanningRepository({ pool }).upsertToolingBatch([{
+    organizationId: "organization", itemUid: "part", routeCode: "1", setupNumber: 1,
+    productionFloorCode: "conventional-02", toolCode: "NC1259", rejectDuplicates: true,
+  }])).resolves.toMatchObject([{ id: "existing" }])
+  await pool.end()
+})
+
 test("a tooling save rolls back all its lines when a later tool already exists", async () => {
   const pool = new Pool()
   let toolingReads = 0
