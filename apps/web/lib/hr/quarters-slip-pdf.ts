@@ -105,8 +105,9 @@ export async function buildQuartersSlipPdf(input: {
   // 1 · Header: block logo, title, slip number. Internal paper: no tagline.
   let y = MARGIN
   drawLogo({ doc, fonts }, MARGIN, y, 18)
-  write("STAFF QUARTERS", "Outfit-800", 11, GREEN, MARGIN + 26, y + 1)
-  write(direction === "in" ? "Entry slip" : "Exit slip", "Outfit-500", 8, BLACK, MARGIN + 26, y + 12)
+  // Title cap top lines up with the logo top, subtitle baseline with the logo bottom.
+  write("STAFF QUARTERS", "Outfit-800", 11, GREEN, MARGIN + 26, y - 4)
+  write(direction === "in" ? "Entry slip" : "Exit slip", "Outfit-500", 8, BLACK, MARGIN + 26, y + 9.2)
   eyebrow("Slip No.", MARGIN, y + 1, GREEN, { width: BODY, align: "right" })
   write(slipNumber, "Outfit-600", 8.5, BLACK, MARGIN, y + 10, { width: BODY, align: "right" })
   y += 28
