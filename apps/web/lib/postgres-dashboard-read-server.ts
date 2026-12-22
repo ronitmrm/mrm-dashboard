@@ -172,9 +172,7 @@ export async function readPostgresDashboard(
   )
 }
 
-// Latest published payload per floor: the usual base for the next version's
-// changes, so a publish doesn't re-read the previous payload from Postgres.
-const latestPayloads = new Map<string, { version: number; payload: Record<string, unknown> }>()
+type DashboardPayload = Record<string, unknown>
 
 // Version pair → row changes, shared by every open tab moving between the same
 // two published versions. Small: only the latest few pairs are ever requested.
@@ -182,21 +180,52 @@ const payloadChangesCache = new Map<string, Promise<PayloadChanges | null>>()
 
 function cachedPayloadChanges(
   key: string,
-  payload: Record<string, unknown>,
-  readBase: () => Promise<Record<string, unknown> | null>
+  payload: DashboardPayload | Promise<DashboardPayload | null>,
+  readBase: () => Promise<DashboardPayload | null>
 ) {
   const cached = payloadChangesCache.get(key)
   if (cached) return cached
-  const pending = readBase()
-    .then((base) => (base ? payloadChanges(base, payload) : null))
+  const pending = Promise.all([readBase(), payload])
+    .then(([base, next]) => (base && next ? payloadChanges(base, next) : null))
     // Any failure here just means the client gets the full payload.
-    .catch(() => null)
+    .catch(() => {
+      payloadChangesCache.delete(key)
+      return null
+    })
   payloadChangesCache.set(key, pending)
   for (const oldest of payloadChangesCache.keys()) {
     if (payloadChangesCache.size <= 4) break
     payloadChangesCache.delete(oldest)
   }
   return pending
+}
+
+// Latest published payload per floor, read from Postgres once per version and
+// shared by every tab, including tabs asking while that read is in flight.
+const latestPayloads = new Map<
+  string,
+  { version: number; payload: Promise<DashboardPayload | null> }
+>()
+
+function latestPayload(
+  floorKey: string,
+  version: number,
+  read: () => Promise<DashboardPayload | null>
+) {
+  const held = latestPayloads.get(floorKey)
+  if (held?.version === version) return held.payload
+  const payload = read()
+  if (held && held.version > version) return payload
+  latestPayloads.set(floorKey, { version, payload })
+  const forget = () => {
+    if (latestPayloads.get(floorKey)?.payload === payload) latestPayloads.delete(floorKey)
+  }
+  payload.then((value) => { if (!value) forget() }, forget)
+  // Open tabs ask for this step next; diff before the previous payload is let go.
+  if (held) {
+    void cachedPayloadChanges(`${floorKey}:${held.version}:${version}`, payload, () => held.payload)
+  }
+  return payload
 }
 
 export async function readPostgresDashboardState(
@@ -225,12 +254,15 @@ export async function readPostgresDashboardState(
       const productionFloorCode = normalizeProductionFloorCode(
         requestedProductionFloor
       )
+      const floorKey = `${organizationId}:${productionFloorCode}`
       const state = await repository.state(
         organizationId,
         filters,
         productionFloorCode,
         knownVersion,
-        knownLiveVersion
+        knownLiveVersion,
+        (version) => latestPayload(floorKey, version, () =>
+          repository.payloadAtVersion(organizationId, productionFloorCode, version))
       )
       const envelope = {
         productionFloorCode,
@@ -247,8 +279,6 @@ export async function readPostgresDashboardState(
         }
       }
       if (state.dashboard) {
-        const floorKey = `${organizationId}:${productionFloorCode}`
-        const latest = latestPayloads.get(floorKey)
         const live = liveChanges(
           (state.dashboard as Record<string, unknown>).productionControl,
           dashboardLiveOverlayControlKeys
@@ -262,14 +292,9 @@ export async function readPostgresDashboardState(
             ? await cachedPayloadChanges(
                 `${floorKey}:${knownVersion}:${state.version}`,
                 state.payload,
-                () => latest?.version === knownVersion
-                  ? Promise.resolve(latest.payload)
-                  : repository.payloadAtVersion(organizationId, productionFloorCode, knownVersion)
+                () => repository.payloadAtVersion(organizationId, productionFloorCode, knownVersion)
               )
             : null
-        if (state.payload && state.version !== null && state.version > (latest?.version ?? -1)) {
-          latestPayloads.set(floorKey, { version: state.version, payload: state.payload })
-        }
         if (live && changes && state.payload && knownVersion !== undefined) {
           return {
             ...envelope,
