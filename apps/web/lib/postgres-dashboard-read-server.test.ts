@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   listAllGrantedCapabilities: vi.fn(),
   organizationIdForCode: vi.fn(),
+  payloadAtVersion: vi.fn(),
   recordGrantRead: vi.fn(),
   recordSessionRead: vi.fn(),
   requestRefresh: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock("@workspace/db", () => ({
   createDashboardReadModelRepository: () => ({
     close: mocks.dashboardClose,
     organizationIdForCode: mocks.organizationIdForCode,
+    payloadAtVersion: mocks.payloadAtVersion,
     requestRefresh: mocks.requestRefresh,
     reverseEntry: mocks.reverseEntry,
     state: mocks.state,
@@ -108,9 +110,34 @@ describe("authenticated dashboard state reader", () => {
       { month: "2026-07" },
       "conventional",
       7,
-      undefined
+      undefined,
+      expect.any(Function)
     )
     expect(mocks.setOutcome).toHaveBeenCalledWith("allowed")
+  })
+
+  it("reads each published version from Postgres once across tabs", async () => {
+    let version = 1
+    mocks.payloadAtVersion.mockImplementation(async (_organization, _floor, read: number) => ({
+      productionControl: { machines: [{ no: "M-1" }, { no: "M-2" }, { no: `V-${read}` }] },
+    }))
+    mocks.state.mockImplementation(async (...[, , , , , load]) => {
+      const payload = await load(version)
+      return { coverage: null, dashboard: { ...payload }, payload, version }
+    })
+    const read = (knownVersion?: number) => readPostgresDashboardState(
+      new NextRequest("http://localhost/api/dashboard-state"),
+      {}, "conventional", knownVersion, undefined, undefined, ""
+    )
+
+    await Promise.all([read(), read()])
+    expect(mocks.payloadAtVersion).toHaveBeenCalledTimes(1)
+
+    version = 2
+    const [first, second] = await Promise.all([read(1), read(1)])
+    expect(mocks.payloadAtVersion).toHaveBeenCalledTimes(2)
+    expect(first).toMatchObject({ delta: { baseVersion: 1 }, dashboard: null })
+    expect(second).toEqual(first)
   })
 
   it("does not open the dashboard repository when authorization fails", async () => {

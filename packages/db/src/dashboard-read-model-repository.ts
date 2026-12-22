@@ -361,7 +361,10 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
       filters: JsonRecord = {},
       productionFloorCode: ProductionFloorCode = defaultProductionFloorCode,
       knownVersion?: number,
-      knownLiveVersion?: string
+      knownLiveVersion?: string,
+      // Supplies the published payload so callers can keep a version in memory
+      // instead of reading tens of MB from Postgres on every call.
+      loadPayload?: (version: number) => Promise<JsonRecord | null>
     ) {
       const result = await pool.query<{
         attempts: number | null
@@ -384,6 +387,7 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
               WHEN $3::bigint IS NOT NULL AND model.version = $3::bigint
                 AND live.version = $4::text
                 THEN NULL
+              WHEN $6::boolean THEN NULL
               WHEN model.version = $3::bigint THEN jsonb_build_object(
                 'productionControl', jsonb_build_object('machinePlanDetailRows',
                   model.payload #> '{productionControl,machinePlanDetailRows}'))
@@ -393,10 +397,7 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
               WHEN $3::bigint IS NOT NULL AND model.version = $3::bigint
                 AND live.version = $4::text
                 THEN NULL
-              ELSE jsonb_build_object(
-                'changedAt', model.source_watermark -> 'changedAt',
-                'sourceCoverage', COALESCE(model.payload->'sourceCoverage', '{}'::jsonb)
-              )
+              ELSE jsonb_build_object('changedAt', model.source_watermark -> 'changedAt')
             END AS model_source_watermark,
             model.created_at AS model_created_at, model.published_at AS model_published_at,
             live_stages.stages AS live_setup_stages,
@@ -453,14 +454,27 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
         [organizationId, productionFloorCode, knownVersion ?? null,
           knownLiveVersion ?? null,
           ["setup_state", "corrections", "shop_floor_status", "rm_inward", ...dashboardLiveFactEntryTypes,
-            ...dashboardPlannerActionSourceGroups]]
+            ...dashboardPlannerActionSourceGroups],
+          loadPayload !== undefined]
       )
       const row = result.rows[0]!
       const version = row.model_version ? Number(row.model_version) : null
-      const coverage = row.model_payload
-        ? normalizeSourceCoverage(row.model_payload.sourceCoverage)
+      const sameVersion = knownVersion !== undefined && row.model_version === String(knownVersion)
+      const notModified = sameVersion && knownLiveVersion !== undefined
+        && row.live_version === knownLiveVersion
+      let modelPayload = row.model_payload
+      if (loadPayload && version !== null && !notModified) {
+        const loaded = await loadPayload(version)
+        if (!loaded) throw new Error(`Dashboard version ${version} was removed while it was being read.`)
+        modelPayload = sameVersion
+          ? { productionControl: { machinePlanDetailRows:
+              payloadRecord(loaded.productionControl).machinePlanDetailRows ?? null } }
+          : loaded
+      }
+      const coverage = modelPayload
+        ? normalizeSourceCoverage(modelPayload.sourceCoverage)
         : null
-      const liveFacts = row.model_payload
+      const liveFacts = modelPayload
         ? await readDirectDashboardFacts(
             pool, organizationId, productionFloorCode,
             [...dashboardLiveFactEntryTypes, "shop_floor_status", "rm_inward"],
@@ -470,18 +484,18 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
       const liveControl = liveFacts ? Object.fromEntries(
         liveControlKeys.map(key => [key, payloadRecord(liveFacts.productionControl)[key]])
       ) : {}
-      const liveDashboard = row.model_payload
-        ? withLiveRawMaterialLocations(withLiveSetupStages({ ...row.model_payload, productionControl: {
-            ...payloadRecord(row.model_payload.productionControl), ...liveControl,
+      const liveDashboard = modelPayload
+        ? withLiveRawMaterialLocations(withLiveSetupStages({ ...modelPayload, productionControl: {
+            ...payloadRecord(modelPayload.productionControl), ...liveControl,
           } }, row.live_setup_stages), payloadRecord(liveFacts?.productionControl))
         : null
-      const patch = knownVersion !== undefined && row.model_version === String(knownVersion) && liveDashboard
+      const patch = sameVersion && liveDashboard
         ? { productionControl: liveDashboard.productionControl } : null
       return {
         coverage,
         patch,
         // Published payload before live overlays; lets callers diff against an older version.
-        payload: patch ? null : row.model_payload,
+        payload: patch ? null : modelPayload,
         dashboard:
           !patch && row.model_version && liveDashboard && row.model_created_at
             ? {
@@ -498,10 +512,7 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
                 },
               }
             : null,
-        notModified:
-          knownVersion !== undefined &&
-          row.model_version === String(knownVersion) &&
-          row.model_payload === null,
+        notModified,
         liveVersion: row.live_version,
         productionFloorCode,
         status: row.job_status
