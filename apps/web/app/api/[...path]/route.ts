@@ -76,6 +76,7 @@ import {
   planningImportValidationError,
   workOrderNumberForPayload,
 } from "@/lib/planning-master-import"
+import { reviewParallelMachineInThread } from "../../../parallel-machine-review"
 import { shouldQueuePlanningRefresh } from "@/lib/planning-refresh-policy"
 import { productionModuleIsEnabled } from "@/lib/production-module"
 import { withHttpPerformanceOperation } from "../../../lib/http-operation-telemetry"
@@ -672,7 +673,10 @@ async function authenticatedPlanningContext(
     request,
     capability
   )
-  const repository = createDashboardPlanningRepository({ connectionString })
+  const repository = createDashboardPlanningRepository({
+    connectionString,
+    calculateParallelReview: reviewParallelMachineInThread,
+  })
   try {
     const organizationId = await repository.organizationIdForCode("MRMPL")
     return { actorUserId: session.user.id, organizationId, repository }
