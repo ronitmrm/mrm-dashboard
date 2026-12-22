@@ -1,4 +1,5 @@
 import { isBlastingMachine } from "@workspace/db/production-cycle"
+import { isToolingToMake, toolingToMake } from "@workspace/db/tooling-requirement"
 
 type PlanningRow = Record<string, unknown>
 
@@ -11,6 +12,21 @@ export function toolingFields(productionFloorCode?: string) {
     { name: "tooling", label: forging ? "Trimming Plate" : "Tooling" },
     { name: "foamTool", label: forging ? "Trimming Punch" : "Foam Tool" },
   ] as const
+}
+
+/** Part Readiness labels for a setup without usable tooling, e.g. "Fixture to make". */
+export function missingToolingLabels(
+  currentTooling: PlanningRow,
+  productionFloorCode?: string
+) {
+  const toMake = toolingFields(productionFloorCode)
+    .filter(({ name }) => isToolingToMake(currentTooling[name]))
+    .map(({ label }) => `${label} to make`)
+  return toMake.length ? toMake : ["Tooling"]
+}
+
+export function toolingRequirement(value: unknown) {
+  return isToolingToMake(value) ? toolingToMake : text(value)
 }
 
 function text(value: unknown) {

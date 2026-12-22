@@ -39,7 +39,8 @@ import { hasProductionFloorTaskCapability, productionFloorTaskCapabilities } fro
 import { productionFloorPageCapabilities } from "../../../lib/auth/production-floor-capabilities"
 import { istDateValue } from "../../../lib/date-time"
 import { planningProductionFloorPayload } from "../../../lib/planning-production-floor"
-import { toolingFields } from "../../../lib/planning-master-contract"
+import { toolingFields, toolingRequirement } from "../../../lib/planning-master-contract"
+import { hasToolingToMake, toolingToMake } from "@workspace/db/tooling-requirement"
 import {
   authorizationRequestTelemetryForCurrentScope,
   withAuthorizationRequestTelemetry,
@@ -863,23 +864,27 @@ async function savePlanningMasterEntry(
   }
 
   if (entryType === "tooling") {
+    const sourcePayload = {
+      ...payload,
+      fixture: toolingRequirement(payload.fixture),
+      tooling: toolingRequirement(payload.tooling),
+      foamTool: toolingRequirement(payload.foamTool),
+    }
     const toolingRows = [
-      {
-        code: optionalText(payload.fixture),
-        type: "Fixture",
-      },
-      {
-        code: optionalText(payload.tooling),
-        type: "Tooling",
-      },
-      {
-        code: optionalText(payload.foamTool),
-        type: "Foam tool",
-      },
-    ].filter((row): row is { code: string; type: string } => Boolean(row.code))
+      { code: sourcePayload.fixture, type: "Fixture" },
+      { code: sourcePayload.tooling, type: "Tooling" },
+      { code: sourcePayload.foamTool, type: "Foam tool" },
+    ].filter((row) => row.code && row.code !== toolingToMake)
     const requirements = toolingRows.length
       ? toolingRows
-      : [{ code: null, type: "No special tooling required" }]
+      : [
+          {
+            code: null,
+            type: hasToolingToMake(sourcePayload)
+              ? "Tooling to make"
+              : "No special tooling required",
+          },
+        ]
     const inputs = requirements.map((row) => ({
       rejectDuplicates,
       actorUserId,
@@ -890,7 +895,7 @@ async function savePlanningMasterEntry(
       quantity: 1,
       routeCode,
       setupNumber: setupNumber!,
-      sourcePayload: payload,
+      sourcePayload,
       toolCode: row.code,
     }))
     let results

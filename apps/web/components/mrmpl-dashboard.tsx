@@ -327,12 +327,14 @@ import {
 } from "@workspace/db/planning-rules"
 import {
   machineFamilyOptions,
+  missingToolingLabels,
   planningMasterPayload,
   routeMasterLineKey,
   routeMasterLineOptions,
   setupNameOptions,
   toolingFields,
 } from "@/lib/planning-master-contract"
+import { toolingToMake } from "@workspace/db/tooling-requirement"
 
 type DashboardPayload = Record<string, unknown>
 type SubmitActionOptions = {
@@ -646,7 +648,7 @@ const dataEntrySpecs: DataEntrySpec[] = [
     entryType: "tooling",
     title: "Tooling",
     description:
-      "Record Existing Store Asset Codes Used To Manufacture This Item.",
+      "Record Existing Store Asset Codes Used To Manufacture This Item. Leave Blank When Not Required. Write TO MAKE When Required But Not Available.",
     fields: [
       { name: "partNo", label: "Part No.", required: true },
       { name: "optionNumber", label: "Option No.", required: true },
@@ -2886,7 +2888,12 @@ function DashboardShell({
     }
     if (!masterStateUrl && dataEntryDestination(entryType) === "dataEntryTab") {
       window.location.assign(
-        `/?${new URLSearchParams({ tab: "dataEntryTab", entry: entryType, floor: activeProductionFloor })}`
+        `/?${new URLSearchParams({
+          tab: "dataEntryTab",
+          entry: entryType,
+          floor: activeProductionFloor,
+          ...routeLineParams(entryType, defaults),
+        })}`
       )
       return
     }
@@ -3476,6 +3483,7 @@ function DashboardContent({
     return (
       <MasterReadinessPanel
         productionControl={productionControl}
+        productionFloorCode={productionFloorCode}
         submitAction={submitAction}
         openDataEntry={openDataEntry}
       />
@@ -10376,10 +10384,12 @@ function EmptyShopFloorSlot({
 
 function MasterReadinessPanel({
   productionControl,
+  productionFloorCode,
   submitAction,
   openDataEntry,
 }: {
   productionControl: DashboardPayload
+  productionFloorCode: ProductionFloorCode
   submitAction: SubmitAction
   openDataEntry: (entryType: string, defaults?: Record<string, unknown>) => void
 }) {
@@ -10408,6 +10418,7 @@ function MasterReadinessPanel({
         title="Production Validation"
         rows={masterGaps}
         productionControl={productionControl}
+        productionFloorCode={productionFloorCode}
         submitAction={submitAction}
         openDataEntry={openDataEntry}
       />
@@ -10415,6 +10426,7 @@ function MasterReadinessPanel({
         title="Whole Work-Order Missing Details"
         rows={allWorkOrderGaps}
         productionControl={productionControl}
+        productionFloorCode={productionFloorCode}
         submitAction={submitAction}
         openDataEntry={openDataEntry}
       />
@@ -10426,12 +10438,14 @@ function WorkOrderGapTable({
   title,
   rows,
   productionControl,
+  productionFloorCode,
   submitAction,
   openDataEntry,
 }: {
   title: string
   rows: DashboardPayload[]
   productionControl: DashboardPayload
+  productionFloorCode: ProductionFloorCode
   submitAction: SubmitAction
   openDataEntry: (entryType: string, defaults?: Record<string, unknown>) => void
 }) {
@@ -10474,6 +10488,7 @@ function WorkOrderGapTable({
                     key={`${title}-${jobCardNumber(row)}-${index}`}
                     row={row}
                     productionControl={productionControl}
+                    productionFloorCode={productionFloorCode}
                     submitAction={submitAction}
                     openDataEntry={openDataEntry}
                   />
@@ -10499,17 +10514,22 @@ function WorkOrderGapTable({
 function WorkOrderGapRow({
   row,
   productionControl,
+  productionFloorCode,
   submitAction,
   openDataEntry,
 }: {
   row: DashboardPayload
   productionControl: DashboardPayload
+  productionFloorCode: ProductionFloorCode
   submitAction: SubmitAction
   openDataEntry: (entryType: string, defaults?: Record<string, unknown>) => void
 }) {
   const jcNo = str(row.jcNo || row.jobCard)
   const options = asArray(row.availableOptions)
-  const gaps = workOrderGapLabels(row)
+  const gaps = workOrderGapLabels(
+    row,
+    productionFloorCode
+  )
 
   async function submitRoute(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -10660,13 +10680,32 @@ function WorkOrderGapRow({
   )
 }
 
-function workOrderGapLabels(row: DashboardPayload) {
+/** Opens Cycle Time or Tooling Master on the Part Readiness row's setup. */
+function routeLineParams(
+  entryType: string,
+  row: Record<string, unknown>
+): Record<string, string> {
+  if (entryType !== "cycle" && entryType !== "tooling") return {}
+  if (!str(row.partNo) || !str(row.setupNo)) return {}
+  return {
+    partNo: str(row.partNo),
+    optionNumber: str(row.optionNumber),
+    setupNo: str(row.setupNo),
+  }
+}
+
+function workOrderGapLabels(
+  row: DashboardPayload,
+  productionFloorCode?: string
+) {
   return [
     row.planningItemMissing ? "Planning item" : "",
     row.routeSelectionMissing ? "Route option" : "",
     row.routeMasterMissing ? "Route master" : "",
     row.cycleTimeMissing ? "Cycle time" : "",
-    row.toolingPlanMissing ? "Tooling" : "",
+    ...(row.toolingPlanMissing
+      ? missingToolingLabels(asRecord(row.currentTooling), productionFloorCode)
+      : []),
     row.machineMasterMissing ? "Machine master" : "",
   ].filter(Boolean)
 }
@@ -10721,7 +10760,7 @@ function dataEntryDefaultsFromGap(
     }
   }
 
-  return { ...defaults, fixture: "", tooling: "", foamTool: "", remarks: "" }
+  return defaults
 }
 
 function DataEntryPanel({
@@ -10762,6 +10801,13 @@ function DataEntryPanel({
   const searchParams = useSearchParams()
   const operationalSelection =
     operationalEntrySelectionFromContext(searchParams)
+  const entryDefaults = {
+    ...preferredDefaults,
+    ...routeLineParams(
+      preferredEntryType,
+      Object.fromEntries(searchParams.entries())
+    ),
+  }
   const selectionLocked = Boolean(
     masterSelectionFromContext(searchParams) ||
     operationalSelection ||
@@ -11029,7 +11075,7 @@ function DataEntryPanel({
           submitAction={submitAction}
           defaults={
             selectedSpec.entryType === preferredEntryType
-              ? preferredDefaults
+              ? entryDefaults
               : {}
           }
           dataEntry={dataEntry}
@@ -15027,6 +15073,7 @@ function DataEntryForm({
         submitAction={submitAction}
         productionFloorCode={productionFloorCode}
         toolingAssetCodes={toolingAssetCodes}
+        toolingRows={asArray(productionControl.toolingMasterRows)}
       />
     )
   }
@@ -15100,6 +15147,7 @@ function PlanningMasterRelationForm({
   routeRows,
   submitAction,
   toolingAssetCodes,
+  toolingRows,
 }: {
   defaults: Record<string, unknown>
   kind: "cycle" | "tooling"
@@ -15111,14 +15159,20 @@ function PlanningMasterRelationForm({
     options?: { throwOnError?: boolean }
   ) => Promise<void>
   toolingAssetCodes: string[]
+  toolingRows: DashboardPayload[]
 }) {
   const options = useMemo(() => routeMasterLineOptions(routeRows), [routeRows])
   const defaultKey = routeMasterLineKey(defaults)
-  const [selectedKey, setSelectedKey] = useState(
-    options.some((option) => option.key === defaultKey) ? defaultKey : ""
-  )
+  const [pickedKey, setSelectedKey] = useState<string | null>(null)
+  const selectedKey =
+    pickedKey ??
+    (options.some((option) => option.key === defaultKey) ? defaultKey : "")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const selected = options.find((option) => option.key === selectedKey)?.value
+  const currentTooling = asRecord(
+    toolingRows.find((row) => routeMasterLineKey(row) === selectedKey)
+  )
+  const toolingKey = JSON.stringify([selectedKey, currentTooling])
   const blastingCycle = kind === "cycle" && isBlastingMachine(selected?.machineType)
   const title = kind === "cycle" ? "Cycle Time Master" : "Tooling Master"
 
@@ -15284,13 +15338,16 @@ function PlanningMasterRelationForm({
             ) : (
               <div className="grid gap-3 md:grid-cols-2 @5xl/main:grid-cols-3">
                 {toolingFields(productionFloorCode).map(({ name, label }) => (
-                  <Field key={name} label={label}>
+                  <Field key={`${name}-${toolingKey}`} label={label}>
                     <SearchableSelect
                       className="h-9 rounded-md border bg-background px-3 text-sm"
                       name={name}
-                      defaultValue={str(defaults[name])}
+                      defaultValue={str(currentTooling[name])}
                     >
                       <option value="">Not Required</option>
+                      <option value={toolingToMake}>
+                        To Make (Required, Not Available)
+                      </option>
                       {toolingAssetCodes.map((code) => (
                         <option key={code} value={code}>
                           {code}
@@ -15299,8 +15356,11 @@ function PlanningMasterRelationForm({
                     </SearchableSelect>
                   </Field>
                 ))}
-                <Field label="Remarks">
-                  <Input name="remarks" defaultValue={str(defaults.remarks)} />
+                <Field key={`remarks-${toolingKey}`} label="Remarks">
+                  <Input
+                    name="remarks"
+                    defaultValue={str(currentTooling.remarks)}
+                  />
                 </Field>
               </div>
             )}

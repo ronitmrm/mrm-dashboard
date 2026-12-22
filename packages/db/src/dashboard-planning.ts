@@ -1,4 +1,5 @@
 import { DuplicateMasterError, RouteOptionInputError, rejectDuplicateMaster } from "./master-duplicate"
+import { hasToolingToMake } from "./tooling-requirement"
 import { randomUUID } from "node:crypto"
 import { CycleStandardInputError, isBlastingMachine, weightBatchCycleTimeSeconds } from "./production-cycle"
 
@@ -868,6 +869,23 @@ type ToolingMasterInput = {
   setupNumber: number
   sourcePayload?: unknown
   toolCode: string | null
+}
+
+async function toolingIsToMake(client: PoolClient, input: ToolingMasterInput) {
+  const operationSetupId = await setupFor(
+    client,
+    input.organizationId,
+    input.itemUid,
+    input.routeCode,
+    input.setupNumber,
+    normalizeProductionFloorCode(input.productionFloorCode)
+  )
+  const latest = await client.query<{ source_payload: Record<string, unknown> | null }>(
+    `SELECT source_payload FROM manufacturing.operation_tooling
+     WHERE operation_setup_id = $1 AND active ORDER BY updated_at DESC, id DESC LIMIT 1`,
+    [operationSetupId]
+  )
+  return hasToolingToMake(latest.rows[0]?.source_payload ?? {})
 }
 
 async function upsertToolingClient(
@@ -2025,7 +2043,10 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
     async upsertToolingBatch(inputs: ToolingMasterInput[]) {
       return transaction(pool, async client => {
         const results = []
-        for (const input of inputs) results.push(await upsertToolingClient(client, input))
+        // Completing a setup saved as "TO MAKE" re-sends the tools it already has.
+        const completing = inputs[0] ? await toolingIsToMake(client, inputs[0]) : false
+        for (const input of inputs)
+          results.push(await upsertToolingClient(client, completing ? { ...input, rejectDuplicates: false } : input))
         return results
       })
     },

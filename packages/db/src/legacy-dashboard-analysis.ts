@@ -5,6 +5,7 @@ import { serialize, deserialize } from "node:v8";
 import { brotliCompressSync, brotliDecompressSync, constants as compression } from "node:zlib";
 import { createBoundedMemo, createPlanningComputationCache } from "./planning-computation-cache";
 import { requiredToolingCodes } from "./tooling-availability";
+import { hasToolingToMake } from "./tooling-requirement";
 export { requiredToolingCodes } from "./tooling-availability";
 import { qualityParameterCode } from "./quality-parameter-code";
 import { buildDashboardSnapshot, type AttendanceRecord, type DashboardFilters, type ProductionEntry, type TrainingRecord } from "./dashboard-domain";
@@ -93,6 +94,7 @@ type ReadinessSetupGap = {
   operationWeight: number;
   cycleTimeMissing: boolean;
   toolingPlanMissing: boolean;
+  currentTooling?: ReturnType<typeof toolingMasterTableRow>;
   machineMasterMissing: boolean;
 };
 type PlanningCalendar = {
@@ -1265,7 +1267,8 @@ function buildProductionControl({
   );
   const routeOptionsByPart = routeOptionSummariesByPart(dedupedRouteRows);
   const cycleKeys = new Set(latestMasterRows(cycleRows).keys());
-  const toolingKeys = new Set(latestMasterRows(toolingRows).keys());
+  const toolingByKey = latestMasterRows(toolingRows);
+  const toolingKeys = readyToolingKeys(toolingByKey);
   const rmInwardByJc = accumulatedRmInwardByJobCard(rmInwardRows);
   const rawMaterialRejectionByJc = accumulatedRawMaterialRejectionByJobCard(rawMaterialRejections);
   const selectedRouteByJc = latestRouteSelectionByJobCard(routeSelections);
@@ -1474,7 +1477,9 @@ function buildProductionControl({
     const machineFamily = machineMasterFamily(firstMissingRoute) || rowText(firstMissingRoute, "MACHINE USED", "machineUsed", "machine", "M/C NO", "MACHINE NO");
     const readinessSetupGaps = routeReadiness
       .filter((setup) => setup.cycleTimeMissing || setup.toolingPlanMissing || setup.machineMasterMissing)
-      .map((setup) => ({
+      .map((setup) => {
+        const currentTooling = toolingByKey.get(masterKey(setup.route));
+        return {
         missingSetupNo: setupStepKey(rowText(setup.route, "SETUP NO.", "SETUP CODE", "setupNo"), effectiveOption),
         missingSetupName: rowText(setup.route, "SETUP NAME", "setupName"),
         setupNo: setupStepKey(rowText(setup.route, "SETUP NO.", "SETUP CODE", "setupNo"), effectiveOption),
@@ -1487,8 +1492,10 @@ function buildProductionControl({
           || safeNumber(rowValue(setup.route, "STAGE WEIGHT (GRAM)", "stageWeight")),
         cycleTimeMissing: setup.cycleTimeMissing,
         toolingPlanMissing: setup.toolingPlanMissing,
+        ...(setup.toolingPlanMissing && currentTooling ? { currentTooling: toolingMasterTableRow(currentTooling) } : {}),
         machineMasterMissing: setup.machineMasterMissing,
-      }));
+        };
+      });
     const outputRow = {
       jcNo,
       isRework,
@@ -3573,8 +3580,8 @@ function initializeMachinePlanDetails(
 ) {
   const details: Array<Record<string, unknown>> = [];
   const cycleByKey = latestMasterRows(cycleRows);
-  const toolingKeys = new Set(latestMasterRows(toolingRows).keys());
   const toolingByKey = latestMasterRows(toolingRows);
+  const toolingKeys = readyToolingKeys(toolingByKey);
   const allocatedTooling = new Map(toolingAvailability.map(row => [canonicalKey(row.assetCode), safeNumber(row.allocatedQuantity)]));
   const machineTypes = new Map(machineRows.map(row => [
     canonicalKey(rowText(row, "machine", "machineNo", "MACHINE NO", "M/C NO", "MACHINE NO.")),
@@ -8662,6 +8669,11 @@ function latestMasterRows(rows: Record<string, unknown>[]) {
     }
   }
   return latest;
+}
+
+/** Setups whose tooling is decided; one still "TO MAKE" keeps the setup in Part Readiness. */
+function readyToolingKeys(toolingByKey: Map<string, Record<string, unknown>>) {
+  return new Set([...toolingByKey].filter(([, row]) => !hasToolingToMake(row)).map(([key]) => key));
 }
 
 function routeKey(partNo: unknown, setup: unknown) {

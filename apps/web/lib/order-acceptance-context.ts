@@ -8,6 +8,7 @@ import {
   productionPlanningDailyHours,
   requiredToolingCodes,
 } from "@workspace/db/dashboard-analysis"
+import { hasToolingToMake } from "@workspace/db/tooling-requirement"
 import { formatCalendarDate, parseCalendarDateInput } from "@workspace/ui/lib/calendar-date"
 import {
   validDate,
@@ -157,6 +158,10 @@ export function proposalContext(
       )
       if (tooling.length && !tool)
         issue = [issue, `Missing tooling master: setup ${text(route.setupNo)}`]
+          .filter(Boolean)
+          .join("; ")
+      else if (tool && hasToolingToMake(tool))
+        issue = [issue, `Tooling to make: setup ${text(route.setupNo)}`]
           .filter(Boolean)
           .join("; ")
       return {
