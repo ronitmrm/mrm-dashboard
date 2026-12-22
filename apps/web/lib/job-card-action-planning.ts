@@ -9,7 +9,7 @@ function rowValue(row: PlanningRow, keys: string[]) {
 export function dispatchReadyJobCards(
   jobCards: PlanningRow[],
 ) {
-  const ready = new Map<string, { jobCard: string; availablePieces: number; dispatchedPieces: number; finishedGoodPieces: number }>()
+  const ready = new Map<string, { jobCard: string; availablePieces: number; dispatchedPieces: number; finishedGoodPieces: number; machiningLocation: string }>()
   for (const row of jobCards) {
     const jobCard = rowValue(row, ["jcNo", "JobCardNo", "jobCard"])
     const dispatchStatus = text(row.dispatchStatus).toLowerCase()
@@ -26,6 +26,7 @@ export function dispatchReadyJobCards(
       availablePieces,
       dispatchedPieces: Number(row.dispatchedPieces) || 0,
       finishedGoodPieces: Number(row.finalSetupGoodPieces) || 0,
+      machiningLocation: text(row.machiningLocation),
     })
   }
 

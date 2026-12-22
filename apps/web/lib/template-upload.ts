@@ -81,7 +81,7 @@ const csvFieldsByEntryType = new Map([
     "jcNo", "rmPoNo", "partCode", "rmInwardDate", "rmInwardKg", "rmLocation",
   ]],
   ["work_order", [
-    "jcNo", "partCode", "fgPoNo", "rmPoNo", "poDate", "orderPcs", "orderKg", "requiredRmKg",
+    "jcNo", "partCode", "fgPoNo", "rmPoNo", "poDate", "orderPcs", "orderKg", "requiredRmKg", "machiningLocation",
   ]],
 ])
 
