@@ -934,9 +934,23 @@ export async function readCanonicalPlanningInputs(
 
   const toolingAllocations = await readToolingAllocations(client, context.organizationId)
   const toolingOccupancy = await readToolingOccupancy(client, context.organizationId)
+  const partGrades = await client.query<{ partCode: string; materialGrade: string }>(
+    `SELECT DISTINCT lower(trim(item.uid)) AS "partCode", grade.name AS "materialGrade"
+     FROM manufacturing.work_orders work_order
+     JOIN catalog.items item ON item.id = work_order.item_id
+     JOIN catalog.material_grades grade ON grade.id = item.material_grade_id
+     WHERE work_order.organization_id = $1`,
+    [context.organizationId]
+  )
+  const gradeByPart = new Map(partGrades.rows.map((row) => [row.partCode, row.materialGrade]))
 
   function prepareFloorInput(floorCode: ProductionFloorCode) {
-    const floorDataEntries = dashboardDataEntriesForFloor(dataEntries, floorCode)
+    const floorDataEntries = dashboardDataEntriesForFloor(dataEntries, floorCode).map((row) => {
+      if (row.entryType !== "work_order") return row
+      const payload = jsonRecord(row.payload)
+      const materialGrade = gradeByPart.get(String(payload.partCode ?? "").trim().toLowerCase())
+      return materialGrade ? { ...row, payload: { ...payload, materialGrade } } : row
+    })
     const floorCorrections = floorRows(source.corrections, floorCode)
     const floorUpdatedAt = latestCreatedAt(
       floorRows(source.productionEntries, floorCode),
