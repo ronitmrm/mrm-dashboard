@@ -60,7 +60,7 @@ export const cncDashboardCards = {
   ],
   "cnc-production-capacity": [
     "Session-based capacity vs actual",
-    "Production",
+    "Planning",
     "Output and capacity from recorded session time less planned breaks and recorded downtime.",
   ],
   "cnc-machine-activity": [
@@ -70,12 +70,12 @@ export const cncDashboardCards = {
   ],
   "cnc-machine-capacity": [
     "Machine-wise capacity & downtime breakdown",
-    "Production",
+    "Planning",
     "Actual output, session-based capacity and downtime per machine.",
   ],
   "cnc-category-efficiency": [
     "Machine category-wise efficiency",
-    "Production",
+    "Planning",
     "Standard time earned divided by net working time, grouped by Machine Master family.",
   ],
   "cnc-shift-attendance": [
@@ -85,7 +85,7 @@ export const cncDashboardCards = {
   ],
   "cnc-machine-hours-detail": [
     "Machine-wise time breakdown",
-    "Production",
+    "Planning",
     "Elapsed shift hours split by recorded sessions, stops and configured breaks.",
   ],
   "cnc-shift-detail": [
@@ -160,7 +160,7 @@ export const cncDashboardCards = {
   ],
   "cnc-machine-output": [
     "Machine production breakdown",
-    "Production",
+    "Planning",
     "Output, rejects, and downtime for machines with sessions in this selection.",
   ],
   "cnc-downtime-reasons": [
@@ -195,7 +195,7 @@ export const cncDashboardCards = {
   ],
   "cnc-fleet-hours": [
     "Fleet hours coverage",
-    "Production",
+    "Planning",
     "Elapsed shift hours for active machines and the share covered by recorded sessions.",
   ],
   "cnc-machine-availability": [
@@ -407,10 +407,10 @@ export const cncDashboardDepartments = {
 export type CncDashboardDepartment = keyof typeof cncDashboardDepartments
 
 export const productionOverviewCards: readonly CncDashboardCardId[] = [
+  "cnc-machine-output", // kept for the full-day download
   "cnc-pieces-rejected",
   "cnc-logged-downtime",
   "cnc-downtime-reasons",
-  "cnc-idle-reasons",
   "cnc-downtime-log",
   "cnc-qc-completed",
   "cnc-qc-average-wait",

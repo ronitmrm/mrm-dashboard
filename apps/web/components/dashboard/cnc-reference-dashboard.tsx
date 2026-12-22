@@ -869,129 +869,6 @@ export function CncReferenceDashboard({
                   )}
                 </Panel>
               ) : null}
-              {allowed("cnc-fleet-hours") ? (
-                <Panel
-                  title="Machine availability"
-                  subtitle={`${shift} · elapsed shift hours`}
-                  action={pin("cnc-fleet-hours")}
-                >
-                  <ReferenceFleetHours
-                    totals={chart("cnc-fleet-hours")}
-                    records={table("cnc-machine-hours-detail")}
-                    pin={pin("cnc-machine-hours-detail")}
-                  />
-                </Panel>
-              ) : null}
-              {idleReasons}
-              {allowed("cnc-production-capacity") ? (
-                <Panel
-                  title="Session-based capacity vs actual"
-                  subtitle={`${shift} · session time less planned breaks and downtime`}
-                  action={pin("cnc-production-capacity")}
-                >
-                  <div className="grid gap-4">
-                    <Columns groups={capacityGroups} comparison />
-                    <Counts
-                      values={[
-                        [number(totalActual), "actual pieces"],
-                        [
-                          totalCapacity ? number(totalCapacity) : "—",
-                          "session capacity",
-                        ],
-                        [
-                          totalCapacity
-                            ? `${((totalActual / totalCapacity) * 100).toFixed(1)}%`
-                            : "—",
-                          "actual / capacity",
-                        ],
-                      ]}
-                    />
-                    <ReferenceDetails title="How is capacity calculated?">
-                      <p className={subheading}>
-                        Capacity uses recorded session time less planned breaks
-                        and recorded downtime, divided by the applicable piece
-                        cycle standard and rounded down per session. Breaks that
-                        overlap downtime are deducted once. An open session
-                        counts only until its shift ends. Sessions without an
-                        applicable time standard contribute to actual output
-                        only.
-                      </p>
-                    </ReferenceDetails>
-                    {tableDetails("cnc-machine-capacity")}
-                  </div>
-                </Panel>
-              ) : null}
-              {allowed("cnc-category-efficiency") ? (
-                <Panel
-                  title="Machine category-wise efficiency"
-                  subtitle={`${shift} · grouped by Machine Master family`}
-                  action={pin("cnc-category-efficiency")}
-                >
-                  <div className="grid gap-4">
-                    <div
-                      role="group"
-                      aria-label="Efficiency by machine category"
-                    >
-                      <Columns
-                        groups={chart("cnc-category-efficiency").map(
-                          ({ label, value }) => ({ label, actual: value })
-                        )}
-                        unit="%"
-                        actualLabel="Efficiency"
-                        minimumMaximum={100}
-                        palette
-                      />
-                    </div>
-                    <ReferenceDetails title="How is efficiency calculated?">
-                      <p className={subheading}>
-                        Efficiency is total standard time earned divided by
-                        total net working time for completed sessions with
-                        output recorded and a piece cycle standard. Planned
-                        breaks and downtime are excluded, counting overlaps
-                        once. Production includes all matching sessions;
-                        measured sessions show which contribute to efficiency.
-                        Categories use the current Machine Master family.
-                      </p>
-                    </ReferenceDetails>
-                    <ReferenceDetails title="Machine category-wise efficiency table">
-                      <ReferenceTable
-                        data={table("cnc-category-efficiency")}
-                        label="Machine category-wise efficiency"
-                        storageKey="cnc-category-efficiency"
-                      />
-                    </ReferenceDetails>
-                  </div>
-                </Panel>
-              ) : null}
-              {allowed("cnc-machine-output") ? (
-                <Panel>
-                  <ReferenceDetails
-                    title="Machine production breakdown"
-                    pin={pin("cnc-machine-output")}
-                  >
-                    <ReferenceTable
-                      data={{
-                        columns: [
-                          "Machine",
-                          "Jobs",
-                          "Output",
-                          "Rejected",
-                          "Downtime (min)",
-                        ],
-                        rows: data.machines.map((row) => [
-                          row.machine,
-                          row.jobs.join(", "),
-                          row.produced,
-                          row.rejected,
-                          row.downtime,
-                        ]),
-                      }}
-                      label="Machine production breakdown"
-                      storageKey="cnc-reference-machine-production"
-                    />
-                  </ReferenceDetails>
-                </Panel>
-              ) : null}
               <Panel title="Needs attention" subtitle="Day notes" openOnPhone>
                 <p className="text-sm">
                   {value("cnc-open-sessions")} open sessions in the selection.
@@ -1321,6 +1198,132 @@ export function CncReferenceDashboard({
           {department === "planning" && allowed("cnc-planner-priorities")
             ? watchlist
             : null}
+          {department === "planning" ? (
+            <>
+              {allowed("cnc-fleet-hours") ? (
+                <Panel
+                  title="Machine availability"
+                  subtitle={`${shift} · elapsed shift hours`}
+                  action={pin("cnc-fleet-hours")}
+                >
+                  <ReferenceFleetHours
+                    totals={chart("cnc-fleet-hours")}
+                    records={table("cnc-machine-hours-detail")}
+                    pin={pin("cnc-machine-hours-detail")}
+                  />
+                </Panel>
+              ) : null}
+              {allowed("cnc-production-capacity") ? (
+                <Panel
+                  title="Session-based capacity vs actual"
+                  subtitle={`${shift} · session time less planned breaks and downtime`}
+                  action={pin("cnc-production-capacity")}
+                >
+                  <div className="grid gap-4">
+                    <Columns groups={capacityGroups} comparison />
+                    <Counts
+                      values={[
+                        [number(totalActual), "actual pieces"],
+                        [
+                          totalCapacity ? number(totalCapacity) : "—",
+                          "session capacity",
+                        ],
+                        [
+                          totalCapacity
+                            ? `${((totalActual / totalCapacity) * 100).toFixed(1)}%`
+                            : "—",
+                          "actual / capacity",
+                        ],
+                      ]}
+                    />
+                    <ReferenceDetails title="How is capacity calculated?">
+                      <p className={subheading}>
+                        Capacity uses recorded session time less planned breaks
+                        and recorded downtime, divided by the applicable piece
+                        cycle standard and rounded down per session. Breaks that
+                        overlap downtime are deducted once. An open session
+                        counts only until its shift ends. Sessions without an
+                        applicable time standard contribute to actual output
+                        only.
+                      </p>
+                    </ReferenceDetails>
+                    {tableDetails("cnc-machine-capacity")}
+                  </div>
+                </Panel>
+              ) : null}
+              {allowed("cnc-category-efficiency") ? (
+                <Panel
+                  title="Machine category-wise efficiency"
+                  subtitle={`${shift} · grouped by Machine Master family`}
+                  action={pin("cnc-category-efficiency")}
+                >
+                  <div className="grid gap-4">
+                    <div
+                      role="group"
+                      aria-label="Efficiency by machine category"
+                    >
+                      <Columns
+                        groups={chart("cnc-category-efficiency").map(
+                          ({ label, value }) => ({ label, actual: value })
+                        )}
+                        unit="%"
+                        actualLabel="Efficiency"
+                        minimumMaximum={100}
+                        palette
+                      />
+                    </div>
+                    <ReferenceDetails title="How is efficiency calculated?">
+                      <p className={subheading}>
+                        Efficiency is total standard time earned divided by
+                        total net working time for completed sessions with
+                        output recorded and a piece cycle standard. Planned
+                        breaks and downtime are excluded, counting overlaps
+                        once. Production includes all matching sessions;
+                        measured sessions show which contribute to efficiency.
+                        Categories use the current Machine Master family.
+                      </p>
+                    </ReferenceDetails>
+                    <ReferenceDetails title="Machine category-wise efficiency table">
+                      <ReferenceTable
+                        data={table("cnc-category-efficiency")}
+                        label="Machine category-wise efficiency"
+                        storageKey="cnc-category-efficiency"
+                      />
+                    </ReferenceDetails>
+                  </div>
+                </Panel>
+              ) : null}
+              {allowed("cnc-machine-output") ? (
+                <Panel>
+                  <ReferenceDetails
+                    title="Machine production breakdown"
+                    pin={pin("cnc-machine-output")}
+                  >
+                    <ReferenceTable
+                      data={{
+                        columns: [
+                          "Machine",
+                          "Jobs",
+                          "Output",
+                          "Rejected",
+                          "Downtime (min)",
+                        ],
+                        rows: data.machines.map((row) => [
+                          row.machine,
+                          row.jobs.join(", "),
+                          row.produced,
+                          row.rejected,
+                          row.downtime,
+                        ]),
+                      }}
+                      label="Machine production breakdown"
+                      storageKey="cnc-reference-machine-production"
+                    />
+                  </ReferenceDetails>
+                </Panel>
+              ) : null}
+            </>
+          ) : null}
         </>
       ) : null}
     </div>
