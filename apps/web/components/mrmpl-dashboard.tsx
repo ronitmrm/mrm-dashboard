@@ -7832,8 +7832,11 @@ function JobCardDispatchActionForm({
         {selected ? <div className="text-xs text-muted-foreground">
           {selected.finishedGoodPieces.toLocaleString("en-IN")} finished good · {selected.dispatchedPieces.toLocaleString("en-IN")} already dispatched · {selected.availablePieces.toLocaleString("en-IN")} available now
         </div> : null}
-        {selected && productionFloorCode === "forging" ? <div className="text-sm font-medium">
-          Machining Location: {selected.machiningLocation || "Not mentioned in Work Order"}
+        {selected && productionFloorCode === "forging" ? <div className="grid gap-1 text-sm font-medium">
+          <div>Machining Location: {selected.machiningLocation || "Not mentioned in Work Order"}</div>
+          <div>RM PO No.: {selected.rmPoNo || "Not mentioned in Work Order"}</div>
+          <div>FG PO No.: {selected.fgPoNo || "Not mentioned in Work Order"}</div>
+          <div>Setup 2 Asset Name: {selected.setupTwoAssets || "Not mentioned in Tooling Master"}</div>
         </div> : null}
         <Button
           className="w-fit"
