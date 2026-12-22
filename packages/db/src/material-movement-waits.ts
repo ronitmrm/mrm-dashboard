@@ -175,3 +175,78 @@ export async function readMaterialMovementWaits(client: QueryClient, organizatio
     workingMinutes: row.outcome === "corrected" || row.outcome === "unrecorded" || (endedAt && endedAt < readyAt) ? null
       : materialMovementWorkingMinutes(readyAt, endedAt ?? now, floor, calendar) }))
 }
+
+/** One RM move that took over the limit (machines under breakdown are left out). */
+export type LateMaterialMovement = {
+  machine: string; jobCard: string; part: string; setup: number; readyAt: string; endedAt: string | null
+  minutes: number; markedBy: string | null; reason: string | null
+}
+export type LateMaterialMovementSummary = {
+  moves: number; onTime: number; usualMinutes: number | null; late: LateMaterialMovement[]
+}
+
+// Same rule as the CNC flags page (FLOOR.RMWAIT): waits that became ready in [from, to); a wait ends at the first
+// stage event on that machine. Moves marked later than the limit, plus waits still open at `to`, are late.
+export async function readLateMaterialMovements(client: QueryClient, input: {
+  organizationId: string; floor: string; from: Date; to: Date
+}): Promise<LateMaterialMovementSummary> {
+  const { rows } = await client.query<{
+    machine: string; jobCard: string; part: string; setup: number; readyAt: Date; endedAt: Date | null
+    outcome: string; markedBy: string | null; reason: string | null; down: boolean; calendar: MovementCalendar
+  }>(`SELECT machine.machine_number AS machine, work_order.job_card_number AS "jobCard", item.uid AS part,
+      setup.setup_number AS setup, wait.ready_at AS "readyAt", COALESCE(event.occurred_at, wait.ended_at) AS "endedAt",
+      CASE WHEN event.reversed_at IS NOT NULL THEN 'corrected'
+        WHEN event.work_order_id = wait.work_order_id AND event.operation_setup_id = wait.operation_setup_id
+          THEN CASE WHEN event.to_stage = 'raw_material_at_machine' THEN 'arrived' ELSE 'unrecorded' END
+        WHEN event.id IS NULL AND wait.stored_ended_at IS NULL AND EXISTS (
+          SELECT 1 FROM manufacturing.shop_floor_setup_state state
+          WHERE state.machine_id = wait.machine_id AND state.active AND state.stage <> 'planned'
+            AND state.created_at < $4) THEN 'unrecorded'
+        WHEN event.id IS NOT NULL OR wait.ended_at IS NOT NULL THEN 'blocked'
+        ELSE 'open' END AS outcome,
+      COALESCE(NULLIF(event.legacy_actor, ''), actor.name) AS "markedBy", NULLIF(btrim(event.reason), '') AS reason,
+      EXISTS (SELECT 1 FROM maintenance.tasks task
+        JOIN maintenance.machine_schedules schedule ON schedule.id = task.machine_schedule_id
+        WHERE schedule.machine_id = wait.machine_id AND task.task_type = 'Breakdown'
+          AND COALESCE(task.started_at, (task.source_payload->>'reportedAt')::timestamptz, task.created_at)
+            < COALESCE(event.occurred_at, wait.ended_at, $4)
+          AND COALESCE(task.completed_at, 'infinity') > wait.ready_at) AS down,
+      wait.calendar
+    FROM manufacturing.material_movement_waits stored
+    -- Anything at or after the window end is not seen yet.
+    CROSS JOIN LATERAL (SELECT stored.organization_id, stored.work_order_id, stored.operation_setup_id,
+      stored.machine_id, stored.ready_at, stored.calendar, stored.ended_at AS stored_ended_at,
+      CASE WHEN stored.ended_at < $4 THEN stored.ended_at END AS ended_at) wait
+    JOIN manufacturing.work_orders work_order ON work_order.id = wait.work_order_id
+    JOIN catalog.items item ON item.id = work_order.item_id
+    JOIN manufacturing.operation_setups setup ON setup.id = wait.operation_setup_id
+    JOIN catalog.machines machine ON machine.id = wait.machine_id
+    JOIN manufacturing.production_floors unit ON unit.id = machine.production_floor_id AND unit.code = $2
+    LEFT JOIN LATERAL (
+      SELECT stage_event.*, state.work_order_id, state.operation_setup_id
+      FROM manufacturing.shop_floor_stage_events stage_event
+      JOIN manufacturing.shop_floor_setup_state state ON state.id = stage_event.setup_state_id
+      WHERE stage_event.organization_id = $1 AND stage_event.machine_id = wait.machine_id
+        AND stage_event.to_stage NOT IN ('planned', 'item_complete')
+        AND stage_event.occurred_at >= wait.ready_at AND stage_event.occurred_at < $4
+        AND (wait.ended_at IS NULL OR stage_event.occurred_at <= wait.ended_at)
+      ORDER BY stage_event.occurred_at, stage_event.id LIMIT 1
+    ) event ON true
+    LEFT JOIN identity.users actor ON actor.id = event.actor_user_id
+    WHERE wait.organization_id = $1 AND wait.ready_at >= $3 AND wait.ready_at < $4`,
+  [input.organizationId, input.floor, input.from, input.to])
+  const measured = rows.flatMap(row => row.outcome === "arrived" || row.outcome === "open"
+    ? [{ ...row, minutes: materialMovementWorkingMinutes(row.readyAt, row.endedAt ?? input.to, input.floor, row.calendar) }] : [])
+  const arrived = measured.filter(row => row.outcome === "arrived").map(row => row.minutes).sort((a, b) => a - b)
+  const mid = (arrived.length - 1) / 2
+  return {
+    moves: arrived.length,
+    onTime: arrived.filter(minutes => minutes <= materialMovementLimitMinutes).length,
+    usualMinutes: arrived.length ? Math.round((arrived[Math.floor(mid)]! + arrived[Math.ceil(mid)]!) / 2) : null,
+    late: measured.filter(row => !row.down && row.minutes > materialMovementLimitMinutes)
+      .sort((a, b) => b.minutes - a.minutes || a.readyAt.getTime() - b.readyAt.getTime())
+      .map(row => ({ machine: row.machine, jobCard: row.jobCard, part: row.part, setup: row.setup,
+        readyAt: row.readyAt.toISOString(), endedAt: row.endedAt?.toISOString() ?? null, minutes: row.minutes,
+        markedBy: row.markedBy, reason: row.reason })),
+  }
+}

@@ -2,6 +2,10 @@
 
 import { useState, type FormEvent, type ReactNode } from "react"
 import { ChevronDown } from "lucide-react"
+import type {
+  LateMaterialMovement,
+  LateMaterialMovementSummary,
+} from "@workspace/db/material-movement-waits"
 import type { OperatorJobLine } from "@workspace/db/operator-efficiency-flags"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -477,6 +481,161 @@ function JobRow({
   )
 }
 
+const rmLimit = 30
+const waited = (minutes: number) =>
+  minutes < 60
+    ? `${minutes} min`
+    : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${String(minutes % 60).padStart(2, "0")} min` : ""}`
+const dayTime = (value: string) =>
+  new Date(value).toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Kolkata",
+  })
+
+/** RM put at the machine later than 30 working minutes, grouped by who marked it. */
+function LateRmByMarker({ summary }: { summary: LateMaterialMovementSummary }) {
+  const people = [
+    ...summary.late
+      .reduce((groups, move) => {
+        const by = move.markedBy ?? "Not recorded"
+        groups.set(by, [...(groups.get(by) ?? []), move])
+        return groups
+      }, new Map<string, LateMaterialMovement[]>())
+      .entries(),
+  ]
+    .map(([by, moves]) => ({
+      by,
+      moves,
+      total: moves.reduce((sum, { minutes }) => sum + minutes, 0),
+      longest: Math.max(...moves.map(({ minutes }) => minutes)),
+      reasons: moves.filter(({ reason }) => reason).length,
+    }))
+    .sort((a, b) => b.moves.length - a.moves.length || b.total - a.total)
+  const most = people[0]?.moves.length ?? 1
+  const stats = [
+    { value: summary.moves, label: "RM moves" },
+    { value: summary.onTime, label: `within ${rmLimit} min`, tone: "success" },
+    { value: summary.late.length, label: "late", tone: "danger" },
+    {
+      value: summary.usualMinutes === null ? "—" : waited(summary.usualMinutes),
+      label: "usual time",
+    },
+  ]
+  return (
+    <section className="grid gap-3">
+      <div>
+        <h3 className="text-lg font-semibold">Late RM to machine</h3>
+        <p className="text-sm text-muted-foreground">
+          The floor has {rmLimit} working minutes to put the RM at the machine
+          once it shows &quot;RM needs to be put at machine&quot;. Machines
+          under breakdown are left out.
+        </p>
+      </div>
+      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
+        {stats.map(({ value, label, tone }) => (
+          <div
+            key={label}
+            className={cn(
+              "rounded-2xl border border-border bg-card px-3.5 py-3",
+              tone === "success" && "bg-[var(--color-success-bg)]",
+              tone === "danger" && "bg-[var(--color-danger-bg)]"
+            )}
+          >
+            <div
+              className={cn(
+                "text-3xl leading-none font-extrabold",
+                tone === "success" && "text-[var(--color-success-text)]",
+                tone === "danger" && "text-[var(--color-danger-text)]"
+              )}
+            >
+              {value}
+            </div>
+            <div className="mt-1.5 text-sm font-bold">{label}</div>
+          </div>
+        ))}
+      </div>
+      <h4 className="mt-1 font-semibold">
+        Late by who marked the RM · {people.length}
+      </h4>
+      {people.length ? (
+        <div className="grid gap-2">
+          {people.map((person) => (
+            <details
+              key={person.by}
+              className="group/person rounded-2xl border border-l-4 border-border border-l-[var(--color-danger)] bg-card px-4 py-3"
+            >
+              <summary className="grid cursor-pointer list-none items-center gap-x-4 gap-y-1.5 md:grid-cols-[minmax(160px,1fr)_minmax(160px,2fr)_auto] [&::-webkit-details-marker]:hidden">
+                <span className="font-semibold">{person.by}</span>
+                <span className="flex items-center gap-2">
+                  <i
+                    className="block h-3 rounded-[3px] bg-[var(--color-danger)]"
+                    style={{
+                      width: `max(3%, calc(${(person.moves.length / most) * 100}% - 80px))`,
+                    }}
+                  />
+                  <b className="text-sm whitespace-nowrap text-[var(--color-danger-text)]">
+                    {person.moves.length} late
+                  </b>
+                </span>
+                <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <span>
+                    Total{" "}
+                    <b className="text-foreground">{waited(person.total)}</b> ·
+                    Longest{" "}
+                    <b className="text-foreground">{waited(person.longest)}</b>{" "}
+                    · Reasons {person.reasons} of {person.moves.length}
+                  </span>
+                  <ChevronDown className="size-4 shrink-0 transition-transform group-open/person:rotate-180" />
+                </span>
+              </summary>
+              <div className="mt-3 max-h-[360px] overflow-y-auto border-t border-border">
+                {person.moves.map((move) => (
+                  <div
+                    key={`${move.machine}|${move.jobCard}|${move.setup}|${move.readyAt}`}
+                    className="grid gap-x-3 gap-y-0.5 border-b border-border py-2 text-sm md:grid-cols-[90px_minmax(140px,1fr)_minmax(150px,1fr)_90px_minmax(160px,1.5fr)]"
+                  >
+                    <b>{move.machine}</b>
+                    <span>
+                      <b>{move.jobCard}</b>
+                      <small className="block text-muted-foreground">
+                        {move.part} · Setup {move.setup}
+                      </small>
+                    </span>
+                    <span className="text-muted-foreground">
+                      {dayTime(move.readyAt)} →{" "}
+                      {move.endedAt ? dayTime(move.endedAt) : "still waiting"}
+                    </span>
+                    <b
+                      className={cn(
+                        move.minutes >= 120 && "text-[var(--color-danger-text)]"
+                      )}
+                    >
+                      {waited(move.minutes)}
+                    </b>
+                    <span
+                      className={cn(
+                        !move.reason && "text-[var(--color-warning-text)]"
+                      )}
+                    >
+                      {move.reason ?? "No reason given"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </details>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm">No late RM moves in these dates.</p>
+      )}
+    </section>
+  )
+}
+
 /** "Shop Floor Tasks": a dropdown in the brand's tennis-green tint, so it stands apart from the white cards. */
 export function ShopFloorTasks({ view }: { view: OperatorFlagsView }) {
   const toAct = view.cards.filter(
@@ -488,18 +647,22 @@ export function ShopFloorTasks({ view }: { view: OperatorFlagsView }) {
         <div>
           <h2 className="text-xl font-semibold">Shop Floor Tasks</h2>
           <p className="text-sm text-muted-foreground">
-            Low-efficiency operators · {day(view.period.from)} –{" "}
+            Late RM and low-efficiency operators · {day(view.period.from)} –{" "}
             {day(view.period.to)} · updated on {day(view.period.refreshedOn)} ·
             next update on {day(view.period.nextRefresh)}
           </p>
         </div>
         <span className="flex items-center gap-2 text-sm font-semibold whitespace-nowrap">
-          {toAct} to act on
+          {view.rmLate.late.length} late RM · {toAct} to act on
           <ChevronDown className="size-5 transition-transform group-open:rotate-180" />
         </span>
       </summary>
-      <div className="mt-4">
-        <OperatorFlagReview view={view} />
+      <div className="mt-4 grid gap-6">
+        <LateRmByMarker summary={view.rmLate} />
+        <section className="grid gap-3">
+          <h3 className="text-lg font-semibold">Low-efficiency operators</h3>
+          <OperatorFlagReview view={view} />
+        </section>
       </div>
     </details>
   )

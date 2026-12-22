@@ -12,6 +12,7 @@ import {
   type OperatorFlagPeriod,
   type OperatorFlagSnapshot,
 } from "@workspace/db/operator-efficiency-flags"
+import type { LateMaterialMovementSummary } from "@workspace/db/material-movement-waits"
 import {
   productionShiftAt,
   productionShiftEndInstant,
@@ -38,6 +39,7 @@ export type OperatorFlagCard = OperatorFlag & {
 export type OperatorFlagsView = {
   period: OperatorFlagPeriod
   floor: OperatorFlagSnapshot["floor"]
+  rmLate: LateMaterialMovementSummary
   cards: OperatorFlagCard[]
 }
 
@@ -97,20 +99,31 @@ export async function loadOperatorFlags(
       floorCode: operatorFlagFloor,
       periodFrom: period.from,
     }
+    const lateRm = () =>
+      flags.lateMaterialMovements({
+        organizationId,
+        floorCode: operatorFlagFloor,
+        period,
+      })
     let saved = await flags.readSnapshot(key)
     if (!saved) {
       await flags.saveSnapshot({
         organizationId,
         floorCode: operatorFlagFloor,
-        snapshot: operatorEfficiencyFlags(
-          await readSessions(repositories, period.from, period.to),
-          period
-        ),
+        snapshot: {
+          ...operatorEfficiencyFlags(
+            await readSessions(repositories, period.from, period.to),
+            period
+          ),
+          rmLate: await lateRm(),
+        },
       })
       saved = await flags.readSnapshot(key)
     }
     if (!saved) throw new Error("Operator efficiency flags were not saved.")
     const snapshot = saved.snapshot
+    // Snapshots saved before late RM was added: work it out for the same dates.
+    const rmLate = snapshot.rmLate ?? (await lateRm())
     const actions = await flags.readActions({
       organizationId,
       floorCode: operatorFlagFloor,
@@ -190,6 +203,7 @@ export async function loadOperatorFlags(
     return {
       period,
       floor: snapshot.floor,
+      rmLate,
       cards: cards.map(({ flag, training, warning, check }) => {
         const stillLow =
           check?.done && (check.efficiency ?? 0) < operatorFlagRule.lowEff
