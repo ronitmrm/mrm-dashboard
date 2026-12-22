@@ -4,13 +4,12 @@ import type { QuartersStay } from "@workspace/db"
 import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 
 import { registerPdfKitBrandFonts } from "@/lib/branding/pdfkit-fonts"
-import { BLACK, CREAM, drawLogo, GREEN, mm } from "@/lib/branding/pdfkit-layout"
+import { BLACK, drawLogo, GREEN, mm } from "@/lib/branding/pdfkit-layout"
 
 type Direction = "in" | "out"
 /** Gujarati, Hindi, English. On the floor the local languages lead and English supports (brand guide 11.1). */
 type Label = readonly [string, string, string]
 
-const TENNIS = "#8BC341"
 const DANGER = "#D32F2F"
 const [WIDTH, HEIGHT] = [mm(148), mm(210)]
 const MARGIN = mm(8)
@@ -112,14 +111,14 @@ export async function buildQuartersSlipPdf(input: {
   write(slipNumber, "Outfit-600", 8.5, BLACK, MARGIN, y + 10, { width: BODY, align: "right" })
   y += 28
 
-  // 2 · Title panel: the movement in Gujarati and Hindi, and the room in large figures.
+  // 2 · Title panel: the movement in Gujarati and Hindi, and the room in large figures. Outlined, not filled, to save printer ink.
   const panelHeight = 58
-  doc.roundedRect(MARGIN, y, BODY, panelHeight, 8).fill(GREEN)
+  doc.save().lineWidth(1.2).strokeColor(GREEN).roundedRect(MARGIN, y, BODY, panelHeight, 8).stroke().restore()
   const [gu, hi] = labels[direction]
-  write(gu, "HindVadodara-700", 17, CREAM, MARGIN + 14, y + 6)
-  write(hi, "Hind-700", 17, CREAM, MARGIN + 14, y + 29)
-  eyebrow("Room", MARGIN, y + 10, TENNIS, { width: BODY - 14, align: "right" })
-  write(roomNo, "Outfit-800", 28, CREAM, MARGIN, y + 18, { width: BODY - 14, align: "right" })
+  write(gu, "HindVadodara-700", 17, GREEN, MARGIN + 14, y + 6)
+  write(hi, "Hind-700", 17, GREEN, MARGIN + 14, y + 29)
+  eyebrow("Room", MARGIN, y + 10, GREEN, { width: BODY - 14, align: "right" })
+  write(roomNo, "Outfit-800", 28, BLACK, MARGIN, y + 18, { width: BODY - 14, align: "right" })
   y += panelHeight + 8
 
   // 3 · Date (filled) and Time (written by the guard).
