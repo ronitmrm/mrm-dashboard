@@ -3,6 +3,7 @@ import { createRecruitmentRepository, createStaffQuartersRepository } from "@wor
 import { attachmentContentDisposition } from "@/lib/attachment-viewer"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { requireCapability } from "@/lib/auth/require-capability"
+import { employeeDirectory } from "@/lib/hr/quarters"
 import { buildQuartersSlipPdf, quartersSlipNumber } from "@/lib/hr/quarters-slip-pdf"
 
 /** Entry or exit slip for everyone who came into or left one room on one day. */
@@ -25,7 +26,9 @@ export async function GET(request: Request) {
     if (!members.length) return new Response("Slip not found.", { status: 404 })
     // Nobody is left in the room after that day: the out slip then carries the room check points.
     const roomEmptied = !roomStays.some((stay) => stay.inDate <= date && (!stay.outDate || stay.outDate > date))
-    const bytes = await buildQuartersSlipPdf({ direction, roomNo, date, members, roomEmptied })
+    const directory = employeeDirectory(await recruitment.listEmployeeAssignments(organizationId))
+    const employeeNames = new Map([...directory].map(([code, employee]) => [code, employee.name]))
+    const bytes = await buildQuartersSlipPdf({ direction, roomNo, date, members, employeeNames, roomEmptied })
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Cache-Control": "private, no-store",
