@@ -145,7 +145,7 @@ function StaysTable({ stays, directory, title, storageKey, history = false, show
     <TableHeader><TableRow>
       {showRoom ? <TableHead>Room</TableHead> : null}
       <TableHead>Name</TableHead><TableHead>In Date</TableHead>{history ? <><TableHead>Out Date</TableHead><TableHead>Reason</TableHead></> : null}
-      <TableHead>Slips</TableHead><TableHead>Emp Code</TableHead><TableHead>Family Of</TableHead><TableHead>Department</TableHead>
+      <TableHead>Slips</TableHead><TableHead>Emp Code</TableHead><TableHead>Family Of</TableHead><TableHead>Works At</TableHead>
       <TableHead>Gender</TableHead><TableHead>Birth Date</TableHead><TableHead>Age</TableHead><TableHead>Mobile</TableHead>
     </TableRow></TableHeader>
     <TableBody>{stays.map((stay) => <TableRow key={stay.id}>
@@ -205,7 +205,7 @@ function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<Quar
       {stay?.age && !stay.dateOfBirth ? <><input name="age" type="hidden" value={stay.age} /><FieldDescription>Old record says age {stay.age}. Enter the birth date to replace it.</FieldDescription></> : null}
     </Field>
     <Field><FieldLabel htmlFor={id("mobile")}>Mobile No.</FieldLabel><Input defaultValue={stay?.mobile ?? ""} id={id("mobile")} maxLength={20} name="mobile" /></Field>
-    <Field><FieldLabel htmlFor={id("workLocation")}>Department</FieldLabel><Input defaultValue={stay?.workLocation ?? ""} id={id("workLocation")} maxLength={200} name="workLocation" placeholder="Not Working until they join" /></Field>
+    <Field><FieldLabel htmlFor={id("workLocation")}>Works At</FieldLabel><Input defaultValue={stay?.workLocation ?? ""} id={id("workLocation")} maxLength={200} name="workLocation" placeholder="Not Working until they join" /></Field>
     <Field><FieldLabel htmlFor={id("aadhaar")}>Aadhaar Card No</FieldLabel><Input defaultValue={stay?.aadhaar ?? ""} id={id("aadhaar")} maxLength={20} name="aadhaar" /></Field>
     <Field><FieldLabel htmlFor={id("inDate")}>In Date</FieldLabel><Input defaultValue={stay?.inDate ?? istDateValue()} id={id("inDate")} name="inDate" required type="date" /></Field>
     <Field><FieldLabel htmlFor={id("inRemark")}>In Remark</FieldLabel><Input defaultValue={stay?.inRemark ?? ""} id={id("inRemark")} maxLength={500} name="inRemark" /></Field>
@@ -224,7 +224,7 @@ function StayingNowTable({ people, directory, roomNo }: { people: QuartersStay[]
     filterStorageKey="hr-quarters-staying-now" key={version}>
     <TableHeader><TableRow>
       <TableHead>Select</TableHead><TableHead>Name</TableHead><TableHead>Joined</TableHead><TableHead>Type</TableHead><TableHead>Emp Code</TableHead>
-      <TableHead>Family Of</TableHead><TableHead>Department</TableHead><TableHead>Gender</TableHead><TableHead>Birth Date</TableHead><TableHead>Age</TableHead>
+      <TableHead>Family Of</TableHead><TableHead>Works At</TableHead><TableHead>Gender</TableHead><TableHead>Birth Date</TableHead><TableHead>Age</TableHead>
       <TableHead>Mobile</TableHead><TableHead>In Date</TableHead><TableHead>In Slip</TableHead><TableHead className="text-right">Actions</TableHead>
     </TableRow></TableHeader>
     <TableBody>{people.map((stay) => <TableRow key={stay.id}>
