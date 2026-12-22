@@ -1269,7 +1269,7 @@ function buildProductionControl({
   const cycleKeys = new Set(latestMasterRows(cycleRows).keys());
   const toolingByKey = latestMasterRows(toolingRows);
   const toolingKeys = readyToolingKeys(toolingByKey);
-  const assetNameByCode = new Map(toolingAvailability.map((row) => [canonicalKey(row.assetCode), rowText(row, "assetName")]));
+  const makeModelByCode = new Map(toolingAvailability.map((row) => [canonicalKey(row.assetCode), rowText(row, "makeModel")]));
   const rmInwardByJc = accumulatedRmInwardByJobCard(rmInwardRows);
   const rawMaterialRejectionByJc = accumulatedRawMaterialRejectionByJobCard(rawMaterialRejections);
   const selectedRouteByJc = latestRouteSelectionByJobCard(routeSelections);
@@ -1421,9 +1421,9 @@ function buildProductionControl({
     const setupTwoRoute = allSelectedRoutes.find((route) =>
       setupStepKey(rowText(route, "SETUP NO.", "SETUP CODE", "setupNo"), effectiveOption) === "2");
     const setupTwoTooling = setupTwoRoute ? toolingByKey.get(masterKey(setupTwoRoute)) : undefined;
-    const setupTwoAssets = (setupTwoTooling ? requiredToolingCodes(setupTwoTooling) : []).map((code) => {
-      const assetName = assetNameByCode.get(canonicalKey(code));
-      return assetName ? `${assetName} (${code})` : code;
+    const setupTwoMakeModels = (setupTwoTooling ? requiredToolingCodes(setupTwoTooling) : []).map((code) => {
+      const makeModel = makeModelByCode.get(canonicalKey(code));
+      return makeModel ? `${makeModel} (${code})` : code;
     }).join(", ");
     const finalRoute = allSelectedRoutes.at(-1);
     const finalRouteSetupNo = finalRoute ? rowText(finalRoute, "SETUP NO.", "SETUP CODE", "setupNo") : "";
@@ -1545,7 +1545,7 @@ function buildProductionControl({
       deliveryDate: rowText(row, "DELIVERY DATE", "deliveryDate"),
       committedDispatchDate: rowText(row, "committedDispatchDate"),
       machiningLocation: rowText(row, "machiningLocation"),
-      setupTwoAssets,
+      setupTwoMakeModels,
       missingSetupNo: setupStepKey(rowText(firstMissingRoute, "SETUP NO.", "SETUP CODE", "setupNo"), effectiveOption),
       missingSetupName: rowText(firstMissingRoute, "SETUP NAME", "setupName"),
       machineUsed: rowText(firstMissingRoute, "MACHINE USED", "machineUsed"),
