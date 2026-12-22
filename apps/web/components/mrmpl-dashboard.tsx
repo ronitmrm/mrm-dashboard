@@ -7836,7 +7836,7 @@ function JobCardDispatchActionForm({
           <div>Machining Location: {selected.machiningLocation || "Not mentioned in Work Order"}</div>
           <div>RM PO No.: {selected.rmPoNo || "Not mentioned in Work Order"}</div>
           <div>FG PO No.: {selected.fgPoNo || "Not mentioned in Work Order"}</div>
-          <div>Setup 2 Asset Name: {selected.setupTwoAssets || "Not mentioned in Tooling Master"}</div>
+          <div>Setup 2 Tool Make/Model: {selected.setupTwoMakeModels || "Not mentioned in Tooling Master"}</div>
         </div> : null}
         <Button
           className="w-fit"
