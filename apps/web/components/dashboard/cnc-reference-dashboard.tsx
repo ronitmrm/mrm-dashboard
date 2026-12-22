@@ -1,11 +1,11 @@
 import Link from "next/link"
 import type { ReactNode } from "react"
 
+import { OperatorFlagReview } from "@/components/dashboard/operator-flag-review"
 import {
-  OperatorFlagReview,
   operatorFlagSubtitle,
   operatorFlagTitle,
-} from "@/components/dashboard/operator-flag-review"
+} from "@/lib/operator-flag-labels"
 import type { OperatorFlagsView } from "@/lib/operator-efficiency-flags"
 
 import { Button } from "@workspace/ui/components/button"
