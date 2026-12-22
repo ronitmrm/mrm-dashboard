@@ -18,6 +18,7 @@ import {
 } from "@/lib/cnc-dashboard"
 import { cncDashboardFilters } from "@/lib/cnc-dashboard-data"
 import { loadCncDashboard } from "@/lib/cnc-department-data"
+import { loadOperatorFlags } from "@/lib/operator-efficiency-flags"
 import {
   availablePersonalDashboardWidgets,
   dashboardFloorScope,
@@ -53,7 +54,7 @@ export default async function DepartmentDashboard({
     connectionString: readAuthEnvironment().connectionString,
   })
   try {
-    const [saved, data] = await Promise.all([
+    const [saved, data, operatorFlags] = await Promise.all([
       repository.load(session.user.id),
       filters.from <= filters.to
         ? loadCncDashboard(
@@ -62,6 +63,14 @@ export default async function DepartmentDashboard({
             scope,
             department === "quality" || department === "machinist"
           )
+        : null,
+      // Half-month low-efficiency flags sit at the bottom of Shop Floor.
+      department === "shop-floor" && cards.includes("cnc-floor-operator-detail")
+        ? loadOperatorFlags().catch((error: unknown) => {
+            // The rest of the page still shows if the flags cannot load.
+            console.error("Operator efficiency flags failed to load", error)
+            return null
+          })
         : null,
     ])
     const pinned = new Set(
@@ -104,7 +113,11 @@ export default async function DepartmentDashboard({
         {departmentId === "quality" ? (
           <CncQualityDashboard {...props} />
         ) : (
-          <CncReferenceDashboard department={departmentId} {...props} />
+          <CncReferenceDashboard
+            department={departmentId}
+            operatorFlags={operatorFlags}
+            {...props}
+          />
         )}
       </div>
     )

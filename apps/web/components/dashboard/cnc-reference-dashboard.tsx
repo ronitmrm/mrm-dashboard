@@ -1,6 +1,13 @@
 import Link from "next/link"
 import type { ReactNode } from "react"
 
+import {
+  OperatorFlagReview,
+  operatorFlagSubtitle,
+  operatorFlagTitle,
+} from "@/components/dashboard/operator-flag-review"
+import type { OperatorFlagsView } from "@/lib/operator-efficiency-flags"
+
 import { Button } from "@workspace/ui/components/button"
 import {
   CardContent,
@@ -446,7 +453,9 @@ export function CncReferenceDashboard({
   availableIds,
   pinnedIds,
   units,
+  operatorFlags,
 }: {
+  operatorFlags?: OperatorFlagsView | null
   actions: ReactNode
   department: Exclude<CncDashboardDepartment, "quality">
   data: CncDashboardData | null
@@ -1187,6 +1196,14 @@ export function CncReferenceDashboard({
                       }))}
                     />
                   </div>
+                </Panel>
+              ) : null}
+              {operatorFlags ? (
+                <Panel
+                  title={operatorFlagTitle(operatorFlags.period)}
+                  subtitle={operatorFlagSubtitle(operatorFlags.period)}
+                >
+                  <OperatorFlagReview {...operatorFlags} />
                 </Panel>
               ) : null}
             </>
