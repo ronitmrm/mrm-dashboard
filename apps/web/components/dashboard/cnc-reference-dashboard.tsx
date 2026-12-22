@@ -1063,29 +1063,30 @@ export function CncReferenceDashboard({
           {department === "shop-floor" ? (
             <>
               {allowed("cnc-shift-comparison") ? (
-                <Panel
-                  title="Compare shifts"
-                  subtitle={`${shift} · pieces, rejects, downtime and sessions per shift`}
-                  action={pin("cnc-shift-detail")}
-                >
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    {table("cnc-shift-detail")?.rows.map(
-                      ([label, pieces, rejected, downtime, sessions]) => (
-                        <div key={label} className={cn(tint, "p-4")}>
-                          <p className="text-xs text-muted-foreground">
-                            {label}
-                          </p>
-                          <p className="text-2xl font-semibold text-primary">
-                            {number(Number(pieces))} pcs
-                          </p>
-                          <p className={subheading}>
-                            {sessions} sessions · {rejected} rejected ·{" "}
-                            {downtime} min downtime
-                          </p>
-                        </div>
-                      )
-                    )}
-                  </div>
+                <Panel>
+                  <ReferenceDetails
+                    title="Compare shifts"
+                    pin={pin("cnc-shift-detail")}
+                  >
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {table("cnc-shift-detail")?.rows.map(
+                        ([label, pieces, rejected, downtime, sessions]) => (
+                          <div key={label} className={cn(tint, "p-4")}>
+                            <p className="text-xs text-muted-foreground">
+                              {label}
+                            </p>
+                            <p className="text-2xl font-semibold text-primary">
+                              {number(Number(pieces))} pcs
+                            </p>
+                            <p className={subheading}>
+                              {sessions} sessions · {rejected} rejected ·{" "}
+                              {downtime} min downtime
+                            </p>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  </ReferenceDetails>
                 </Panel>
               ) : null}
               {allowed("cnc-shift-attendance") ? (
