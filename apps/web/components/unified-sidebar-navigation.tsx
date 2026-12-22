@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
 } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import {
@@ -193,6 +194,22 @@ function expandedSectionsSnapshot() {
 
 function serverExpandedSectionsSnapshot() {
   return ""
+}
+
+// Links within the current page still reload it: many pages read their starting
+// tab or filter once, so a client-side change would leave the old one showing.
+function SidebarLink({ href, ...props }: ComponentProps<"a"> & { href: string }) {
+  const pathname = usePathname()
+  const { setOpenMobile } = useSidebar()
+  if (href.split("?")[0] === pathname) return <a href={href} {...props} />
+  return (
+    <Link
+      href={href}
+      onNavigate={() => setOpenMobile(false)}
+      prefetch={false}
+      {...props}
+    />
+  )
 }
 
 export function UnifiedSidebarNavigation({
@@ -643,10 +660,10 @@ export function UnifiedSidebarNavigation({
                   )
                 }
               >
-                <a href={item.destination}>
+                <SidebarLink href={item.destination}>
                   <item.icon aria-hidden="true" />
                   <span>{item.title}</span>
-                </a>
+                </SidebarLink>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>
           ))}
@@ -688,10 +705,10 @@ export function UnifiedSidebarNavigation({
                   )
                 }
               >
-                <a href={item.destination}>
+                <SidebarLink href={item.destination}>
                   <item.icon aria-hidden="true" />
                   <span>{item.title}</span>
-                </a>
+                </SidebarLink>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>
           ))}
@@ -721,10 +738,10 @@ export function UnifiedSidebarNavigation({
                   item.href
                 )}
               >
-                <a href={item.href}>
+                <SidebarLink href={item.href}>
                   <item.icon aria-hidden="true" />
                   <span>{item.label}</span>
-                </a>
+                </SidebarLink>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>
           ))}
@@ -757,10 +774,10 @@ export function UnifiedSidebarNavigation({
                   navigationHrefMatches(pathname, searchParams, item.href)
                 }
               >
-                <a href={item.href}>
+                <SidebarLink href={item.href}>
                   <item.icon aria-hidden="true" />
                   <span>{item.label}</span>
-                </a>
+                </SidebarLink>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>
           ))}
@@ -784,10 +801,10 @@ export function UnifiedSidebarNavigation({
                 className={submoduleButtonClassName}
                 isActive={item.href === activeStoreHref}
               >
-                <a href={item.href}>
+                <SidebarLink href={item.href}>
                   <item.icon aria-hidden="true" />
                   <span>{item.label}</span>
-                </a>
+                </SidebarLink>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>
           ))}
@@ -815,10 +832,10 @@ export function UnifiedSidebarNavigation({
                   item.href
                 )}
               >
-                <a href={item.href}>
+                <SidebarLink href={item.href}>
                   <item.icon aria-hidden="true" />
                   <span>{item.label}</span>
-                </a>
+                </SidebarLink>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>
           ))}
@@ -831,7 +848,7 @@ export function UnifiedSidebarNavigation({
           onOpenChange={(open) => { if (!normalizedMenuSearch) setSectionOpen("qualityControl", open) }}>
           {filteredQualityControlNavigation.map((item) => <SidebarMenuSubItem key={item.href}>
             <SidebarMenuSubButton asChild className={submoduleButtonClassName} isActive={pathname === item.href}>
-              <a href={item.href}><item.icon aria-hidden="true" /><span>{item.label}</span></a>
+              <SidebarLink href={item.href}><item.icon aria-hidden="true" /><span>{item.label}</span></SidebarLink>
             </SidebarMenuSubButton>
           </SidebarMenuSubItem>)}
         </NavigationSection>
@@ -857,10 +874,10 @@ export function UnifiedSidebarNavigation({
                   item.href
                 )}
               >
-                <a href={item.href}>
+                <SidebarLink href={item.href}>
                   <item.icon aria-hidden="true" />
                   <span>{item.label}</span>
-                </a>
+                </SidebarLink>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>
           ))}
@@ -888,10 +905,10 @@ export function UnifiedSidebarNavigation({
                   item.href
                 )}
               >
-                <a href={item.href}>
+                <SidebarLink href={item.href}>
                   <item.icon aria-hidden="true" />
                   <span>{item.label}</span>
-                </a>
+                </SidebarLink>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>
           ))}
@@ -921,10 +938,10 @@ export function UnifiedSidebarNavigation({
                   item.href
                 )}
               >
-                <a href={item.href}>
+                <SidebarLink href={item.href}>
                   <item.icon aria-hidden="true" />
                   <span>{item.label}</span>
-                </a>
+                </SidebarLink>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>
           ))}
@@ -969,10 +986,10 @@ export function UnifiedSidebarNavigation({
                       <span>{item.title}</span>
                     </button>
                   ) : (
-                    <a href={productionNavigationHref(item.id, floor.code)}>
+                    <SidebarLink href={productionNavigationHref(item.id, floor.code)}>
                       <item.icon aria-hidden="true" />
                       <span>{item.title}</span>
-                    </a>
+                    </SidebarLink>
                   )}
                 </SidebarMenuSubButton>
               </SidebarMenuSubItem>
@@ -987,10 +1004,10 @@ export function UnifiedSidebarNavigation({
                   className={submoduleButtonClassName}
                   isActive={pathname === storeItem.href}
                 >
-                  <a href={storeItem.href}>
+                  <SidebarLink href={storeItem.href}>
                     <storeItem.icon aria-hidden="true" />
                     <span>{storeItem.label}</span>
-                  </a>
+                  </SidebarLink>
                 </SidebarMenuSubButton>
               </SidebarMenuSubItem>
             )) : null}
@@ -1020,7 +1037,7 @@ export function UnifiedSidebarNavigation({
                           <span>{item.title}</span>
                         </button>
                       ) : (
-                        <a
+                        <SidebarLink
                           href={universalProductionNavigationHref(
                             item.id,
                             activeProductionFloor
@@ -1028,7 +1045,7 @@ export function UnifiedSidebarNavigation({
                         >
                           <item.icon aria-hidden="true" />
                           <span>{item.title}</span>
-                        </a>
+                        </SidebarLink>
                       )}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -1053,10 +1070,10 @@ export function UnifiedSidebarNavigation({
                       item.href
                     )}
                   >
-                    <a href={item.href}>
+                    <SidebarLink href={item.href}>
                       <item.icon aria-hidden="true" />
                       <span>{item.label}</span>
-                    </a>
+                    </SidebarLink>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}

@@ -115,6 +115,21 @@ export function createDashboardDeliveryState<Data>(
   }
 }
 
+// Starts from data an earlier page already downloaded, then asks only for changes.
+export function resumeDashboardDeliveryState<Data>(
+  kept: DashboardDeliveryState<Data>,
+  visibility: DashboardVisibilityState
+): DashboardDeliveryState<Data> {
+  return {
+    ...createDashboardDeliveryState<Data>(kept.floor, visibility, kept.scopeKey),
+    coverage: kept.coverage,
+    data: kept.data,
+    payload: "stale",
+    request: "canonical-state",
+    version: kept.version,
+  }
+}
+
 function ownsRequest<Data>(
   state: DashboardDeliveryState<Data>,
   request: DashboardRequest

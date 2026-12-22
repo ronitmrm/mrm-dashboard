@@ -13,6 +13,7 @@ import {
   dashboardDeliveryPollDelay,
   dashboardDeliveryReducer,
   dashboardRequestDescriptor,
+  resumeDashboardDeliveryState,
   type DashboardDeliveryAction,
   type DashboardDeliveryState,
   type DashboardVisibilityState,
@@ -26,6 +27,27 @@ import {
 type UseDashboardDeliveryOptions = {
   floor: ProductionFloorCode
   onData?: (data: DashboardRecord) => void
+}
+
+// Latest floor data, kept in memory so the next page that needs it downloads
+// only changes. Short-lived: it is tens of MB, and the server can only diff
+// against recent versions.
+const keptDashboards = new Map<
+  string,
+  { state: DashboardDeliveryState<DashboardRecord>; expiry: number }
+>()
+const keptDashboardMs = 5 * 60_000
+
+function keepDashboard(state: DashboardDeliveryState<DashboardRecord>) {
+  if (state.data === null || state.version === null) return
+  window.clearTimeout(keptDashboards.get(state.scopeKey)?.expiry)
+  keptDashboards.set(state.scopeKey, {
+    state,
+    expiry: window.setTimeout(
+      () => keptDashboards.delete(state.scopeKey),
+      keptDashboardMs
+    ),
+  })
 }
 
 function currentVisibility(): DashboardVisibilityState {
@@ -52,11 +74,17 @@ export function useDashboardDelivery({
       current: DashboardDeliveryState<DashboardRecord>,
       action: DashboardDeliveryAction<DashboardRecord>
     ) => dashboardDeliveryReducer(current, action),
-    createDashboardDeliveryState<DashboardRecord>(
-      floor,
-      currentVisibility(),
-      scopeKey
-    )
+    undefined,
+    () => {
+      const kept = keptDashboards.get(scopeKey)?.state
+      return kept
+        ? resumeDashboardDeliveryState(kept, currentVisibility())
+        : createDashboardDeliveryState<DashboardRecord>(
+            floor,
+            currentVisibility(),
+            scopeKey
+          )
+    }
   )
   const stateRef = useRef(state)
   const onDataRef = useRef(onData)
@@ -264,6 +292,10 @@ export function useDashboardDelivery({
     },
     []
   )
+
+  useEffect(() => {
+    if (!scopedStateUrl) keepDashboard(state)
+  }, [scopedStateUrl, state])
 
   const retry = useCallback(() => {
     dispatch({ type: "retry.requested" })
