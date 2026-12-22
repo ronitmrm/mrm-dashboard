@@ -64,7 +64,6 @@ export async function buildQuartersSlipPdf(input: {
   roomNo: string
   date: string
   members: QuartersStay[]
-  employeeNames: ReadonlyMap<string, string>
   roomEmptied: boolean
 }) {
   const { direction, roomNo, date, members } = input
@@ -146,9 +145,9 @@ export async function buildQuartersSlipPdf(input: {
     { title: "#", width: 18 },
     { title: labels.name, width: 100 },
     { title: "Emp Code", width: 46 },
-    { title: "Department", width: 66 },
-    { title: "Family of", width: 80 },
-    { title: labels.sign, width: BODY - 18 - 100 - 46 - 66 - 80 },
+    { title: "Department", width: 96 },
+    { title: "Family of", width: 50 },
+    { title: labels.sign, width: BODY - 18 - 100 - 46 - 96 - 50 },
   ]
   const tableHeight = tableHeadHeight + members.length * rowHeight
   card(MARGIN, y, BODY, tableHeight)
@@ -161,8 +160,7 @@ export async function buildQuartersSlipPdf(input: {
   members.forEach((member, index) => {
     const rowY = y + tableHeadHeight + index * rowHeight
     hairline(MARGIN, rowY, BODY)
-    const familyOf = member.familyOfCode ? `${member.familyOfCode} ${input.employeeNames.get(member.familyOfCode) ?? ""}`.trim() : "—"
-    const cells = [String(index + 1), member.personName, member.employeeCode ?? "—", member.workLocation || "—", familyOf, ""]
+    const cells = [String(index + 1), member.personName, member.employeeCode ?? "—", member.workLocation || "—", member.familyOfCode ?? "—", ""]
     let cellX = MARGIN
     cells.forEach((cell, cellIndex) => {
       const width = columns[cellIndex]!.width
