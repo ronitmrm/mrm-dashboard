@@ -47,6 +47,7 @@
     "./pricing-calculation": "./src/pricing-calculation.ts",
     "./production-floors": "./src/production-floors.ts",
     "./production-breaks": "./src/production-breaks.ts",
+    "./material-movement-waits": "./src/material-movement-waits.ts",
     "./production-session-domain": "./src/production-session-domain.ts",
     "./production-cycle": "./src/production-cycle.ts",
     "./store-warranty": "./src/store-warranty.ts",

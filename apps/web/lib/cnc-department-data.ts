@@ -11,6 +11,7 @@ import {
   type ProductionFloorCode,
 } from "@workspace/db/production-floors"
 import { shiftIdleReasons } from "@workspace/db/shift-idle-reasons"
+import { materialMovementWorkingMinutes } from "@workspace/db/material-movement-waits"
 
 import { readAuthEnvironment } from "./auth/auth"
 import {
@@ -54,6 +55,9 @@ type StageEvent = {
   actor: string | null
   setup: number
   floor: ProductionFloorCode
+  remark: string | null
+  readyAt: Date | null
+  calendar: Parameters<typeof materialMovementWorkingMinutes>[3] | null
 }
 
 function timeSelection(
@@ -92,16 +96,35 @@ function chart<T>(
   return [...totals].map(([label, value]) => ({ label, value }))
 }
 
+// Working minutes from "RM ready" to the placement (same clock as the 30-min late-RM rule).
 function logRows(events: StageEvent[]) {
-  return events.map(({ at, machine, job, part, setup, stage, actor }) => [
-    formatIstDateTime(at),
-    machine,
-    job,
-    part,
-    setup,
-    stageLabels[stage],
-    actor ?? "—",
-  ])
+  return events.map(
+    ({
+      at,
+      machine,
+      job,
+      part,
+      setup,
+      stage,
+      actor,
+      remark,
+      readyAt,
+      calendar,
+      floor,
+    }) => [
+      formatIstDateTime(at),
+      machine,
+      job,
+      part,
+      setup,
+      stageLabels[stage],
+      actor ?? "—",
+      readyAt && calendar && at >= readyAt
+        ? materialMovementWorkingMinutes(readyAt, at, floor, calendar)
+        : "—",
+      remark?.trim() || "—",
+    ]
+  )
 }
 
 function rowRecords(value: unknown): Record<string, unknown>[] {
@@ -188,7 +211,8 @@ async function loadWorkflow(
             `
         SELECT event.to_stage AS stage, event.occurred_at AS at,
           work.job_card_number AS job, item.uid AS part, machine.machine_number AS machine, setup.setup_number AS setup,
-          COALESCE(NULLIF(event.legacy_actor, ''), actor.name) AS actor, floor.code AS floor
+          COALESCE(NULLIF(event.legacy_actor, ''), actor.name) AS actor, floor.code AS floor,
+          event.reason AS remark, wait.ready_at AS "readyAt", wait.calendar
         FROM manufacturing.shop_floor_stage_events event
         JOIN manufacturing.shop_floor_setup_state state ON state.id = event.setup_state_id
         JOIN catalog.machines machine ON machine.id = COALESCE(event.machine_id, state.machine_id)
@@ -197,6 +221,13 @@ async function loadWorkflow(
         JOIN catalog.items item ON item.id = work.item_id
         JOIN manufacturing.operation_setups setup ON setup.id = state.operation_setup_id
         LEFT JOIN identity.users actor ON actor.id = event.actor_user_id
+        LEFT JOIN LATERAL (
+          SELECT wait.ready_at, wait.calendar FROM manufacturing.material_movement_waits wait
+          WHERE event.to_stage = 'raw_material_at_machine'
+            AND wait.work_order_id = state.work_order_id AND wait.operation_setup_id = state.operation_setup_id
+            AND wait.machine_id = machine.id AND wait.ready_at <= event.occurred_at
+          ORDER BY wait.ready_at DESC LIMIT 1
+        ) wait ON true
         WHERE event.organization_id = $1 AND floor.code = ANY($5::text[]) AND event.reversed_at IS NULL
           AND event.to_stage = ANY($4::text[])
           AND event.occurred_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Kolkata')
@@ -382,12 +413,10 @@ async function loadWorkflow(
         .flatMap(({ control }) =>
           rowRecords(control.workOrderRegisterRows ?? control.workOrders)
         )
-        .map(
-        (row) => [
+        .map((row) => [
           String(row.jcNo ?? row.jobCardNumber ?? "").toLowerCase(),
           row,
-        ]
-      )
+        ])
     )
     const latestPriorities = new Map<string, (typeof priorities)[number]>()
     for (const decision of priorities) {
@@ -444,6 +473,8 @@ async function loadWorkflow(
       "Setup",
       "Task",
       "User",
+      "RM wait (working min)",
+      "Delay reason",
     ]
     const queueColumns = ["Machine", "Job card", "Part", "Setup", "Next task"]
     const queueTable = (stageList: string[]) => ({
@@ -748,11 +779,21 @@ async function loadFinishedGoods(
     const days = new Map<string, { good: number; rejected: number }>()
     const jobs = new Map<
       string,
-      { row: (typeof rows)[number]; inRange: number; toDate: number; selected: boolean }
+      {
+        row: (typeof rows)[number]
+        inRange: number
+        toDate: number
+        selected: boolean
+      }
     >()
     for (const row of rows) {
       const key = `${row.productionFloorCode}|${row.jobCardNumber}`
-      const job = jobs.get(key) ?? { row, inRange: 0, toDate: 0, selected: false }
+      const job = jobs.get(key) ?? {
+        row,
+        inRange: 0,
+        toDate: 0,
+        selected: false,
+      }
       job.toDate += row.goodPieces
       if (
         row.productionDate >= filters.from &&
@@ -771,7 +812,10 @@ async function loadFinishedGoods(
     const selected = [...jobs.values()].filter((job) => job.selected)
     return {
       values: {
-        "cnc-finished-goods": selected.reduce((sum, job) => sum + job.inRange, 0),
+        "cnc-finished-goods": selected.reduce(
+          (sum, job) => sum + job.inRange,
+          0
+        ),
       },
       charts: {},
       tables: {
@@ -779,7 +823,11 @@ async function loadFinishedGoods(
           columns: ["Production date", "Finished pcs", "Rejected pcs"],
           rows: [...days]
             .sort(([a], [b]) => a.localeCompare(b))
-            .map(([date, day]) => [formatIstDate(date), day.good, day.rejected]),
+            .map(([date, day]) => [
+              formatIstDate(date),
+              day.good,
+              day.rejected,
+            ]),
         },
         "cnc-finished-goods-jobs": {
           columns: [
@@ -825,31 +873,37 @@ export async function loadCncDashboard(
   includeWorkloadDetails = false
 ): Promise<CncDashboardData> {
   const sources = new Set(cards.map(cncDashboardCardSource))
-  const [session, workflow, maintenance, qualityWorkload, setupWorkload, finished] =
-    await Promise.all([
-      sources.has("productionSessionsTab")
-        ? loadCncSessionDashboard(
-            filters,
-            cards,
-            scope.productionSessionsTab ?? []
-          )
-        : null,
-      sources.has("shopFloorTasksTab") || sources.has("productionControlTab")
-        ? loadWorkflow(filters, cards, scope)
-        : null,
-      sources.has("maintenanceTab")
-        ? loadMaintenance(filters, cards, scope.maintenanceTab ?? [])
-        : null,
-      sources.has("qualityControlTasksTab")
-        ? loadCncQualityWorkload(filters, scope.qualityControlTasksTab ?? [])
-        : undefined,
-      sources.has("machinistTasksTab")
-        ? loadCncSetupWorkload(filters, scope.machinistTasksTab ?? [])
-        : undefined,
-      finishedGoodsCards.some((id) => cards.includes(id))
-        ? loadFinishedGoods(filters, scope.productionSessionsTab ?? [])
-        : null,
-    ])
+  const [
+    session,
+    workflow,
+    maintenance,
+    qualityWorkload,
+    setupWorkload,
+    finished,
+  ] = await Promise.all([
+    sources.has("productionSessionsTab")
+      ? loadCncSessionDashboard(
+          filters,
+          cards,
+          scope.productionSessionsTab ?? []
+        )
+      : null,
+    sources.has("shopFloorTasksTab") || sources.has("productionControlTab")
+      ? loadWorkflow(filters, cards, scope)
+      : null,
+    sources.has("maintenanceTab")
+      ? loadMaintenance(filters, cards, scope.maintenanceTab ?? [])
+      : null,
+    sources.has("qualityControlTasksTab")
+      ? loadCncQualityWorkload(filters, scope.qualityControlTasksTab ?? [])
+      : undefined,
+    sources.has("machinistTasksTab")
+      ? loadCncSetupWorkload(filters, scope.machinistTasksTab ?? [])
+      : undefined,
+    finishedGoodsCards.some((id) => cards.includes(id))
+      ? loadFinishedGoods(filters, scope.productionSessionsTab ?? [])
+      : null,
+  ])
   const quality = qualityWorkload && qualityWorkloadCards(qualityWorkload)
   const setup = setupWorkload && setupWorkloadCards(setupWorkload)
   const selected = new Set<string>(cards)
