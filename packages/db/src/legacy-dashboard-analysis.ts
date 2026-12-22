@@ -1536,6 +1536,7 @@ function buildProductionControl({
       requiredRmKg,
       deliveryDate: rowText(row, "DELIVERY DATE", "deliveryDate"),
       committedDispatchDate: rowText(row, "committedDispatchDate"),
+      machiningLocation: rowText(row, "machiningLocation"),
       missingSetupNo: setupStepKey(rowText(firstMissingRoute, "SETUP NO.", "SETUP CODE", "setupNo"), effectiveOption),
       missingSetupName: rowText(firstMissingRoute, "SETUP NAME", "setupName"),
       machineUsed: rowText(firstMissingRoute, "MACHINE USED", "machineUsed"),

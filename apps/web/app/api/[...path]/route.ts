@@ -253,6 +253,7 @@ const dataEntryTemplateFields: Record<string, string[]> = {
     "orderPcs",
     "orderKg",
     "requiredRmKg",
+    "machiningLocation",
   ],
   rm_inward: ["jcNo", "rmPoNo", "partCode", "rmInwardDate", "rmInwardKg", "rmLocation"],
   machine_master: [
@@ -400,7 +401,9 @@ async function dataTemplateResponse(entryType: string, request: NextRequest) {
   if (entryType === "rm_inward") {
     return rmInwardTemplateResponse(request, fields)
   }
-  const templateFields = autoCodedMasterTemplateFields(entryType, fields).map(
+  const templateFields = autoCodedMasterTemplateFields(entryType, fields).filter(
+    (field) => field !== "machiningLocation" || request.nextUrl.searchParams.get("floor") === "forging"
+  ).map(
     (field) =>
       entryType === "tooling" && request.nextUrl.searchParams.get("floor") === "forging"
         ? toolingFields("forging").find((tool) => tool.name === field)?.label ?? field

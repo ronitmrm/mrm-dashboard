@@ -27,6 +27,7 @@ const preservedFieldNames = new Set([
   "machineload",
   "machinemake",
   "machinewarranty",
+  "machininglocation",
   "measurementmethod",
   "operator",
   "option",

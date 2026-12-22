@@ -676,6 +676,7 @@ const dataEntrySpecs: DataEntrySpec[] = [
       { name: "orderPcs", label: "Order Pcs", type: "number", required: true },
       { name: "orderKg", label: "Order Kg", type: "number", step: "0.01" },
       { name: "requiredRmKg", label: "Required RM (kg)", type: "number", min: "0.001", step: "0.001" },
+      { name: "machiningLocation", label: "Machining Location", placeholder: "Where this part will be machined" },
     ],
   },
   {
@@ -7831,6 +7832,9 @@ function JobCardDispatchActionForm({
         {selected ? <div className="text-xs text-muted-foreground">
           {selected.finishedGoodPieces.toLocaleString("en-IN")} finished good · {selected.dispatchedPieces.toLocaleString("en-IN")} already dispatched · {selected.availablePieces.toLocaleString("en-IN")} available now
         </div> : null}
+        {selected && productionFloorCode === "forging" ? <div className="text-sm font-medium">
+          Machining Location: {selected.machiningLocation || "Not mentioned in Work Order"}
+        </div> : null}
         <Button
           className="w-fit"
           type="submit"
@@ -12088,7 +12092,9 @@ function masterTableColumns(
   spec: DataEntrySpec,
   productionFloorCode?: ProductionFloorCode
 ): MasterTableColumn[] {
-  const columns = columnsForProductionMaster(spec.fields).map((column) =>
+  const columns = columnsForProductionMaster(spec.fields).filter((column) =>
+    column.key !== "machiningLocation" || productionFloorCode === "forging"
+  ).map((column) =>
     spec.entryType === "tooling"
       ? {
           ...column,
@@ -14999,7 +15005,9 @@ function DataEntryForm({
     ...(defaults.__editingMaster ? immutableMasterFields(spec.entryType) : []),
     ...(spec.entryType === "machine_master" ? ["productionFloorCode"] : []),
   ])
-  const resolvedFields = spec.fields.map((field) => {
+  const resolvedFields = spec.fields.filter((field) =>
+    field.name !== "machiningLocation" || productionFloorCode === "forging"
+  ).map((field) => {
     if ((spec.entryType === "rm_inward" && field.name === "jcNo") ||
       (spec.entryType === "rework_received" && field.name === "originalJobCardNumber") ||
       (spec.entryType === "rework_rejected" && field.name === "jobCardNumber")) {
