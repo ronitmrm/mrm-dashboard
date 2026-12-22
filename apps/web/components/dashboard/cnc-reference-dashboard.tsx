@@ -364,12 +364,12 @@ const kpis: Record<
     "cnc-machinist-downtime",
   ],
   "shop-floor": [
-    "cnc-floor-placements",
-    "cnc-floor-operators",
-    "cnc-floor-efficiency",
     "cnc-pieces-produced",
     "cnc-good-pieces",
     "cnc-finished-goods",
+    "cnc-floor-placements",
+    "cnc-floor-operators",
+    "cnc-floor-efficiency",
   ],
   maintenance: [
     "cnc-open-breakdowns",
