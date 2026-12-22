@@ -572,16 +572,22 @@ export function availableCncDashboardDepartments(
     )
   )
   return (
-    Object.keys(
-      cncDashboardDepartments
-    ) as (keyof typeof cncDashboardDepartments)[]
+    (
+      Object.keys(
+        cncDashboardDepartments
+      ) as (keyof typeof cncDashboardDepartments)[]
+    )
+      // Production page no longer in the menu (user 2026-12-22); /home/production still opens.
+      .filter(
+        (id) =>
+          id !== "production" && categories.has(cncDashboardDepartments[id])
+      )
+      .map((id) => ({
+        id,
+        label: cncDashboardDepartments[id],
+        href: `/home/${id}`,
+      }))
   )
-    .filter((id) => categories.has(cncDashboardDepartments[id]))
-    .map((id) => ({
-      id,
-      label: cncDashboardDepartments[id],
-      href: `/home/${id}`,
-    }))
 }
 
 const defaultWidgetIds: readonly PersonalDashboardWidgetId[] = [
