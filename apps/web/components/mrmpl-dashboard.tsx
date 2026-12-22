@@ -18,7 +18,8 @@ import { ParallelMachineReadinessReview } from "@/components/parallel-machine-re
 import type { ParallelMachineReview, ParallelWipDecision } from "@workspace/db"
 import Image from "next/image"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
+import { isProductionFloorTab } from "@/lib/auth/production-floor-capabilities"
 import {
   Activity,
   ArrowLeft,
@@ -2653,8 +2654,20 @@ function DashboardShell({
   storeMasterData?: StoreMasterData | null
   user: { email: string; name: string }
 }) {
-  const [activeTab, setActiveTab] =
-    useState<DashboardTabId>(initialDashboardTab)
+  const router = useRouter()
+  const urlTab = useSearchParams().get("tab")
+  // Switching tabs only rewrites the URL, so Back can land here with a newer
+  // tab in the URL than the one the server rendered.
+  const [activeTab, setActiveTab] = useState<DashboardTabId>(
+    () =>
+      (navigationAccess.productionFloorTabIds?.[initialProductionFloor] ?? []).find(
+        (tab) => tab === urlTab
+      ) ??
+      navigationAccess.productionTabIds?.find(
+        (tab) => tab === urlTab && !isProductionFloorTab(tab)
+      ) ??
+      initialDashboardTab
+  )
   const masterStateUrl = useMasterStateUrl()
   const operationalEntryStateUrl = useOperationalEntryStateUrl()
   const scopedStateUrl = operationalEntryStateUrl ?? masterStateUrl
@@ -2928,8 +2941,11 @@ function DashboardShell({
     productionFloorCode: ProductionFloorCode
   ) {
     const destination = dashboardNavigationDestination(tab, productionFloorCode)
+    if (destination.interaction === "route" && !scopedStateUrl) {
+      router.push(destination.href)
+      return
+    }
     if (
-      destination.interaction === "route" ||
       scopedStateUrl ||
       [
         "dataEntryTab",
@@ -2953,7 +2969,7 @@ function DashboardShell({
       return
     }
     if (productionFloorCode !== activeProductionFloor) {
-      window.location.assign(dashboardTabHref(tab, productionFloorCode))
+      router.push(dashboardTabHref(tab, productionFloorCode))
       return
     }
     setActiveTab(tab)
