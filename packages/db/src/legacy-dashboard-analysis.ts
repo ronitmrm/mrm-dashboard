@@ -1269,6 +1269,7 @@ function buildProductionControl({
   const cycleKeys = new Set(latestMasterRows(cycleRows).keys());
   const toolingByKey = latestMasterRows(toolingRows);
   const toolingKeys = readyToolingKeys(toolingByKey);
+  const assetNameByCode = new Map(toolingAvailability.map((row) => [canonicalKey(row.assetCode), rowText(row, "assetName")]));
   const rmInwardByJc = accumulatedRmInwardByJobCard(rmInwardRows);
   const rawMaterialRejectionByJc = accumulatedRawMaterialRejectionByJobCard(rawMaterialRejections);
   const selectedRouteByJc = latestRouteSelectionByJobCard(routeSelections);
@@ -1417,6 +1418,13 @@ function buildProductionControl({
     const missingTooling = missingToolingRoutes.map((route) => setupStepKey(rowText(route, "SETUP NO.", "SETUP CODE", "setupNo"), effectiveOption));
     const missingMachine = missingMachineRoutes.map((route) => setupStepKey(rowText(route, "SETUP NO.", "SETUP CODE", "setupNo"), effectiveOption));
     const firstMissingRoute = missingCycleRoutes[0] ?? missingToolingRoutes[0] ?? missingMachineRoutes[0] ?? selectedRoutes[0] ?? {};
+    const setupTwoRoute = allSelectedRoutes.find((route) =>
+      setupStepKey(rowText(route, "SETUP NO.", "SETUP CODE", "setupNo"), effectiveOption) === "2");
+    const setupTwoTooling = setupTwoRoute ? toolingByKey.get(masterKey(setupTwoRoute)) : undefined;
+    const setupTwoAssets = (setupTwoTooling ? requiredToolingCodes(setupTwoTooling) : []).map((code) => {
+      const assetName = assetNameByCode.get(canonicalKey(code));
+      return assetName ? `${assetName} (${code})` : code;
+    }).join(", ");
     const finalRoute = allSelectedRoutes.at(-1);
     const finalRouteSetupNo = finalRoute ? rowText(finalRoute, "SETUP NO.", "SETUP CODE", "setupNo") : "";
     const finalSetupNumber = setupStepKey(finalRouteSetupNo, effectiveOption) || finalRouteSetupNo;
@@ -1537,6 +1545,7 @@ function buildProductionControl({
       deliveryDate: rowText(row, "DELIVERY DATE", "deliveryDate"),
       committedDispatchDate: rowText(row, "committedDispatchDate"),
       machiningLocation: rowText(row, "machiningLocation"),
+      setupTwoAssets,
       missingSetupNo: setupStepKey(rowText(firstMissingRoute, "SETUP NO.", "SETUP CODE", "setupNo"), effectiveOption),
       missingSetupName: rowText(firstMissingRoute, "SETUP NAME", "setupName"),
       machineUsed: rowText(firstMissingRoute, "MACHINE USED", "machineUsed"),

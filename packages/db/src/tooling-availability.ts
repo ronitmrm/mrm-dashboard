@@ -46,11 +46,11 @@ export async function assertToolingTransferAvailable(client: PoolClient, organiz
 // allocated to that unit.
 export async function readToolingAllocations(client: Pick<PoolClient, "query">, organizationId: string) {
   const result = await client.query<{
-    assetCode: string; makeModel: string; holderType: string; holderReference: string | null;
+    assetCode: string; assetName: string; makeModel: string; holderType: string; holderReference: string | null;
     holderName: string | null; floorCode: ProductionFloorCode | null;
     storeFloorCode: ProductionFloorCode | null;
   }>(`
-    SELECT item.type_code AS "assetCode", make_model.name AS "makeModel", asset.current_holder_type AS "holderType",
+    SELECT item.type_code AS "assetCode", item.asset_name AS "assetName", make_model.name AS "makeModel", asset.current_holder_type AS "holderType",
       asset.current_holder_reference AS "holderReference", asset.current_holder_name AS "holderName",
       floor.code AS "floorCode", accountable.production_floor_code AS "storeFloorCode"
     FROM store.assets asset
@@ -63,10 +63,10 @@ export async function readToolingAllocations(client: Pick<PoolClient, "query">, 
     WHERE asset.organization_id = $1 AND asset.status IN ('AVAILABLE', 'ASSIGNED')
       AND item.tracking_mode = 'SERIALIZED'
   `, [organizationId])
-  const totals = new Map<string, { assetCode: string; makeModel: string; totalQuantity: number; storeQuantity: number; floors: Map<ProductionFloorCode, number> }>()
+  const totals = new Map<string, { assetCode: string; assetName: string; makeModel: string; totalQuantity: number; storeQuantity: number; floors: Map<ProductionFloorCode, number> }>()
   for (const asset of result.rows) {
     const assetCode = asset.assetCode.trim().toUpperCase()
-    const total = totals.get(assetCode) ?? { assetCode, makeModel: asset.makeModel, totalQuantity: 0, storeQuantity: 0, floors: new Map() }
+    const total = totals.get(assetCode) ?? { assetCode, assetName: asset.assetName, makeModel: asset.makeModel, totalQuantity: 0, storeQuantity: 0, floors: new Map() }
     total.totalQuantity++
     if (asset.holderType === "STORE" && !asset.storeFloorCode) total.storeQuantity++
     const floor = asset.holderType === "MACHINE" ? asset.floorCode
