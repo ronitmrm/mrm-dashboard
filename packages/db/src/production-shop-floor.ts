@@ -220,6 +220,19 @@ function requiredText(value: string, label: string) {
   return cleaned
 }
 
+type MachineSettingFixInput = { issue?: string; resetByCode?: string; resetByName?: string }
+
+// A "Machine Setting" stop means the machine was re-set after Setting Done, so record who did it and why.
+function machineSettingFix(reasonCode: string, reasonName: string, input: MachineSettingFixInput | undefined) {
+  if (reasonCode !== "DC063" && !/machine setting/i.test(reasonName)) return {}
+  const resetByName = input?.resetByName?.trim() ?? ""
+  const issue = input?.issue?.trim() ?? ""
+  if (!resetByName || !issue) {
+    throw new ShopFloorConflictError("Machine Setting stop: select who re-set the machine and type what the issue was.")
+  }
+  return { settingFix: { issue, resetByCode: input?.resetByCode?.trim() || null, resetByName } }
+}
+
 function requiredTimestamp(value: string, label: string) {
   const timestamp = new Date(requiredText(value, label))
   if (Number.isNaN(timestamp.getTime())) {
@@ -2165,10 +2178,12 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
       reasonCode: string
       reasonName: string
       sessionId: string
+      settingFix?: MachineSettingFixInput
       startedAt: string
     }) {
       return transaction(pool, async (client) => {
         const enteredRole = productionEntryRole(input.enteredRole)
+        const settingFix = machineSettingFix(input.reasonCode, input.reasonName, input.settingFix)
         const startedAt = requiredDowntimeTimestamp(input.startedAt, "Downtime start")
         const endedAt = requiredDowntimeTimestamp(input.endedAt, "Downtime end")
         const durationMinutes = Math.round(
@@ -2225,6 +2240,8 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
         }
         const sourcePayload = {
           ...input,
+          settingFix: undefined,
+          ...settingFix,
           correctionReason,
           durationMinutes,
           enteredRole,
@@ -2519,6 +2536,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
       endedAt: string
       organizationId: string
       sessionId: string
+      settingFix?: MachineSettingFixInput
     }) {
       return transaction(pool, async (client) => {
         const endOutcome = productionDowntimeEndOutcome(input.endOutcome)
@@ -2529,11 +2547,13 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           id: string
           machine_id: string
           operation_setup_id: string
+          reason_code: string
+          reason_name: string
           started_at: Date
           work_order_id: string
         }>(
           `
-            SELECT event.id, event.started_at,
+            SELECT event.id, event.started_at, event.reason_code, event.reason_name,
               session.work_order_id, session.operation_setup_id, session.machine_id,
               floor.code AS floor_code,
               jsonb_array_length(COALESCE(event.source_payload->'accident'->'lostUnits', '[]'::jsonb)) > 0
@@ -2557,6 +2577,9 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
         if (endedAt <= current.started_at) {
           throw new Error("Downtime end must be after downtime start.")
         }
+        const settingFix = endOutcome === "resolved"
+          ? machineSettingFix(current.reason_code, current.reason_name, input.settingFix)
+          : {}
         if (endOutcome === "resolved" && current.has_accident_loss) {
           await assertToolingAvailable(client, {
             organizationId: input.organizationId,
@@ -2583,7 +2606,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
             durationMinutes,
             endOutcome,
             input.actorUserId ?? null,
-            { endOutcome, endedAt: endedAt.toISOString() },
+            { endOutcome, endedAt: endedAt.toISOString(), ...settingFix },
             current.id,
           ]
         )
@@ -2597,6 +2620,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
       eventId: string
       organizationId: string
       resolvedAt: string
+      settingFix?: MachineSettingFixInput
     }) {
       return transaction(pool, async (client) => {
         const resolvedAt = requiredDowntimeTimestamp(input.resolvedAt, "Resolution time")
@@ -2604,9 +2628,12 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           carry_forward_resolved_at: Date | null
           ended_at: Date
           id: string
+          reason_code: string
+          reason_name: string
         }>(
           `
-            SELECT event.id, event.ended_at, event.carry_forward_resolved_at
+            SELECT event.id, event.ended_at, event.carry_forward_resolved_at,
+              event.reason_code, event.reason_name
             FROM manufacturing.production_session_downtime_events event
             JOIN manufacturing.production_sessions session
               ON session.id = event.production_session_id
@@ -2625,6 +2652,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
         if (resolvedAt < current.ended_at) {
           throw new Error("Resolution time cannot be before the shift-end closure.")
         }
+        const settingFix = machineSettingFix(current.reason_code, current.reason_name, input.settingFix)
         await client.query(
           `
             UPDATE manufacturing.production_session_downtime_events
@@ -2637,7 +2665,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           [
             resolvedAt.toISOString(),
             input.actorUserId ?? null,
-            { carryForwardResolvedAt: resolvedAt.toISOString() },
+            { carryForwardResolvedAt: resolvedAt.toISOString(), ...settingFix },
             current.id,
           ]
         )

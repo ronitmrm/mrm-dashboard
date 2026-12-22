@@ -187,6 +187,7 @@ export function ProductionSessionsWorkspace({
   const [signedInStarter, setSignedInStarter] = useState<{ code: string; name: string } | null>(null)
   const [signedInRoles, setSignedInRoles] = useState<EntryRole[]>([])
   const [workerOptions, setWorkerOptions] = useState<Array<{ code: string; name: string }>>([])
+  const [machinistOptions, setMachinistOptions] = useState<Array<{ code: string; name: string }>>([])
   const [query, setQuery] = useState("")
   const [fromDate, setFromDate] = useState(() => daysAgo(defaultRegisterDays - 1))
   const [statusFilter, setStatusFilter] = useState<SessionStatusFilter>("all")
@@ -224,6 +225,7 @@ export function ProductionSessionsWorkspace({
       const shopFloor = productionShopFloorOptions(employeeRows, floor)
       const machinists = productionMachinistOptions(employeeRows, floor)
       setWorkerOptions(productionWorkerOptions(employeeRows, floor))
+      setMachinistOptions(machinists)
       const eligibleRoles = ([
         ["shop_floor", shopFloor],
         ["machinist", machinists],
@@ -453,7 +455,7 @@ export function ProductionSessionsWorkspace({
  </SectionCard>
       {!initialLoading && view === "start" ? <CarriedDowntimeTable rows={carriedDowntime} sessions={sessions} options={machineOptions} onSelect={setSelectedMachine} onAction={openAction} /> : null}
       {bulkOpen ? <BulkBreakdownDialog floor={floor} control={control} signedInPerson={signedInPerson} signedInRoles={signedInRoles} onClose={() => setBulkOpen(false)} onSaved={(savedText) => { setBulkOpen(false); setMessage(savedText); void load() }} /> : null}
-      <ActionSheet key={`${action}-${text(target?.id) || machine(target ?? {})}`} action={action} target={target} floor={floor} breakSchedule={breakSchedule} signedInPerson={signedInPerson} signedInStarter={signedInStarter} signedInRoles={signedInRoles} workerOptions={workerOptions} control={control} saving={saving} message={message} onOpenChange={(open) => { if (!open) setAction(null) }} onSave={(type, payload) => void save(type, payload)} />
+      <ActionSheet key={`${action}-${text(target?.id) || machine(target ?? {})}`} action={action} target={target} floor={floor} breakSchedule={breakSchedule} signedInPerson={signedInPerson} signedInStarter={signedInStarter} signedInRoles={signedInRoles} workerOptions={workerOptions} machinistOptions={machinistOptions} control={control} saving={saving} message={message} onOpenChange={(open) => { if (!open) setAction(null) }} onSave={(type, payload) => void save(type, payload)} />
       <DetailSheet session={detail} events={detailEvents} floor={floor} breakSchedule={breakSchedule} now={now} onOpenChange={(open) => { if (!open) setDetail(null) }} onAction={(next, row) => { setDetail(null); openAction(next, row) }} />
     </div>
   )
@@ -740,7 +742,7 @@ function ScrollableTable({ headers, children }: { headers: string[]; children: R
  return <div className="rounded-md border min-w-0"><OperationalTable containerClassName="max-h-[65vh]"><TableHeader className="sticky top-0 z-10 bg-background"><TableRow>{headers.map((header) => <TableHead key={header}>{header}</TableHead>)}</TableRow></TableHeader><TableBody>{children}</TableBody></OperationalTable></div>
 }
 
-function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, signedInStarter, signedInRoles, workerOptions, control, saving, message, onOpenChange, onSave }: { action: Action | null; target: Row | null; floor: ProductionFloorCode; breakSchedule: ProductionBreak[] | null; signedInPerson: { code: string; name: string } | null; signedInStarter: { code: string; name: string } | null; signedInRoles: EntryRole[]; workerOptions: Array<{ code: string; name: string }>; control: Row; saving: boolean; message: string; onOpenChange: (open: boolean) => void; onSave: (entryType: string, payload: Row) => void }) {
+function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, signedInStarter, signedInRoles, workerOptions, machinistOptions, control, saving, message, onOpenChange, onSave }: { action: Action | null; target: Row | null; floor: ProductionFloorCode; breakSchedule: ProductionBreak[] | null; signedInPerson: { code: string; name: string } | null; signedInStarter: { code: string; name: string } | null; signedInRoles: EntryRole[]; workerOptions: Array<{ code: string; name: string }>; machinistOptions: Array<{ code: string; name: string }>; control: Row; saving: boolean; message: string; onOpenChange: (open: boolean) => void; onSave: (entryType: string, payload: Row) => void }) {
   const defaults = productionSessionActionDefaults(floor, new Date(), {
     action: action === "downtime" || action === "accident" ? "downtime" : undefined,
     productionDate: text(target?.productionDate),
@@ -841,6 +843,8 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
   const [downtimeStart, setDowntimeStart] = useState("")
   const [downtimeEnd, setDowntimeEnd] = useState("")
   const [downtimeReasonCode, setDowntimeReasonCode] = useState("")
+  const [resetByCode, setResetByCode] = useState("")
+  const [settingIssue, setSettingIssue] = useState("")
   const reasonOptions = masterOptions(control.rejectionReasonMasterRows, ["rejectionReason", "reason", "name", "description"])
   const downtimeReasonOptions = downtimeOptions(control)
   const typeOptions = masterOptions(control.rejectionTypeMasterRows, ["typeOfRejection", "rejectionType", "name"])
@@ -851,6 +855,17 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
   const sessionId = text(target.id)
   const selectedReason = reasonOptions.find((item) => item.code === reason)
   const selectedDowntimeReason = downtimeReasonOptions.find((item) => item.code === reason)
+  const openDowntime = rows(target.downtimeEvents).find((event) => !text(event.endedAt))
+  const stopReason = action === "lateDowntime" ? { code: reason, name: selectedDowntimeReason?.label ?? "" }
+    : action === "downtimeEnd" ? { code: text(openDowntime?.reasonCode), name: text(openDowntime?.reasonName) }
+    : action === "carryResolve" ? { code: text(target.reasonCode), name: text(target.reasonName) }
+    : null
+  // Machine Setting (DC063) stop = re-setting: record who re-set the machine and what the issue was.
+  const needsSettingFix = Boolean(stopReason && (stopReason.code === "DC063" || /machine setting/i.test(stopReason.name))) &&
+    !(action === "downtimeEnd" && downtimeEndOutcome !== "resolved")
+  const resetBy = machinistOptions.find((person) => person.code === resetByCode)
+  const settingFix = needsSettingFix ? { resetByCode, resetByName: resetBy?.name, settingIssue: settingIssue.trim() } : {}
+  const settingFixReady = !needsSettingFix || Boolean(resetBy && settingIssue.trim())
   const correctableDowntime = rows(target.downtimeEvents).filter((event) =>
     text(event.endedAt) && text(event.endOutcome) !== "shift_end_unresolved" &&
     !event.breakdownLinked
@@ -902,9 +917,9 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
     if (action === "correctStartCount") onSave("production_session_correct", { sessionId, correctionType: "start_count", correctionReason, enteredRole: role, expectedRowVersion: number(target.rowVersion), startCount: Number(startCount) })
     if (action === "downtime") onSave("production_session_downtime_start", { sessionId, enteredRole: role, startedAt: startAtIso, reasonCode: reason, reasonName: selectedDowntimeReason?.label || text(target.carriedReasonName) })
     if (action === "accident") onSave("production_session_accident_start", { sessionId, enteredRole: role, startedAt: startAtIso, reasonCode: reason, reasonName: selectedDowntimeReason?.label, accident: { description: accidentDescription.trim(), remarks: accidentRemarks.trim(), lostUnitIds, consumables: usedConsumables } })
-    if (action === "lateDowntime") onSave("production_session_downtime", { sessionId, correctionReason, enteredRole: role, startedAt: startAtIso, endedAt: endAtIso, reasonCode: reason, reasonName: selectedDowntimeReason?.label })
-    if (action === "downtimeEnd") onSave("production_session_downtime_end", { sessionId, endedAt: endAtIso, endOutcome: downtimeEndOutcome })
-    if (action === "carryResolve") onSave("production_session_downtime_carry_resolve", { eventId: target.eventId, resolvedAt: endAtIso })
+    if (action === "lateDowntime") onSave("production_session_downtime", { sessionId, correctionReason, enteredRole: role, startedAt: startAtIso, endedAt: endAtIso, reasonCode: reason, reasonName: selectedDowntimeReason?.label, ...settingFix })
+    if (action === "downtimeEnd") onSave("production_session_downtime_end", { sessionId, endedAt: endAtIso, endOutcome: downtimeEndOutcome, ...settingFix })
+    if (action === "carryResolve") onSave("production_session_downtime_carry_resolve", { eventId: target.eventId, resolvedAt: endAtIso, ...settingFix })
     if (action === "rejection") onSave("production_session_rejection", { sessionId, quantity: number(quantity), typeCode, typeName: selectedType?.label, reasonCode: reason, reasonName: selectedReason?.label, remarkCode: remark, remarkName: selectedRemark?.label })
     if (action === "lateRejection") onSave("production_session_rejection", { sessionId, correctionReason, quantity: number(quantity), typeCode, typeName: selectedType?.label, reasonCode: reason, reasonName: selectedReason?.label, remarkCode: remark, remarkName: selectedRemark?.label })
   }
@@ -923,8 +938,8 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
     : action === "correctClose" ? Boolean(role && correctionReason && endAtIso && endReason && (method === "counter" ? endCount : ((hasGrossWeight && hasCrateCount && hasCrateWeight) || (endReason !== "awaiting_material" && outputPending(target) && downtimeCorrection && !hasGrossWeight && !hasCrateCount && !hasCrateWeight))) && (downtimeChange === "none" || (selectedDowntime && (downtimeChange === "reverse" || (istDateTimeInputToIso(downtimeStart) && istDateTimeInputToIso(downtimeEnd) && correctedDowntimeReason)))))
     : action === "downtime" ? Boolean(reason && startAtIso && role)
     : action === "accident" ? Boolean(reason && startAtIso && role && accidentDescription.trim())
-    : action === "lateDowntime" ? Boolean(correctionReason && reason && startAtIso && endAtIso && role)
-    : action === "downtimeEnd" || action === "carryResolve" ? Boolean(endAtIso)
+    : action === "lateDowntime" ? Boolean(correctionReason && reason && startAtIso && endAtIso && role && settingFixReady)
+    : action === "downtimeEnd" || action === "carryResolve" ? Boolean(endAtIso && settingFixReady)
     : action === "rejection" ? Boolean(typeCode && reason && remark && number(quantity) > 0)
     : action === "lateRejection" ? Boolean(correctionReason && typeCode && reason && remark && number(quantity) > 0)
     : false
@@ -1028,6 +1043,7 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
     {action === "lateDowntime" ? <><EntryRoleField label="Department / role" roles={allowedRoles} value={role} onChange={setSelectedRole} /><Field label="Downtime reason"><MasterSelect value={reason} options={downtimeReasonOptions} onChange={setReason} placeholder="Select downtime reason" /></Field><IstDateTimeField label="Downtime starts (IST)" value={startAt} onChange={setStartAt} /><IstDateTimeField label="Downtime ends (IST)" value={endAt} onChange={setEndAt} /><Field label="Correction reason"><Input value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} placeholder="Why was this downtime entered late?" /></Field></> : null}
  {action === "downtimeEnd" ? <><IstDateTimeField label="Downtime end (IST)" value={endAt} onChange={setEndAt} /><Field label="Closure outcome"><NativeSelect value={downtimeEndOutcome} onChange={(event) => { const outcome = event.target.value as "resolved" | "shift_end_unresolved"; setDowntimeEndOutcome(outcome); setEndAt(outcome === "shift_end_unresolved" ? defaults.endAt : istDateTimeInputValue(new Date())) }}><NativeSelectOption value="resolved">Resolved — Resume production</NativeSelectOption><NativeSelectOption value="shift_end_unresolved">Shift ended — Unresolved</NativeSelectOption></NativeSelect></Field>{downtimeEndOutcome === "shift_end_unresolved" ? <div className="rounded-md bg-[var(--color-warning-bg)] p-3 text-sm ">The interval ends at this shift&apos;s end. The machine problem remains in Unresolved Downtime for the next shift; off-shift hours are excluded.</div> : null}</> : null}
     {action === "carryResolve" ? <><IstDateTimeField label="Problem resolved at (IST)" value={endAt} onChange={setEndAt} /><div className="rounded-md bg-muted p-3 text-sm">Use this when the machine was repaired before another production shift interval was started. No off-shift hours will be counted as production downtime.</div></> : null}
+    {needsSettingFix ? <><Field label="Re-set by (machinist)"><SearchableSelect value={resetByCode} onChange={(event) => setResetByCode(event.target.value)}><option value="">Select machinist</option>{machinistOptions.map((person) => <option key={person.code} value={person.code}>{person.code} · {person.name}</option>)}</SearchableSelect></Field><Field label="What was the issue?"><Textarea value={settingIssue} onChange={(event) => setSettingIssue(event.target.value)} placeholder="What went wrong with the setting and what was fixed?" /></Field></> : null}
     {action === "rejection" || action === "lateRejection" ? <><Field label="Rejection type"><MasterSelect value={typeCode} options={typeOptions} onChange={setTypeCode} placeholder="Select rejection type" /></Field><Field label="Rejection reason"><MasterSelect value={reason} options={reasonOptions} onChange={setReason} placeholder="Select rejection reason" /></Field><Field label="Rejection remark"><MasterSelect value={remark} options={remarkOptions} onChange={setRemark} placeholder="Select remark" /></Field><Field label="Rejected pieces"><Input inputMode="numeric" type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></Field>{action === "lateRejection" ? <Field label="Correction reason"><Input value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} placeholder="Why was this rejection entered late?" /></Field> : null}<p className="text-sm text-muted-foreground">Rejected pieces are deducted from good production automatically.</p></> : null}
     {action === "correctClose" && correctableDowntime.length ? <div className="grid gap-3 rounded-md border p-3">
       <div className="font-medium">Correct recorded downtime (optional)</div>
