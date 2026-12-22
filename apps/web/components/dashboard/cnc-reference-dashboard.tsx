@@ -34,6 +34,7 @@ import {
   ReferenceMetricDetail,
   ReferencePriorityWatchlist,
   ReferenceTable,
+  OperatorEfficiency,
   type ReferenceTableData,
 } from "./cnc-reference-controls"
 import { CncRejectionBreakdown } from "./cnc-rejection-breakdown"
@@ -243,78 +244,8 @@ type UserWork = {
   part: string
   at: string
   minutes?: number | null
+  reason?: string
 }
-// Operator rows: [name · id, shifts · machines, "produced / rejected", "net h / stops min", earned, "85.3%" | "—"]
-function OperatorEfficiency({ records }: { records: ReferenceTableData }) {
-  const operators = (records?.rows ?? [])
-    .map(([who, where, output, time, , efficiency]) => {
-      const [name, id] = String(who).split(" · ")
-      const [produced, rejected] = String(output).split(" / ")
-      const rate = Number.parseFloat(String(efficiency))
-      return {
-        name,
-        id,
-        where: String(where),
-        produced: Number(produced),
-        rejected: Number(rejected),
-        runtime: String(time).split(" / ")[0],
-        rate: Number.isFinite(rate) ? rate : null,
-      }
-    })
-    .sort((a, b) => (a.rate ?? Infinity) - (b.rate ?? Infinity))
-  if (!operators.length)
-    return <p className={subheading}>No operator sessions in this selection.</p>
-  return (
-    <ul className="grid gap-2">
-      {operators.map((operator) => {
-        const tone =
-          operator.rate == null
-            ? "bg-muted-foreground/30"
-            : operator.rate < 70
-              ? "bg-[var(--color-danger)]"
-              : operator.rate < 85
-                ? "bg-[var(--color-warning)]"
-                : "bg-primary"
-        return (
-          <li
-            key={`${operator.name}-${operator.id}`}
-            className="grid items-center gap-x-4 gap-y-2 rounded-xl border bg-[#f7f7f2] px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] dark:bg-muted/60"
-          >
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold">
-                {operator.name}
-                {operator.id ? (
-                  <span className="ml-1.5 font-normal text-muted-foreground">
-                    #{operator.id}
-                  </span>
-                ) : null}
-              </p>
-              <p className={cn(subheading, "truncate")}>{operator.where}</p>
-            </div>
-            <div className="grid gap-1">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="text-lg font-semibold text-primary tabular-nums">
-                  {operator.rate == null ? "—" : `${operator.rate}%`}
-                </span>
-                <span className={subheading}>
-                  {number(operator.produced)} made · {number(operator.rejected)}{" "}
-                  rejected · {operator.runtime} run
-                </span>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                <div
-                  className={cn("h-full rounded-full", tone)}
-                  style={{ width: `${Math.min(operator.rate ?? 0, 100)}%` }}
-                />
-              </div>
-            </div>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
 function People({
   items,
   setup,
@@ -387,9 +318,36 @@ function People({
                       <strong>{row.machine}</strong> · {row.part} / {row.job}
                       <br />
                       {row.at} IST
-                      {row.minutes != null
+                      {row.minutes != null && setup
                         ? ` · ${number(row.minutes)} min`
                         : ""}
+                      {row.minutes != null && !setup ? (
+                        <>
+                          {" · "}
+                          <span
+                            className={cn(
+                              row.minutes > rmLateMinutes &&
+                                "font-semibold text-[var(--color-danger)]"
+                            )}
+                          >
+                            RM took {hoursMinutes(row.minutes)}
+                            {row.minutes > rmLateMinutes ? " · late" : ""}
+                          </span>
+                        </>
+                      ) : null}
+                      {!setup &&
+                      (row.reason || (row.minutes ?? 0) > rmLateMinutes) ? (
+                        <>
+                          <br />
+                          <span
+                            className={cn(
+                              !row.reason && "text-[var(--color-danger)]"
+                            )}
+                          >
+                            Reason: {row.reason || "not given"}
+                          </span>
+                        </>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -404,6 +362,13 @@ function People({
     </p>
   )
 }
+
+// Same limit as the app's late-RM reason rule (material-movement-waits).
+const rmLateMinutes = 30
+const hoursMinutes = (minutes: number) =>
+  minutes < 60
+    ? `${minutes} min`
+    : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`
 
 function recordedPeople(entries: (UserWork & { user: string })[]) {
   const groups = new Map<string, UserWork[]>()
@@ -1163,6 +1128,8 @@ export function CncReferenceDashboard({
                         job: String(row[2]),
                         part: String(row[3]),
                         user: String(row[6] === "—" ? "Unrecorded" : row[6]),
+                        minutes: typeof row[7] === "number" ? row[7] : null,
+                        reason: row[8] && row[8] !== "—" ? String(row[8]) : "",
                       }))
                     )}
                   />

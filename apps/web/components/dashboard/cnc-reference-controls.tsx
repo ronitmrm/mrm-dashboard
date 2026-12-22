@@ -315,12 +315,12 @@ export function ReferenceFleetHours({
       </ReferenceDetails>
       <p className="text-xs text-muted-foreground">
         Fleet hours skip weekly offs and holidays from the Company Calendar,
-        unless the machine recorded a session in that shift.
-        Breaks use the configured schedule of each unit and take precedence over
-        overlapping recorded stops. Session coverage comes from ERP start and
-        close timestamps. Time without session evidence remains unclassified.
-        Machine utilisation is session time excluding stops divided by total
-        fleet hours less planned breaks.
+        unless the machine recorded a session in that shift. Breaks use the
+        configured schedule of each unit and take precedence over overlapping
+        recorded stops. Session coverage comes from ERP start and close
+        timestamps. Time without session evidence remains unclassified. Machine
+        utilisation is session time excluding stops divided by total fleet hours
+        less planned breaks.
       </p>
     </div>
   )
@@ -455,6 +455,144 @@ export function ReferencePriorityWatchlist({
           storageKey="cnc-priority-watchlist"
         />
       </ReferenceDetails>
+    </div>
+  )
+}
+
+const efficiencyBands = {
+  all: { label: "All", test: () => true },
+  low: {
+    label: "Below 70%",
+    test: (rate: number | null) => rate != null && rate < 70,
+  },
+  mid: {
+    label: "70–85%",
+    test: (rate: number | null) => rate != null && rate >= 70 && rate < 85,
+  },
+  high: {
+    label: "85% and above",
+    test: (rate: number | null) => rate != null && rate >= 85,
+  },
+}
+
+// Operator rows: [name · id, shifts · machines, "produced / rejected", "net h / stops min", earned, "85.3%" | "—"]
+export function OperatorEfficiency({
+  records,
+}: {
+  records: ReferenceTableData
+}) {
+  const [search, setSearch] = useState("")
+  const [band, setBand] = useState<keyof typeof efficiencyBands>("all")
+  const operators = (records?.rows ?? [])
+    .map(([who, where, output, time, , efficiency]) => {
+      const [name = "", id] = String(who).split(" · ")
+      const [produced, rejected] = String(output).split(" / ")
+      const rate = Number.parseFloat(String(efficiency))
+      return {
+        name,
+        id,
+        where: String(where),
+        produced: Number(produced),
+        rejected: Number(rejected),
+        runtime: String(time).split(" / ")[0],
+        rate: Number.isFinite(rate) ? rate : null,
+      }
+    })
+    .sort((a, b) => (a.rate ?? Infinity) - (b.rate ?? Infinity))
+  if (!operators.length)
+    return (
+      <p className="text-xs text-muted-foreground">
+        No operator sessions in this selection.
+      </p>
+    )
+  const query = search.trim().toLowerCase()
+  const shown = operators.filter(
+    (operator) =>
+      (!query ||
+        operator.name.toLowerCase().includes(query) ||
+        operator.id?.toLowerCase().includes(query)) &&
+      efficiencyBands[band].test(operator.rate)
+  )
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          className="h-9 max-w-56"
+          placeholder="Search operator name or code"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        {(Object.keys(efficiencyBands) as (keyof typeof efficiencyBands)[]).map(
+          (key) => (
+            <Button
+              key={key}
+              size="sm"
+              variant={band === key ? "default" : "outline"}
+              onClick={() => setBand(key)}
+            >
+              {efficiencyBands[key].label} ·{" "}
+              {
+                operators.filter((operator) =>
+                  efficiencyBands[key].test(operator.rate)
+                ).length
+              }
+            </Button>
+          )
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {shown.length} of {operators.length} operators · lowest efficiency first
+      </p>
+      <ul className="grid max-h-[560px] gap-2 overflow-y-auto pr-1">
+        {shown.map((operator) => {
+          const tone =
+            operator.rate == null
+              ? "bg-muted-foreground/30"
+              : operator.rate < 70
+                ? "bg-[var(--color-danger)]"
+                : operator.rate < 85
+                  ? "bg-[var(--color-warning)]"
+                  : "bg-primary"
+          return (
+            <li
+              key={`${operator.name}-${operator.id}`}
+              className="grid items-center gap-x-4 gap-y-2 rounded-xl border bg-[#f7f7f2] px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] dark:bg-muted/60"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold">
+                  {operator.name}
+                  {operator.id ? (
+                    <span className="ml-1.5 font-normal text-muted-foreground">
+                      #{operator.id}
+                    </span>
+                  ) : null}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {operator.where}
+                </p>
+              </div>
+              <div className="grid gap-1">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-lg font-semibold text-primary tabular-nums">
+                    {operator.rate == null ? "—" : `${operator.rate}%`}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {operator.produced.toLocaleString("en-IN")} made ·{" "}
+                    {operator.rejected.toLocaleString("en-IN")} rejected ·{" "}
+                    {operator.runtime} run
+                  </span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className={cn("h-full rounded-full", tone)}
+                    style={{ width: `${Math.min(operator.rate ?? 0, 100)}%` }}
+                  />
+                </div>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
