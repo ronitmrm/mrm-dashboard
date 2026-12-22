@@ -792,6 +792,7 @@ export async function readCanonicalPlanningInputs(
   client: DashboardQueryClient,
   context: DashboardBuildContext
 ) {
+  const floors = productionFloors.filter(floor => !context.productionFloorCode || floor.code === context.productionFloorCode)
   const sourceClock = await client.query<{ source_as_of: Date }>("SELECT transaction_timestamp() AS source_as_of")
   const sourceAsOf = sourceClock.rows[0]!.source_as_of
   const previousSegments = new Map((await readPublishedFloorSegments(client, context.organizationId))
@@ -883,7 +884,7 @@ export async function readCanonicalPlanningInputs(
     `,
     [
       context.organizationId,
-      JSON.stringify(productionFloors.map((floor) => floor.code)),
+      JSON.stringify(floors.map((floor) => floor.code)),
       machinePlanContinuityFields,
     ]
   )
@@ -1017,7 +1018,7 @@ export async function readCanonicalPlanningInputs(
     return { input, floorDataEntries, floorCorrections, floorUpdatedAt }
   }
 
-  const preparedFloors = new Map(productionFloors.map(floor => [floor.code, prepareFloorInput(floor.code)]))
+  const preparedFloors = new Map(floors.map(floor => [floor.code, prepareFloorInput(floor.code)]))
   return { preparedFloors, source, sourceAsOf, previousSegments, dataEntries, finishBaselineRows }
 }
 
