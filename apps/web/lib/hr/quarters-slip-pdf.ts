@@ -22,6 +22,9 @@ const labels = {
   date: ["તારીખ", "तारीख", "Date"],
   time: ["સમય", "समय", "Time"],
   sign: ["સહી", "हस्ताक्षर", "Sign"],
+  empCode: ["કોડ", "कोड", "Emp Code"],
+  department: ["વિભાગ", "विभाग", "Department"],
+  familyOf: ["પરિવાર", "परिवार", "Family of"],
   check: ["રૂમ ચેક", "कमरे की जाँच", "Room check"],
 } as const satisfies Record<string, Label>
 
@@ -64,7 +67,6 @@ export async function buildQuartersSlipPdf(input: {
   roomNo: string
   date: string
   members: QuartersStay[]
-  employeeNames: ReadonlyMap<string, string>
   roomEmptied: boolean
 }) {
   const { direction, roomNo, date, members } = input
@@ -105,8 +107,9 @@ export async function buildQuartersSlipPdf(input: {
   // 1 · Header: block logo, title, slip number. Internal paper: no tagline.
   let y = MARGIN
   drawLogo({ doc, fonts }, MARGIN, y, 18)
-  write("STAFF QUARTERS", "Outfit-800", 11, GREEN, MARGIN + 26, y + 1)
-  write(direction === "in" ? "Entry slip" : "Exit slip", "Outfit-500", 8, BLACK, MARGIN + 26, y + 12)
+  // Title cap top lines up with the logo top, subtitle baseline with the logo bottom.
+  write("STAFF QUARTERS", "Outfit-800", 11, GREEN, MARGIN + 26, y - 4)
+  write(direction === "in" ? "Entry slip" : "Exit slip", "Outfit-500", 8, BLACK, MARGIN + 26, y + 9.2)
   eyebrow("Slip No.", MARGIN, y + 1, GREEN, { width: BODY, align: "right" })
   write(slipNumber, "Outfit-600", 8.5, BLACK, MARGIN, y + 10, { width: BODY, align: "right" })
   y += 28
@@ -137,37 +140,36 @@ export async function buildQuartersSlipPdf(input: {
   const checkHeight = withCheckPoints ? 26 + Math.ceil(exitCheckPoints.length / 2) * checkRowHeight + 8 : 0
   const noteHeight = direction === "in" ? 40 : 48
   const signY = HEIGHT - MARGIN - 14
-  const tableHeadHeight = 24
+  const tableHeadHeight = 26
   const rowHeight = Math.max(13, Math.min(20, (signY - 26 - noteHeight - checkHeight - y - tableHeadHeight - 8) / members.length))
 
   // 4 · People: one card, rules only between rows.
   const columns: Array<{ title: Label | string; width: number }> = [
     { title: "#", width: 18 },
-    { title: labels.name, width: 112 },
-    { title: "Emp Code", width: 50 },
-    { title: "Works at / Family of", width: BODY - 18 - 112 - 50 - 72 },
-    { title: labels.sign, width: 72 },
+    { title: labels.name, width: 118 },
+    { title: labels.empCode, width: 50 },
+    { title: labels.department, width: 84 },
+    { title: labels.familyOf, width: 50 },
+    { title: labels.sign, width: BODY - 18 - 118 - 50 - 84 - 50 },
   ]
   const tableHeight = tableHeadHeight + members.length * rowHeight
   card(MARGIN, y, BODY, tableHeight)
   let x = MARGIN
   for (const column of columns) {
-    if (typeof column.title === "string") eyebrow(column.title, x + 7, y + 7)
-    else label(column.title, x + 7, y + 4)
+    // Same as the Date box: English, then Gujarati · Hindi on one line below.
+    if (typeof column.title === "string") eyebrow(column.title, x + 7, y + 6)
+    else label(column.title, x + 7, y + 6)
     x += column.width
   }
   members.forEach((member, index) => {
     const rowY = y + tableHeadHeight + index * rowHeight
     hairline(MARGIN, rowY, BODY)
-    const worksAt = member.familyOfCode
-      ? `Family of ${member.familyOfCode} ${input.employeeNames.get(member.familyOfCode) ?? ""}`.trim()
-      : member.workLocation
-    const cells = [String(index + 1), member.personName, member.employeeCode ?? "—", worksAt, ""]
+    const cells = [String(index + 1), member.personName, member.employeeCode ?? "—", member.workLocation || "—", member.familyOfCode ?? "—", ""]
     let cellX = MARGIN
     cells.forEach((cell, cellIndex) => {
       const width = columns[cellIndex]!.width
       write(cell, cellIndex === 1 ? "Outfit-500" : "Outfit-400", 8, BLACK, cellX + (cellIndex === 0 ? 5 : 7), rowY + (rowHeight - 8) / 2 - 1,
-        cellIndex === 0 ? {} : { width: width - 10, ellipsis: true })
+        cellIndex === 0 ? {} : { width: width - 10, height: 10, ellipsis: true })
       cellX += width
     })
   })
