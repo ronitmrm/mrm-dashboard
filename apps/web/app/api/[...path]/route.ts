@@ -2028,6 +2028,7 @@ async function post(request: NextRequest, context: RouteContext) {
               reasonCode: text(payload.reasonCode || payload.downtimeCode),
               reasonName: text(payload.reasonName || payload.downtimeReason),
               sessionId: text(payload.sessionId),
+              settingFix: { issue: text(payload.settingIssue), resetByCode: text(payload.resetByCode), resetByName: text(payload.resetByName) },
               startedAt: text(payload.startedAt),
             })
           }
@@ -2128,6 +2129,7 @@ async function post(request: NextRequest, context: RouteContext) {
               endedAt: text(payload.endedAt),
               organizationId,
               sessionId: text(payload.sessionId),
+              settingFix: { issue: text(payload.settingIssue), resetByCode: text(payload.resetByCode), resetByName: text(payload.resetByName) },
             })
         )
         return json({
@@ -2149,6 +2151,7 @@ async function post(request: NextRequest, context: RouteContext) {
               eventId: text(payload.eventId),
               organizationId,
               resolvedAt: text(payload.resolvedAt),
+              settingFix: { issue: text(payload.settingIssue), resetByCode: text(payload.resetByCode), resetByName: text(payload.resetByName) },
             })
         )
         return json({
