@@ -21,16 +21,22 @@ export async function syncMaterialMovementWaits(pool: Pool, organizationId: stri
     ) UPDATE manufacturing.material_movement_waits wait SET ended_at = ended.occurred_at
       FROM ended WHERE wait.id = ended.id`, [organizationId])
     await client.query(`
-    WITH planned AS MATERIALIZED (
+    WITH floor AS MATERIALIZED (
+      -- Payloads are tens of MB: read each once here, not once per plan row.
+      SELECT production_floor_code, payload #> '{productionControl,planningCalendar}' AS calendar,
+        payload #> '{productionControl,machinePlanDetailRows}' AS plan_rows
+      FROM derived.dashboard_floor_read_models
+      WHERE organization_id = $1 AND publication_version = (
+        SELECT max(version) FROM derived.dashboard_read_model_heads WHERE organization_id = $1)
+    ), planned AS MATERIALIZED (
       SELECT DISTINCT ON (machine.id) work_order.id AS work_order_id, setup.id AS setup_id,
         machine.id AS machine_id, floor.production_floor_code, plan.row,
         NOT EXISTS (SELECT 1 FROM manufacturing.operation_setups previous
           WHERE previous.route_option_id = route.id AND previous.sequence < setup.sequence AND previous.active) AS first_setup,
-        floor.payload #> '{productionControl,planningCalendar}' AS calendar,
+        floor.calendar,
         COALESCE(schedule.breaks, '[]'::jsonb) AS breaks
-      FROM derived.dashboard_floor_read_models floor
-      CROSS JOIN LATERAL jsonb_array_elements(COALESCE(
-        floor.payload #> '{productionControl,machinePlanDetailRows}', '[]'::jsonb)) plan(row)
+      FROM floor
+      CROSS JOIN LATERAL jsonb_array_elements(COALESCE(floor.plan_rows, '[]'::jsonb)) plan(row)
       JOIN manufacturing.work_orders work_order ON work_order.organization_id = $1
         AND lower(work_order.job_card_number) = lower(plan.row->>'jcNo')
         AND work_order.status NOT IN ('Cancelled', 'Rejected')
@@ -45,9 +51,7 @@ export async function syncMaterialMovementWaits(pool: Pool, organizationId: stri
         AND unit.code = floor.production_floor_code
       LEFT JOIN manufacturing.production_break_schedules schedule
         ON schedule.organization_id = $1 AND schedule.production_floor_id = unit.id
-      WHERE floor.organization_id = $1 AND floor.publication_version = (
-        SELECT max(version) FROM derived.dashboard_read_model_heads WHERE organization_id = $1)
-        AND route.production_floor_id = unit.id
+      WHERE route.production_floor_id = unit.id
         AND COALESCE(plan.row->>'shopFloorStage', '') IN ('', 'planned')
         AND COALESCE(plan.row->>'runningStatus', '') <> 'Complete'
         AND COALESCE(migration.try_numeric(plan.row->>'pendingGoodQty'), 0) > 0
