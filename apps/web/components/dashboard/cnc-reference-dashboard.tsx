@@ -1187,23 +1187,6 @@ export function CncReferenceDashboard({
                       }))}
                     />
                   </div>
-                  {allowed("cnc-dispatch-log") ? (
-                    <ReferenceDetails
-                      title="Daily dispatch quantities"
-                      pin={pin("cnc-dispatch-daily")}
-                    >
-                      <ReferenceTable
-                        data={table("cnc-dispatch-daily")}
-                        label="Daily dispatch quantities"
-                        storageKey="cnc-reference-daily-dispatch"
-                      />
-                      <ReferenceTable
-                        data={table("cnc-dispatch-log")}
-                        label="Dispatch approval log"
-                        storageKey="cnc-reference-dispatch-approvals"
-                      />
-                    </ReferenceDetails>
-                  ) : null}
                 </Panel>
               ) : null}
             </>
