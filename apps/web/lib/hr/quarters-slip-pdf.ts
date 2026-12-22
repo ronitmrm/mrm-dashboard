@@ -144,10 +144,11 @@ export async function buildQuartersSlipPdf(input: {
   // 4 · People: one card, rules only between rows.
   const columns: Array<{ title: Label | string; width: number }> = [
     { title: "#", width: 18 },
-    { title: labels.name, width: 112 },
-    { title: "Emp Code", width: 50 },
-    { title: "Works at / Family of", width: BODY - 18 - 112 - 50 - 72 },
-    { title: labels.sign, width: 72 },
+    { title: labels.name, width: 100 },
+    { title: "Emp Code", width: 46 },
+    { title: "Department", width: 66 },
+    { title: "Family of", width: 80 },
+    { title: labels.sign, width: BODY - 18 - 100 - 46 - 66 - 80 },
   ]
   const tableHeight = tableHeadHeight + members.length * rowHeight
   card(MARGIN, y, BODY, tableHeight)
@@ -160,15 +161,13 @@ export async function buildQuartersSlipPdf(input: {
   members.forEach((member, index) => {
     const rowY = y + tableHeadHeight + index * rowHeight
     hairline(MARGIN, rowY, BODY)
-    const worksAt = member.familyOfCode
-      ? `Family of ${member.familyOfCode} ${input.employeeNames.get(member.familyOfCode) ?? ""}`.trim()
-      : member.workLocation
-    const cells = [String(index + 1), member.personName, member.employeeCode ?? "—", worksAt, ""]
+    const familyOf = member.familyOfCode ? `${member.familyOfCode} ${input.employeeNames.get(member.familyOfCode) ?? ""}`.trim() : "—"
+    const cells = [String(index + 1), member.personName, member.employeeCode ?? "—", member.workLocation || "—", familyOf, ""]
     let cellX = MARGIN
     cells.forEach((cell, cellIndex) => {
       const width = columns[cellIndex]!.width
       write(cell, cellIndex === 1 ? "Outfit-500" : "Outfit-400", 8, BLACK, cellX + (cellIndex === 0 ? 5 : 7), rowY + (rowHeight - 8) / 2 - 1,
-        cellIndex === 0 ? {} : { width: width - 10, ellipsis: true })
+        cellIndex === 0 ? {} : { width: width - 10, height: 10, ellipsis: true })
       cellX += width
     })
   })
