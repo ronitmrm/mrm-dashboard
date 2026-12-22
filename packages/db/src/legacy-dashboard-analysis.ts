@@ -1546,6 +1546,7 @@ function buildProductionControl({
       committedDispatchDate: rowText(row, "committedDispatchDate"),
       machiningLocation: rowText(row, "machiningLocation"),
       setupTwoMakeModels,
+      materialGrade: rowText(row, "materialGrade"),
       missingSetupNo: setupStepKey(rowText(firstMissingRoute, "SETUP NO.", "SETUP CODE", "setupNo"), effectiveOption),
       missingSetupName: rowText(firstMissingRoute, "SETUP NAME", "setupName"),
       machineUsed: rowText(firstMissingRoute, "MACHINE USED", "machineUsed"),

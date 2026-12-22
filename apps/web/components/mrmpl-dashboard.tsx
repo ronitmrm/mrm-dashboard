@@ -7825,18 +7825,24 @@ function JobCardDispatchActionForm({
                 : "Signed-in account required"}
             />
           </Field>
+          {productionFloorCode === "forging" ? [
+            { label: "Part Code", value: selected?.partCode, missing: "Not mentioned in Work Order" },
+            { label: "Grade", value: selected?.materialGrade, missing: "Not mentioned for this part" },
+            { label: "RM PO No.", value: selected?.rmPoNo, missing: "Not mentioned in Work Order" },
+            { label: "FG PO No.", value: selected?.fgPoNo, missing: "Not mentioned in Work Order" },
+            { label: "Setup 2 Tool Make/Model", value: selected?.setupTwoMakeModels, missing: "Not mentioned in Tooling Master" },
+            { label: "Machining Location", value: selected?.machiningLocation, missing: "Not mentioned in Work Order" },
+          ].map((detail) => (
+            <Field key={detail.label} label={detail.label}>
+              <Input readOnly value={selected ? detail.value || detail.missing : ""} />
+            </Field>
+          )) : null}
           <Field label="Dispatch Remark">
             <Input name="remark" placeholder="Optional" />
           </Field>
         </div>
         {selected ? <div className="text-xs text-muted-foreground">
           {selected.finishedGoodPieces.toLocaleString("en-IN")} finished good · {selected.dispatchedPieces.toLocaleString("en-IN")} already dispatched · {selected.availablePieces.toLocaleString("en-IN")} available now
-        </div> : null}
-        {selected && productionFloorCode === "forging" ? <div className="grid gap-1 text-sm font-medium">
-          <div>Machining Location: {selected.machiningLocation || "Not mentioned in Work Order"}</div>
-          <div>RM PO No.: {selected.rmPoNo || "Not mentioned in Work Order"}</div>
-          <div>FG PO No.: {selected.fgPoNo || "Not mentioned in Work Order"}</div>
-          <div>Setup 2 Tool Make/Model: {selected.setupTwoMakeModels || "Not mentioned in Tooling Master"}</div>
         </div> : null}
         <Button
           className="w-fit"
