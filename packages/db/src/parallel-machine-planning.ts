@@ -6,7 +6,7 @@ import type {
 } from "./dashboard-planning"
 import { companyWideMasterEntryTypes, readCanonicalPlanningInputs } from "./dashboard-read-model"
 import {
-  buildLegacyDashboardSnapshotWithPlanning,
+  buildProductionPlanningControl,
   type LegacyDashboardInput,
 } from "./legacy-dashboard-analysis"
 import { normalizeProductionFloorCode } from "./production-floors"
@@ -70,7 +70,7 @@ export function calculateParallelMachineReview(
     createdAt: new Date(now).toISOString(),
   }
   function solve(allowEarlyWipStart: boolean) {
-    const result = buildLegacyDashboardSnapshotWithPlanning(
+    const result = buildProductionPlanningControl(
       {
         ...source,
         planOverrides: [
@@ -78,8 +78,8 @@ export function calculateParallelMachineReview(
           { ...action, allowEarlyWipStart },
         ],
       },
-      { calculationTime: now, forceFullCalculation: true }
-    ).snapshot.productionControl
+      now
+    )
     return result.machinePlanDetailRows.find(
       (row) =>
         same(row.jcNo, candidate.jobCardNumber) &&
@@ -144,10 +144,17 @@ export function calculateParallelMachineReview(
   }
 }
 
+/** Runs the review; the web app supplies one that runs off its request thread. */
+export type CalculateParallelMachineReview = (
+  source: LegacyDashboardInput,
+  candidate: ParallelMachineCandidate
+) => ParallelMachineReview | Promise<ParallelMachineReview>
+
 export async function readParallelMachineReview(
   client: Pick<PoolClient, "query">,
   context: { organizationId: string; productionFloorCode?: string },
-  candidate: ParallelMachineCandidate
+  candidate: ParallelMachineCandidate,
+  calculate: CalculateParallelMachineReview = calculateParallelMachineReview
 ) {
   const floor = normalizeProductionFloorCode(context.productionFloorCode)
   const prepared = await readCanonicalPlanningInputs(client, {
@@ -161,7 +168,7 @@ export async function readParallelMachineReview(
     throw new Error(
       "Production workload is incomplete. Refresh with complete data before reviewing a parallel machine."
     )
-  return calculateParallelMachineReview(
+  return calculate(
     prepared.preparedFloors.get(floor)!.input,
     candidate
   )

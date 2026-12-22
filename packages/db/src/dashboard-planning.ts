@@ -23,7 +23,7 @@ import { ShopFloorConflictError } from "./production-shop-floor"
 import { rawMaterialRejectionBalance } from "./rejection-domain"
 import { readRequiredRawMaterialKg } from "./job-card-workspace"
 import { createJobReworkRoute, rejectJobRework, type ReworkRouteSetup } from "./job-card-rework"
-import { readParallelMachineReview, validateParallelMachineReview, type ParallelMachineCandidate, type ParallelWipDecision } from "./parallel-machine-planning"
+import { readParallelMachineReview, validateParallelMachineReview, type CalculateParallelMachineReview, type ParallelMachineCandidate, type ParallelWipDecision } from "./parallel-machine-planning"
 import {
   normalizeProductionFloorCode,
   ProductionUnitAccessError,
@@ -979,7 +979,9 @@ async function upsertToolingClient(
   return result.rows[0]!
 }
 
-export function createDashboardPlanningRepository(options: RepositoryPoolOptions) {
+export function createDashboardPlanningRepository(
+  options: RepositoryPoolOptions & { calculateParallelReview?: CalculateParallelMachineReview }
+) {
   const { close, pool } = repositoryPool(options)
 
   return {
@@ -2881,7 +2883,7 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
           jobCardNumber: input.jobCardNumber, setupNumber: input.setupNumber,
           toMachineNumber: input.toMachineNumber, queuePlacements: input.queuePlacements,
           interruptedSetups: input.interruptedSetups,
-        })
+        }, options.calculateParallelReview)
       })
     },
 
@@ -3118,7 +3120,7 @@ export function createDashboardPlanningRepository(options: RepositoryPoolOptions
             jobCardNumber: input.jobCardNumber, setupNumber: input.setupNumber!,
             toMachineNumber: input.toMachineNumber, queuePlacements: input.queuePlacements,
             interruptedSetups: input.interruptedSetups,
-          })
+          }, options.calculateParallelReview)
           validateParallelMachineReview(review, input.parallelWipDecision, input.parallelReviewFingerprint)
         }
         const sourcePayload = { ...input, assignmentMode, interruptedSetups,
