@@ -713,100 +713,15 @@ export function CncReferenceDashboard({
                     values={[
                       [value("cnc-finished-goods"), "finished pieces"],
                       [
-                        finishedRejected == null ? "—" : number(finishedRejected),
+                        finishedRejected == null
+                          ? "—"
+                          : number(finishedRejected),
                         "rejected at final setup",
                       ],
                     ]}
                   />
                   {tableDetails("cnc-finished-goods-daily")}
                   {tableDetails("cnc-finished-goods-jobs")}
-                </Panel>
-              ) : null}
-              {allowed("cnc-shift-comparison") ? (
-                <Panel>
-                  <ReferenceDetails
-                    title="Compare shifts"
-                    pin={pin("cnc-shift-detail")}
-                  >
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      {table("cnc-shift-detail")?.rows.map(
-                        ([label, pieces, rejected, downtime, sessions]) => (
-                          <div key={label} className={cn(tint, "p-4")}>
-                            <p className="text-xs text-muted-foreground">
-                              {label}
-                            </p>
-                            <p className="text-2xl font-semibold text-primary">
-                              {number(Number(pieces))} pcs
-                            </p>
-                            <p className={subheading}>
-                              {sessions} sessions · {rejected} rejected ·{" "}
-                              {downtime} min downtime
-                            </p>
-                          </div>
-                        )
-                      )}
-                    </div>
-                  </ReferenceDetails>
-                </Panel>
-              ) : null}
-              {allowed("cnc-shift-attendance") ? (
-                <Panel
-                  title="Shift-wise attendance"
-                  subtitle={`${shift} · operators from filled session cards, machines by Machine Master type`}
-                  action={pin("cnc-shift-attendance")}
-                >
-                  <div className="grid gap-4">
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      {table("cnc-shift-attendance")?.rows.map(
-                        ([label, operators, idle, machines, ...types]) => (
-                          <div
-                            key={label}
-                            className={cn(tint, "grid gap-2 p-4")}
-                          >
-                            <p className="text-xs text-muted-foreground">
-                              {label}
-                            </p>
-                            <p className="text-2xl font-semibold text-primary">
-                              {operators} operators
-                            </p>
-                            {Number(idle) ? (
-                              <p className={subheading}>
-                                incl. {idle} without a machine
-                              </p>
-                            ) : null}
-                            <p className={subheading}>
-                              {machines} machines running
-                            </p>
-                            <ul className="grid gap-1 text-sm">
-                              {table("cnc-shift-attendance")
-                                ?.columns.slice(4)
-                                .map((type, index) =>
-                                  Number(types[index]) ? (
-                                    <li
-                                      key={type}
-                                      className="flex justify-between gap-3"
-                                    >
-                                      <span>{type}</span>
-                                      <b>{types[index]}</b>
-                                    </li>
-                                  ) : null
-                                )}
-                            </ul>
-                          </div>
-                        )
-                      )}
-                    </div>
-                    <ReferenceDetails title="How is attendance counted?">
-                      <p className={subheading}>
-                        An operator is present in a shift when they filled at
-                        least one production session card in it, or when the
-                        shop floor listed them in the end-of-shift task for
-                        operators without a machine. A machine is
-                        running when it has at least one session in the shift.
-                        Each person or machine counts once per shift per day.
-                      </p>
-                    </ReferenceDetails>
-                  </div>
                 </Panel>
               ) : null}
               {allowed("cnc-machine-activity") ? (
@@ -1198,6 +1113,93 @@ export function CncReferenceDashboard({
           ) : null}
           {department === "shop-floor" ? (
             <>
+              {allowed("cnc-shift-comparison") ? (
+                <Panel>
+                  <ReferenceDetails
+                    title="Compare shifts"
+                    pin={pin("cnc-shift-detail")}
+                  >
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {table("cnc-shift-detail")?.rows.map(
+                        ([label, pieces, rejected, downtime, sessions]) => (
+                          <div key={label} className={cn(tint, "p-4")}>
+                            <p className="text-xs text-muted-foreground">
+                              {label}
+                            </p>
+                            <p className="text-2xl font-semibold text-primary">
+                              {number(Number(pieces))} pcs
+                            </p>
+                            <p className={subheading}>
+                              {sessions} sessions · {rejected} rejected ·{" "}
+                              {downtime} min downtime
+                            </p>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  </ReferenceDetails>
+                </Panel>
+              ) : null}
+              {allowed("cnc-shift-attendance") ? (
+                <Panel
+                  title="Shift-wise attendance"
+                  subtitle={`${shift} · operators from filled session cards, machines by Machine Master type`}
+                  action={pin("cnc-shift-attendance")}
+                >
+                  <div className="grid gap-4">
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {table("cnc-shift-attendance")?.rows.map(
+                        ([label, operators, idle, machines, ...types]) => (
+                          <div
+                            key={label}
+                            className={cn(tint, "grid gap-2 p-4")}
+                          >
+                            <p className="text-xs text-muted-foreground">
+                              {label}
+                            </p>
+                            <p className="text-2xl font-semibold text-primary">
+                              {operators} operators
+                            </p>
+                            {Number(idle) ? (
+                              <p className={subheading}>
+                                incl. {idle} without a machine
+                              </p>
+                            ) : null}
+                            <p className={subheading}>
+                              {machines} machines running
+                            </p>
+                            <ul className="grid gap-1 text-sm">
+                              {table("cnc-shift-attendance")
+                                ?.columns.slice(4)
+                                .map((type, index) =>
+                                  Number(types[index]) ? (
+                                    <li
+                                      key={type}
+                                      className="flex justify-between gap-3"
+                                    >
+                                      <span>{type}</span>
+                                      <b>{types[index]}</b>
+                                    </li>
+                                  ) : null
+                                )}
+                            </ul>
+                          </div>
+                        )
+                      )}
+                    </div>
+                    <ReferenceDetails title="How is attendance counted?">
+                      <p className={subheading}>
+                        An operator is present in a shift when they filled at
+                        least one production session card in it, or when the
+                        shop floor listed them in the end-of-shift task for
+                        operators without a machine. A machine is running when
+                        it has at least one session in the shift. Each person or
+                        machine counts once per shift per day.
+                      </p>
+                    </ReferenceDetails>
+                  </div>
+                </Panel>
+              ) : null}
               {allowed("cnc-floor-by-user") ? (
                 <Panel
                   title="Shop-floor tasks by user"
