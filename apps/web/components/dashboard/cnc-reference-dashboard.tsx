@@ -244,6 +244,77 @@ type UserWork = {
   at: string
   minutes?: number | null
 }
+// Operator rows: [name · id, shifts · machines, "produced / rejected", "net h / stops min", earned, "85.3%" | "—"]
+function OperatorEfficiency({ records }: { records: ReferenceTableData }) {
+  const operators = (records?.rows ?? [])
+    .map(([who, where, output, time, , efficiency]) => {
+      const [name, id] = String(who).split(" · ")
+      const [produced, rejected] = String(output).split(" / ")
+      const rate = Number.parseFloat(String(efficiency))
+      return {
+        name,
+        id,
+        where: String(where),
+        produced: Number(produced),
+        rejected: Number(rejected),
+        runtime: String(time).split(" / ")[0],
+        rate: Number.isFinite(rate) ? rate : null,
+      }
+    })
+    .sort((a, b) => (a.rate ?? Infinity) - (b.rate ?? Infinity))
+  if (!operators.length)
+    return <p className={subheading}>No operator sessions in this selection.</p>
+  return (
+    <ul className="grid gap-2">
+      {operators.map((operator) => {
+        const tone =
+          operator.rate == null
+            ? "bg-muted-foreground/30"
+            : operator.rate < 70
+              ? "bg-[var(--color-danger)]"
+              : operator.rate < 85
+                ? "bg-[var(--color-warning)]"
+                : "bg-primary"
+        return (
+          <li
+            key={`${operator.name}-${operator.id}`}
+            className="grid items-center gap-x-4 gap-y-2 rounded-xl border bg-[#f7f7f2] px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] dark:bg-muted/60"
+          >
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">
+                {operator.name}
+                {operator.id ? (
+                  <span className="ml-1.5 font-normal text-muted-foreground">
+                    #{operator.id}
+                  </span>
+                ) : null}
+              </p>
+              <p className={cn(subheading, "truncate")}>{operator.where}</p>
+            </div>
+            <div className="grid gap-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-lg font-semibold text-primary tabular-nums">
+                  {operator.rate == null ? "—" : `${operator.rate}%`}
+                </span>
+                <span className={subheading}>
+                  {number(operator.produced)} made · {number(operator.rejected)}{" "}
+                  rejected · {operator.runtime} run
+                </span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                <div
+                  className={cn("h-full rounded-full", tone)}
+                  style={{ width: `${Math.min(operator.rate ?? 0, 100)}%` }}
+                />
+              </div>
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 function People({
   items,
   setup,
@@ -585,6 +656,7 @@ export function CncReferenceDashboard({
       {data ? (
         <>
           <div
+            hidden={department === "shop-floor"}
             className={cn(
               tint,
               "flex flex-wrap items-center justify-between gap-2 px-5 py-4 text-xs"
@@ -991,30 +1063,29 @@ export function CncReferenceDashboard({
           {department === "shop-floor" ? (
             <>
               {allowed("cnc-shift-comparison") ? (
-                <Panel>
-                  <ReferenceDetails
-                    title="Compare shifts"
-                    pin={pin("cnc-shift-detail")}
-                  >
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      {table("cnc-shift-detail")?.rows.map(
-                        ([label, pieces, rejected, downtime, sessions]) => (
-                          <div key={label} className={cn(tint, "p-4")}>
-                            <p className="text-xs text-muted-foreground">
-                              {label}
-                            </p>
-                            <p className="text-2xl font-semibold text-primary">
-                              {number(Number(pieces))} pcs
-                            </p>
-                            <p className={subheading}>
-                              {sessions} sessions · {rejected} rejected ·{" "}
-                              {downtime} min downtime
-                            </p>
-                          </div>
-                        )
-                      )}
-                    </div>
-                  </ReferenceDetails>
+                <Panel
+                  title="Compare shifts"
+                  subtitle={`${shift} · pieces, rejects, downtime and sessions per shift`}
+                  action={pin("cnc-shift-detail")}
+                >
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {table("cnc-shift-detail")?.rows.map(
+                      ([label, pieces, rejected, downtime, sessions]) => (
+                        <div key={label} className={cn(tint, "p-4")}>
+                          <p className="text-xs text-muted-foreground">
+                            {label}
+                          </p>
+                          <p className="text-2xl font-semibold text-primary">
+                            {number(Number(pieces))} pcs
+                          </p>
+                          <p className={subheading}>
+                            {sessions} sessions · {rejected} rejected ·{" "}
+                            {downtime} min downtime
+                          </p>
+                        </div>
+                      )
+                    )}
+                  </div>
                 </Panel>
               ) : null}
               {allowed("cnc-shift-attendance") ? (
@@ -1112,18 +1183,14 @@ export function CncReferenceDashboard({
                   title="Operator-wise efficiency"
                   subtitle="Session output, ERP cycle standard and recorded net runtime"
                 >
-                  {tableDetails(
-                    "cnc-floor-operator-detail",
-                    "Operator IDs, machines and efficiency",
-                    true
-                  )}
-                  <ReferenceDetails title="How operator efficiency is calculated">
-                    <p className={subheading}>
-                      The combined rate is total standard time earned divided by
-                      total measured runtime. Completed sessions with a recorded
-                      piece cycle standard contribute to the rate.
-                    </p>
-                  </ReferenceDetails>
+                  <OperatorEfficiency
+                    records={table("cnc-floor-operator-detail")}
+                  />
+                  <p className={cn(subheading, "mt-4")}>
+                    Efficiency = standard time earned ÷ measured run time, from
+                    completed sessions with a piece cycle standard. Lowest
+                    first.
+                  </p>
                 </Panel>
               ) : null}
               {allowed("cnc-dispatch-trend") ? (
