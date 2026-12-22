@@ -433,13 +433,23 @@ export const productionOverviewCards: readonly CncDashboardCardId[] = [
   "cnc-planner-priorities",
 ]
 
+// Production output cards also shown on Shop Floor (user 2026-12-22).
+const shopFloorOverviewCards: readonly CncDashboardCardId[] = [
+  "cnc-pieces-produced",
+  "cnc-good-pieces",
+  "cnc-finished-goods",
+  "cnc-finished-goods-daily",
+  "cnc-finished-goods-jobs",
+]
+
 export function cncDashboardIncludes(
   department: CncDashboardDepartment,
   id: CncDashboardCardId
 ) {
   return (
     cncDashboardCards[id][1] === cncDashboardDepartments[department] ||
-    (department === "production" && productionOverviewCards.includes(id))
+    (department === "production" && productionOverviewCards.includes(id)) ||
+    (department === "shop-floor" && shopFloorOverviewCards.includes(id))
   )
 }
 

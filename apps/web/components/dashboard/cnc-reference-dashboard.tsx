@@ -367,6 +367,9 @@ const kpis: Record<
     "cnc-floor-placements",
     "cnc-floor-operators",
     "cnc-floor-efficiency",
+    "cnc-pieces-produced",
+    "cnc-good-pieces",
+    "cnc-finished-goods",
   ],
   maintenance: [
     "cnc-open-breakdowns",
