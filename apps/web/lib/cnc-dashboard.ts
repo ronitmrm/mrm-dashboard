@@ -80,7 +80,7 @@ export const cncDashboardCards = {
   ],
   "cnc-shift-attendance": [
     "Shift-wise attendance",
-    "Production",
+    "Shop Floor",
     "Operators with a filled session card and machines running, by Machine Master type.",
   ],
   "cnc-machine-hours-detail": [
@@ -90,7 +90,7 @@ export const cncDashboardCards = {
   ],
   "cnc-shift-detail": [
     "Shift production comparison",
-    "Production",
+    "Shop Floor",
     "Output, rejects, downtime and sessions across every shift.",
   ],
   "cnc-dispatch-daily": [
@@ -155,7 +155,7 @@ export const cncDashboardCards = {
   ],
   "cnc-shift-comparison": [
     "Compare shifts",
-    "Production",
+    "Shop Floor",
     "Recorded pieces per shift across the selected dates.",
   ],
   "cnc-machine-output": [
