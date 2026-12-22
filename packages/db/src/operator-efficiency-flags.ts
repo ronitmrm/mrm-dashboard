@@ -3,7 +3,7 @@ import { repositoryPool, type RepositoryPoolOptions } from "./postgres-runtime"
 // Half-month low-efficiency flags. Same rule as the CNC flags page (OPS module):
 // below 70% (on 5+ shifts or on average), under 85% of others on the same job,
 // or rejects at 1.5%+. Operators with under 3 shifts or 8 run hours are skipped.
-export const operatorFlagRule = { lowEff: 70, lowEffShifts: 5, vsOthers: 85, rejects: 1.5, minShifts: 3, minRunHours: 8 }
+export const operatorFlagRule = { lowEff: 70, lowEffShifts: 5, vsOthers: 85, rejects: 1.5, minShifts: 3, minRunHours: 8, checkShifts: 3 }
 
 export type OperatorFlagPeriod = { from: string; to: string; refreshedOn: string; nextRefresh: string }
 
@@ -29,9 +29,14 @@ export type OperatorFlagSession = {
   totalPieces?: unknown; rejectedPieces?: unknown
 }
 
+/** One operator's work on one part + setup: shifts, hours, pieces, pieces per hour, efficiency. */
+export type OperatorJobLine = { code: string; name: string; shifts: number; hours: number; pieces: number; rate: number; efficiency: number; machines: string }
+export type OperatorJobComparison = { job: string; machines: string; othersRate: number; vsOthers: number; own: OperatorJobLine; others: OperatorJobLine[] }
+
 export type OperatorFlag = {
   code: string; name: string; shifts: string; machines: string; shiftCount: number; runHours: number
   pieces: number; efficiency: number; lowShifts: number; vsOthers: number | null; rejectPct: number; why: string[]
+  jobs?: OperatorJobComparison[]
 }
 
 export type OperatorFlagSnapshot = {
@@ -47,12 +52,21 @@ const median = (values: number[]) => {
   const mid = sorted.length >> 1
   return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2
 }
+const byMachine = (values: Iterable<string>) => [...values].sort((a, b) => a.localeCompare(b, "en-IN", { numeric: true })).join(", ")
+
+/** Sessions that count for efficiency: closed, piece-based, with a cycle standard and run time. */
+export function measuredSession(row: OperatorFlagSession) {
+  const cycle = num(row.cycleTimeSeconds)
+  const seconds = num(row.runtimeMinutes) * 60
+  if (row.status !== "closed" || row.outputPending || row.cycleBasis === "weight_batch" || cycle <= 0 || seconds <= 0) return null
+  return { earned: num(row.totalPieces) * cycle, seconds }
+}
 
 export function operatorEfficiencyFlags(sessions: OperatorFlagSession[], period: { from: string; to: string }): OperatorFlagSnapshot {
+  type Job = { pieces: number; earned: number; seconds: number; days: Set<string>; machines: Set<string> }
   type Totals = {
     name: string; earned: number; measured: number; pieces: number; rejected: number
-    machines: Set<string>; shiftLetters: Set<string>; shiftDays: Map<string, [number, number]>
-    jobs: Map<string, [number, number]>
+    machines: Set<string>; shiftLetters: Set<string>; shiftDays: Map<string, [number, number]>; jobs: Map<string, Job>
   }
   const operators = new Map<string, Totals>()
   let earnedAll = 0, measuredAll = 0, piecesAll = 0, rejectedAll = 0
@@ -67,31 +81,37 @@ export function operatorEfficiencyFlags(sessions: OperatorFlagSession[], period:
     totals.rejected += num(row.rejectedPieces)
     piecesAll += pieces
     rejectedAll += num(row.rejectedPieces)
-    const cycle = num(row.cycleTimeSeconds)
-    const seconds = num(row.runtimeMinutes) * 60
-    if (row.status !== "closed" || row.outputPending || row.cycleBasis === "weight_batch" || cycle <= 0 || seconds <= 0) continue
-    const earned = pieces * cycle
+    const measured = measuredSession(row)
+    if (!measured) continue
+    const { earned, seconds } = measured
     totals.earned += earned
     totals.measured += seconds
     earnedAll += earned
     measuredAll += seconds
-    if (typeof row.machineNumber === "string") totals.machines.add(row.machineNumber)
+    const machine = typeof row.machineNumber === "string" ? row.machineNumber : ""
+    if (machine) totals.machines.add(machine)
     totals.shiftLetters.add(String(row.shift ?? ""))
     const day = `${row.productionDate}|${row.shift}`
     const shiftTotals = totals.shiftDays.get(day) ?? [0, 0]
     totals.shiftDays.set(day, [shiftTotals[0] + earned, shiftTotals[1] + seconds])
-    const job = `${row.partCode ?? ""}|${row.setupNumber ?? ""}`
-    const jobTotals = totals.jobs.get(job) ?? [0, 0]
-    totals.jobs.set(job, [jobTotals[0] + pieces, jobTotals[1] + seconds])
+    const key = `${row.partCode ?? ""}|${row.setupNumber ?? ""}`
+    const job = totals.jobs.get(key) ?? { pieces: 0, earned: 0, seconds: 0, days: new Set(), machines: new Set() }
+    job.pieces += pieces
+    job.earned += earned
+    job.seconds += seconds
+    job.days.add(day)
+    if (machine) job.machines.add(machine)
+    totals.jobs.set(key, job)
   }
-  // Pieces per hour of each operator on each job, to compare with others on the same job.
-  const jobRates = new Map<string, Map<string, number>>()
+  const line = (code: string, job: Job): OperatorJobLine => ({
+    code, name: operators.get(code)?.name || code, shifts: job.days.size, hours: round1(job.seconds / 3600),
+    pieces: job.pieces, rate: round1(job.pieces / (job.seconds / 3600)), efficiency: round1((job.earned / job.seconds) * 100),
+    machines: byMachine(job.machines),
+  })
+  // Who else ran each part + setup, to compare pieces per hour on the same job.
+  const jobWorkers = new Map<string, [string, Job][]>()
   for (const [code, totals] of operators)
-    for (const [job, [pieces, seconds]] of totals.jobs) {
-      const rates = jobRates.get(job) ?? new Map<string, number>()
-      rates.set(code, pieces / (seconds / 3600))
-      jobRates.set(job, rates)
-    }
+    for (const [key, job] of totals.jobs) jobWorkers.set(key, [...(jobWorkers.get(key) ?? []), [code, job]])
   const floorRejectPct = piecesAll ? round1((rejectedAll / piecesAll) * 100) : 0
   let checked = 0, skipped = 0
   const flags: OperatorFlag[] = []
@@ -107,11 +127,17 @@ export function operatorEfficiencyFlags(sessions: OperatorFlagSession[], period:
     const efficiency = round1((totals.earned / totals.measured) * 100)
     const lowShifts = [...totals.shiftDays.values()].filter(([earned, seconds]) => earned / seconds * 100 < operatorFlagRule.lowEff).length
     let own = 0, expected = 0
-    for (const [job, [pieces, seconds]] of totals.jobs) {
-      const others = [...(jobRates.get(job) ?? [])].filter(([other]) => other !== code).map(([, rate]) => rate)
+    const jobs: OperatorJobComparison[] = []
+    for (const [key, job] of totals.jobs) {
+      const others = (jobWorkers.get(key) ?? []).filter(([other]) => other !== code)
       if (!others.length) continue
-      own += pieces
-      expected += (seconds / 3600) * median(others)
+      const othersRate = median(others.map(([, other]) => other.pieces / (other.seconds / 3600)))
+      own += job.pieces
+      expected += (job.seconds / 3600) * othersRate
+      const [part, setup] = key.split("|")
+      jobs.push({ job: `${part} · setup ${setup}`, machines: byMachine(job.machines), othersRate: round1(othersRate),
+        vsOthers: round1((job.pieces / (job.seconds / 3600) / othersRate) * 100), own: line(code, job),
+        others: others.sort(([, a], [, b]) => b.seconds - a.seconds).slice(0, 4).map(([other, otherJob]) => line(other, otherJob)) })
     }
     const vsOthers = expected > 0 ? round1((own / expected) * 100) : null
     const rejectPct = totals.pieces ? round1((totals.rejected / totals.pieces) * 100) : 0
@@ -125,8 +151,10 @@ export function operatorEfficiencyFlags(sessions: OperatorFlagSession[], period:
     if (rejectPct >= operatorFlagRule.rejects) why.push(`Rejects ${rejectPct}% (floor average ${floorRejectPct}%)`)
     if (!why.length) continue
     flags.push({ code, name: totals.name || code, shifts: [...totals.shiftLetters].sort().join(", "),
-      machines: [...totals.machines].sort((a, b) => a.localeCompare(b, "en-IN", { numeric: true })).join(", "),
-      shiftCount, runHours: round1(runHours), pieces: totals.pieces, efficiency, lowShifts, vsOthers, rejectPct, why })
+      machines: byMachine(totals.machines), shiftCount, runHours: round1(runHours), pieces: totals.pieces, efficiency,
+      lowShifts, vsOthers, rejectPct, why,
+      // The 4 jobs this operator ran longest, each with up to 4 others who ran it most.
+      jobs: jobs.sort((a, b) => b.own.hours - a.own.hours).slice(0, 4) })
   }
   flags.sort((a, b) => a.efficiency - b.efficiency)
   return {
@@ -136,7 +164,31 @@ export function operatorEfficiencyFlags(sessions: OperatorFlagSession[], period:
   }
 }
 
-export type OperatorFlagReason = { operatorCode: string; reason: string; recordedBy: string | null; recordedAt: string }
+/** Efficiency over the first 3 finished shifts after the training day (null until 3 shifts are done). */
+export function afterTrainingCheck(sessions: OperatorFlagSession[], operatorCode: string, trainedOn: string,
+  shiftEnded: (productionDate: string, shift: string) => boolean) {
+  const days = new Map<string, [number, number]>()
+  for (const row of sessions) {
+    if (String(row.operatorCode ?? "").trim() !== operatorCode) continue
+    const date = String(row.productionDate ?? "")
+    if (date <= trainedOn || !shiftEnded(date, String(row.shift ?? ""))) continue
+    const measured = measuredSession(row)
+    if (!measured) continue
+    const key = `${date}|${row.shift}`
+    const totals = days.get(key) ?? [0, 0]
+    days.set(key, [totals[0] + measured.earned, totals[1] + measured.seconds])
+  }
+  const first = [...days].sort(([a], [b]) => a.localeCompare(b)).slice(0, operatorFlagRule.checkShifts)
+  const [earned, seconds] = first.reduce(([e, s], [, [de, ds]]) => [e + de, s + ds], [0, 0])
+  return { shifts: first.length, efficiency: seconds ? round1((earned / seconds) * 100) : null,
+    done: first.length >= operatorFlagRule.checkShifts }
+}
+
+export type OperatorFlagAction = {
+  operatorCode: string; periodFrom: string; kind: "training" | "check" | "warning"; actionDate: string
+  givenBy: string | null; topic: string | null; place: string | null; notes: string | null
+  efficiency: number | null; shiftsChecked: number | null; recordedBy: string | null; recordedAt: string
+}
 
 export function createOperatorEfficiencyFlagRepository(options: RepositoryPoolOptions) {
   const { pool, close } = repositoryPool(options)
@@ -156,28 +208,36 @@ export function createOperatorEfficiencyFlagRepository(options: RepositoryPoolOp
          VALUES ($1, $2, $3::date, $4::date, $5::jsonb) ON CONFLICT DO NOTHING`,
         [input.organizationId, input.floorCode, input.snapshot.period.from, input.snapshot.period.to, JSON.stringify(input.snapshot)])
     },
-    async readReasons(input: { organizationId: string; floorCode: string; periodFrom: string }): Promise<OperatorFlagReason[]> {
-      const { rows } = await pool.query<OperatorFlagReason>(
-        `SELECT reason.operator_code AS "operatorCode", reason.reason, actor.name AS "recordedBy",
-           reason.recorded_at::text AS "recordedAt"
-         FROM manufacturing.operator_efficiency_flag_reasons reason
-         LEFT JOIN identity.users actor ON actor.id = reason.recorded_by_user_id
-         WHERE reason.organization_id = $1 AND reason.floor_code = $2 AND reason.period_from = $3::date`,
-        [input.organizationId, input.floorCode, input.periodFrom])
+    /** Every training, check and warning for these operators, oldest first. */
+    async readActions(input: { organizationId: string; floorCode: string; operatorCodes: string[] }): Promise<OperatorFlagAction[]> {
+      const { rows } = await pool.query<OperatorFlagAction>(
+        `SELECT action.operator_code AS "operatorCode", action.period_from::text AS "periodFrom", action.kind,
+           action.action_date::text AS "actionDate", action.given_by AS "givenBy", action.topic, action.place, action.notes,
+           action.efficiency::float8 AS efficiency, action.shifts_checked AS "shiftsChecked",
+           actor.name AS "recordedBy", action.recorded_at::text AS "recordedAt"
+         FROM manufacturing.operator_efficiency_flag_actions action
+         LEFT JOIN identity.users actor ON actor.id = action.recorded_by_user_id
+         WHERE action.organization_id = $1 AND action.floor_code = $2 AND action.operator_code = ANY($3::text[])
+         ORDER BY action.action_date, action.recorded_at`,
+        [input.organizationId, input.floorCode, input.operatorCodes])
       return rows
     },
-    async saveReason(input: { organizationId: string; floorCode: string; periodFrom: string; operatorCode: string
-      reason: string; actorUserId: string }) {
+    /** Adds a step for an operator flagged in that period. False when the operator is not flagged there. */
+    async addAction(input: { organizationId: string; floorCode: string; periodFrom: string; operatorCode: string
+      kind: OperatorFlagAction["kind"]; actionDate: string; givenBy?: string | null; topic?: string | null
+      place?: string | null; notes?: string | null; efficiency?: number | null; shiftsChecked?: number | null
+      actorUserId?: string | null }) {
       const { rowCount } = await pool.query(
-        `INSERT INTO manufacturing.operator_efficiency_flag_reasons
-           (organization_id, floor_code, period_from, operator_code, reason, recorded_by_user_id)
-         SELECT $1, $2, $3::date, $4, $5, $6
+        `INSERT INTO manufacturing.operator_efficiency_flag_actions
+           (organization_id, floor_code, period_from, operator_code, kind, action_date, given_by, topic, place, notes,
+            efficiency, shifts_checked, recorded_by_user_id)
+         SELECT $1, $2, $3::date, $4, $5, $6::date, $7, $8, $9, $10, $11, $12, $13
          FROM manufacturing.operator_efficiency_flag_periods period
          WHERE period.organization_id = $1 AND period.floor_code = $2 AND period.period_from = $3::date
-           AND period.snapshot->'flags' @> jsonb_build_array(jsonb_build_object('code', $4::text))
-         ON CONFLICT (organization_id, floor_code, period_from, operator_code)
-         DO UPDATE SET reason = EXCLUDED.reason, recorded_by_user_id = EXCLUDED.recorded_by_user_id, recorded_at = now()`,
-        [input.organizationId, input.floorCode, input.periodFrom, input.operatorCode, input.reason, input.actorUserId])
+           AND period.snapshot->'flags' @> jsonb_build_array(jsonb_build_object('code', $4::text))`,
+        [input.organizationId, input.floorCode, input.periodFrom, input.operatorCode, input.kind, input.actionDate,
+          input.givenBy ?? null, input.topic ?? null, input.place ?? null, input.notes ?? null,
+          input.efficiency ?? null, input.shiftsChecked ?? null, input.actorUserId ?? null])
       return rowCount === 1
     },
   }

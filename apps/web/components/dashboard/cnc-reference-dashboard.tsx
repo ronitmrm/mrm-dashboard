@@ -1,11 +1,7 @@
 import Link from "next/link"
 import type { ReactNode } from "react"
 
-import { OperatorFlagReview } from "@/components/dashboard/operator-flag-review"
-import {
-  operatorFlagSubtitle,
-  operatorFlagTitle,
-} from "@/lib/operator-flag-labels"
+import { ShopFloorTasks } from "@/components/dashboard/operator-flag-review"
 import type { OperatorFlagsView } from "@/lib/operator-efficiency-flags"
 
 import { Button } from "@workspace/ui/components/button"
@@ -1198,14 +1194,7 @@ export function CncReferenceDashboard({
                   </div>
                 </Panel>
               ) : null}
-              {operatorFlags ? (
-                <Panel
-                  title={operatorFlagTitle(operatorFlags.period)}
-                  subtitle={operatorFlagSubtitle(operatorFlags.period)}
-                >
-                  <OperatorFlagReview {...operatorFlags} />
-                </Panel>
-              ) : null}
+              {operatorFlags ? <ShopFloorTasks view={operatorFlags} /> : null}
             </>
           ) : null}
           {department === "maintenance" && allowed("cnc-maintenance-work") ? (

@@ -6,6 +6,7 @@ import { readAuthEnvironment } from "@/lib/auth/auth"
 import { productionFloorPageCapability } from "@/lib/auth/production-floor-capabilities"
 import {
   currentOperatorFlagPeriod,
+  loadOperatorFlags,
   operatorFlagFloor,
 } from "@/lib/operator-efficiency-flags"
 import {
@@ -18,6 +19,15 @@ const capability = productionFloorPageCapability(
   operatorFlagFloor,
   "productionSessionsTab"
 )
+
+const text = (value: unknown, label: string, required: boolean, max = 200) => {
+  const trimmed = typeof value === "string" ? value.trim() : ""
+  if (required && !trimmed)
+    throw new DashboardReadError(400, `Fill in ${label}.`)
+  if (trimmed.length > max)
+    throw new DashboardReadError(400, `${label} is too long.`)
+  return trimmed || null
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -34,52 +44,82 @@ export async function POST(request: NextRequest) {
         try {
           body = JSON.parse(raw)
         } catch {
-          throw new DashboardReadError(400, "Invalid reason.")
+          throw new DashboardReadError(400, "Invalid entry.")
         }
-        const { periodFrom, operatorCode, reason } = body ?? {}
-        // Reasons go on the period on show now; an older half-month stays as it was.
+        const { periodFrom, operatorCode, kind, date } = body ?? {}
+        // Steps go on the half-month on show now; an older one stays as it was.
         if (periodFrom !== currentOperatorFlagPeriod().from)
           throw new DashboardReadError(
             409,
             "A new half-month has started. Reload the page."
           )
+        if (kind !== "training" && kind !== "warning")
+          throw new DashboardReadError(400, "Invalid step.")
         if (typeof operatorCode !== "string" || !operatorCode.trim())
           throw new DashboardReadError(400, "Select an operator.")
         if (
-          typeof reason !== "string" ||
-          !reason.trim() ||
-          reason.trim().length > 1000
+          typeof date !== "string" ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+          Number.isNaN(Date.parse(date))
+        )
+          throw new DashboardReadError(400, "Pick a date.")
+        const view = await loadOperatorFlags()
+        const card = view.cards.find(({ code }) => code === operatorCode)
+        if (!card)
+          throw new DashboardReadError(
+            404,
+            "This operator is not flagged in this half-month."
+          )
+        const allowed =
+          kind === "training" ? card.stage === "train" : card.stage === "warn"
+        if (!allowed)
+          throw new DashboardReadError(
+            409,
+            "This step was already recorded. Reload the page."
+          )
+        if (
+          kind === "warning" &&
+          card.training &&
+          date < card.training.actionDate
         )
           throw new DashboardReadError(
             400,
-            "Type a reason (up to 1000 characters)."
+            "The warning date cannot be before the training date."
           )
         const repository = createOperatorEfficiencyFlagRepository({
           connectionString: readAuthEnvironment().connectionString,
         })
         try {
-          const key = {
+          await repository.addAction({
             organizationId,
             floorCode: operatorFlagFloor,
             periodFrom,
-          }
-          const saved = await repository.saveReason({
-            ...key,
             operatorCode,
-            reason: reason.trim(),
+            kind,
+            actionDate: date,
+            givenBy: text(
+              body.givenBy,
+              kind === "training" ? "Trainer" : "Given by",
+              true
+            ),
+            topic: text(
+              body.topic,
+              kind === "training" ? "Training on" : "Type",
+              true
+            ),
+            place: text(body.place, "Machine / part", false),
+            notes: text(
+              body.notes,
+              kind === "training" ? "Notes" : "Reason",
+              false,
+              1000
+            ),
             actorUserId,
-          })
-          if (!saved)
-            throw new DashboardReadError(
-              404,
-              "This operator is not flagged in this half-month."
-            )
-          return NextResponse.json({
-            reasons: await repository.readReasons(key),
           })
         } finally {
           await repository.close()
         }
+        return NextResponse.json({ view: await loadOperatorFlags() })
       },
       capability,
       operatorFlagFloor
@@ -88,7 +128,7 @@ export async function POST(request: NextRequest) {
     return error instanceof DashboardReadError
       ? NextResponse.json({ error: error.message }, { status: error.status })
       : NextResponse.json(
-          { error: "Unable to save the reason. Try again." },
+          { error: "Unable to save. Try again." },
           { status: 500 }
         )
   }
