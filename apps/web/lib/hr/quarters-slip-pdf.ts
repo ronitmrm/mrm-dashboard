@@ -22,7 +22,7 @@ const labels = {
   date: ["તારીખ", "तारीख", "Date"],
   time: ["સમય", "समय", "Time"],
   sign: ["સહી", "हस्ताक्षर", "Sign"],
-  empCode: ["કર્મચારી કોડ", "कर्मचारी कोड", "Emp Code"],
+  empCode: ["કોડ", "कोड", "Emp Code"],
   department: ["વિભાગ", "विभाग", "Department"],
   familyOf: ["પરિવાર", "परिवार", "Family of"],
   check: ["રૂમ ચેક", "कमरे की जाँच", "Room check"],
@@ -140,30 +140,25 @@ export async function buildQuartersSlipPdf(input: {
   const checkHeight = withCheckPoints ? 26 + Math.ceil(exitCheckPoints.length / 2) * checkRowHeight + 8 : 0
   const noteHeight = direction === "in" ? 40 : 48
   const signY = HEIGHT - MARGIN - 14
-  const tableHeadHeight = 32
+  const tableHeadHeight = 26
   const rowHeight = Math.max(13, Math.min(20, (signY - 26 - noteHeight - checkHeight - y - tableHeadHeight - 8) / members.length))
 
   // 4 · People: one card, rules only between rows.
   const columns: Array<{ title: Label | string; width: number }> = [
     { title: "#", width: 18 },
-    { title: labels.name, width: 100 },
-    { title: labels.empCode, width: 46 },
-    { title: labels.department, width: 96 },
+    { title: labels.name, width: 118 },
+    { title: labels.empCode, width: 50 },
+    { title: labels.department, width: 84 },
     { title: labels.familyOf, width: 50 },
-    { title: labels.sign, width: BODY - 18 - 100 - 46 - 96 - 50 },
+    { title: labels.sign, width: BODY - 18 - 118 - 50 - 84 - 50 },
   ]
   const tableHeight = tableHeadHeight + members.length * rowHeight
   card(MARGIN, y, BODY, tableHeight)
   let x = MARGIN
   for (const column of columns) {
-    // Every heading starts on the same line: English, then Gujarati and Hindi each on their own line.
-    if (typeof column.title === "string") eyebrow(column.title, x + 7, y + 5)
-    else {
-      const [headGu, headHi, headEn] = column.title
-      eyebrow(headEn, x + 7, y + 5)
-      write(headGu, "HindVadodara-400", 7, BLACK, x + 7, y + 13)
-      write(headHi, "Hind-400", 7, BLACK, x + 7, y + 21.5)
-    }
+    // Same as the Date box: English, then Gujarati · Hindi on one line below.
+    if (typeof column.title === "string") eyebrow(column.title, x + 7, y + 6)
+    else label(column.title, x + 7, y + 6)
     x += column.width
   }
   members.forEach((member, index) => {
