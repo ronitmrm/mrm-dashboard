@@ -1,3 +1,4 @@
+import { readLateMaterialMovements, type LateMaterialMovementSummary } from "./material-movement-waits"
 import { repositoryPool, type RepositoryPoolOptions } from "./postgres-runtime"
 
 // Half-month low-efficiency flags. Same rule as the CNC flags page (OPS module):
@@ -43,6 +44,8 @@ export type OperatorFlagSnapshot = {
   period: { from: string; to: string }
   floor: { efficiency: number | null; rejectPct: number; operators: number; skipped: number }
   flags: OperatorFlag[]
+  // RM moved to the machine later than 30 working minutes in the same half-month.
+  rmLate?: LateMaterialMovementSummary
 }
 
 const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : Number(value) || 0)
@@ -207,6 +210,14 @@ export function createOperatorEfficiencyFlagRepository(options: RepositoryPoolOp
         `INSERT INTO manufacturing.operator_efficiency_flag_periods (organization_id, floor_code, period_from, period_to, snapshot)
          VALUES ($1, $2, $3::date, $4::date, $5::jsonb) ON CONFLICT DO NOTHING`,
         [input.organizationId, input.floorCode, input.snapshot.period.from, input.snapshot.period.to, JSON.stringify(input.snapshot)])
+    },
+    /** Late RM moves for a half-month (CNC day starts 06:00 IST, other floors 08:30). */
+    lateMaterialMovements(input: { organizationId: string; floorCode: string; period: { from: string; to: string } }) {
+      const opens = input.floorCode === "cnc" ? "06:00" : "08:30"
+      const at = (date: string, days: number) =>
+        new Date(Date.parse(`${date}T${opens}:00+05:30`) + days * 86_400_000)
+      return readLateMaterialMovements(pool, { organizationId: input.organizationId, floor: input.floorCode,
+        from: at(input.period.from, 0), to: at(input.period.to, 1) })
     },
     /** Every training, check and warning for these operators, oldest first. */
     async readActions(input: { organizationId: string; floorCode: string; operatorCodes: string[] }): Promise<OperatorFlagAction[]> {
