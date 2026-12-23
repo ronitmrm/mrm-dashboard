@@ -2,10 +2,39 @@ import type { ReactNode } from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
+import { ReferenceTable } from "./cnc-reference-controls"
+
 const number = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 })
   .format
 const tint = "rounded-xl border bg-[#eef3e5] dark:bg-primary/10"
 const subheading = "text-xs text-muted-foreground"
+
+const popupId = (label: string) =>
+  `cnc-column-${label.replace(/[^A-Za-z0-9]+/g, "-")}`
+
+/** A column's bars; a button that opens its pop-up when it has one. */
+function Bars({
+  className,
+  popup,
+  children,
+}: {
+  className: string
+  popup?: string
+  children: ReactNode
+}) {
+  return popup ? (
+    <button
+      type="button"
+      popoverTarget={popup}
+      className={cn(className, "w-full cursor-pointer hover:opacity-80")}
+      title="Tap to see what ran"
+    >
+      {children}
+    </button>
+  ) : (
+    <div className={className}>{children}</div>
+  )
+}
 
 /** Column chart used on the CNC department pages and for the same charts pinned to My Dashboard. */
 export function CncColumns({
@@ -15,6 +44,7 @@ export function CncColumns({
   actualLabel = "Actual",
   minimumMaximum = 1,
   palette,
+  details,
 }: {
   groups: { label: string; actual: number; capacity?: number }[]
   comparison?: boolean
@@ -23,6 +53,8 @@ export function CncColumns({
   minimumMaximum?: number
   /** Alternate groups between the primary and capacity greens. */
   palette?: boolean
+  /** Tapping a column opens this pop-up, keyed by the column label. */
+  details?: Record<string, ReactNode>
 }) {
   if (!groups.length)
     return (
@@ -59,7 +91,10 @@ export function CncColumns({
                 comparison ? "min-w-28" : "min-w-[72px]"
               )}
             >
-              <div className="flex h-36 items-end justify-center gap-1.5 border-b border-border px-1">
+              <Bars
+                className="flex h-36 items-end justify-center gap-1.5 border-b border-border px-1"
+                popup={details?.[label] ? popupId(label) : undefined}
+              >
                 <div
                   className="relative w-full max-w-12 rounded-t-sm bg-primary"
                   style={{
@@ -87,8 +122,17 @@ export function CncColumns({
                     </span>
                   </div>
                 ) : null}
-              </div>
+              </Bars>
               <span className={subheading}>{label}</span>
+              {details?.[label] ? (
+                <div
+                  popover="auto"
+                  id={popupId(label)}
+                  className="m-auto max-h-[80vh] w-[min(1000px,94vw)] overflow-auto rounded-2xl border bg-card p-5 text-left shadow-xl backdrop:bg-black/30"
+                >
+                  {details[label]}
+                </div>
+              ) : null}
             </div>
           )
         })}
@@ -149,75 +193,68 @@ export function CncCapacityChart({
   )
 }
 
-/** "Machine category-wise efficiency" detail: one card per machine category, lowest efficiency first. */
-export function CncCategoryEfficiency({
-  rows,
+/** Pop-up for one machine category: what ran, by machine, part and operator. */
+export function CncCategoryRuns({
+  label,
+  efficiency,
+  runs,
 }: {
-  rows?: (number | string)[][]
+  label: string
+  efficiency: number
+  runs: {
+    machine: string
+    part: string
+    job: string
+    operator: string
+    produced: number
+    rejected: number
+    efficiency: number | null
+  }[]
 }) {
-  if (!rows?.length) return null
-  const categories = rows
-    .map(
-      ([label, machines, produced, rejected, , worked, earned, percent]) => ({
-        label: String(label),
-        machines: Number(machines),
-        produced: Number(produced),
-        rejected: Number(rejected),
-        worked: Number(worked),
-        earned: Number(earned),
-        // Same rounded figure as the chart above.
-        efficiency: Number.parseFloat(String(percent)) || 0,
-      })
-    )
-    .sort((a, b) => a.efficiency - b.efficiency)
   return (
-    <div className="grid gap-2">
-      <p className={subheading}>Each category, lowest efficiency first</p>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {categories.map((row) => {
-          const tone =
-            row.efficiency < 70
-              ? "text-[#b45309]"
-              : row.efficiency >= 100
-                ? "text-[#5f7d0f]"
-                : "text-primary"
-          const bar =
-            row.efficiency < 70
-              ? "bg-[#d97706]"
-              : row.efficiency >= 100
-                ? "bg-[#b8d446]"
-                : "bg-primary"
-          return (
-            <div
-              className="grid gap-2 rounded-xl border bg-card px-4 py-3"
-              key={row.label}
-            >
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="font-semibold">{row.label}</span>
-                <strong className={cn("text-2xl font-semibold", tone)}>
-                  {row.efficiency.toFixed(1)}%
-                </strong>
-              </div>
-              <div
-                className="h-2 overflow-hidden rounded-full bg-muted"
-                title={`${row.efficiency.toFixed(1)}% of standard time`}
-              >
-                <div
-                  className={cn("h-full rounded-full", bar)}
-                  style={{ width: `${Math.min(100, row.efficiency)}%` }}
-                />
-              </div>
-              <p className={subheading}>
-                {row.machines} {row.machines === 1 ? "machine" : "machines"} ·{" "}
-                {number(row.produced)} pcs · {number(row.rejected)} rejected
-              </p>
-              <p className={subheading}>
-                {number(row.earned)} h earned of {number(row.worked)} h worked
-              </p>
-            </div>
-          )
-        })}
+    <div className="grid gap-4">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-lg font-semibold">
+            {label} · {efficiency}% efficiency
+          </p>
+          <p className={subheading}>
+            What ran in this machine category, by machine, part and operator
+          </p>
+        </div>
+        <button
+          type="button"
+          popoverTarget={popupId(label)}
+          popoverTargetAction="hide"
+          className="rounded-md border px-3 py-1 text-sm hover:bg-muted"
+        >
+          Close
+        </button>
       </div>
+      <ReferenceTable
+        data={{
+          columns: [
+            "Machine",
+            "Part code",
+            "Job card",
+            "Operator",
+            "Produced",
+            "Rejected",
+            "Efficiency",
+          ],
+          rows: runs.map((run) => [
+            run.machine,
+            run.part,
+            run.job,
+            run.operator,
+            run.produced,
+            run.rejected,
+            run.efficiency == null ? "—" : `${run.efficiency}%`,
+          ]),
+        }}
+        label={`${label} · what ran`}
+        storageKey={`cnc-category-runs-${label}`}
+      />
     </div>
   )
 }

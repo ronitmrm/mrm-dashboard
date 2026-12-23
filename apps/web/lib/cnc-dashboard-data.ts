@@ -12,6 +12,7 @@ import { isIsoCalendarDate } from "@workspace/ui/lib/calendar-date"
 
 import { readAuthEnvironment } from "./auth/auth"
 import {
+  type CncCategoryRun,
   type CncDashboardCardId,
   type CncDashboardData,
   type CncDashboardFilters,
@@ -30,7 +31,9 @@ export function selectedUnits(
   filters: Pick<CncDashboardFilters, "unit">,
   units: readonly ProductionFloorCode[]
 ) {
-  return filters.unit === "all" ? units : units.filter((unit) => unit === filters.unit)
+  return filters.unit === "all"
+    ? units
+    : units.filter((unit) => unit === filters.unit)
 }
 
 export function cncDashboardFilters(
@@ -175,6 +178,15 @@ export async function loadCncSessionDashboard(
         sessions: number
       }
     >()
+    // Category → machine · job · operator, for the category efficiency pop-up.
+    const categoryRuns = new Map<
+      string,
+      Omit<CncCategoryRun, "efficiency"> & {
+        category: string
+        earned: number
+        measured: number
+      }
+    >()
     const showFleet =
       cards.includes("cnc-machine-availability") ||
       cards.includes("cnc-fleet-hours") ||
@@ -268,253 +280,295 @@ export async function loadCncSessionDashboard(
     const limit = 500
 
     for (const floor of floors)
-    for (let offset = 0; ; offset += limit) {
-      const { rows } = await repository.readProductionSessions({
-        endDate: to,
-        limit,
-        offset,
-        organizationId,
-        productionFloorCode: floor,
-        startDate: from,
-      })
-      allSessionCount += rows.length
-      for (const row of rows) {
-        const output = number(row.totalPieces)
-        addToGroup(shifts, row.shift, output)
-        const rowShift = String(row.shift)
-        const totalsByShift = shiftTotals.get(rowShift) ?? {
-          pieces: 0,
-          rejected: 0,
-          downtime: 0,
-          sessions: 0,
-        }
-        totalsByShift.pieces += output
-        totalsByShift.rejected += number(row.rejectedPieces)
-        totalsByShift.downtime += number(row.downtimeMinutes)
-        totalsByShift.sessions++
-        shiftTotals.set(rowShift, totalsByShift)
-        const present = attendance.get(rowShift) ?? {
-          operators: new Set<string>(),
-          machines: new Map<string, Set<string>>(),
-        }
-        const day = String(row.productionDate)
-        if (row.operatorCode ?? row.operatorName)
-          present.operators.add(
-            `${day}|${String(row.operatorCode ?? row.operatorName)}`
+      for (let offset = 0; ; offset += limit) {
+        const { rows } = await repository.readProductionSessions({
+          endDate: to,
+          limit,
+          offset,
+          organizationId,
+          productionFloorCode: floor,
+          startDate: from,
+        })
+        allSessionCount += rows.length
+        for (const row of rows) {
+          const output = number(row.totalPieces)
+          addToGroup(shifts, row.shift, output)
+          const rowShift = String(row.shift)
+          const totalsByShift = shiftTotals.get(rowShift) ?? {
+            pieces: 0,
+            rejected: 0,
+            downtime: 0,
+            sessions: 0,
+          }
+          totalsByShift.pieces += output
+          totalsByShift.rejected += number(row.rejectedPieces)
+          totalsByShift.downtime += number(row.downtimeMinutes)
+          totalsByShift.sessions++
+          shiftTotals.set(rowShift, totalsByShift)
+          const present = attendance.get(rowShift) ?? {
+            operators: new Set<string>(),
+            machines: new Map<string, Set<string>>(),
+          }
+          const day = String(row.productionDate)
+          if (row.operatorCode ?? row.operatorName)
+            present.operators.add(
+              `${day}|${String(row.operatorCode ?? row.operatorName)}`
+            )
+          if (typeof row.machineNumber === "string") {
+            const type = typeByMachine.get(row.machineNumber) ?? "Unclassified"
+            const running = present.machines.get(type) ?? new Set<string>()
+            running.add(`${day}|${row.machineNumber}`)
+            present.machines.set(type, running)
+          }
+          attendance.set(rowShift, present)
+          if (shift !== "all" && shift !== row.shift) continue
+          sessionCount++
+          produced += output
+          good += number(row.goodPieces)
+          rejected += number(row.rejectedPieces)
+          downtime += number(row.downtimeMinutes)
+          runtime += number(row.runtimeMinutes)
+          breaks += number(row.breakMinutes)
+          const operator = String(
+            row.operatorCode ?? row.operatorName ?? "Unrecorded"
           )
-        if (typeof row.machineNumber === "string") {
-          const type = typeByMachine.get(row.machineNumber) ?? "Unclassified"
-          const running = present.machines.get(type) ?? new Set<string>()
-          running.add(`${day}|${row.machineNumber}`)
-          present.machines.set(type, running)
-        }
-        attendance.set(rowShift, present)
-        if (shift !== "all" && shift !== row.shift) continue
-        sessionCount++
-        produced += output
-        good += number(row.goodPieces)
-        rejected += number(row.rejectedPieces)
-        downtime += number(row.downtimeMinutes)
-        runtime += number(row.runtimeMinutes)
-        breaks += number(row.breakMinutes)
-        const operator = String(
-          row.operatorCode ?? row.operatorName ?? "Unrecorded"
-        )
-        const totals = operators.get(operator) ?? {
-          name: String(row.operatorName ?? "").trim(),
-          output: 0,
-          rejected: 0,
-          downtime: 0,
-          earned: 0,
-          measured: 0,
-          machines: new Set<string>(),
-          shifts: new Set<string>(),
-        }
-        totals.output += output
-        totals.rejected += number(row.rejectedPieces)
-        totals.downtime += number(row.downtimeMinutes)
-        totals.shifts.add(rowShift)
-        const cycleSeconds = number(row.cycleTimeSeconds)
-        const netSeconds = number(row.runtimeMinutes) * 60
-        const machine =
-          typeof row.machineNumber === "string"
-            ? row.machineNumber
-            : "Unclassified"
-        const category = categoryByMachine.get(machine) ?? "Unclassified"
-        const categoryTotals = categories.get(category) ?? {
-          machines: new Set<string>(),
-          output: 0,
-          rejected: 0,
-          earned: 0,
-          measured: 0,
-          sessions: 0,
-        }
-        categoryTotals.machines.add(machine)
-        categoryTotals.output += output
-        categoryTotals.rejected += number(row.rejectedPieces)
-        if (
-          row.status === "closed" &&
-          !row.outputPending &&
-          row.cycleBasis !== "weight_batch" &&
-          cycleSeconds > 0 &&
-          netSeconds > 0
-        ) {
-          const earned = output * cycleSeconds
-          earnedSeconds += earned
-          measuredSeconds += netSeconds
-          totals.earned += earned
-          totals.measured += netSeconds
-          categoryTotals.earned += earned
-          categoryTotals.measured += netSeconds
-          categoryTotals.sessions++
-        }
-        categories.set(category, categoryTotals)
-        operators.set(operator, totals)
-        if (row.status === "open") open++
-        totals.machines.add(machine)
-        const shiftKey = String(row.shift)
-        const shiftCapacity = capacityByShift.get(shiftKey) ?? {
-          capacity: 0,
-          actual: 0,
-          eligible: 0,
-        }
-        shiftCapacity.actual += output
-        // An open session's capacity stops at its shift end, so a session
-        // left open does not keep accruing capacity until it is closed.
-        const allocated = Math.max(
-          0,
-          row.status === "open" && row.targetRuntimeMinutes != null
-            ? Math.min(
-                number(row.runtimeMinutes),
-                number(row.targetRuntimeMinutes)
+          const totals = operators.get(operator) ?? {
+            name: String(row.operatorName ?? "").trim(),
+            output: 0,
+            rejected: 0,
+            downtime: 0,
+            earned: 0,
+            measured: 0,
+            machines: new Set<string>(),
+            shifts: new Set<string>(),
+          }
+          totals.output += output
+          totals.rejected += number(row.rejectedPieces)
+          totals.downtime += number(row.downtimeMinutes)
+          totals.shifts.add(rowShift)
+          const cycleSeconds = number(row.cycleTimeSeconds)
+          const netSeconds = number(row.runtimeMinutes) * 60
+          const machine =
+            typeof row.machineNumber === "string"
+              ? row.machineNumber
+              : "Unclassified"
+          const category = categoryByMachine.get(machine) ?? "Unclassified"
+          const categoryTotals = categories.get(category) ?? {
+            machines: new Set<string>(),
+            output: 0,
+            rejected: 0,
+            earned: 0,
+            measured: 0,
+            sessions: 0,
+          }
+          categoryTotals.machines.add(machine)
+          categoryTotals.output += output
+          categoryTotals.rejected += number(row.rejectedPieces)
+          if (
+            row.status === "closed" &&
+            !row.outputPending &&
+            row.cycleBasis !== "weight_batch" &&
+            cycleSeconds > 0 &&
+            netSeconds > 0
+          ) {
+            const earned = output * cycleSeconds
+            earnedSeconds += earned
+            measuredSeconds += netSeconds
+            totals.earned += earned
+            totals.measured += netSeconds
+            categoryTotals.earned += earned
+            categoryTotals.measured += netSeconds
+            categoryTotals.sessions++
+          }
+          categories.set(category, categoryTotals)
+          if (cards.includes("cnc-category-efficiency")) {
+            const operatorLabel =
+              [row.operatorName, row.operatorCode && `(${row.operatorCode})`]
+                .filter(Boolean)
+                .join(" ") || "Unrecorded"
+            const job = String(row.jobCardNumber ?? "—")
+            const key = [category, machine, job, operatorLabel].join("|")
+            const run = categoryRuns.get(key) ?? {
+              category,
+              machine,
+              part: String(row.partCode ?? "—"),
+              job,
+              operator: operatorLabel,
+              produced: 0,
+              rejected: 0,
+              earned: 0,
+              measured: 0,
+            }
+            run.produced += output
+            run.rejected += number(row.rejectedPieces)
+            if (
+              row.status === "closed" &&
+              !row.outputPending &&
+              row.cycleBasis !== "weight_batch" &&
+              cycleSeconds > 0 &&
+              netSeconds > 0
+            ) {
+              run.earned += output * cycleSeconds
+              run.measured += netSeconds
+            }
+            categoryRuns.set(key, run)
+          }
+          operators.set(operator, totals)
+          if (row.status === "open") open++
+          totals.machines.add(machine)
+          const shiftKey = String(row.shift)
+          const shiftCapacity = capacityByShift.get(shiftKey) ?? {
+            capacity: 0,
+            actual: 0,
+            eligible: 0,
+          }
+          shiftCapacity.actual += output
+          // An open session's capacity stops at its shift end, so a session
+          // left open does not keep accruing capacity until it is closed.
+          const allocated = Math.max(
+            0,
+            row.status === "open" && row.targetRuntimeMinutes != null
+              ? Math.min(
+                  number(row.runtimeMinutes),
+                  number(row.targetRuntimeMinutes)
+                )
+              : number(row.runtimeMinutes)
+          )
+          if (cycleSeconds > 0 && row.cycleBasis !== "weight_batch") {
+            const capacity = Math.floor((allocated * 60) / cycleSeconds)
+            shiftCapacity.capacity += capacity
+            shiftCapacity.eligible++
+            capacityByMachine.set(
+              machine,
+              (capacityByMachine.get(machine) ?? 0) + capacity
+            )
+          }
+          capacityByShift.set(shiftKey, shiftCapacity)
+          const evidence = coverage.get(machine)
+          if (evidence) {
+            evidence.sessions++
+            evidence.open ||= row.status === "open"
+            evidence.stopped ||= row.hasOpenDowntime === true
+            if (
+              typeof row.productionDate === "string" &&
+              unitShifts(floor).some((key) => key === row.shift)
+            ) {
+              const [shiftStart, end] = shiftWindow(
+                floor,
+                row.productionDate,
+                String(row.shift)
               )
-            : number(row.runtimeMinutes)
-        )
-        if (cycleSeconds > 0 && row.cycleBasis !== "weight_batch") {
-          const capacity = Math.floor((allocated * 60) / cycleSeconds)
-          shiftCapacity.capacity += capacity
-          shiftCapacity.eligible++
-          capacityByMachine.set(
+              const start = Math.max(
+                shiftStart,
+                new Date(String(row.startedAt)).getTime()
+              )
+              const stop = Math.min(
+                end,
+                now,
+                row.endedAt ? new Date(String(row.endedAt)).getTime() : now
+              )
+              if (start < stop) evidence.intervals.push([start, stop])
+            }
+          }
+          const machineTotals = machines.get(machine) ?? {
             machine,
-            (capacityByMachine.get(machine) ?? 0) + capacity
-          )
-        }
-        capacityByShift.set(shiftKey, shiftCapacity)
-        const evidence = coverage.get(machine)
-        if (evidence) {
-          evidence.sessions++
-          evidence.open ||= row.status === "open"
-          evidence.stopped ||= row.hasOpenDowntime === true
-          if (
-            typeof row.productionDate === "string" &&
-            unitShifts(floor).some((key) => key === row.shift)
-          ) {
-            const [shiftStart, end] = shiftWindow(
-              floor,
-              row.productionDate,
-              String(row.shift)
-            )
-            const start = Math.max(
-              shiftStart,
-              new Date(String(row.startedAt)).getTime()
-            )
-            const stop = Math.min(
-              end,
-              now,
-              row.endedAt ? new Date(String(row.endedAt)).getTime() : now
-            )
-            if (start < stop) evidence.intervals.push([start, stop])
+            jobs: new Set<string>(),
+            produced: 0,
+            rejected: 0,
+            downtime: 0,
           }
-        }
-        const machineTotals = machines.get(machine) ?? {
-          machine,
-          jobs: new Set<string>(),
-          produced: 0,
-          rejected: 0,
-          downtime: 0,
-        }
-        if (typeof row.jobCardNumber === "string" && row.jobCardNumber) {
-          machineTotals.jobs.add(row.jobCardNumber)
-        }
-        machineTotals.produced += output
-        machineTotals.rejected += number(row.rejectedPieces)
-        machineTotals.downtime += number(row.downtimeMinutes)
-        machines.set(machine, machineTotals)
-        for (const event of recordedEvents(row.downtimeEvents)) {
-          addToGroup(
-            downtimeReasons,
-            event.reasonName,
-            number(event.durationMinutes)
-          )
-          if (
-            showTimeBreakdown &&
-            evidence &&
-            typeof row.productionDate === "string" &&
-            unitShifts(floor).some((key) => key === row.shift)
-          ) {
-            const [shiftStart, end] = shiftWindow(
-              floor,
-              row.productionDate,
-              String(row.shift)
-            )
-            const start = Math.max(
-              shiftStart,
-              Date.parse(String(event.startedAt))
-            )
-            const stop = Math.min(
-              end,
-              now,
-              event.endedAt ? Date.parse(String(event.endedAt)) : now
-            )
-            if (start < stop) evidence.stops.push([start, stop])
+          if (typeof row.jobCardNumber === "string" && row.jobCardNumber) {
+            machineTotals.jobs.add(row.jobCardNumber)
           }
-          if (
-            event.enteredRole === "machinist" ||
-            event.enteredRole === "assistant_machinist"
-          ) {
-            machinistMinutes += number(event.durationMinutes)
-            if (cards.includes("cnc-machinist-downtime-log")) {
-              machinistStops.push([
+          machineTotals.produced += output
+          machineTotals.rejected += number(row.rejectedPieces)
+          machineTotals.downtime += number(row.downtimeMinutes)
+          machines.set(machine, machineTotals)
+          for (const event of recordedEvents(row.downtimeEvents)) {
+            addToGroup(
+              downtimeReasons,
+              event.reasonName,
+              number(event.durationMinutes)
+            )
+            if (
+              showTimeBreakdown &&
+              evidence &&
+              typeof row.productionDate === "string" &&
+              unitShifts(floor).some((key) => key === row.shift)
+            ) {
+              const [shiftStart, end] = shiftWindow(
+                floor,
+                row.productionDate,
+                String(row.shift)
+              )
+              const start = Math.max(
+                shiftStart,
+                Date.parse(String(event.startedAt))
+              )
+              const stop = Math.min(
+                end,
+                now,
+                event.endedAt ? Date.parse(String(event.endedAt)) : now
+              )
+              if (start < stop) evidence.stops.push([start, stop])
+            }
+            if (
+              event.enteredRole === "machinist" ||
+              event.enteredRole === "assistant_machinist"
+            ) {
+              machinistMinutes += number(event.durationMinutes)
+              if (cards.includes("cnc-machinist-downtime-log")) {
+                machinistStops.push([
+                  machine,
+                  String(row.shift ?? "—"),
+                  String(event.reasonName ?? "Unclassified"),
+                  formatIstDateTime(String(event.startedAt ?? "")),
+                  event.durationMinutes == null
+                    ? "—"
+                    : number(event.durationMinutes),
+                ])
+              }
+            }
+            if (cards.includes("cnc-downtime-log")) {
+              downtimeLog.push([
                 machine,
                 String(row.shift ?? "—"),
                 String(event.reasonName ?? "Unclassified"),
                 formatIstDateTime(String(event.startedAt ?? "")),
+                event.endedAt
+                  ? formatIstDateTime(String(event.endedAt))
+                  : "Open",
                 event.durationMinutes == null
                   ? "—"
                   : number(event.durationMinutes),
               ])
             }
           }
-          if (cards.includes("cnc-downtime-log")) {
-            downtimeLog.push([
-              machine,
-              String(row.shift ?? "—"),
-              String(event.reasonName ?? "Unclassified"),
-              formatIstDateTime(String(event.startedAt ?? "")),
-              event.endedAt ? formatIstDateTime(String(event.endedAt)) : "Open",
-              event.durationMinutes == null
-                ? "—"
-                : number(event.durationMinutes),
-            ])
+          for (const event of recordedEvents(row.rejectionEvents)) {
+            addToGroup(
+              rejectionReasons,
+              event.reasonName,
+              number(event.quantity)
+            )
+            addToGroup(
+              rejectionCauses,
+              event.remarkName,
+              number(event.quantity)
+            )
+            if (cards.includes("cnc-rejection-log")) {
+              rejectionLog.push([
+                `${machine} · ${row.jobCardNumber ?? "—"}`,
+                `${row.partCode ?? "—"} / ${row.setupNumber ?? "—"} / ${row.shift ?? "—"}`,
+                String(event.reasonName ?? "Unclassified"),
+                String(event.remarkName ?? "Unclassified"),
+                String(event.typeName ?? "Unclassified"),
+                number(event.quantity),
+              ])
+            }
           }
         }
-        for (const event of recordedEvents(row.rejectionEvents)) {
-          addToGroup(rejectionReasons, event.reasonName, number(event.quantity))
-          addToGroup(rejectionCauses, event.remarkName, number(event.quantity))
-          if (cards.includes("cnc-rejection-log")) {
-            rejectionLog.push([
-              `${machine} · ${row.jobCardNumber ?? "—"}`,
-              `${row.partCode ?? "—"} / ${row.setupNumber ?? "—"} / ${row.shift ?? "—"}`,
-              String(event.reasonName ?? "Unclassified"),
-              String(event.remarkName ?? "Unclassified"),
-              String(event.typeName ?? "Unclassified"),
-              number(event.quantity),
-            ])
-          }
-        }
+        if (rows.length < limit) break
       }
-      if (rows.length < limit) break
-    }
 
     // Elapsed shift windows (with configured breaks) per unit's shift pattern.
     // Windows the Company Calendar closes (weekly offs, holidays) count
@@ -619,8 +673,24 @@ export async function loadCncSessionDashboard(
     ].sort((left, right) =>
       left.localeCompare(right, "en-IN", { numeric: true })
     )
+    const runsByCategory: Record<string, CncCategoryRun[]> = {}
+    for (const { category, earned, measured, ...run } of categoryRuns.values())
+      (runsByCategory[category] ??= []).push({
+        ...run,
+        efficiency: measured
+          ? Number(((earned / measured) * 100).toFixed(1))
+          : null,
+      })
+    for (const runs of Object.values(runsByCategory))
+      runs.sort(
+        (left, right) =>
+          left.machine.localeCompare(right.machine, "en-IN", {
+            numeric: true,
+          }) || (left.efficiency ?? Infinity) - (right.efficiency ?? Infinity)
+      )
     return {
       sessionCount,
+      categoryRuns: runsByCategory,
       values: {
         "cnc-pieces-produced": produced,
         "cnc-sessions-started": sessionCount,

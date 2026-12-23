@@ -1055,6 +1055,9 @@ export async function loadCncDashboard(
     machines: selected.has("cnc-machine-output")
       ? (session?.machines ?? [])
       : [],
+    categoryRuns: selected.has("cnc-category-efficiency")
+      ? session?.categoryRuns
+      : undefined,
     values: picked({
       ...session?.values,
       ...workflow?.values,
