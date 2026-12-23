@@ -321,10 +321,15 @@ export function CncReferenceDashboard({
   units,
   operatorFlags,
   machinistFlags,
+  only,
+  recordsHref,
 }: {
+  /** Render just this card's section, as pinned on My Dashboard. */
+  only?: CncDashboardCardId
+  recordsHref?: string
   operatorFlags?: OperatorFlagsView | null
   machinistFlags?: MachinistFlagsView | null
-  actions: ReactNode
+  actions?: ReactNode
   department: Exclude<CncDashboardDepartment, "quality">
   data: CncDashboardData | null
   filters: CncDashboardFilters
@@ -347,24 +352,72 @@ export function CncReferenceDashboard({
   const value = (id: CncDashboardCardId) =>
     values?.[id] == null ? "—" : number(values[id])
   const pin = (id: CncDashboardCardId) =>
-    allowed(id) ? (
+    !allowed(id) ? null : only ? (
+      recordsHref && id === only ? (
+        <Button asChild size="sm" variant="ghost">
+          <Link href={recordsHref}>View records</Link>
+        </Button>
+      ) : null
+    ) : (
       <PinDashboardMetricButton
         cardId={id}
         title={labels[id] ?? cncDashboardCards[id][0]}
         alreadyPinned={pinnedIds.has(id)}
       />
-    ) : null
+    )
+  // Each pinnable section is noted here so My Dashboard shows the same UI.
+  const sections = new Map<CncDashboardCardId, ReactNode>()
+  const keep = (
+    id: CncDashboardCardId,
+    node: ReactNode,
+    { alone = node, tile = false }: { alone?: ReactNode; tile?: boolean } = {}
+  ) => {
+    if (allowed(id) && !sections.has(id))
+      sections.set(
+        id,
+        tile ? alone : <div className="col-span-full min-w-0">{alone}</div>
+      )
+    return node
+  }
   const tableDetails = (
     id: CncDashboardCardId,
     title: string = cncDashboardCards[id][0],
     expanded?: boolean
   ) =>
-    allowed(id) ? (
-      <ReferenceDetails title={title} pin={pin(id)} expanded={expanded}>
-        <ReferenceTable data={table(id)} label={title} storageKey={id} />
-      </ReferenceDetails>
-    ) : null
-  const watchlist = (
+    allowed(id)
+      ? keep(
+          id,
+          <ReferenceDetails title={title} pin={pin(id)} expanded={expanded}>
+            <ReferenceTable data={table(id)} label={title} storageKey={id} />
+          </ReferenceDetails>,
+          {
+            alone: (
+              <Panel>
+                <ReferenceDetails title={title} pin={pin(id)} expanded>
+                  <ReferenceTable
+                    data={table(id)}
+                    label={title}
+                    storageKey={id}
+                  />
+                </ReferenceDetails>
+              </Panel>
+            ),
+          }
+        )
+      : null
+  const breakdown = (show?: "reasons" | "causes") => (
+    <CncRejectionBreakdown
+      reasons={chart("cnc-rejection-reasons")}
+      causes={chart("cnc-rejection-causes")}
+      rejected={values?.["cnc-pieces-rejected"] ?? 0}
+      shift={shift}
+      reasonsPin={pin("cnc-rejection-reasons")}
+      causesPin={pin("cnc-rejection-causes")}
+      show={show}
+    />
+  )
+  const watchlist = keep(
+    "cnc-planner-priorities",
     <Panel
       title="Planner priority changes → current progress"
       subtitle="Priority history through the selected shift and current recorded job progress"
@@ -386,23 +439,26 @@ export function CncReferenceDashboard({
       />
     </Panel>
   )
-  const idleReasons = allowed("cnc-idle-reasons") ? (
-    <Panel
-      title="Why machines sat idle"
-      subtitle={`${shift} · planner-recorded reasons for idle machine time`}
-      action={pin("cnc-idle-reasons")}
-    >
-      <Columns
-        groups={chart("cnc-idle-reasons").map(({ label, value }) => ({
-          label,
-          actual: value,
-        }))}
-        unit="hr"
-        actualLabel="Idle time"
-        palette
-      />
-    </Panel>
-  ) : null
+  const idleReasons = allowed("cnc-idle-reasons")
+    ? keep(
+        "cnc-idle-reasons",
+        <Panel
+          title="Why machines sat idle"
+          subtitle={`${shift} · planner-recorded reasons for idle machine time`}
+          action={pin("cnc-idle-reasons")}
+        >
+          <Columns
+            groups={chart("cnc-idle-reasons").map(({ label, value }) => ({
+              label,
+              actual: value,
+            }))}
+            unit="hr"
+            actualLabel="Idle time"
+            palette
+          />
+        </Panel>
+      )
+    : null
   const maintenance = table("cnc-maintenance-work")
   const maintenanceRows = (
     test: (row: (number | string)[]) => boolean
@@ -476,7 +532,7 @@ export function CncReferenceDashboard({
     maintenance: `${value("cnc-open-breakdowns")} open breakdowns · ${value("cnc-maintenance-planned")} planned · ${value("cnc-maintenance-completed")} planned completions`,
     planning: `${table("cnc-planner-priorities")?.rows.length ?? 0} priority records`,
   }[department]
-  return (
+  const page = (
     <div className="grid gap-5">
       <CncDashboardHeading
         actions={actions}
@@ -582,33 +638,37 @@ export function CncReferenceDashboard({
                       ? `${number(finishedRejected)} rejected at final setup. Earlier setups are work in progress.`
                       : cncDashboardCards[id][2]
                 const detail = metricDetails[id]
-                return detail ? (
-                  <ReferenceMetricDetail
-                    key={id}
-                    className={cncReferenceMetricClass}
-                    label={label}
-                    value={displayValue}
-                    unit={unit}
-                    foot={foot}
-                    featured={index === 0}
-                    title={detail.title}
-                    records={detail.records}
-                    pin={pin(id)}
-                  />
-                ) : (
-                  <MetricCard
-                    key={id}
-                    action={pin(id)}
-                    className={cn(
-                      cncReferenceMetricClass,
-                      index === 0 && cncReferenceFeaturedMetricClass
-                    )}
-                    description={foot}
-                    label={label}
-                    tone={index === 0 ? "brand" : "neutral"}
-                    unit={unit}
-                    value={displayValue}
-                  />
+                return keep(
+                  id,
+                  detail ? (
+                    <ReferenceMetricDetail
+                      key={id}
+                      className={cncReferenceMetricClass}
+                      label={label}
+                      value={displayValue}
+                      unit={unit}
+                      foot={foot}
+                      featured={index === 0}
+                      title={detail.title}
+                      records={detail.records}
+                      pin={only ? null : pin(id)}
+                    />
+                  ) : (
+                    <MetricCard
+                      key={id}
+                      action={only ? null : pin(id)}
+                      className={cn(
+                        cncReferenceMetricClass,
+                        index === 0 && cncReferenceFeaturedMetricClass
+                      )}
+                      description={foot}
+                      label={label}
+                      tone={index === 0 ? "brand" : "neutral"}
+                      unit={unit}
+                      value={displayValue}
+                    />
+                  ),
+                  { tile: true }
                 )
               })}
             </section>
@@ -637,47 +697,50 @@ export function CncReferenceDashboard({
                   {tableDetails("cnc-finished-goods-jobs")}
                 </Panel>
               ) : null}
-              {allowed("cnc-machine-activity") ? (
-                <Panel
-                  title={`Machine activity · ${shift}`}
-                  subtitle="Recorded session evidence across the selected shifts"
-                  action={pin("cnc-machine-activity")}
-                >
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    {(
-                      [
-                        "Ran in shift",
-                        "No shift record",
-                        "Recorded downtime",
-                      ] as const
-                    ).map((title) => {
-                      const all = table("cnc-machine-activity")
-                      const records = all && {
-                        ...all,
-                        rows: all.rows.filter((row) =>
-                          title === "Recorded downtime"
-                            ? Number(row[3]) > 0
-                            : row[2] === title
-                        ),
-                      }
-                      return (
-                        <ReferenceMetricDetail
-                          key={title}
-                          label={title}
-                          title={title}
-                          records={records}
-                          value={records?.rows.length ?? 0}
-                          foot={
-                            title === "No shift record"
-                              ? "Status unknown"
-                              : "Recorded machine evidence"
+              {allowed("cnc-machine-activity")
+                ? keep(
+                    "cnc-machine-activity",
+                    <Panel
+                      title={`Machine activity · ${shift}`}
+                      subtitle="Recorded session evidence across the selected shifts"
+                      action={pin("cnc-machine-activity")}
+                    >
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        {(
+                          [
+                            "Ran in shift",
+                            "No shift record",
+                            "Recorded downtime",
+                          ] as const
+                        ).map((title) => {
+                          const all = table("cnc-machine-activity")
+                          const records = all && {
+                            ...all,
+                            rows: all.rows.filter((row) =>
+                              title === "Recorded downtime"
+                                ? Number(row[3]) > 0
+                                : row[2] === title
+                            ),
                           }
-                        />
-                      )
-                    })}
-                  </div>
-                </Panel>
-              ) : null}
+                          return (
+                            <ReferenceMetricDetail
+                              key={title}
+                              label={title}
+                              title={title}
+                              records={records}
+                              value={records?.rows.length ?? 0}
+                              foot={
+                                title === "No shift record"
+                                  ? "Status unknown"
+                                  : "Recorded machine evidence"
+                              }
+                            />
+                          )
+                        })}
+                      </div>
+                    </Panel>
+                  )
+                : null}
               {allowed("cnc-rejection-log") || allowed("cnc-qc-completed") ? (
                 <Panel
                   title={`Quality overview · ${shift}`}
@@ -703,14 +766,13 @@ export function CncReferenceDashboard({
                   )}
                   {allowed("cnc-rejection-log") ? (
                     <div className="my-4">
-                      <CncRejectionBreakdown
-                        reasons={chart("cnc-rejection-reasons")}
-                        causes={chart("cnc-rejection-causes")}
-                        rejected={values?.["cnc-pieces-rejected"] ?? 0}
-                        shift={shift}
-                        reasonsPin={pin("cnc-rejection-reasons")}
-                        causesPin={pin("cnc-rejection-causes")}
-                      />
+                      {keep(
+                        "cnc-rejection-causes",
+                        keep("cnc-rejection-reasons", breakdown(), {
+                          alone: breakdown("reasons"),
+                        }),
+                        { alone: breakdown("causes") }
+                      )}
                     </div>
                   ) : null}
                   {tableDetails(
@@ -808,55 +870,61 @@ export function CncReferenceDashboard({
           ) : null}
           {department === "machinist" ? (
             <>
-              {workload ? (
-                <Panel
-                  title="Settings completed by user"
-                  subtitle={`${shift} · completed settings and recorded setup time`}
-                  action={pin("cnc-settings-by-user")}
-                >
-                  <People
-                    setup
-                    items={recordedPeople(
-                      workload.approvals.map((row) => ({
-                        ...row,
-                        at: formatIstDateTime(row.at),
-                        minutes: row.waitMinutes,
-                      }))
-                    )}
-                  />
-                </Panel>
-              ) : null}
+              {workload
+                ? keep(
+                    "cnc-settings-by-user",
+                    <Panel
+                      title="Settings completed by user"
+                      subtitle={`${shift} · completed settings and recorded setup time`}
+                      action={pin("cnc-settings-by-user")}
+                    >
+                      <People
+                        setup
+                        items={recordedPeople(
+                          workload.approvals.map((row) => ({
+                            ...row,
+                            at: formatIstDateTime(row.at),
+                            minutes: row.waitMinutes,
+                          }))
+                        )}
+                      />
+                    </Panel>
+                  )
+                : null}
               <div className="grid gap-[22px]">
-                {workload ? (
-                  <Panel
-                    title="Pending setups"
-                    subtitle="Requests awaiting setting completion at shift end"
-                    action={pin("cnc-setup-queue")}
-                  >
-                    {workload.pending.length ? (
-                      <div className="flex flex-wrap gap-2">
-                        {workload.pending.map((row) => (
-                          <div
-                            key={row.id}
-                            className="rounded-lg border bg-[#f7f7f2] px-3 py-2 text-xs dark:bg-muted/60"
-                          >
-                            <strong className="text-primary">
-                              {row.machine} · {row.part}
-                            </strong>
-                            <br />
-                            {row.job} / Setup {row.setup}
-                            <br />
-                            Received {formatIstDateTime(row.at)} IST
+                {workload
+                  ? keep(
+                      "cnc-setup-queue",
+                      <Panel
+                        title="Pending setups"
+                        subtitle="Requests awaiting setting completion at shift end"
+                        action={pin("cnc-setup-queue")}
+                      >
+                        {workload.pending.length ? (
+                          <div className="flex flex-wrap gap-2">
+                            {workload.pending.map((row) => (
+                              <div
+                                key={row.id}
+                                className="rounded-lg border bg-[#f7f7f2] px-3 py-2 text-xs dark:bg-muted/60"
+                              >
+                                <strong className="text-primary">
+                                  {row.machine} · {row.part}
+                                </strong>
+                                <br />
+                                {row.job} / Setup {row.setup}
+                                <br />
+                                Received {formatIstDateTime(row.at)} IST
+                              </div>
+                            ))}
                           </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-sm text-muted-foreground">
-                        No setups pending at the cut-off.
-                      </p>
-                    )}
-                  </Panel>
-                ) : null}
+                        ) : (
+                          <p className="text-sm text-muted-foreground">
+                            No setups pending at the cut-off.
+                          </p>
+                        )}
+                      </Panel>
+                    )
+                  : null}
               </div>
               {allowed("cnc-setup-log") ? (
                 <Panel>
@@ -871,114 +939,127 @@ export function CncReferenceDashboard({
           ) : null}
           {department === "shop-floor" ? (
             <>
-              {allowed("cnc-shift-comparison") ? (
-                <Panel>
-                  <ReferenceDetails
-                    title="Compare shifts"
-                    pin={pin("cnc-shift-detail")}
-                  >
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      {table("cnc-shift-detail")?.rows.map(
-                        ([label, pieces, rejected, downtime, sessions]) => (
-                          <div key={label} className={cn(tint, "p-4")}>
-                            <p className="text-xs text-muted-foreground">
-                              {label}
-                            </p>
-                            <p className="text-2xl font-semibold text-primary">
-                              {number(Number(pieces))} pcs
-                            </p>
-                            <p className={subheading}>
-                              {sessions} sessions · {rejected} rejected ·{" "}
-                              {downtime} min downtime
-                            </p>
-                          </div>
-                        )
-                      )}
-                    </div>
-                  </ReferenceDetails>
-                </Panel>
-              ) : null}
-              {allowed("cnc-shift-attendance") ? (
-                <Panel
-                  title="Shift-wise attendance"
-                  subtitle={`${shift} · operators from filled session cards, machines by Machine Master type`}
-                  action={pin("cnc-shift-attendance")}
-                >
-                  <div className="grid gap-4">
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      {table("cnc-shift-attendance")?.rows.map(
-                        ([label, operators, idle, machines, ...types]) => (
-                          <div
-                            key={label}
-                            className={cn(tint, "grid gap-2 p-4")}
-                          >
-                            <p className="text-xs text-muted-foreground">
-                              {label}
-                            </p>
-                            <p className="text-2xl font-semibold text-primary">
-                              {operators} operators
-                            </p>
-                            {Number(idle) ? (
-                              <p className={subheading}>
-                                incl. {idle} without a machine
-                              </p>
-                            ) : null}
-                            <p className={subheading}>
-                              {machines} machines running
-                            </p>
-                            <ul className="grid gap-1 text-sm">
-                              {table("cnc-shift-attendance")
-                                ?.columns.slice(4)
-                                .map((type, index) =>
-                                  Number(types[index]) ? (
-                                    <li
-                                      key={type}
-                                      className="flex justify-between gap-3"
-                                    >
-                                      <span>{type}</span>
-                                      <b>{types[index]}</b>
-                                    </li>
-                                  ) : null
-                                )}
-                            </ul>
-                          </div>
-                        )
-                      )}
-                    </div>
-                    <ReferenceDetails title="How is attendance counted?">
-                      <p className={subheading}>
-                        An operator is present in a shift when they filled at
-                        least one production session card in it, or when the
-                        shop floor listed them in the end-of-shift task for
-                        operators without a machine. A machine is running when
-                        it has at least one session in the shift. Each person or
-                        machine counts once per shift per day.
-                      </p>
-                    </ReferenceDetails>
-                  </div>
-                </Panel>
-              ) : null}
-              {allowed("cnc-floor-by-user") ? (
-                <Panel
-                  title="Shop-floor tasks by user"
-                  subtitle={`${shift} · recorded material-placement completions`}
-                  action={pin("cnc-floor-by-user")}
-                >
-                  <People
-                    items={recordedPeople(
-                      (table("cnc-floor-log")?.rows ?? []).map((row) => ({
-                        at: String(row[0]),
-                        machine: String(row[1]),
-                        job: String(row[2]),
-                        part: String(row[3]),
-                        user: String(row[6] === "—" ? "Unrecorded" : row[6]),
-                        minutes: typeof row[7] === "number" ? row[7] : null,
-                        reason: row[8] && row[8] !== "—" ? String(row[8]) : "",
-                      }))
-                    )}
-                  />
-                </Panel>
-              ) : null}
+              {allowed("cnc-shift-comparison")
+                ? keep(
+                    "cnc-shift-detail",
+                    <Panel>
+                      <ReferenceDetails
+                        title="Compare shifts"
+                        pin={pin("cnc-shift-detail")}
+                      >
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          {table("cnc-shift-detail")?.rows.map(
+                            ([label, pieces, rejected, downtime, sessions]) => (
+                              <div key={label} className={cn(tint, "p-4")}>
+                                <p className="text-xs text-muted-foreground">
+                                  {label}
+                                </p>
+                                <p className="text-2xl font-semibold text-primary">
+                                  {number(Number(pieces))} pcs
+                                </p>
+                                <p className={subheading}>
+                                  {sessions} sessions · {rejected} rejected ·{" "}
+                                  {downtime} min downtime
+                                </p>
+                              </div>
+                            )
+                          )}
+                        </div>
+                      </ReferenceDetails>
+                    </Panel>
+                  )
+                : null}
+              {allowed("cnc-shift-attendance")
+                ? keep(
+                    "cnc-shift-attendance",
+                    <Panel
+                      title="Shift-wise attendance"
+                      subtitle={`${shift} · operators from filled session cards, machines by Machine Master type`}
+                      action={pin("cnc-shift-attendance")}
+                    >
+                      <div className="grid gap-4">
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          {table("cnc-shift-attendance")?.rows.map(
+                            ([label, operators, idle, machines, ...types]) => (
+                              <div
+                                key={label}
+                                className={cn(tint, "grid gap-2 p-4")}
+                              >
+                                <p className="text-xs text-muted-foreground">
+                                  {label}
+                                </p>
+                                <p className="text-2xl font-semibold text-primary">
+                                  {operators} operators
+                                </p>
+                                {Number(idle) ? (
+                                  <p className={subheading}>
+                                    incl. {idle} without a machine
+                                  </p>
+                                ) : null}
+                                <p className={subheading}>
+                                  {machines} machines running
+                                </p>
+                                <ul className="grid gap-1 text-sm">
+                                  {table("cnc-shift-attendance")
+                                    ?.columns.slice(4)
+                                    .map((type, index) =>
+                                      Number(types[index]) ? (
+                                        <li
+                                          key={type}
+                                          className="flex justify-between gap-3"
+                                        >
+                                          <span>{type}</span>
+                                          <b>{types[index]}</b>
+                                        </li>
+                                      ) : null
+                                    )}
+                                </ul>
+                              </div>
+                            )
+                          )}
+                        </div>
+                        <ReferenceDetails title="How is attendance counted?">
+                          <p className={subheading}>
+                            An operator is present in a shift when they filled
+                            at least one production session card in it, or when
+                            the shop floor listed them in the end-of-shift task
+                            for operators without a machine. A machine is
+                            running when it has at least one session in the
+                            shift. Each person or machine counts once per shift
+                            per day.
+                          </p>
+                        </ReferenceDetails>
+                      </div>
+                    </Panel>
+                  )
+                : null}
+              {allowed("cnc-floor-by-user")
+                ? keep(
+                    "cnc-floor-by-user",
+                    <Panel
+                      title="Shop-floor tasks by user"
+                      subtitle={`${shift} · recorded material-placement completions`}
+                      action={pin("cnc-floor-by-user")}
+                    >
+                      <People
+                        items={recordedPeople(
+                          (table("cnc-floor-log")?.rows ?? []).map((row) => ({
+                            at: String(row[0]),
+                            machine: String(row[1]),
+                            job: String(row[2]),
+                            part: String(row[3]),
+                            user: String(
+                              row[6] === "—" ? "Unrecorded" : row[6]
+                            ),
+                            minutes: typeof row[7] === "number" ? row[7] : null,
+                            reason:
+                              row[8] && row[8] !== "—" ? String(row[8]) : "",
+                          }))
+                        )}
+                      />
+                    </Panel>
+                  )
+                : null}
               {allowed("cnc-floor-log") ? (
                 <Panel
                   title="Completed material placements"
@@ -1005,34 +1086,37 @@ export function CncReferenceDashboard({
                   </p>
                 </Panel>
               ) : null}
-              {allowed("cnc-dispatch-trend") ? (
-                <Panel
-                  title="Dispatch trend"
-                  subtitle={`Recorded dispatch approvals · ${shift}`}
-                  action={pin("cnc-dispatch-trend")}
-                >
-                  <Counts
-                    values={[
-                      [
-                        value("cnc-dispatch-pieces"),
-                        "dispatched pieces · selected dates",
-                      ],
-                      [
-                        value("cnc-dispatch-approvals"),
-                        "dispatch approvals · selected dates",
-                      ],
-                    ]}
-                  />
-                  <div className="my-4">
-                    <Columns
-                      groups={chart("cnc-dispatch-trend").map((row) => ({
-                        label: formatIstDate(row.label),
-                        actual: row.value,
-                      }))}
-                    />
-                  </div>
-                </Panel>
-              ) : null}
+              {allowed("cnc-dispatch-trend")
+                ? keep(
+                    "cnc-dispatch-trend",
+                    <Panel
+                      title="Dispatch trend"
+                      subtitle={`Recorded dispatch approvals · ${shift}`}
+                      action={pin("cnc-dispatch-trend")}
+                    >
+                      <Counts
+                        values={[
+                          [
+                            value("cnc-dispatch-pieces"),
+                            "dispatched pieces · selected dates",
+                          ],
+                          [
+                            value("cnc-dispatch-approvals"),
+                            "dispatch approvals · selected dates",
+                          ],
+                        ]}
+                      />
+                      <div className="my-4">
+                        <Columns
+                          groups={chart("cnc-dispatch-trend").map((row) => ({
+                            label: formatIstDate(row.label),
+                            actual: row.value,
+                          }))}
+                        />
+                      </div>
+                    </Panel>
+                  )
+                : null}
               {operatorFlags ? <ShopFloorTasks view={operatorFlags} /> : null}
             </>
           ) : null}
@@ -1063,117 +1147,150 @@ export function CncReferenceDashboard({
             : null}
           {department === "planning" ? (
             <>
-              {allowed("cnc-fleet-hours") ? (
-                <Panel
-                  title="Machine availability"
-                  subtitle={`${shift} · elapsed shift hours`}
-                  action={pin("cnc-fleet-hours")}
-                >
-                  <ReferenceFleetHours
-                    totals={chart("cnc-fleet-hours")}
-                    records={table("cnc-machine-hours-detail")}
-                    pin={pin("cnc-machine-hours-detail")}
-                  />
-                </Panel>
-              ) : null}
-              {allowed("cnc-production-capacity") ? (
-                <Panel
-                  title="Session-based capacity vs actual"
-                  subtitle={`${shift} · session time less planned breaks and downtime`}
-                  action={pin("cnc-production-capacity")}
-                >
-                  <div className="grid gap-4">
-                    <CncCapacityChart rows={chart("cnc-production-capacity")} />
-                    <ReferenceDetails title="How is capacity calculated?">
-                      <p className={subheading}>
-                        Capacity uses recorded session time less planned breaks
-                        and recorded downtime, divided by the applicable piece
-                        cycle standard and rounded down per session. Breaks that
-                        overlap downtime are deducted once. An open session
-                        counts only until its shift ends. Sessions without an
-                        applicable time standard contribute to actual output
-                        only.
-                      </p>
-                    </ReferenceDetails>
-                    {tableDetails("cnc-machine-capacity")}
-                  </div>
-                </Panel>
-              ) : null}
-              {allowed("cnc-category-efficiency") ? (
-                <Panel
-                  title="Machine category-wise efficiency"
-                  subtitle={`${shift} · grouped by Machine Master family`}
-                  action={pin("cnc-category-efficiency")}
-                >
-                  <div className="grid gap-4">
-                    <div
-                      role="group"
-                      aria-label="Efficiency by machine category"
+              {allowed("cnc-fleet-hours")
+                ? keep(
+                    "cnc-fleet-hours",
+                    <Panel
+                      title="Machine availability"
+                      subtitle={`${shift} · elapsed shift hours`}
+                      action={pin("cnc-fleet-hours")}
                     >
-                      <Columns
-                        groups={chart("cnc-category-efficiency").map(
-                          ({ label, value }) => ({ label, actual: value })
-                        )}
-                        unit="%"
-                        actualLabel="Efficiency"
-                        minimumMaximum={100}
-                        palette
+                      <ReferenceFleetHours
+                        totals={chart("cnc-fleet-hours")}
+                        records={table("cnc-machine-hours-detail")}
+                        pin={pin("cnc-machine-hours-detail")}
                       />
-                    </div>
-                    <ReferenceDetails title="How is efficiency calculated?">
-                      <p className={subheading}>
-                        Efficiency is total standard time earned divided by
-                        total net working time for completed sessions with
-                        output recorded and a piece cycle standard. Planned
-                        breaks and downtime are excluded, counting overlaps
-                        once. Production includes all matching sessions;
-                        measured sessions show which contribute to efficiency.
-                        Categories use the current Machine Master family.
-                      </p>
-                    </ReferenceDetails>
-                    <ReferenceDetails title="Machine category-wise efficiency table">
+                    </Panel>
+                  )
+                : null}
+              {keep("cnc-machine-hours-detail", null, {
+                alone: (
+                  <Panel>
+                    <ReferenceDetails
+                      expanded
+                      title={cncDashboardCards["cnc-machine-hours-detail"][0]}
+                      pin={pin("cnc-machine-hours-detail")}
+                    >
                       <ReferenceTable
-                        data={table("cnc-category-efficiency")}
-                        label="Machine category-wise efficiency"
-                        storageKey="cnc-category-efficiency"
+                        data={table("cnc-machine-hours-detail")}
+                        label={cncDashboardCards["cnc-machine-hours-detail"][0]}
+                        storageKey="cnc-machine-hours-detail"
                       />
                     </ReferenceDetails>
-                  </div>
-                </Panel>
-              ) : null}
-              {allowed("cnc-machine-output") ? (
-                <Panel>
-                  <ReferenceDetails
-                    title="Machine production breakdown"
-                    pin={pin("cnc-machine-output")}
-                  >
-                    <ReferenceTable
-                      data={{
-                        columns: [
-                          "Machine",
-                          "Jobs",
-                          "Output",
-                          "Rejected",
-                          "Downtime (min)",
-                        ],
-                        rows: data.machines.map((row) => [
-                          row.machine,
-                          row.jobs.join(", "),
-                          row.produced,
-                          row.rejected,
-                          row.downtime,
-                        ]),
-                      }}
-                      label="Machine production breakdown"
-                      storageKey="cnc-reference-machine-production"
-                    />
-                  </ReferenceDetails>
-                </Panel>
-              ) : null}
+                  </Panel>
+                ),
+              })}
+              {allowed("cnc-production-capacity")
+                ? keep(
+                    "cnc-production-capacity",
+                    <Panel
+                      title="Session-based capacity vs actual"
+                      subtitle={`${shift} · session time less planned breaks and downtime`}
+                      action={pin("cnc-production-capacity")}
+                    >
+                      <div className="grid gap-4">
+                        <CncCapacityChart
+                          rows={chart("cnc-production-capacity")}
+                        />
+                        <ReferenceDetails title="How is capacity calculated?">
+                          <p className={subheading}>
+                            Capacity uses recorded session time less planned
+                            breaks and recorded downtime, divided by the
+                            applicable piece cycle standard and rounded down per
+                            session. Breaks that overlap downtime are deducted
+                            once. An open session counts only until its shift
+                            ends. Sessions without an applicable time standard
+                            contribute to actual output only.
+                          </p>
+                        </ReferenceDetails>
+                        {tableDetails("cnc-machine-capacity")}
+                      </div>
+                    </Panel>
+                  )
+                : null}
+              {allowed("cnc-category-efficiency")
+                ? keep(
+                    "cnc-category-efficiency",
+                    <Panel
+                      title="Machine category-wise efficiency"
+                      subtitle={`${shift} · grouped by Machine Master family`}
+                      action={pin("cnc-category-efficiency")}
+                    >
+                      <div className="grid gap-4">
+                        <div
+                          role="group"
+                          aria-label="Efficiency by machine category"
+                        >
+                          <Columns
+                            groups={chart("cnc-category-efficiency").map(
+                              ({ label, value }) => ({ label, actual: value })
+                            )}
+                            unit="%"
+                            actualLabel="Efficiency"
+                            minimumMaximum={100}
+                            palette
+                          />
+                        </div>
+                        <ReferenceDetails title="How is efficiency calculated?">
+                          <p className={subheading}>
+                            Efficiency is total standard time earned divided by
+                            total net working time for completed sessions with
+                            output recorded and a piece cycle standard. Planned
+                            breaks and downtime are excluded, counting overlaps
+                            once. Production includes all matching sessions;
+                            measured sessions show which contribute to
+                            efficiency. Categories use the current Machine
+                            Master family.
+                          </p>
+                        </ReferenceDetails>
+                        <ReferenceDetails title="Machine category-wise efficiency table">
+                          <ReferenceTable
+                            data={table("cnc-category-efficiency")}
+                            label="Machine category-wise efficiency"
+                            storageKey="cnc-category-efficiency"
+                          />
+                        </ReferenceDetails>
+                      </div>
+                    </Panel>
+                  )
+                : null}
+              {allowed("cnc-machine-output")
+                ? keep(
+                    "cnc-machine-output",
+                    <Panel>
+                      <ReferenceDetails
+                        title="Machine production breakdown"
+                        pin={pin("cnc-machine-output")}
+                      >
+                        <ReferenceTable
+                          data={{
+                            columns: [
+                              "Machine",
+                              "Jobs",
+                              "Output",
+                              "Rejected",
+                              "Downtime (min)",
+                            ],
+                            rows: data.machines.map((row) => [
+                              row.machine,
+                              row.jobs.join(", "),
+                              row.produced,
+                              row.rejected,
+                              row.downtime,
+                            ]),
+                          }}
+                          label="Machine production breakdown"
+                          storageKey="cnc-reference-machine-production"
+                        />
+                      </ReferenceDetails>
+                    </Panel>
+                  )
+                : null}
             </>
           ) : null}
         </>
       ) : null}
     </div>
   )
+  return only ? (sections.get(only) ?? null) : page
 }

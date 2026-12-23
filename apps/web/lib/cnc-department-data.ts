@@ -1043,10 +1043,6 @@ export async function loadCncDashboard(
   const quality = qualityWorkload && qualityWorkloadCards(qualityWorkload)
   const setup = setupWorkload && setupWorkloadCards(setupWorkload)
   const selected = new Set<string>(cards)
-  // The pinned Dispatch trend card shows the same two totals as Shop Floor.
-  if (selected.has("cnc-dispatch-trend"))
-    for (const id of ["cnc-dispatch-pieces", "cnc-dispatch-approvals"])
-      selected.add(id)
   function picked<T>(records: Partial<Record<CncDashboardCardId, T>>) {
     return Object.fromEntries(
       Object.entries(records).filter(([id]) => selected.has(id))
