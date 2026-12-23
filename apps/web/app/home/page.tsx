@@ -4,7 +4,14 @@ import { PersonalDashboard } from "@/components/personal-dashboard"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { getUnifiedNavigationAccess } from "@/lib/auth/unified-navigation-access"
-import { isCncDashboardCard } from "@/lib/cnc-dashboard"
+import {
+  cncCardInScope,
+  cncDashboardDepartments,
+  cncDashboardIncludes,
+  isCncDashboardCard,
+  type CncDashboardCardId,
+  type CncDashboardDepartment,
+} from "@/lib/cnc-dashboard"
 import { cncDashboardFilters } from "@/lib/cnc-dashboard-data"
 import { loadCncDashboard } from "@/lib/cnc-department-data"
 import {
@@ -77,13 +84,34 @@ export default async function HomePage({
   const cncCardIds = selectedWidgets
     .map(({ id }) => id)
     .filter(isCncDashboardCard)
+  // Pinned cards are drawn as on their department pages, so load what those pages load.
+  const cncScope = dashboardFloorScope(access, cncFilters.unit)
+  const cncDepartments: Partial<
+    Record<CncDashboardDepartment, CncDashboardCardId[]>
+  > = {}
+  for (const department of Object.keys(
+    cncDashboardDepartments
+  ) as CncDashboardDepartment[]) {
+    if (!cncCardIds.some((id) => cncDashboardIncludes(department, id))) continue
+    cncDepartments[department] = availableWidgets.flatMap(({ id }) =>
+      isCncDashboardCard(id) &&
+      cncDashboardIncludes(department, id) &&
+      cncCardInScope(cncScope, id)
+        ? [id]
+        : []
+    )
+  }
+  const cncLoadIds = [
+    ...new Set([...cncCardIds, ...Object.values(cncDepartments).flat()]),
+  ]
   const [metrics, cncData] = await Promise.all([
     loadPersonalDashboardMetrics(dataWidgets),
     cncCardIds.length && cncFilters.from <= cncFilters.to
       ? loadCncDashboard(
           cncFilters,
-          cncCardIds,
-          dashboardFloorScope(access, cncFilters.unit)
+          cncLoadIds,
+          cncScope,
+          "quality" in cncDepartments || "machinist" in cncDepartments
         )
       : null,
   ])
@@ -96,6 +124,7 @@ export default async function HomePage({
         availableWidgets={availableWidgets}
         availableMetricIds={availableMetricIds}
         cncData={cncData}
+        cncDepartments={cncDepartments}
         cncFilters={cncFilters}
         units={units}
         metrics={metrics}

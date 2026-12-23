@@ -54,6 +54,7 @@ export function CncRejectionBreakdown({
   shift,
   reasonsPin,
   causesPin,
+  show,
 }: {
   reasons: Rows
   causes: Rows
@@ -61,46 +62,54 @@ export function CncRejectionBreakdown({
   shift: string
   reasonsPin?: ReactNode
   causesPin?: ReactNode
+  /** Only one of the two cards, as pinned on My Dashboard. */
+  show?: "reasons" | "causes"
 }) {
   return (
-    <div className="grid gap-[22px] lg:grid-cols-2">
-      <SectionCard className={section}>
-        <PanelBody
-          action={
-            <div className="flex shrink-0 items-center gap-1.5">
-              <span className="rounded-full bg-[var(--color-warning-bg)] px-2.5 py-1 text-xs font-medium text-[var(--color-warning-text)]">
-                {number(rejected)} pcs
-              </span>
-              {reasonsPin}
-            </div>
-          }
-          heading={
-            <div>
-              <CardTitle className="text-xl">Defects recorded</CardTitle>
-              <CardDescription>
-                Rejected quantity by defect · {shift}
-              </CardDescription>
-            </div>
-          }
-        >
-          <Breakdown rows={reasons} />
-        </PanelBody>
-      </SectionCard>
-      <SectionCard className={section}>
-        <PanelBody
-          action={causesPin}
-          heading={
-            <div>
-              <CardTitle className="text-xl">Recorded defect causes</CardTitle>
-              <CardDescription>
-                Causes entered against the rejection events
-              </CardDescription>
-            </div>
-          }
-        >
-          <Breakdown rows={causes} cause />
-        </PanelBody>
-      </SectionCard>
+    <div className={cn("grid gap-[22px]", !show && "lg:grid-cols-2")}>
+      {show === "causes" ? null : (
+        <SectionCard className={section}>
+          <PanelBody
+            action={
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span className="rounded-full bg-[var(--color-warning-bg)] px-2.5 py-1 text-xs font-medium text-[var(--color-warning-text)]">
+                  {number(rejected)} pcs
+                </span>
+                {reasonsPin}
+              </div>
+            }
+            heading={
+              <div>
+                <CardTitle className="text-xl">Defects recorded</CardTitle>
+                <CardDescription>
+                  Rejected quantity by defect · {shift}
+                </CardDescription>
+              </div>
+            }
+          >
+            <Breakdown rows={reasons} />
+          </PanelBody>
+        </SectionCard>
+      )}
+      {show === "reasons" ? null : (
+        <SectionCard className={section}>
+          <PanelBody
+            action={causesPin}
+            heading={
+              <div>
+                <CardTitle className="text-xl">
+                  Recorded defect causes
+                </CardTitle>
+                <CardDescription>
+                  Causes entered against the rejection events
+                </CardDescription>
+              </div>
+            }
+          >
+            <Breakdown rows={causes} cause />
+          </PanelBody>
+        </SectionCard>
+      )}
     </div>
   )
 }

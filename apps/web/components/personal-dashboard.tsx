@@ -69,10 +69,11 @@ import {
   type CncDashboardData,
   type CncDashboardFilters,
 } from "../lib/cnc-dashboard"
+import { CncDashboardFilterBar } from "./dashboard/cnc-dashboard-cards"
 import {
-  CncDashboardCard,
-  CncDashboardFilterBar,
-} from "./dashboard/cnc-dashboard-cards"
+  CncPinnedSection,
+  type CncPinnedDepartments,
+} from "./dashboard/cnc-pinned-section"
 import {
   dashboardMetricCatalog,
   evaluateDashboardFormula,
@@ -111,6 +112,7 @@ export function PersonalDashboard({
   availableMetricIds,
   cncData,
   cncFilters,
+  cncDepartments,
   units,
   metricValues,
   metrics,
@@ -124,6 +126,7 @@ export function PersonalDashboard({
   availableMetricIds: DashboardMetricId[]
   cncData: CncDashboardData | null
   cncFilters: CncDashboardFilters
+  cncDepartments: CncPinnedDepartments
   units: readonly ProductionFloorCode[]
   metrics: PersonalDashboardMetrics
   metricValues: DashboardMetricValues
@@ -308,11 +311,14 @@ export function PersonalDashboard({
           <DashboardGrid columns={hasCncCards ? "four" : "three"}>
             {displayedWidgets.map((widget) =>
               isCncDashboardCard(widget.id) ? (
-                <CncDashboardCard
+                <CncPinnedSection
                   data={cncData}
+                  departments={cncDepartments}
+                  filters={cncFilters}
                   href={widget.href}
                   id={widget.id}
                   key={widget.id}
+                  units={units}
                 />
               ) : (
                 <DashboardCard
