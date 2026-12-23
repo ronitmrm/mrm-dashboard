@@ -93,7 +93,8 @@ export function OperatorFlagReview({
     setSaving(true)
     setError("")
     try {
-      const response = await fetch("/api/operator-efficiency-flags", {
+      const url = `/api/operator-efficiency-flags?unit=${view.unit}`
+      const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -16,9 +16,11 @@ import {
 
 import { readAuthEnvironment } from "./auth/auth"
 import { currentOperatorFlagPeriod } from "./operator-efficiency-flags"
+import type { ProductionFloorCode } from "@workspace/db/production-floors"
 
 // Kept next to the operator flags, under its own key.
-export const machinistFlagFloor = "cnc-machinist"
+export const machinistFlagFloor = (unit: ProductionFloorCode) =>
+  `${unit}-machinist`
 
 export type MachinistFlagCard = MachinistFlag & {
   training: OperatorFlagAction | null
@@ -30,12 +32,15 @@ export type MachinistFlagsView = {
   machinists: MachinistFlagSnapshot["machinists"]
   cards: MachinistFlagCard[]
   stopSetups: MachinistStopSetup[]
+  unit: ProductionFloorCode
 }
 
 /** The latest finished half-month's machinist flags (saved once, unchanged until the next 1st/15th) and their training. */
 export async function loadMachinistFlags(
+  unit: ProductionFloorCode = "cnc",
   now = new Date()
 ): Promise<MachinistFlagsView> {
+  const floorCode = machinistFlagFloor(unit)
   const options = { connectionString: readAuthEnvironment().connectionString }
   const sessions = createProductionShopFloorRepository(options)
   const flags = createOperatorEfficiencyFlagRepository(options)
@@ -44,16 +49,20 @@ export async function loadMachinistFlags(
     const period = currentOperatorFlagPeriod(now)
     const key = {
       organizationId,
-      floorCode: machinistFlagFloor,
+      floorCode,
       periodFrom: period.from,
     }
     let saved = await flags.readSnapshot<MachinistFlagSnapshot>(key)
     if (!saved) {
       await flags.saveSnapshot({
         organizationId,
-        floorCode: machinistFlagFloor,
+        floorCode,
         snapshot: machinistFlags(
-          await flags.machinistSetups({ organizationId, period }),
+          await flags.machinistSetups({
+            organizationId,
+            floorCode: unit,
+            period,
+          }),
           period
         ),
       })
@@ -63,18 +72,23 @@ export async function loadMachinistFlags(
     const { snapshot } = saved
     const actions = await flags.readActions({
       organizationId,
-      floorCode: machinistFlagFloor,
+      floorCode,
       operatorCodes: snapshot.flags.map(({ code }) => code),
     })
     return {
       period,
+      unit,
       setups: snapshot.setups,
       machinists: snapshot.machinists,
       // Snapshots saved before the re-setting report: the stops are past events, so read them again.
       stopSetups:
         snapshot.stopSetups ??
         machinistStopSetups(
-          await flags.machinistSetups({ organizationId, period })
+          await flags.machinistSetups({
+            organizationId,
+            floorCode: unit,
+            period,
+          })
         ),
       cards: snapshot.flags.map((flag) => ({
         ...flag,

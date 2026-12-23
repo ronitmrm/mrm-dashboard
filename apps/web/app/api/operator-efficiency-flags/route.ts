@@ -1,5 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { createOperatorEfficiencyFlagRepository } from "@workspace/db/operator-efficiency-flags"
+import {
+  productionFloors,
+  type ProductionFloorCode,
+} from "@workspace/db/production-floors"
 
 import { isAppOrigin } from "@/lib/app-origin"
 import { readAuthEnvironment } from "@/lib/auth/auth"
@@ -14,11 +18,17 @@ import {
   withDashboardReadRepository,
 } from "@/lib/postgres-dashboard-read-server"
 
-// Same people who see Operator-wise efficiency on the Shop Floor dashboard.
-const capability = productionFloorPageCapability(
-  operatorFlagFloor,
-  "productionSessionsTab"
-)
+// Same people who see Operator-wise efficiency on that unit's Shop Floor dashboard.
+const capability = (unit: ProductionFloorCode) =>
+  productionFloorPageCapability(unit, "productionSessionsTab")
+
+/** The unit whose half-month flags are on show (?unit=…, CNC when missing). */
+function flagUnit(request: NextRequest): ProductionFloorCode {
+  const unit = request.nextUrl.searchParams.get("unit") ?? "cnc"
+  const floor = productionFloors.find(({ code }) => code === unit)
+  if (!floor) throw new DashboardReadError(400, "Unknown unit.")
+  return floor.code
+}
 
 const text = (value: unknown, label: string, required: boolean, max = 200) => {
   const trimmed = typeof value === "string" ? value.trim() : ""
@@ -34,6 +44,7 @@ export async function POST(request: NextRequest) {
     const origin = request.headers.get("origin")
     if (origin && !isAppOrigin(origin, request))
       throw new DashboardReadError(403, "Use this action from the application.")
+    const unit = flagUnit(request)
     return await withDashboardReadRepository(
       request,
       async ({ organizationId, actorUserId }) => {
@@ -63,7 +74,7 @@ export async function POST(request: NextRequest) {
           Number.isNaN(Date.parse(date))
         )
           throw new DashboardReadError(400, "Pick a date.")
-        const view = await loadOperatorFlags()
+        const view = await loadOperatorFlags(unit)
         const card = view.cards.find(({ code }) => code === operatorCode)
         if (!card)
           throw new DashboardReadError(
@@ -92,7 +103,7 @@ export async function POST(request: NextRequest) {
         try {
           await repository.addAction({
             organizationId,
-            floorCode: operatorFlagFloor,
+            floorCode: operatorFlagFloor(unit),
             periodFrom,
             operatorCode,
             kind,
@@ -119,10 +130,10 @@ export async function POST(request: NextRequest) {
         } finally {
           await repository.close()
         }
-        return NextResponse.json({ view: await loadOperatorFlags() })
+        return NextResponse.json({ view: await loadOperatorFlags(unit) })
       },
-      capability,
-      operatorFlagFloor
+      capability(unit),
+      unit
     )
   } catch (error) {
     return error instanceof DashboardReadError

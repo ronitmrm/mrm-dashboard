@@ -75,7 +75,8 @@ export function repeatsRejection(setup: QualityCompletedSetup) {
   return setup.orderQuantity > rule.oneDayMinOrder && setup.made > 0 && (setup.rejected / setup.made) * 100 > rule.oneDayMaxPct
 }
 
-export function qualityRejectionFlags(data: QualityRejectionData, period: { from: string; to: string }): QualityRejectionSnapshot {
+export function qualityRejectionFlags(data: QualityRejectionData, period: { from: string; to: string },
+  shiftNames: readonly string[] = ["A", "B", "C"]): QualityRejectionSnapshot {
   const rule = qualityRejectionRule
   const sum = (rows: { pieces: number }[]) => rows.reduce((total, row) => total + row.pieces, 0)
   const rejected = sum(data.rejections)
@@ -119,9 +120,10 @@ export function qualityRejectionFlags(data: QualityRejectionData, period: { from
   return {
     period: { from: period.from, to: period.to },
     rejected, made,
-    shifts: ["A", "B", "C"].map((shift) => ({ shift,
+    shifts: shiftNames.map((shift) => ({ shift,
       rejected: sum(data.rejections.filter((row) => row.shift === shift)),
-      made: data.output.filter((row) => row.shift === shift).reduce((total, row) => total + row.made, 0) })),
+      made: data.output.filter((row) => row.shift === shift).reduce((total, row) => total + row.made, 0) }))
+      .filter(({ rejected, made }) => rejected || made),
     badShifts, setups,
     meetingRule: meeting.length,
     completedWithRejections: data.setups.length,
@@ -134,16 +136,16 @@ export function qualityRejectionFlags(data: QualityRejectionData, period: { from
 
 const cnc = `cnc AS (
   SELECT machine.id, machine.machine_number FROM catalog.machines machine
-  JOIN manufacturing.production_floors floor ON floor.id = machine.production_floor_id AND floor.code = 'cnc'
+  JOIN manufacturing.production_floors floor ON floor.id = machine.production_floor_id AND floor.code = $4
   WHERE machine.organization_id = $1)`
 
 /**
- * CNC rejections and output for sessions started in [from, to), and the setups completed in [from, to):
+ * The unit's rejections and output for sessions started in [from, to), and the setups completed in [from, to):
  * an item-complete session, nothing still open, and good pieces at least the order quantity
  * (item complete alone is not enough: some setups are closed short of the order).
  */
-export async function readQualityRejections(client: QueryClient, input: { organizationId: string; from: Date; to: Date }): Promise<QualityRejectionData> {
-  const params = [input.organizationId, input.from, input.to]
+export async function readQualityRejections(client: QueryClient, input: { organizationId: string; from: Date; to: Date; floor: string }): Promise<QualityRejectionData> {
+  const params = [input.organizationId, input.from, input.to, input.floor]
   const window = await client.query<{ rejections: QualityRejection[] | null; output: QualityShiftOutput[] | null }>(
     `WITH ${cnc},
      s AS (

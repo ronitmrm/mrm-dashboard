@@ -11,7 +11,9 @@ import { cn } from "@workspace/ui/lib/utils"
 import { flagDay as day } from "@/lib/operator-flag-labels"
 import type { QualityRejectionView } from "@/lib/quality-rejection-flags"
 
-const shifts = ["A", "B", "C"]
+// CNC runs shifts A/B/C; the other units a General shift (and Night overtime).
+const shiftName = (shift: string) =>
+  /^[A-Z]$/.test(shift) ? `Shift ${shift}` : `${shift} shift`
 const number = (value: number) => value.toLocaleString("en-IN")
 const pct = (part: number, whole: number) =>
   whole ? `${((part / whole) * 100).toFixed(2)}%` : "–"
@@ -28,7 +30,13 @@ const istTime = (at: string) =>
 const rowId = (key: string) => `quality-setup-${key.replace(/[^\w-]/g, "_")}`
 
 /** One box per shift, start → complete; red = rejections. */
-function ShiftStrip({ setup }: { setup: QualityRepeatingSetup }) {
+function ShiftStrip({
+  setup,
+  shifts,
+}: {
+  setup: QualityRepeatingSetup
+  shifts: string[]
+}) {
   const days: string[] = []
   const end = istDate(setup.completedAt)
   for (
@@ -57,7 +65,7 @@ function ShiftStrip({ setup }: { setup: QualityRepeatingSetup }) {
                     ? { opacity: Math.min(1, 0.35 + pieces / 30) }
                     : undefined
                 }
-                title={`${day(date)} shift ${shift}: ${pieces} pcs`}
+                title={`${day(date)} ${shiftName(shift)}: ${pieces} pcs`}
               />
             )
           })}
@@ -68,10 +76,17 @@ function ShiftStrip({ setup }: { setup: QualityRepeatingSetup }) {
 }
 
 const tag = "rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap"
-const redTag = cn(tag, "bg-[var(--color-danger-bg)] text-[var(--color-danger-text)]")
+const redTag = cn(
+  tag,
+  "bg-[var(--color-danger-bg)] text-[var(--color-danger-text)]"
+)
 
 /** "Quality Control Tasks": the half-month rejection flags, in the same tinted dropdown as Machinist Tasks. */
-export function QualityRejectionTasks({ view }: { view: QualityRejectionView }) {
+export function QualityRejectionTasks({
+  view,
+}: {
+  view: QualityRejectionView
+}) {
   const [open, setOpen] = useState<Set<string>>(new Set())
   const { period } = view
   const range = `${day(period.from)} – ${day(period.to)}`
@@ -79,8 +94,15 @@ export function QualityRejectionTasks({ view }: { view: QualityRejectionView }) 
   const repeating = new Map(
     view.setups.map((setup) => [`${setup.part}|${setup.setup}`, setup.key])
   )
+  const shiftNames =
+    view.unit === "cnc"
+      ? ["A", "B", "C"]
+      : view.shifts.length
+        ? view.shifts.map(({ shift }) => shift)
+        : ["General"]
   const worst = [...view.shifts].sort(
-    (a, b) => (b.made ? b.rejected / b.made : 0) - (a.made ? a.rejected / a.made : 0)
+    (a, b) =>
+      (b.made ? b.rejected / b.made : 0) - (a.made ? a.rejected / a.made : 0)
   )[0]
   const topReason = view.causes?.[0]
   const toggle = (key: string, force?: boolean) =>
@@ -117,10 +139,13 @@ export function QualityRejectionTasks({ view }: { view: QualityRejectionView }) 
       <div className="mt-4 grid gap-4">
         <p className="text-sm">
           {range}. Only problems are shown.{" "}
-          {worst?.rejected
-            ? `Shift ${worst.shift} has the most rejections overall (${pct(worst.rejected, worst.made)}; ${view.shifts
+          {worst?.rejected && view.shifts.length > 1
+            ? `${shiftName(worst.shift)} has the most rejections overall (${pct(worst.rejected, worst.made)}; ${view.shifts
                 .filter((row) => row !== worst)
-                .map((row) => `${row.shift} ${pct(row.rejected, row.made)}`)
+                .map(
+                  (row) =>
+                    `${shiftName(row.shift)} ${pct(row.rejected, row.made)}`
+                )
                 .join(", ")}).`
             : ""}
         </p>
@@ -129,8 +154,8 @@ export function QualityRejectionTasks({ view }: { view: QualityRejectionView }) 
           Bad shifts · {view.badShifts.length}
         </h3>
         <p className="-mt-2 text-sm text-muted-foreground">
-          Shifts where rejections were {rule.badShift}× the normal rate or
-          more, and what caused them.
+          Shifts where rejections were {rule.badShift}× the normal rate or more,
+          and what caused them.
         </p>
         <div className="grid gap-2.5">
           {view.badShifts.length ? (
@@ -141,7 +166,7 @@ export function QualityRejectionTasks({ view }: { view: QualityRejectionView }) 
               >
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <b>
-                    {day(bad.date)} · Shift {bad.shift}
+                    {day(bad.date)} · {shiftName(bad.shift)}
                   </b>
                   <span className={redTag}>
                     {bad.timesNormal.toFixed(1)}× normal
@@ -210,14 +235,14 @@ export function QualityRejectionTasks({ view }: { view: QualityRejectionView }) 
           Top {view.setups.length} completed setups rejecting again and again
         </h3>
         <p className="-mt-2 text-sm text-muted-foreground">
-          Only setups <b>completed</b> in {range} (good pieces reached the
-          order quantity). Setups still running are not flagged. A setup is
-          flagged when it had rejections on <b>2 of every 3 days</b> it ran,
-          counting its whole run, even days before {day(period.from)}. A setup
-          that ran only <b>1 day</b> is flagged only if its order is over{" "}
-          {rule.oneDayMinOrder} pcs <b>and</b> more than {rule.oneDayMaxPct}%
-          of the pieces made were rejected. Orders of {rule.oneDayMinOrder} pcs
-          or less are not flagged. {view.meetingRule} of{" "}
+          Only setups <b>completed</b> in {range} (good pieces reached the order
+          quantity). Setups still running are not flagged. A setup is flagged
+          when it had rejections on <b>2 of every 3 days</b> it ran, counting
+          its whole run, even days before {day(period.from)}. A setup that ran
+          only <b>1 day</b> is flagged only if its order is over{" "}
+          {rule.oneDayMinOrder} pcs <b>and</b> more than {rule.oneDayMaxPct}% of
+          the pieces made were rejected. Orders of {rule.oneDayMinOrder} pcs or
+          less are not flagged. {view.meetingRule} of{" "}
           {view.completedWithRejections} completed setups with rejections meet
           this; the {view.setups.length} with the most pieces rejected are
           shown. Each small box is one shift; red = rejections. Tap a setup to
@@ -260,7 +285,7 @@ export function QualityRejectionTasks({ view }: { view: QualityRejectionView }) 
                         {number(setup.made)}
                       </small>
                     </span>
-                    <ShiftStrip setup={setup} />
+                    <ShiftStrip setup={setup} shifts={shiftNames} />
                     <span className="font-semibold text-[var(--color-danger-text)]">
                       {setup.runDays > 1 ? (
                         `${setup.rejectDays} of ${setup.runDays} days`

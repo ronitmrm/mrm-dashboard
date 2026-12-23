@@ -195,11 +195,15 @@ export type OperatorFlagAction = {
   efficiency: number | null; shiftsChecked: number | null; recordedBy: string | null; recordedAt: string
 }
 
+// A production day starts 06:00 IST on CNC and 08:30 IST on the other units.
+const dayStart = (floorCode: string) => (date: string, days: number) =>
+  new Date(Date.parse(`${date}T${floorCode === "cnc" ? "06:00" : "08:30"}:00+05:30`) + days * 86_400_000)
+
 export function createOperatorEfficiencyFlagRepository(options: RepositoryPoolOptions) {
   const { pool, close } = repositoryPool(options)
   return {
     close,
-    // floorCode "cnc" holds the operator flags, "cnc-machinist" the machinist flags, "cnc-quality-rejections" the QC rejection flags (same tables, same half-months).
+    // floorCode "<unit>" holds the operator flags, "<unit>-machinist" the machinist flags, "<unit>-quality-rejections" the QC rejection flags (same tables, same half-months).
     async readSnapshot<T = OperatorFlagSnapshot>(input: { organizationId: string; floorCode: string; periodFrom: string }) {
       const { rows } = await pool.query<{ snapshot: T; createdAt: Date }>(
         `SELECT snapshot, created_at AS "createdAt" FROM manufacturing.operator_efficiency_flag_periods
@@ -224,15 +228,15 @@ export function createOperatorEfficiencyFlagRepository(options: RepositoryPoolOp
         from: at(input.period.from, 0), to: at(input.period.to, 1) })
     },
     /** Every CNC Setting Done in a half-month (day starts 06:00 IST), with checklist time and DC063 stops. */
-    machinistSetups(input: { organizationId: string; period: { from: string; to: string } }) {
-      const at = (date: string, days: number) => new Date(Date.parse(`${date}T06:00:00+05:30`) + days * 86_400_000)
-      return readMachinistSetups(pool, { organizationId: input.organizationId,
+    machinistSetups(input: { organizationId: string; floorCode: string; period: { from: string; to: string } }) {
+      const at = dayStart(input.floorCode)
+      return readMachinistSetups(pool, { organizationId: input.organizationId, floor: input.floorCode,
         from: at(input.period.from, 0), to: at(input.period.to, 1) })
     },
-    /** CNC rejections, output and completed setups for a half-month (day starts 06:00 IST). */
-    qualityRejections(input: { organizationId: string; period: { from: string; to: string } }) {
-      const at = (date: string, days: number) => new Date(Date.parse(`${date}T06:00:00+05:30`) + days * 86_400_000)
-      return readQualityRejections(pool, { organizationId: input.organizationId,
+    /** The unit's rejections, output and completed setups for a half-month. */
+    qualityRejections(input: { organizationId: string; floorCode: string; period: { from: string; to: string } }) {
+      const at = dayStart(input.floorCode)
+      return readQualityRejections(pool, { organizationId: input.organizationId, floor: input.floorCode,
         from: at(input.period.from, 0), to: at(input.period.to, 1) })
     },
     /** Every training, check and warning for these operators, oldest first. */
