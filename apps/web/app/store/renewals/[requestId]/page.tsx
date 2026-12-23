@@ -112,7 +112,7 @@ export default async function RenewalRequestPage({
               { label: "Make/Model", value: request.makeModel },
               { label: "Reason", value: request.reason },
               { label: "Raised by", value: `${request.requestedBy} · ${formatIstDate(request.createdAt)}` },
-              { label: "Unit is now with", value: request.holderName || "—" },
+              { label: "Unit is now with", value: request.holderName || request.storeName },
               ...(request.originalHolderName
                 ? [{ label: "Goes back to after renewal", value: request.originalHolderName }]
                 : []),
@@ -154,16 +154,12 @@ export default async function RenewalRequestPage({
                 <FieldLabel htmlFor="sample-maker">Department or vendor</FieldLabel>
                 <NativeSelect defaultValue="" id="sample-maker" name="sample_maker" required>
                   <NativeSelectOption value="">Select department or vendor</NativeSelectOption>
-                  <optgroup label="Departments">
-                    {departments.map((department) => (
-                      <NativeSelectOption key={department.id} value={`DEPARTMENT:${department.code}`}>{department.name}</NativeSelectOption>
-                    ))}
-                  </optgroup>
-                  <optgroup label="Vendors">
-                    {vendors.map((vendor) => (
-                      <NativeSelectOption key={vendor.id} value={`VENDOR:${vendor.id}`}>{vendor.code} · {vendor.name}</NativeSelectOption>
-                    ))}
-                  </optgroup>
+                  {vendors.map((vendor) => (
+                    <NativeSelectOption key={vendor.id} value={`VENDOR:${vendor.id}`}>Vendor · {vendor.name}</NativeSelectOption>
+                  ))}
+                  {departments.map((department) => (
+                    <NativeSelectOption key={department.id} value={`DEPARTMENT:${department.code}`}>{department.name}</NativeSelectOption>
+                  ))}
                 </NativeSelect>
               </Field>
               <Button className="w-fit" type="submit">Send for Samples</Button>
