@@ -123,6 +123,11 @@ export const cncDashboardCards = {
     "Machinist",
     "Setups started over 2 working hours after the RM reached the machine.",
   ],
+  "cnc-setup-rm-wait-minutes": [
+    "RM waiting time",
+    "Machinist",
+    "Working hours the late setups waited after RM reached the machine.",
+  ],
   "cnc-setup-rm-wait-log": [
     "Setups started late after RM reached the machine",
     "Machinist",

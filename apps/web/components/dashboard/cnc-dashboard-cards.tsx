@@ -106,9 +106,7 @@ export function CncDashboardFilterBar({
             ? "gap-x-3 gap-y-4 rounded-xl p-4 shadow-none sm:p-5"
             : "rounded-xl"
         }
-        label={
-          qualitySummary ? "Quality filters" : "Production filters"
-        }
+        label={qualitySummary ? "Quality filters" : "Production filters"}
       >
         <div className={filterField}>
           <Label htmlFor="cnc-dashboard-unit">Unit</Label>
@@ -169,14 +167,14 @@ export function CncDashboardFilterBar({
             name="shift"
           >
             <NativeSelectOption value="all">All shifts</NativeSelectOption>
-            {shiftsOf(
-              filters.unit === "all" ? units : [filters.unit]
-            ).map((shift) => (
-              <NativeSelectOption key={shift} value={shift}>
-                {shiftLabel(shift)}
-                {monthSummary ? shiftHours[shift] : ""}
-              </NativeSelectOption>
-            ))}
+            {shiftsOf(filters.unit === "all" ? units : [filters.unit]).map(
+              (shift) => (
+                <NativeSelectOption key={shift} value={shift}>
+                  {shiftLabel(shift)}
+                  {monthSummary ? shiftHours[shift] : ""}
+                </NativeSelectOption>
+              )
+            )}
           </NativeSelect>
         </div>
         {monthSummary ? (
@@ -408,6 +406,7 @@ export function CncDashboardCard({
           "cnc-qc-average-wait",
           "cnc-setup-avg-minutes",
           "cnc-setup-recorded-minutes",
+          "cnc-setup-rm-wait-minutes",
         ].includes(id)
           ? "min"
           : [
