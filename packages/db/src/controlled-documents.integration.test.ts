@@ -131,7 +131,7 @@ test("an uploaded document keeps its typed number and is replaced only on releas
   const documentId = await repository.save({
     ...context,
     content: content(),
-    number: "MRM-QA-122",
+    number: "122",
     uploadedPdf: original,
   })
   const current = async () =>

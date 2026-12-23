@@ -187,8 +187,22 @@ export const appFormNumbers = {
 /** Lower MRM-QA numbers belong to documents numbered before the app. */
 export const firstAutomaticDocumentSequence = 124
 
+export const documentNumberPrefix = "MRM-QA-"
+
 export function documentNumber(sequence: number) {
   if (!Number.isSafeInteger(sequence) || sequence < 1)
     throw new Error("Document sequence is invalid.")
-  return `MRM-QA-${String(sequence).padStart(3, "0")}`
+  return `${documentNumberPrefix}${String(sequence).padStart(3, "0")}`
+}
+
+/** Full number from the typed part: 122, or 015-75 for a related variant. */
+export function typedDocumentNumber(value: string) {
+  const [, sequence, variant] =
+    /^(\d{1,5})(?:-(\d{1,3}))?$/.exec(value.trim()) ?? []
+  if (!Number(sequence))
+    throw new Error("Type only the document number, such as 122 or 015-75.")
+  return (
+    documentNumber(Number(sequence)) +
+    (variant ? `-${variant.padStart(2, "0")}` : "")
+  )
 }

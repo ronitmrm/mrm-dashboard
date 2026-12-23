@@ -7,6 +7,7 @@ import {
   brandingTypeSingularLabels,
   type BrandingType,
 } from "@workspace/db/branding-domain"
+import { documentNumberPrefix } from "@workspace/db/document-control-domain"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
@@ -20,6 +21,14 @@ import { FormSection, FormGrid } from "@/components/ui/golden-patterns"
 import { saveUploadedDocument } from "@/app/branding/actions"
 
 import { DepartmentSelect } from "./department-select"
+
+/** What follows MRM-QA-, also when the full number is pasted. */
+function typedPart(value: string) {
+  return value
+    .trim()
+    .replace(new RegExp(`^${documentNumberPrefix}`, "i"), "")
+    .replace(/[^0-9-]/g, "")
+}
 
 /** Register details plus the prepared PDF; the app does not write the document. */
 export function UploadedDocumentEditor({
@@ -62,6 +71,7 @@ export function UploadedDocumentEditor({
   const [department, setDepartment] = useState(
     draft?.department ?? request?.department ?? ""
   )
+  const [number, setNumber] = useState(typedPart(draft?.number ?? ""))
   const isRevision = draft?.isRevision ?? false
   return (
     <form
@@ -141,16 +151,27 @@ export function UploadedDocumentEditor({
             <>
               <div className="grid content-start gap-2">
                 <Label htmlFor="document-number">Document number</Label>
-                <Input
-                  id="document-number"
-                  name="number"
-                  maxLength={100}
-                  placeholder="Leave blank for the next number"
-                  defaultValue={draft?.number}
-                />
+                <div className="flex items-center gap-2">
+                  <span className="shrink-0 font-medium">
+                    {documentNumberPrefix}
+                  </span>
+                  <Input
+                    id="document-number"
+                    name="number"
+                    maxLength={40}
+                    pattern="[0-9]{1,5}(-[0-9]{1,3})?"
+                    placeholder="Blank for next number"
+                    title="Type only the number, such as 122 or 015-75"
+                    value={number}
+                    onChange={(event) =>
+                      setNumber(typedPart(event.target.value))
+                    }
+                  />
+                </div>
                 <p className="text-sm text-muted-foreground">
-                  Type the number if the document already has one. If blank, the
-                  app gives the next MRM-QA number when you save the draft.
+                  Type only the number, such as 122, if the document already has
+                  one. If blank, the app gives the next number when you save the
+                  draft.
                 </p>
               </div>
               <div className="grid content-start gap-2">

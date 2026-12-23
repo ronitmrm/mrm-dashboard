@@ -20,7 +20,6 @@ import {
   PageHeader,
   ActionToolbar,
   MetricSummary,
-  ViewTabs,
 } from "@/components/ui/golden-patterns"
 import { brandingType, withBranding } from "@/lib/branding/server"
 import { brandingCapability } from "@/lib/auth/branding-capabilities"
@@ -45,60 +44,56 @@ export default async function BrandingRegisterPage({
       : 1
   const uploaded = isUploadedDocumentType(type)
   const pageTypes = uploaded ? uploadedDocumentTypes : [type]
-  const {
-    register,
-    departments,
-    openRequests,
-    readableTypes,
-    request,
-    writableTypes,
-  } = await withBranding(
-    type,
-    "read",
-    async ({ repository, organizationId, userId }) => {
-      const controlKeys = Object.values(documentControlCapabilities)
-      const granted = new Set(
-        await listGrantedCapabilities(userId, [
-          ...pageTypes.flatMap((value) => [
-            brandingCapability(value, "read"),
-            brandingCapability(value, "write"),
-          ]),
-          ...controlKeys,
-        ])
-      )
-      // Same rule as withBranding: document control roles see every type.
-      const seesAll = controlKeys.some((key) => granted.has(key))
-      const requests = createDocumentRequestRepository({
-        pool: getWebPostgresPool(),
-      })
-      return {
-        openRequests: uploaded ? await requests.countOpen(organizationId) : 0,
-        request:
-          uploaded &&
-          granted.has(documentControlCapabilities.manage) &&
-          requestId &&
-          /^[0-9a-f-]{36}$/i.test(requestId)
-            ? await requests.open(organizationId, requestId)
-            : undefined,
-        register: await repository.list(organizationId, type, page),
-        departments: await repository.departments(organizationId),
-        readableTypes: pageTypes.filter(
+  const { register, departments, openRequests, request, writableTypes } =
+    await withBranding(
+      type,
+      "read",
+      async ({ repository, organizationId, userId }) => {
+        const controlKeys = Object.values(documentControlCapabilities)
+        const granted = new Set(
+          await listGrantedCapabilities(userId, [
+            ...pageTypes.flatMap((value) => [
+              brandingCapability(value, "read"),
+              brandingCapability(value, "write"),
+            ]),
+            ...controlKeys,
+          ])
+        )
+        // Same rule as withBranding: document control roles see every type.
+        const seesAll = controlKeys.some((key) => granted.has(key))
+        const requests = createDocumentRequestRepository({
+          pool: getWebPostgresPool(),
+        })
+        const readableTypes = pageTypes.filter(
           (value) => seesAll || granted.has(brandingCapability(value, "read"))
-        ),
-        writableTypes: pageTypes.filter(
-          (value) =>
+        )
+        return {
+          openRequests: uploaded ? await requests.countOpen(organizationId) : 0,
+          request:
+            uploaded &&
             granted.has(documentControlCapabilities.manage) &&
-            granted.has(brandingCapability(value, "read")) &&
-            granted.has(brandingCapability(value, "write"))
-        ),
+            requestId &&
+            /^[0-9a-f-]{36}$/i.test(requestId)
+              ? await requests.open(organizationId, requestId)
+              : undefined,
+          register: await repository.list(organizationId, readableTypes, page),
+          departments: await repository.departments(organizationId),
+          writableTypes: pageTypes.filter(
+            (value) =>
+              granted.has(documentControlCapabilities.manage) &&
+              granted.has(brandingCapability(value, "read")) &&
+              granted.has(brandingCapability(value, "write"))
+          ),
+        }
       }
-    }
-  )
+    )
   const canWrite = writableTypes.length > 0
+  // Every uploaded type shares this page: one form and one list.
+  const title = brandingTypeLabels[uploaded ? "controlled-document" : type]
   return (
     <div className="grid min-w-0 gap-5">
       <PageHeader
-        title={brandingTypeLabels[uploaded ? "controlled-document" : type]}
+        title={title}
         icon={Palette}
         description={
           uploaded
@@ -106,19 +101,6 @@ export default async function BrandingRegisterPage({
             : `Create and issue branded ${brandingTypeLabels[type].toLowerCase()}.`
         }
       />
-      {uploaded ? (
-        <ViewTabs
-          active={type}
-          label="Document type"
-          views={uploadedDocumentTypes
-            .filter((value) => readableTypes.includes(value))
-            .map((value) => ({
-              href: `/branding/${value}`,
-              key: value,
-              label: brandingTypeLabels[value],
-            }))}
-        />
-      ) : null}
       {openRequests ? (
         <Button className="w-fit" variant="outline" asChild>
           <Link href={documentRequests.href}>
@@ -127,10 +109,10 @@ export default async function BrandingRegisterPage({
         </Button>
       ) : null}
       <MetricSummary
-        scope={`All ${brandingTypeLabels[type].toLowerCase()} · across all pages, before table filters`}
+        scope={`All ${title.toLowerCase()} · across all pages, before table filters`}
         items={[
           {
-            label: `Total ${brandingTypeLabels[type]}`,
+            label: `Total ${title}`,
             value: register.summary.total,
             tone: "information",
           },
