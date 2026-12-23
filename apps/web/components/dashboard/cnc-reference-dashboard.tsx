@@ -44,7 +44,7 @@ import {
 } from "./cnc-reference-controls"
 import {
   CncCapacityChart,
-  CncCategoryEfficiency,
+  CncCategoryRuns,
   CncColumns as Columns,
   CncCounts as Counts,
 } from "./cnc-columns"
@@ -1236,6 +1236,24 @@ export function CncReferenceDashboard({
                             actualLabel="Efficiency"
                             minimumMaximum={100}
                             palette
+                            details={Object.fromEntries(
+                              chart("cnc-category-efficiency").flatMap(
+                                ({ label, value }) =>
+                                  data.categoryRuns?.[label]?.length
+                                    ? [
+                                        [
+                                          label,
+                                          <CncCategoryRuns
+                                            key={label}
+                                            efficiency={value}
+                                            label={label}
+                                            runs={data.categoryRuns[label]}
+                                          />,
+                                        ],
+                                      ]
+                                    : []
+                              )
+                            )}
                           />
                         </div>
                         <ReferenceDetails title="How is efficiency calculated?">
@@ -1250,9 +1268,6 @@ export function CncReferenceDashboard({
                             Master family.
                           </p>
                         </ReferenceDetails>
-                        <CncCategoryEfficiency
-                          rows={table("cnc-category-efficiency")?.rows}
-                        />
                       </div>
                     </Panel>
                   )

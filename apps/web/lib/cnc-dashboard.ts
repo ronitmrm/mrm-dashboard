@@ -570,6 +570,19 @@ export type CncDashboardData = {
     rejected: number
     downtime: number
   }[]
+  /** Per machine category: what ran (machine, part, job card, operator). */
+  categoryRuns?: Record<string, CncCategoryRun[]>
+}
+
+export type CncCategoryRun = {
+  machine: string
+  part: string
+  job: string
+  operator: string
+  produced: number
+  rejected: number
+  /** Standard time earned ÷ net working time, % (null when not measured). */
+  efficiency: number | null
 }
 
 export type CncSetupWorkload = CncQualityWorkload & {
