@@ -24,6 +24,7 @@ import {
   Activity,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Ban,
   CalendarDays,
   ChevronDown,
@@ -243,6 +244,7 @@ import {
   type PlannerQueueRow,
 } from "@/components/planner-queue-review"
 import { StandardState } from "@workspace/ui/components/standard-state"
+import { cn } from "@workspace/ui/lib/utils"
 import { ReopenSetupPlannerForm } from "@/components/reopen-setup-planner-form"
 import {
   machineIssueNeedsReview,
@@ -8029,7 +8031,7 @@ function ShopFloorStatusPanel({
   submitAction,
 }: {
   productionControl: DashboardPayload
-  submitAction: (path: string, body: Record<string, unknown>) => Promise<void>
+  submitAction: SubmitAction
 }) {
   const { signedInMachinist, signedInQuality, signedInShopFloor, workerOptions } =
     useProductionEmployeeDirectory()
@@ -8181,11 +8183,15 @@ function ShopFloorStatusPanel({
       completedAt: new Date().toISOString(),
       ...extra,
     }
-    await submitAction("data-entry", {
-      entryType: "shop_floor_status",
-      key: dataEntryKey("shop_floor_status", payload),
-      payload,
-    })
+    await submitAction(
+      "data-entry",
+      {
+        entryType: "shop_floor_status",
+        key: dataEntryKey("shop_floor_status", payload),
+        payload,
+      },
+      { throwOnError: true }
+    )
   }
 
   async function saveSetupChecklistSession(
@@ -8383,7 +8389,7 @@ function RoleTaskPanel({
   role,
 }: {
   productionControl: DashboardPayload
-  submitAction: (path: string, body: Record<string, unknown>) => Promise<void>
+  submitAction: SubmitAction
   openDataEntry?: (
     entryType: string,
     defaults?: Record<string, unknown>
@@ -8457,11 +8463,15 @@ function RoleTaskPanel({
       completedAt: new Date().toISOString(),
       ...extra,
     }
-    await submitAction("data-entry", {
-      entryType: "shop_floor_status",
-      key: dataEntryKey("shop_floor_status", payload),
-      payload,
-    })
+    await submitAction(
+      "data-entry",
+      {
+        entryType: "shop_floor_status",
+        key: dataEntryKey("shop_floor_status", payload),
+        payload,
+      },
+      { throwOnError: true }
+    )
   }
 
   async function saveFirstPieceReport(
@@ -8795,7 +8805,7 @@ function FirstPieceInspectionPanel({
 }: {
   tasks: DashboardPayload[]
   productionControl: DashboardPayload
-  submitAction: (path: string, body: Record<string, unknown>) => Promise<void>
+  submitAction: SubmitAction
   openDataEntry: (entryType: string, defaults?: Record<string, unknown>) => void
   onTaskComplete: (row: DashboardPayload) => void
 }) {
@@ -8828,11 +8838,15 @@ function FirstPieceInspectionPanel({
       completedAt: new Date().toISOString(),
       ...extra,
     }
-    await submitAction("data-entry", {
-      entryType: "shop_floor_status",
-      key: dataEntryKey("shop_floor_status", payload),
-      payload,
-    })
+    await submitAction(
+      "data-entry",
+      {
+        entryType: "shop_floor_status",
+        key: dataEntryKey("shop_floor_status", payload),
+        payload,
+      },
+      { throwOnError: true }
+    )
     if (stage === "quality_approval") onTaskComplete(row)
   }
 
@@ -9653,6 +9667,11 @@ function ShopFloorRowAction({
 }) {
   const [worker, setWorker] = useState("")
   const [remark, setRemark] = useState("")
+  // Set when the save was refused because RM or the setup is late and needs a reason.
+  const [reasonNeeded, setReasonNeeded] = useState<ShopFloorStageId | null>(
+    null
+  )
+  const remarkRef = useRef<HTMLInputElement>(null)
   const [inspectionReadings, setInspectionReadings] = useState<
     Record<string, string[]>
   >({})
@@ -9661,6 +9680,12 @@ function ShopFloorRowAction({
   const stage = str(row?.shopFloorStage) as ShopFloorStageId
   const stageIndex = shopFloorStageIndex(stage)
   const nextStage = next ? nextShopFloorStage(next) : undefined
+  const lateReason =
+    reasonNeeded && reasonNeeded === nextStage?.id
+      ? reasonNeeded === "raw_material_at_machine"
+        ? "Reason for late RM"
+        : "Reason for setup delay"
+      : null
   const checklistSessionId = next ? setupChecklistSessionId(next) : ""
   const snapshotChecklistSession = useMemo(
     () =>
@@ -9851,7 +9876,17 @@ function ShopFloorRowAction({
         removeStoredFirstPieceInspectionDraft(firstPieceDraftKey)
       setWorker("")
       setRemark("")
+      setReasonNeeded(null)
       setInspectionReadings({})
+    } catch (error) {
+      // The message is already shown; a late RM / long setup also points at Remark.
+      if (
+        error instanceof Error &&
+        /reason for the delay/i.test(error.message)
+      ) {
+        setReasonNeeded(nextStage.id)
+        remarkRef.current?.focus()
+      }
     } finally {
       setIsSubmitting(false)
     }
@@ -9917,18 +9952,23 @@ function ShopFloorRowAction({
               </SearchableSelect>
             ) : (
               <Input
-                className="h-8"
+                ref={remarkRef}
+                className={cn(
+                  "h-8",
+                  lateReason &&
+                    "border-[var(--color-warning)] ring-2 ring-[var(--color-warning)]/30"
+                )}
                 value={remark}
-                placeholder={
-                  nextStage.id === "raw_material_at_machine"
-                    ? "Remark (reason needed if RM is over 30 min late)"
-                    : nextStage.id === "setting"
-                      ? "Remark (reason needed if setup is over ideal time)"
-                      : "Remark"
-                }
+                placeholder={lateReason ? `${lateReason} (needed)` : "Remark"}
                 onChange={(event) => setRemark(event.target.value)}
               />
             )}
+            {lateReason ? (
+              <div className="flex items-center gap-1 text-sm font-medium text-[var(--color-warning-text)] sm:col-start-2">
+                <ArrowUp className="size-4 shrink-0" />
+                Note {lateReason.toLowerCase()}
+              </div>
+            ) : null}
           </div>
           {nextStage.id === "operator_started" ? (
             <Input
