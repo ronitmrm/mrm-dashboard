@@ -363,9 +363,10 @@ const kpis: Record<
     "cnc-setup-workload",
     "cnc-setups-completed",
     "cnc-setup-pending",
-    "cnc-setup-recorded-minutes",
+    "cnc-setup-avg-minutes",
     "cnc-machinist-downtime",
     "cnc-setup-rm-wait",
+    "cnc-setup-rm-wait-minutes",
   ],
   "shop-floor": [
     "cnc-pieces-produced",
@@ -388,9 +389,11 @@ const labels: Partial<Record<CncDashboardCardId, string>> = {
   "cnc-logged-downtime": "Recorded downtime",
   "cnc-maintenance-completed": "Planned maintenance completed",
   "cnc-maintenance-duration": "Avg maintenance time",
+  "cnc-setup-avg-minutes": "Avg setup time",
 }
 const minuteCards = new Set([
   "cnc-logged-downtime",
+  "cnc-setup-avg-minutes",
   "cnc-setup-recorded-minutes",
   "cnc-machinist-downtime",
   "cnc-maintenance-duration",
@@ -505,6 +508,12 @@ export function CncReferenceDashboard({
     maintenance
       ? { columns: maintenance.columns, rows: maintenance.rows.filter(test) }
       : undefined
+  const rmWaitDetail = allowed("cnc-setup-rm-wait-log")
+    ? {
+        title: "Setups started late after RM reached the machine",
+        records: table("cnc-setup-rm-wait-log"),
+      }
+    : undefined
   const metricDetails: Partial<
     Record<CncDashboardCardId, { title: string; records: ReferenceTableData }>
   > = {
@@ -520,12 +529,8 @@ export function CncReferenceDashboard({
           records: table("cnc-machinist-downtime-log"),
         }
       : undefined,
-    "cnc-setup-rm-wait": allowed("cnc-setup-rm-wait-log")
-      ? {
-          title: "Setups started late after RM reached the machine",
-          records: table("cnc-setup-rm-wait-log"),
-        }
-      : undefined,
+    "cnc-setup-rm-wait": rmWaitDetail,
+    "cnc-setup-rm-wait-minutes": rmWaitDetail,
     "cnc-open-breakdowns": {
       title: "Machines in open breakdown",
       records: table("cnc-breakdown-log"),
@@ -650,16 +655,19 @@ export function CncReferenceDashboard({
                   ? "lg:grid-cols-3"
                   : department === "maintenance"
                     ? "lg:grid-cols-4"
-                    : department === "production" || department === "machinist"
-                      ? "lg:grid-cols-3 xl:grid-cols-6"
-                      : "lg:grid-cols-5"
+                    : department === "machinist"
+                      ? "lg:grid-cols-4"
+                      : department === "production"
+                        ? "lg:grid-cols-3 xl:grid-cols-6"
+                        : "lg:grid-cols-5"
               )}
             >
               {kpis[department].filter(allowed).map((id, index) => {
                 const label = labels[id] ?? cncDashboardCards[id][0]
                 const duration =
                   id === "cnc-setup-recorded-minutes" ||
-                  id === "cnc-machinist-downtime"
+                  id === "cnc-machinist-downtime" ||
+                  id === "cnc-setup-rm-wait-minutes"
                     ? values?.[id]
                     : undefined
                 const displayValue =
@@ -682,9 +690,7 @@ export function CncReferenceDashboard({
                     ? `${((Number(values?.[id]) / Number(values?.["cnc-pieces-produced"])) * 100).toFixed(2)}% recorded good ratio`
                     : id === "cnc-finished-goods" && finishedRejected != null
                       ? `${number(finishedRejected)} rejected at final setup. Earlier setups are work in progress.`
-                      : id === "cnc-setup-rm-wait" && values?.[id] != null
-                        ? `${hoursMinutes(Number(values["cnc-setup-rm-wait-log"] ?? 0))} waited in total. Setup started over 2 working hours after RM reached the machine.`
-                        : cncDashboardCards[id][2]
+                      : cncDashboardCards[id][2]
                 const detail = metricDetails[id]
                 return detail ? (
                   <ReferenceMetricDetail

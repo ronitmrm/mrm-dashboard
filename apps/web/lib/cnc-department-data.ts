@@ -899,8 +899,7 @@ async function loadSetupStartWaits(
     return {
       values: {
         "cnc-setup-rm-wait": late.length,
-        // Total working minutes waited, shown under the tile.
-        "cnc-setup-rm-wait-log": late.reduce(
+        "cnc-setup-rm-wait-minutes": late.reduce(
           (sum, wait) => sum + wait.minutes,
           0
         ),
@@ -974,8 +973,7 @@ export async function loadCncDashboard(
     finishedGoodsCards.some((id) => cards.includes(id))
       ? loadFinishedGoods(filters, scope.productionSessionsTab ?? [])
       : null,
-    cards.includes("cnc-setup-rm-wait") ||
-    cards.includes("cnc-setup-rm-wait-log")
+    cards.some((id) => id.startsWith("cnc-setup-rm-wait"))
       ? loadSetupStartWaits(filters, scope.machinistTasksTab ?? [])
       : null,
   ])
