@@ -3,7 +3,7 @@ import { PendingRetainedUploadForm } from "@/components/pending-retained-upload-
 import { createDepartmentStoreRepository, createStoreRepository } from "@workspace/db"
 import { FileText, Mail } from "lucide-react"
 import { redirect } from "next/navigation"
-import { Badge } from "@workspace/ui/components/badge"
+import { Badge, StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   SectionCard,
@@ -218,7 +218,18 @@ export default async function StoreOrdersPage({ searchParams }: {
               </TableCell>
               <TableCell>{order.unitPrice ? `₹ ${order.unitPrice}` : "Not set"}</TableCell>
               <TableCell>
-                <Badge variant="outline">{order.status}</Badge>
+                <div className="grid justify-items-start gap-1">
+                  <Badge variant="outline">{order.status}</Badge>
+                  {order.sampleChecksPending ? (
+                    <StatusBadge tone="warning" value={`Sample Check Pending (${order.sampleChecksPending})`} />
+                  ) : null}
+                  {order.sampleChecksNotOk ? (
+                    <StatusBadge tone="danger" value={`Sample Not OK (${order.sampleChecksNotOk})`} />
+                  ) : null}
+                  {order.sampleChecksApproved ? (
+                    <StatusBadge tone="positive" value={`Sample Approved (${order.sampleChecksApproved})`} />
+                  ) : null}
+                </div>
               </TableCell>
               {canManage || canRepair ? (
                 <TableCell>

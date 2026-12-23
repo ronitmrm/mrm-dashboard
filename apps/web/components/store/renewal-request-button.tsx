@@ -13,7 +13,7 @@ export async function RenewalRequestButton({ assetCode, userId }: { assetCode: s
   if (!state) return null
   const access = await readRenewalAccess(userId, state.storeCode)
   if (state.openRequestId && access.canView) {
-    return <Button asChild size="sm" variant="outline"><Link href={renewalHref(state.openRequestId)}>Renewal in Progress</Link></Button>
+    return <Button asChild size="sm" variant="outline"><Link href={renewalHref(state.openRequestId)}>{state.assetStatus === "SAMPLE_CHECK" ? "Sample Check Pending" : "Renewal in Progress"}</Link></Button>
   }
   if (state.openRequestId || !access.canHandle) return null
   return (

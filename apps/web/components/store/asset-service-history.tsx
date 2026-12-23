@@ -28,6 +28,7 @@ const serviceTypeLabels: Record<string, string> = {
   CALIBRATION: "Calibration",
   MAINTENANCE: "Maintenance",
   RENEWAL: "Renewal",
+  SAMPLE_CHECK: "New Unit Sample Check",
 }
 
 type ServiceRow = {

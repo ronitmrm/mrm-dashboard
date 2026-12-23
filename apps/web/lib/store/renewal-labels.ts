@@ -1,7 +1,9 @@
-import type { RenewalStatus } from "@workspace/db"
+import type { RenewalKind, RenewalStatus } from "@workspace/db"
 import type { SemanticTone } from "@workspace/ui/lib/semantic-tone"
 
-export const renewalSteps: Record<RenewalStatus, { label: string; next: string; tone: SemanticTone }> = {
+type Step = { label: string; next: string; tone: SemanticTone }
+
+const renewalSteps: Record<RenewalStatus, Step> = {
   REQUESTED: { label: "Requested", next: "Design & Engineering: first sample check", tone: "warning" },
   REJECTED: { label: "Rejected", next: "Not suitable for renewal. Die is used as it is.", tone: "danger" },
   APPROVED: { label: "Approved", next: "Store: send to supplier", tone: "information" },
@@ -10,13 +12,33 @@ export const renewalSteps: Record<RenewalStatus, { label: string; next: string; 
   PASSED: { label: "Final Check OK", next: "Store: complete renewal", tone: "information" },
   COMPLETED: { label: "Completed", next: "Done", tone: "positive" },
   CANCELLED: { label: "Cancelled", next: "Cancelled", tone: "inactive" },
+  SAMPLING: { label: "Waiting for Sample", next: "Design & Engineering: sample check", tone: "warning" },
+  SAMPLE_FAILED: { label: "Sample Not OK", next: "Store: send to supplier for correction", tone: "danger" },
+}
+
+/** The same steps where they read differently for a new unit waiting for approval. */
+const newUnitSteps: Partial<Record<RenewalStatus, Step>> = {
+  REQUESTED: { label: "To Send for Sample", next: "Store: send to a department or vendor to make samples", tone: "warning" },
+  COMPLETED: { label: "Approved", next: "Done", tone: "positive" },
+}
+
+export const renewalKindLabels: Record<RenewalKind, string> = { NEW: "New", RENEWAL: "Renewal" }
+
+export function renewalStep(request: { kind: RenewalKind; status: RenewalStatus; deviation: boolean }): Step {
+  const step = (request.kind === "NEW" ? newUnitSteps[request.status] : undefined) ?? renewalSteps[request.status]
+  return request.deviation ? { ...step, label: "Approved with Deviation", tone: "warning" } : step
+}
+
+/** The purchase bill of a new unit is entered at receipt, so only renewals wait for one. */
+export function renewalBillPending(request: { kind: RenewalKind; status: RenewalStatus; cost: string | null }) {
+  return request.kind === "RENEWAL" && request.status === "COMPLETED" && request.cost === null
 }
 
 /** Completed renewals wait for the supplier bill, which the store enters later. */
-export function renewalNextStep(request: { status: RenewalStatus; cost: string | null }) {
-  return request.status === "COMPLETED" && request.cost === null
+export function renewalNextStep(request: Parameters<typeof renewalStep>[0] & { cost: string | null }) {
+  return renewalBillPending(request)
     ? "Store: enter cost and supplier bill"
-    : renewalSteps[request.status].next
+    : renewalStep(request).next
 }
 
 export function renewalHref(requestId: string) {

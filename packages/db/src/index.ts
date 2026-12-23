@@ -183,10 +183,12 @@ export {
 } from "./store-asset-history-batch"
 export {
   createStoreRenewalRepository,
+  renewalAwaitsCheck,
   renewalSamples,
   renewalStatuses,
   type RenewalPointInput,
   type RenewalReading,
+  type RenewalKind,
   type RenewalStatus,
 } from "./store-renewals"
 export {

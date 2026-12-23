@@ -3,6 +3,7 @@ import { listStoreStorageLocations, resolveStoreStorageLocation, saveAssetStorag
 
 import { queueDashboardRefresh } from "./dashboard-refresh-queue"
 import { productionFloorFromDepartment } from "./production-floors"
+import { sampleCheckPendingMessage } from "./store-sample-checks"
 import {
   repositoryPool,
   withTransaction,
@@ -463,6 +464,9 @@ export async function moveOwnedAsset(
   if (asset.status === "SCRAPPED" || asset.status === "LOST") {
     throw new Error("A scrapped or lost Unit ID cannot be moved.")
   }
+  if (asset.status === "SAMPLE_CHECK" && !input.renewalRequestId) {
+    throw new Error(sampleCheckPendingMessage)
+  }
   if (!input.gaugeSetMovementId) {
     const grouped = await client.query(
       `SELECT 1 FROM store.gauge_set_memberships member
@@ -524,7 +528,7 @@ export async function moveOwnedAsset(
   ) {
     throw new Error("The Unit ID is already at that destination.")
   }
-  const unavailableStatus = ["BROKEN", "UNDER_MAINTENANCE"].includes(asset.status)
+  const unavailableStatus = ["BROKEN", "UNDER_MAINTENANCE", "SAMPLE_CHECK"].includes(asset.status)
     ? asset.status
     : null
   await client.query(
@@ -1437,6 +1441,7 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
         if (unit.status === "SCRAPPED" || unit.status === "LOST") {
           throw new Error("A scrapped or lost Unit ID cannot change accountable Store.")
         }
+        if (unit.status === "SAMPLE_CHECK") throw new Error(sampleCheckPendingMessage)
         const source = await findStore(client, input.organizationId, input.sourceStoreCode)
         const destination = await findStore(
           client, input.organizationId, input.destinationStoreCode

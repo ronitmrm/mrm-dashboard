@@ -198,6 +198,22 @@ export async function recordRenewalCheckAction(data: FormData) {
   }), "Check was not saved.")
 }
 
+export async function sendForSamplesAction(data: FormData) {
+  await withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) => {
+    // The select's values are DEPARTMENT:<code> or VENDOR:<id>.
+    const [, holderType, holderReference] = /^(DEPARTMENT|VENDOR):(.+)$/.exec(required(data, "sample_maker")) ?? []
+    if (!holderType || !holderReference) throw new Error("Choose the department or vendor making the samples.")
+    return renewals.sendForSamples({
+      actorUserId,
+      holderReference,
+      holderType: holderType as "DEPARTMENT" | "VENDOR",
+      movedBy: actorName,
+      organizationId,
+      requestId,
+    })
+  })
+}
+
 export async function sendRenewalToSupplierAction(data: FormData) {
   await withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) =>
     renewals.sendRenewalToSupplier({
@@ -205,7 +221,7 @@ export async function sendRenewalToSupplierAction(data: FormData) {
       movedBy: actorName,
       organizationId,
       requestId,
-      supplierId: required(data, "supplier_id"),
+      supplierId: optional(data, "supplier_id"),
     })
   )
 }
