@@ -9966,7 +9966,7 @@ function ShopFloorRowAction({
             {lateReason ? (
               <div className="flex items-center gap-1 text-sm font-medium text-[var(--color-warning-text)] sm:col-start-2">
                 <ArrowUp className="size-4 shrink-0" />
-                Note {lateReason.toLowerCase()}
+                Note {lateReason.replace(/^Reason/, "reason")}
               </div>
             ) : null}
           </div>
