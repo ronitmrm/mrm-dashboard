@@ -6,9 +6,9 @@ Document Templates contains SOPs, Notices, Policies, Work Instructions and Contr
 
 SOPs, Policies, Work Instructions and Controlled Documents are prepared outside
 the app and uploaded as PDFs (up to 5 MB). Only Notices are written in the app.
-One Controlled Documents page holds all four: the form's Document type decides
-which list the document appears in. The form also asks for title, department (from the department list), document number,
-current revision and the PDF. The number is the one already on the document, or
+One Controlled Documents page holds all four in one list with a Document Type
+column; the form's Document type dropdown sets it. The form also asks for title, department (from the department list), document number,
+current revision and the PDF. Only the part after `MRM-QA-` is typed. The number is the one already on the document, or
 the next MRM-QA number given on the first Save Draft so it can be printed in the
 PDF. It is unique in the organization and fixed after first release. Authors and
 approvers must check that the PDF's printed number and revision match.

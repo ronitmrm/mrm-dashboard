@@ -11,6 +11,7 @@ import {
   documentNumber,
   firstAutomaticDocumentSequence,
   parseDocumentControlMetadata,
+  typedDocumentNumber,
   type DocumentControlMetadata,
   type DocumentWorkflowState,
 } from "./document-control-domain"
@@ -335,7 +336,11 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
         )
       ).rows.map(({ name }) => name)
     },
-    async list(organizationId: string, type: BrandingType, page = 1) {
+    async list(
+      organizationId: string,
+      types: readonly BrandingType[],
+      page = 1
+    ) {
       const summary = (
         await pool.query<{
           total: number
@@ -350,10 +355,10 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
         FROM (SELECT d.type,
           EXISTS(SELECT 1 FROM branding.revisions r WHERE r.document_id = d.id AND r.state = 'issued') AS issued,
           EXISTS(SELECT 1 FROM branding.revisions r WHERE r.document_id = d.id AND r.state = 'draft') AS draft
-          FROM branding.documents d WHERE d.organization_id = $1 AND d.type = $2
+          FROM branding.documents d WHERE d.organization_id = $1 AND d.type = ANY($2::text[])
             AND EXISTS (SELECT 1 FROM branding.revisions r WHERE r.document_id = d.id)
         ) documents`,
-          [organizationId, type]
+          [organizationId, types]
         )
       ).rows[0]!
       const result = await pool.query<BrandingRegisterRow>(
@@ -366,9 +371,9 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
         FROM branding.documents d JOIN LATERAL (
           SELECT * FROM branding.revisions WHERE document_id = d.id
           ORDER BY (state = 'issued') DESC, revision DESC LIMIT 1
-        ) r ON true WHERE d.organization_id = $1 AND d.type = $2
+        ) r ON true WHERE d.organization_id = $1 AND d.type = ANY($2::text[])
         ORDER BY d.created_at DESC, d.id LIMIT 101 OFFSET $3`,
-        [organizationId, type, (page - 1) * 100]
+        [organizationId, types, (page - 1) * 100]
       )
       return {
         summary,
@@ -425,7 +430,7 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
       documentId?: string
       version?: number
       content: BrandingContent
-      /** Uploaded types, before first release: blank keeps or allocates a number. */
+      /** Uploaded types, before first release: the part after MRM-QA-; blank keeps or allocates a number. */
       number?: string
       /** Uploaded types, before first release: revision already in use on paper. */
       revision?: number
@@ -437,9 +442,9 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
     }) {
       const uploaded = isUploadedDocumentType(input.type)
       const content = parseContent(input.content, input.type)
-      const typedNumber = input.number?.trim() ?? ""
-      if (typedNumber.length > 100)
-        throw new Error("Document number is too long.")
+      const typedNumber = input.number?.trim()
+        ? typedDocumentNumber(input.number)
+        : ""
       const firstRevision = input.revision ?? 0
       if (
         !Number.isSafeInteger(firstRevision) ||

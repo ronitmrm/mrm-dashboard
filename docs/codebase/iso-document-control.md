@@ -22,7 +22,7 @@ approval, release, revision history and immutable PDF bytes.
   (`isUploadedDocumentType`); only Notices are written in the app. The PDF engine
   still previews older drafts that were written in the app.
 - Document Templates has two menu entries: Controlled Documents (one form and one
-  list per uploaded type, at `/branding/[type]`) and Notices.
+  list for all uploaded types; every uploaded `/branding/[type]` shows that page) and Notices.
 - An uploaded document gets its number at the first Save Draft: the typed number,
   or the next free `document_control.counters` value (starting at
   `firstAutomaticDocumentSequence`; lower numbers predate the app). The number and

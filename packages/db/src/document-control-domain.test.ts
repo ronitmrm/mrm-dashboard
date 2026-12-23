@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   documentNumber,
+  typedDocumentNumber,
   documentRevisionLabel,
   parseDocumentControlMetadata,
 } from "./document-control-domain"
@@ -9,6 +10,8 @@ import {
 describe("ISO document control identity", () => {
   it("formats the agreed permanent number and revision without an R prefix", () => {
     expect(documentNumber(7)).toBe("MRM-QA-007")
+    expect(typedDocumentNumber("15-75")).toBe("MRM-QA-015-75")
+    expect(() => typedDocumentNumber("MRM-122")).toThrow("only the document")
     expect(documentRevisionLabel(0)).toBe("00")
     expect(documentRevisionLabel(12)).toBe("12")
   })

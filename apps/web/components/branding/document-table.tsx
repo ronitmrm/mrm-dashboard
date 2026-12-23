@@ -4,6 +4,7 @@ import Link from "next/link"
 import type { BrandingRegisterRow } from "@workspace/db"
 import {
   brandingLanguageLabels,
+  brandingTypeSingularLabels,
   revisionLabel,
   type BrandingLanguage,
   type BrandingType,
@@ -27,7 +28,9 @@ export function BrandingDocumentTable({
 }) {
   return (
     <OperationalTable
-      filterStorageKey={`branding:${type}:register`}
+      filterStorageKey={
+        type === "notice" ? "branding:notice:register" : "branding:documents"
+      }
       containerClassName="max-h-[65vh] rounded-lg border"
       toolbarStart={
         <span className="text-sm font-medium">Document register</span>
@@ -38,6 +41,7 @@ export function BrandingDocumentTable({
           {[
             "Number",
             "Name",
+            ...(type === "notice" ? [] : ["Document Type"]),
             "Department",
             ...(type === "notice" ? ["Languages"] : []),
             ...(type === "notice" ? [] : ["Revision"]),
@@ -58,11 +62,14 @@ export function BrandingDocumentTable({
               <TableCell>
                 <Link
                   className="font-medium text-primary hover:underline"
-                  href={`/branding/${type}/${row.id}`}
+                  href={`/branding/${row.type}/${row.id}`}
                 >
                   {row.title}
                 </Link>
               </TableCell>
+              {type !== "notice" ? (
+                <TableCell>{brandingTypeSingularLabels[row.type]}</TableCell>
+              ) : null}
               <TableCell>{row.department}</TableCell>
               {type === "notice" ? (
                 <TableCell>
@@ -107,7 +114,7 @@ export function BrandingDocumentTable({
           ))
         ) : (
           <TableRow>
-            <TableCell colSpan={8}>
+            <TableCell colSpan={type === "notice" ? 8 : 9}>
               <StandardState
                 variant="empty"
                 title="No documents yet"
