@@ -2,7 +2,7 @@ import { assertToolingAvailable } from "./tooling-availability"
 import { readJobCardRevisions, readJobCardRevisionHistory } from "./job-card-revisions"
 import { randomUUID } from "node:crypto"
 import { materialWaitPending, readJobCardMaterialBalances, readMaterialFlowReviews } from "./production-material"
-import { busyElsewhereExcuses, busyElsewhereMinutesSql, idealSetupAllowance, idealSetupDefaultMinutes, lateMaterialMovementMinutes, materialMovementLimitMinutes, readMaterialMovementWaits } from "./material-movement-waits"
+import { busyElsewhereExcuses, busyElsewhereMinutesSql, idealSetupAllowance, idealSetupDefaultMinutes, lateMaterialMovementMinutes, materialMovementLimitMinutes, qualityApprovalPerBusyMinutes, qualityApprovalStandardMinutes, readMaterialMovementWaits } from "./material-movement-waits"
 import {
   assertSettingChecklistComplete,
   pinSetupChecklistTemplate,
@@ -5652,6 +5652,41 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
             throw new ShopFloorConflictError(
               `This setup took ${time(settingMinutes)}, more than the ideal setup time of ${time(idealSetupMinutes)}. Type the reason for the delay in Remark and save again.`
             )
+          }
+        }
+        if (stage === "quality_approval") {
+          // Approval wait runs from Setting Done on this machine to now; over the allowed time needs a reason in Remark.
+          const approvedAt = new Date(String(input.payload.completedAt ?? ""))
+          const at = Number.isNaN(approvedAt.getTime()) ? new Date() : approvedAt
+          const wait = await client.query<{ settingAt: Date | null; busy: string }>(
+            `WITH setting AS (
+               SELECT max(event.occurred_at) AS at FROM manufacturing.shop_floor_stage_events event
+               JOIN manufacturing.shop_floor_setup_state state ON state.id = event.setup_state_id
+               WHERE state.work_order_id = $1 AND state.operation_setup_id = $2
+                 AND COALESCE(event.machine_id, state.machine_id) = $3
+                 AND event.to_stage = 'setting' AND event.from_stage IS DISTINCT FROM event.to_stage
+                 AND event.reversed_at IS NULL AND event.occurred_at <= $5)
+             SELECT setting.at AS "settingAt", (
+               SELECT count(DISTINCT event.machine_id) FROM manufacturing.shop_floor_stage_events event
+               WHERE event.organization_id = $4 AND event.to_stage = 'quality_approval'
+                 AND event.from_stage IS DISTINCT FROM event.to_stage AND event.reversed_at IS NULL
+                 AND event.machine_id IS DISTINCT FROM $3 AND event.occurred_at > setting.at AND event.occurred_at <= $5
+                 AND NULLIF(btrim($6), '') IS NOT NULL AND lower(btrim(event.legacy_actor)) = lower(btrim($6))
+             )::text AS busy
+             FROM setting`,
+            [workOrder.work_order_id, setupId, machineId, input.organizationId, at, String(input.payload.doneBy ?? "")])
+          const settingAt = wait.rows[0]?.settingAt
+          if (settingAt) {
+            const approvalWaitMinutes = Math.max(0, Math.round((at.getTime() - settingAt.getTime()) / 60_000))
+            const approvalBusyMachines = Number(wait.rows[0]?.busy ?? 0)
+            const approvalAllowedMinutes = qualityApprovalStandardMinutes + qualityApprovalPerBusyMinutes * approvalBusyMachines
+            Object.assign(input.payload, { approvalWaitMinutes, approvalAllowedMinutes, approvalBusyMachines })
+            if (approvalWaitMinutes > approvalAllowedMinutes && !String(input.payload.remark ?? "").trim()) {
+              const time = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+              throw new ShopFloorConflictError(
+                `Quality approval is ${time(approvalWaitMinutes)} after Setting Done, more than the allowed ${time(approvalAllowedMinutes)}${approvalBusyMachines ? ` (includes extra time for ${approvalBusyMachines} other machine${approvalBusyMachines === 1 ? "" : "s"} approved meanwhile)` : ""}. Type the reason for the delay in Remark and save again.`
+              )
+            }
           }
         }
         const earlierStageOnSameMachine = Boolean(existingOnMachine &&
