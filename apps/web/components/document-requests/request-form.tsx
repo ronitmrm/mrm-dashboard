@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Send } from "lucide-react"
+import type { ExistingDocument } from "@workspace/db"
 import {
   brandingTypeSingularLabels,
   uploadedDocumentTypes,
@@ -19,17 +20,23 @@ import { Textarea } from "@workspace/ui/components/textarea"
 
 import { createDocumentRequest } from "@/app/iso-document/document-requests/actions"
 import { DepartmentSelect } from "@/components/branding/department-select"
+import { ExistingDocumentSelect } from "@/components/branding/existing-document-select"
 import { FormGrid, FormSection } from "@/components/ui/golden-patterns"
 
 export function DocumentRequestForm({
   departments,
+  documents,
 }: {
   /** The HOD's own departments. */
   departments: readonly string[]
+  /** Released documents this HOD can ask to revise. */
+  documents: readonly ExistingDocument[]
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState("")
+  const [entry, setEntry] = useState<"" | "new" | "revision">("")
+  const [documentId, setDocumentId] = useState("")
   const [department, setDepartment] = useState(
     departments.length === 1 ? departments[0]! : ""
   )
@@ -44,6 +51,7 @@ export function DocumentRequestForm({
         startTransition(async () => {
           try {
             const result = await createDocumentRequest({
+              revisesDocumentId: entry === "revision" ? documentId : undefined,
               type: String(form.get("type") ?? ""),
               title: String(form.get("title") ?? ""),
               details: String(form.get("details") ?? ""),
@@ -53,7 +61,8 @@ export function DocumentRequestForm({
               setError(result.error)
               return
             }
-            element.reset()
+            setEntry("")
+            setDocumentId("")
             router.refresh()
           } catch {
             setError("The request could not be sent. Please try again.")
@@ -64,45 +73,89 @@ export function DocumentRequestForm({
       <FormSection title="Request a document" width="standard">
         <FormGrid className="xl:grid-cols-2">
           <div className="grid content-start gap-2">
-            <Label htmlFor="request-type">Document type</Label>
+            <Label htmlFor="request-for">Request for</Label>
             <NativeSelect
               className="w-full"
-              defaultValue=""
-              id="request-type"
-              name="type"
+              id="request-for"
+              onChange={(event) =>
+                setEntry(event.target.value as "new" | "revision")
+              }
               required
+              value={entry}
             >
               <NativeSelectOption disabled value="">
-                Select document type
+                Select New Document or Revision
               </NativeSelectOption>
-              {uploadedDocumentTypes.map((type) => (
-                <NativeSelectOption key={type} value={type}>
-                  {brandingTypeSingularLabels[type]}
-                </NativeSelectOption>
-              ))}
+              <NativeSelectOption value="new">New Document</NativeSelectOption>
+              <NativeSelectOption value="revision">Revision</NativeSelectOption>
             </NativeSelect>
           </div>
-          <div className="grid content-start gap-2">
-            <Label htmlFor="request-title">Document name</Label>
-            <Input id="request-title" maxLength={240} name="title" required />
-          </div>
-          <DepartmentSelect
-            departments={departments}
-            onChange={setDepartment}
-            value={department}
-          />
+          {entry === "revision" ? (
+            <ExistingDocumentSelect
+              documents={documents}
+              onChange={setDocumentId}
+              value={documentId}
+            />
+          ) : null}
+          {entry === "new" ? (
+            <>
+              <div className="grid content-start gap-2">
+                <Label htmlFor="request-type">Document type</Label>
+                <NativeSelect
+                  className="w-full"
+                  defaultValue=""
+                  id="request-type"
+                  name="type"
+                  required
+                >
+                  <NativeSelectOption disabled value="">
+                    Select document type
+                  </NativeSelectOption>
+                  {uploadedDocumentTypes.map((type) => (
+                    <NativeSelectOption key={type} value={type}>
+                      {brandingTypeSingularLabels[type]}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </div>
+              <div className="grid content-start gap-2">
+                <Label htmlFor="request-title">Document name</Label>
+                <Input
+                  id="request-title"
+                  maxLength={240}
+                  name="title"
+                  required
+                />
+              </div>
+            </>
+          ) : null}
+          {entry ? (
+            <DepartmentSelect
+              departments={departments}
+              onChange={setDepartment}
+              value={department}
+            />
+          ) : null}
         </FormGrid>
-        <div className="mt-4 grid gap-2">
-          <Label htmlFor="request-details">What is needed</Label>
-          <Textarea
-            id="request-details"
-            maxLength={2000}
-            name="details"
-            placeholder="What the document is for and the points it must cover"
-            required
-            rows={5}
-          />
-        </div>
+        {entry ? (
+          <div className="mt-4 grid gap-2">
+            <Label htmlFor="request-details">
+              {entry === "revision" ? "What needs to change" : "What is needed"}
+            </Label>
+            <Textarea
+              id="request-details"
+              maxLength={2000}
+              name="details"
+              placeholder={
+                entry === "revision"
+                  ? "The changes needed and why"
+                  : "What the document is for and the points it must cover"
+              }
+              required
+              rows={5}
+            />
+          </div>
+        ) : null}
       </FormSection>
       {error ? (
         <StandardState
@@ -111,7 +164,7 @@ export function DocumentRequestForm({
           variant="error"
         />
       ) : null}
-      <Button className="w-fit" disabled={pending} type="submit">
+      <Button className="w-fit" disabled={pending || !entry} type="submit">
         <Send aria-hidden="true" />
         {pending ? "Sending…" : "Send Request"}
       </Button>

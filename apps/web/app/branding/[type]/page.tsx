@@ -49,7 +49,7 @@ export default async function BrandingRegisterPage({
     departments,
     openRequests,
     request,
-    revisable,
+    existing,
     writableTypes,
   } = await withBranding(
     type,
@@ -90,8 +90,8 @@ export default async function BrandingRegisterPage({
             : undefined,
         register: await repository.list(organizationId, readableTypes, page),
         departments: await repository.departments(organizationId),
-        revisable: uploaded
-          ? await repository.revisable(organizationId, writableTypes)
+        existing: uploaded
+          ? await repository.existing(organizationId, writableTypes)
           : [],
         writableTypes,
       }
@@ -168,7 +168,7 @@ export default async function BrandingRegisterPage({
                 types={writableTypes}
                 departments={departments}
                 request={request}
-                revisable={revisable}
+                existing={existing}
               />
             ) : (
               <NoticeForm departments={departments} />

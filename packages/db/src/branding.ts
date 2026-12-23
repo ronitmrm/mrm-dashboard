@@ -15,7 +15,11 @@ import {
   type DocumentControlMetadata,
   type DocumentWorkflowState,
 } from "./document-control-domain"
-import { linkDocumentRequest } from "./document-requests"
+import {
+  existingDocumentSelect,
+  linkDocumentRequest,
+  type ExistingDocument,
+} from "./document-requests"
 import {
   repositoryPool,
   withTransaction,
@@ -315,16 +319,6 @@ async function releaseRevision(
     })
   }
 }
-export type RevisableDocument = {
-  id: string
-  type: BrandingType
-  number: string
-  /** Released revision in use now. */
-  revision: number
-  title: string
-  department: string
-}
-
 /** Opens the next revision as a draft; null when a draft is already open. */
 async function openRevision(
   client: Client,
@@ -498,7 +492,7 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
       uploadedPdf?: Uint8Array
       /** Starts the next revision of a released document: the revision in use now. */
       reviseFrom?: number
-      /** New document made for an HOD's request. */
+      /** New document or revision made for an HOD's request. */
       requestId?: string
       userId: string
       userName: string
@@ -643,13 +637,15 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
               uploaded ? firstRevision : 0,
             ]
           )
-          if (input.requestId)
-            await linkDocumentRequest(client, {
-              organizationId: input.organizationId,
-              requestId: input.requestId,
-              documentId,
-            })
         }
+        if (input.requestId && (created || input.reviseFrom !== undefined))
+          await linkDocumentRequest(client, {
+            organizationId: input.organizationId,
+            requestId: input.requestId,
+            documentId,
+            revision:
+              input.reviseFrom === undefined ? null : input.reviseFrom + 1,
+          })
         // Checked after the version check so a stale form reports that first.
         if (content.department !== beforeContent?.department) {
           const known = await client.query(
@@ -682,19 +678,12 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
     async revise(input: Parameters<typeof openRevision>[1]) {
       await withTransaction(pool, (client) => openRevision(client, input))
     },
-    /** Released documents without an open draft: the ones a revision can start from. */
-    async revisable(organizationId: string, types: readonly BrandingType[]) {
+    /** Every uploaded document of these types, to choose one to revise. */
+    async existing(organizationId: string, types: readonly BrandingType[]) {
       return (
-        await pool.query<RevisableDocument>(
-          `SELECT d.id, d.type, d.number, r.revision,
-             r.content->>'title' AS title, r.content->>'department' AS department
-           FROM branding.documents d JOIN LATERAL (
-             SELECT revision, state, content FROM branding.revisions
-             WHERE document_id = d.id ORDER BY revision DESC LIMIT 1
-           ) r ON r.state = 'issued'
-           WHERE d.organization_id = $1 AND d.type = ANY($2::text[])
-             AND d.type <> 'notice'
-           ORDER BY d.number`,
+        await pool.query<ExistingDocument>(
+          `${existingDocumentSelect} AND document.type = ANY($2::text[])
+           ORDER BY document.number NULLS LAST, title`,
           [organizationId, types]
         )
       ).rows
