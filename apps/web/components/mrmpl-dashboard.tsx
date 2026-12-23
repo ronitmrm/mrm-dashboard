@@ -9900,6 +9900,29 @@ function ShopFloorRowAction({
     )
   }
 
+  const remarkBox = (
+    <Input
+      ref={remarkRef}
+      className={cn(
+        "h-8",
+        lateReason &&
+          "border-[var(--color-warning)] ring-2 ring-[var(--color-warning)]/30"
+      )}
+      value={remark}
+      placeholder={lateReason ? `${lateReason} (needed)` : "Remark"}
+      onChange={(event) => setRemark(event.target.value)}
+    />
+  )
+  const lateReasonNote = lateReason ? (
+    <div className="flex items-center gap-1 text-sm font-medium text-[var(--color-warning-text)] sm:col-start-2">
+      <ArrowUp className="size-4 shrink-0" />
+      Note {lateReason.replace(/^Reason/, "reason")}
+    </div>
+  ) : null
+  // Approval: Remark sits by the "Quality approved" button, below the readings,
+  // so a late-approval reason is typed right there without scrolling back up.
+  const remarkByButton = nextStage?.id === "quality_approval"
+
   if (nextStage && next.shopFloorTaskReady === false) {
     return (
       <div className="grid gap-2">
@@ -9952,25 +9975,10 @@ function ShopFloorRowAction({
                   </option>
                 ))}
               </SearchableSelect>
-            ) : (
-              <Input
-                ref={remarkRef}
-                className={cn(
-                  "h-8",
-                  lateReason &&
-                    "border-[var(--color-warning)] ring-2 ring-[var(--color-warning)]/30"
-                )}
-                value={remark}
-                placeholder={lateReason ? `${lateReason} (needed)` : "Remark"}
-                onChange={(event) => setRemark(event.target.value)}
-              />
+            ) : remarkByButton ? null : (
+              remarkBox
             )}
-            {lateReason ? (
-              <div className="flex items-center gap-1 text-sm font-medium text-[var(--color-warning-text)] sm:col-start-2">
-                <ArrowUp className="size-4 shrink-0" />
-                Note {lateReason.replace(/^Reason/, "reason")}
-              </div>
-            ) : null}
+            {remarkByButton ? null : lateReasonNote}
           </div>
           {nextStage.id === "operator_started" ? (
             <Input
@@ -10028,6 +10036,12 @@ function ShopFloorRowAction({
               onAddMaster={openDataEntry}
               showDraftSaved={loadedFirstPieceDraftKey === firstPieceDraftKey}
             />
+          ) : null}
+          {remarkByButton ? (
+            <div className="flex flex-col gap-1 sm:max-w-md">
+              {remarkBox}
+              {lateReasonNote}
+            </div>
           ) : null}
           <Button
             type="button"
