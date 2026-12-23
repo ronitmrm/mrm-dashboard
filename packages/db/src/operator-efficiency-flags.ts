@@ -1,3 +1,4 @@
+import { readMachinistSetups } from "./machinist-flags"
 import { readLateMaterialMovements, type LateMaterialMovementSummary } from "./material-movement-waits"
 import { repositoryPool, type RepositoryPoolOptions } from "./postgres-runtime"
 
@@ -197,15 +198,17 @@ export function createOperatorEfficiencyFlagRepository(options: RepositoryPoolOp
   const { pool, close } = repositoryPool(options)
   return {
     close,
-    async readSnapshot(input: { organizationId: string; floorCode: string; periodFrom: string }) {
-      const { rows } = await pool.query<{ snapshot: OperatorFlagSnapshot; createdAt: Date }>(
+    // floorCode "cnc" holds the operator flags, "cnc-machinist" the machinist flags (same tables, same half-months).
+    async readSnapshot<T = OperatorFlagSnapshot>(input: { organizationId: string; floorCode: string; periodFrom: string }) {
+      const { rows } = await pool.query<{ snapshot: T; createdAt: Date }>(
         `SELECT snapshot, created_at AS "createdAt" FROM manufacturing.operator_efficiency_flag_periods
          WHERE organization_id = $1 AND floor_code = $2 AND period_from = $3::date`,
         [input.organizationId, input.floorCode, input.periodFrom])
       return rows[0] ?? null
     },
     // First writer wins, so the period's flags never change once saved.
-    async saveSnapshot(input: { organizationId: string; floorCode: string; snapshot: OperatorFlagSnapshot }) {
+    async saveSnapshot<T extends { period: { from: string; to: string }; flags: { code: string }[] }>(input: {
+      organizationId: string; floorCode: string; snapshot: T }) {
       await pool.query(
         `INSERT INTO manufacturing.operator_efficiency_flag_periods (organization_id, floor_code, period_from, period_to, snapshot)
          VALUES ($1, $2, $3::date, $4::date, $5::jsonb) ON CONFLICT DO NOTHING`,
@@ -217,6 +220,12 @@ export function createOperatorEfficiencyFlagRepository(options: RepositoryPoolOp
       const at = (date: string, days: number) =>
         new Date(Date.parse(`${date}T${opens}:00+05:30`) + days * 86_400_000)
       return readLateMaterialMovements(pool, { organizationId: input.organizationId, floor: input.floorCode,
+        from: at(input.period.from, 0), to: at(input.period.to, 1) })
+    },
+    /** Every CNC Setting Done in a half-month (day starts 06:00 IST), with checklist time and DC063 stops. */
+    machinistSetups(input: { organizationId: string; period: { from: string; to: string } }) {
+      const at = (date: string, days: number) => new Date(Date.parse(`${date}T06:00:00+05:30`) + days * 86_400_000)
+      return readMachinistSetups(pool, { organizationId: input.organizationId,
         from: at(input.period.from, 0), to: at(input.period.to, 1) })
     },
     /** Every training, check and warning for these operators, oldest first. */
