@@ -1,5 +1,6 @@
 import { readMachinistSetups } from "./machinist-flags"
 import { readQualityRejections } from "./quality-rejection-flags"
+import { readQualityHourlyChecks } from "./quality-inspector-flags"
 import { readLateMaterialMovements, type LateMaterialMovementSummary } from "./material-movement-waits"
 import { repositoryPool, type RepositoryPoolOptions } from "./postgres-runtime"
 
@@ -237,6 +238,12 @@ export function createOperatorEfficiencyFlagRepository(options: RepositoryPoolOp
     qualityRejections(input: { organizationId: string; floorCode: string; period: { from: string; to: string } }) {
       const at = dayStart(input.floorCode)
       return readQualityRejections(pool, { organizationId: input.organizationId, floor: input.floorCode,
+        from: at(input.period.from, 0), to: at(input.period.to, 1) })
+    },
+    /** The unit's hourly checks for a half-month, with readings outside their limits. */
+    qualityHourlyChecks(input: { organizationId: string; floorCode: string; period: { from: string; to: string } }) {
+      const at = dayStart(input.floorCode)
+      return readQualityHourlyChecks(pool, { organizationId: input.organizationId, floor: input.floorCode,
         from: at(input.period.from, 0), to: at(input.period.to, 1) })
     },
     /** Every training, check and warning for these operators, oldest first. */

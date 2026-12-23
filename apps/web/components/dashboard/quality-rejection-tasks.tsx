@@ -11,6 +11,8 @@ import { cn } from "@workspace/ui/lib/utils"
 import { flagDay as day } from "@/lib/operator-flag-labels"
 import type { QualityRejectionView } from "@/lib/quality-rejection-flags"
 
+import { QualityInspectorTable } from "./quality-inspector-table"
+
 // CNC runs shifts A/B/C; the other units a General shift (and Night overtime).
 const shiftName = (shift: string) =>
   /^[A-Z]$/.test(shift) ? `Shift ${shift}` : `${shift} shift`
@@ -354,6 +356,8 @@ export function QualityRejectionTasks({
             No completed setup had rejections on most of its days.
           </p>
         )}
+
+        <QualityInspectorTable rows={view.inspectors ?? []} />
 
         <div className="grid gap-1 rounded-2xl border border-border bg-card px-4 py-3 text-sm">
           <b>Keep in mind</b>
