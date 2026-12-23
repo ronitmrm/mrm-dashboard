@@ -7,7 +7,12 @@ type QueryClient = Pick<PoolClient, "query">
 // or the checklist was opened only when the setup was done (5 min or less) on 5+ setups.
 export const machinistFlagRule = { resetStops: 3, resetHours: 24, lateSetups: 5, lateMinutes: 5, trustedMaxMinutes: 720 }
 
-export type MachinistStop = { at: string; minutes: number; recordedBy: string | null; operator: string | null }
+export type MachinistStop = {
+  at: string; minutes: number; recordedBy: string | null; operator: string | null
+  // Who re-set the machine and what the issue was, as asked when the stop is closed. Older stops have neither:
+  // resetBy is then whoever closed the stop in the app (resetByAsked false). Rejects = QC rejections in that shift.
+  resetBy?: string | null; resetByAsked?: boolean; issue?: string | null; rejects?: string | null
+}
 
 export type MachinistSetup = {
   code: string | null; name: string | null; machine: string; part: string; setup: string; settingDone: string
@@ -25,11 +30,24 @@ export type MachinistSummary = {
 
 export type MachinistFlag = MachinistSummary & { issues: MachinistIssueSetup[] }
 
+/** Re-setting report row: a setup with "Machine Setting" stops after Setting Done, and who did the main setting. */
+export type MachinistStopSetup = Omit<MachinistSetup, "code" | "checklistMinutes"> & { resetting: boolean }
+
 export type MachinistFlagSnapshot = {
   period: { from: string; to: string }
   setups: number
   machinists: MachinistSummary[]
   flags: MachinistFlag[]
+  stopSetups?: MachinistStopSetup[]
+}
+
+/** Every setup with a "Machine Setting" stop, most stops (then longest stopped) first. */
+export function machinistStopSetups(setups: MachinistSetup[]): MachinistStopSetup[] {
+  const total = (setup: MachinistSetup) => setup.stops.reduce((sum, stop) => sum + stop.minutes, 0)
+  return setups.filter((setup) => setup.stops.length)
+    .sort((a, b) => b.stops.length - a.stops.length || total(b) - total(a))
+    .map(({ name, machine, part, setup, settingDone, stops }) => ({
+      name, machine, part, setup, settingDone, stops, resetting: stops.length >= machinistFlagRule.resetStops }))
 }
 
 /** Every Setting Done on a CNC machine in [from, to), with the checklist time and the DC063 stops after it. */
@@ -79,12 +97,24 @@ export async function readMachinistSetups(client: QueryClient, input: { organiza
      LEFT JOIN LATERAL (
        SELECT json_agg(json_build_object('at', stop.started_at, 'minutes', floor(COALESCE(stop.duration_minutes, 0))::int,
            'recordedBy', entered.name,
-           'operator', NULLIF(trim(concat_ws(' ', session.operator_code_snapshot, session.operator_name_snapshot)), ''))
+           'operator', NULLIF(trim(concat_ws(' ', session.operator_code_snapshot, session.operator_name_snapshot)), ''),
+           'resetBy', COALESCE(NULLIF(stop.source_payload#>>'{settingFix,resetByName}', ''), ender.name, entered.name),
+           'resetByAsked', NULLIF(stop.source_payload#>>'{settingFix,resetByName}', '') IS NOT NULL,
+           'issue', NULLIF(btrim(stop.source_payload#>>'{settingFix,issue}'), ''),
+           'rejects', (SELECT string_agg(rejected.reason_name || ' × ' || rejected.quantity, ', ' ORDER BY rejected.quantity DESC)
+             FROM (SELECT rejection.reason_name, sum(rejection.quantity) AS quantity
+               FROM manufacturing.production_sessions shift_session
+               JOIN manufacturing.production_session_rejection_events rejection
+                 ON rejection.production_session_id = shift_session.id AND rejection.reversed_at IS NULL
+               WHERE shift_session.machine_id = session.machine_id AND shift_session.reversed_at IS NULL
+                 AND shift_session.production_date = session.production_date AND shift_session.shift = session.shift
+               GROUP BY rejection.reason_name) rejected))
          ORDER BY stop.started_at) AS list
        FROM manufacturing.production_sessions session
        JOIN manufacturing.production_session_downtime_events stop
          ON stop.production_session_id = session.id AND stop.reversed_at IS NULL
        LEFT JOIN identity.users entered ON entered.id = stop.entered_by_user_id
+       LEFT JOIN identity.users ender ON ender.id = stop.ended_by_user_id
        WHERE session.machine_id = setting.machine_id AND session.reversed_at IS NULL AND stop.reason_code = 'DC063'
          AND stop.started_at >= setting.occurred_at AND stop.started_at < cutoff.ends_at
      ) stops ON true
@@ -129,5 +159,6 @@ export function machinistFlags(setups: MachinistSetup[], period: { from: string;
   }
   flags.sort((a, b) => b.why.length - a.why.length || b.issueCount - a.issueCount)
   machinists.sort((a, b) => b.issueCount / b.setups - a.issueCount / a.setups)
-  return { period: { from: period.from, to: period.to }, setups: setups.length, machinists, flags }
+  return { period: { from: period.from, to: period.to }, setups: setups.length, machinists, flags,
+    stopSetups: machinistStopSetups(setups) }
 }

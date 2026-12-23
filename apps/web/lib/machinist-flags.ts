@@ -3,8 +3,10 @@ import "server-only"
 import { createProductionShopFloorRepository } from "@workspace/db"
 import {
   machinistFlags,
+  machinistStopSetups,
   type MachinistFlag,
   type MachinistFlagSnapshot,
+  type MachinistStopSetup,
 } from "@workspace/db/machinist-flags"
 import {
   createOperatorEfficiencyFlagRepository,
@@ -27,6 +29,7 @@ export type MachinistFlagsView = {
   setups: number
   machinists: MachinistFlagSnapshot["machinists"]
   cards: MachinistFlagCard[]
+  stopSetups: MachinistStopSetup[]
 }
 
 /** The latest finished half-month's machinist flags (saved once, unchanged until the next 1st/15th) and their training. */
@@ -67,6 +70,12 @@ export async function loadMachinistFlags(
       period,
       setups: snapshot.setups,
       machinists: snapshot.machinists,
+      // Snapshots saved before the re-setting report: the stops are past events, so read them again.
+      stopSetups:
+        snapshot.stopSetups ??
+        machinistStopSetups(
+          await flags.machinistSetups({ organizationId, period })
+        ),
       cards: snapshot.flags.map((flag) => ({
         ...flag,
         // Latest training for this half-month (a later one replaces an edited entry).
