@@ -23,7 +23,7 @@ import {
 export function usePendingRetainedUploads() {
   const [client] = useState(() => new PendingRetainedUploadClient())
   const [message, setMessage] = useState<string>()
-  const [error, setError] = useState<string>()
+  const [error, setError] = useState<{ title: string; description: string }>()
   useEffect(() => () => client.abandonUnused(), [client])
   return {
     client,
@@ -31,8 +31,8 @@ export function usePendingRetainedUploads() {
       <StandardState
         className="col-span-full basis-full"
         variant="error"
-        title="Files not uploaded"
-        description={error}
+        title={error.title}
+        description={error.description}
       />
     ) : message ? (
       <p
@@ -53,9 +53,10 @@ export function usePendingRetainedUploads() {
         setMessage("Saving…")
         return prepared
       } catch (error) {
-        setError(
-          `${error instanceof Error ? error.message : "Upload interrupted."} Your selection is kept. Submit again to retry, or choose another file.`
-        )
+        setError({
+          title: "Files not uploaded",
+          description: `${error instanceof Error ? error.message : "Upload interrupted."} Your selection is kept. Submit again to retry, or choose another file.`,
+        })
         return null
       }
     },
@@ -64,7 +65,11 @@ export function usePendingRetainedUploads() {
     },
     fail(reason: unknown) {
       setMessage(undefined)
-      setError(getUploadErrorMessage(reason, "Upload failed."))
+      // Actions return their message as text; thrown failures arrive as an Error.
+      setError({
+        title: "Not saved",
+        description: typeof reason === "string" ? reason : getUploadErrorMessage(reason, "Upload failed."),
+      })
     },
   }
 }
