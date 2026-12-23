@@ -577,56 +577,6 @@ export function UnifiedSidebarNavigation({
         </NavigationSection>
       ) : null}
 
-      {calendarMatchesSearch ? (
-        <SidebarGroup className="px-3 py-0.5">
-          <SidebarGroupContent>
-            <SidebarMenu className="gap-3">
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  asChild
-                  className={topLevelButtonClassName}
-                  isActive={pathname.startsWith("/account/calendar")}
-                >
-                  <Link
-                    aria-current={pathname === "/account/calendar" ? "page" : undefined}
-                    href="/account/calendar"
-                    onNavigate={() => setOpenMobile(false)}
-                  >
-                    <CalendarDays aria-hidden="true" />
-                    <span>Company Calendar</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      ) : null}
-
-      {salaryRecordMatchesSearch ? (
-        <SidebarGroup className="px-3 py-0.5">
-          <SidebarGroupContent>
-            <SidebarMenu className="gap-3">
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  asChild
-                  className={topLevelButtonClassName}
-                  isActive={pathname.startsWith("/account/salary")}
-                >
-                  <Link
-                    aria-current={pathname === "/account/salary" ? "page" : undefined}
-                    href="/account/salary"
-                    onNavigate={() => setOpenMobile(false)}
-                  >
-                    <IndianRupee aria-hidden="true" />
-                    <span>Salary Record</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      ) : null}
-
       {filteredMasterDataNavigation.length ? (
         <NavigationSection
           icon={Database}
@@ -1050,6 +1000,56 @@ export function UnifiedSidebarNavigation({
                     </SidebarMenuButton>
                   </SidebarMenuItem>
               ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      ) : null}
+
+      {calendarMatchesSearch ? (
+        <SidebarGroup className="px-3 py-0.5">
+          <SidebarGroupContent>
+            <SidebarMenu className="gap-3">
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  className={topLevelButtonClassName}
+                  isActive={pathname.startsWith("/account/calendar")}
+                >
+                  <Link
+                    aria-current={pathname === "/account/calendar" ? "page" : undefined}
+                    href="/account/calendar"
+                    onNavigate={() => setOpenMobile(false)}
+                  >
+                    <CalendarDays aria-hidden="true" />
+                    <span>Company Calendar</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      ) : null}
+
+      {salaryRecordMatchesSearch ? (
+        <SidebarGroup className="px-3 py-0.5">
+          <SidebarGroupContent>
+            <SidebarMenu className="gap-3">
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  className={topLevelButtonClassName}
+                  isActive={pathname.startsWith("/account/salary")}
+                >
+                  <Link
+                    aria-current={pathname === "/account/salary" ? "page" : undefined}
+                    href="/account/salary"
+                    onNavigate={() => setOpenMobile(false)}
+                  >
+                    <IndianRupee aria-hidden="true" />
+                    <span>Salary Record</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
