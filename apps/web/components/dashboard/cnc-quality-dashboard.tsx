@@ -242,28 +242,6 @@ export function CncQualityDashboard({
       />
       {data ? (
         <>
-          <div
-            className={cn(
-              tint,
-              "flex flex-wrap items-center justify-between gap-2 px-5 py-4 text-xs"
-            )}
-          >
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span
-                aria-hidden="true"
-                className="size-2 rounded-full bg-primary"
-              />
-              <strong className="text-primary">
-                Quality Control · {shift}
-              </strong>
-              <span>{rollup}</span>
-            </div>
-            {workload ? (
-              <span className="text-muted-foreground">
-                {formatIstDateTime(workload.endAt)} IST
-              </span>
-            ) : null}
-          </div>
           <section
             aria-label="Quality indicators"
             className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5"
