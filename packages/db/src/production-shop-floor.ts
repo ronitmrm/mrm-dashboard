@@ -2,7 +2,7 @@ import { assertToolingAvailable } from "./tooling-availability"
 import { readJobCardRevisions, readJobCardRevisionHistory } from "./job-card-revisions"
 import { randomUUID } from "node:crypto"
 import { materialWaitPending, readJobCardMaterialBalances, readMaterialFlowReviews } from "./production-material"
-import { idealSetupAllowance, idealSetupDefaultMinutes, lateMaterialMovementMinutes, materialMovementLimitMinutes, readMaterialMovementWaits } from "./material-movement-waits"
+import { busyElsewhereExcuses, busyElsewhereMinutesSql, idealSetupAllowance, idealSetupDefaultMinutes, lateMaterialMovementMinutes, materialMovementLimitMinutes, readMaterialMovementWaits } from "./material-movement-waits"
 import {
   assertSettingChecklistComplete,
   pinSetupChecklistTemplate,
@@ -5637,8 +5637,17 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
              WHERE standard.operation_setup_id = $1
              ORDER BY standard.effective_from DESC NULLS LAST, standard.updated_at DESC LIMIT 1`, [setupId])
           const idealSetupMinutes = Number(ideal.rows[0]?.minutes ?? 0) || idealSetupDefaultMinutes
-          Object.assign(input.payload, { settingMinutes, idealSetupMinutes })
-          if (settingMinutes > idealSetupMinutes * (1 + idealSetupAllowance) && !String(input.payload.remark ?? "").trim()) {
+          const overIdeal = settingMinutes > idealSetupMinutes * (1 + idealSetupAllowance)
+          // Not asked when the same machinist was setting up other machines for at least half of the extra time.
+          const busy = overIdeal ? await client.query<{ minutes: string }>(
+            `SELECT ${busyElsewhereMinutesSql({ org: "$1::uuid", machine: "$2::uuid", machinist: "$3::text",
+              from: "$4::timestamptz", to: "$5::timestamptz" })} AS minutes`,
+            [input.organizationId, machineId, String(input.payload.doneBy ?? ""), checklist.rows[0].started_at,
+              new Date(checklist.rows[0].started_at.getTime() + settingMinutes * 60_000)]) : null
+          const busyElsewhereMinutes = Math.round(Number(busy?.rows[0]?.minutes ?? 0))
+          Object.assign(input.payload, { settingMinutes, idealSetupMinutes, busyElsewhereMinutes })
+          if (overIdeal && !busyElsewhereExcuses(settingMinutes, idealSetupMinutes, busyElsewhereMinutes)
+            && !String(input.payload.remark ?? "").trim()) {
             const time = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`
             throw new ShopFloorConflictError(
               `This setup took ${time(settingMinutes)}, more than the ideal setup time of ${time(idealSetupMinutes)}. Type the reason for the delay in Remark and save again.`

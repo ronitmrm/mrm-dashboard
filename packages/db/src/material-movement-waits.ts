@@ -339,6 +339,35 @@ export async function readSetupStartWaits(client: QueryClient, input: {
 export const idealSetupDefaultMinutes = 120
 export const idealSetupAllowance = 0.1
 
+/** Over ideal is excused when the machinist spent at least half of the extra time setting up other machines. */
+export function busyElsewhereExcuses(minutes: number, idealMinutes: number, busyMinutes: number) {
+  return Math.min(minutes, busyMinutes) >= (minutes - idealMinutes) / 2
+}
+
+/**
+ * Minutes between `from` and `to` the same machinist spent setting up other machines:
+ * from opening that machine's checklist to its Setting Done (still open → `to`).
+ * Arguments are SQL expressions so the same rule runs at Setting Done and in the dashboard list.
+ */
+export function busyElsewhereMinutesSql(e: { org: string; machine: string; machinist: string; from: string; to: string }) {
+  return `(SELECT COALESCE(sum(GREATEST(0, extract(epoch FROM
+        LEAST(${e.to}, COALESCE(other_done.at, ${e.to})) - GREATEST(${e.from}, other.started_at)) / 60)), 0)
+      FROM quality.setup_checklist_sessions other
+      LEFT JOIN LATERAL (SELECT other_event.occurred_at AS at,
+          COALESCE(NULLIF(other_event.source_payload->>'doneBy', ''), other_event.legacy_actor) AS by
+        FROM manufacturing.shop_floor_stage_events other_event
+        JOIN manufacturing.shop_floor_setup_state other_state ON other_state.id = other_event.setup_state_id
+        WHERE other_state.work_order_id = other.work_order_id AND other_state.operation_setup_id = other.operation_setup_id
+          AND other_event.to_stage = 'setting' AND other_event.from_stage IS DISTINCT FROM other_event.to_stage
+          AND other_event.reversed_at IS NULL AND other_event.occurred_at >= other.started_at
+        ORDER BY other_event.occurred_at LIMIT 1) other_done ON true
+      WHERE other.organization_id = ${e.org} AND other.reversed_at IS NULL
+        AND other.machine_id IS DISTINCT FROM ${e.machine}
+        AND other.started_at < ${e.to} AND COALESCE(other_done.at, ${e.to}) > ${e.from}
+        AND NULLIF(btrim(${e.machinist}), '') IS NOT NULL
+        AND lower(btrim(${e.machinist})) IN (lower(btrim(other.legacy_completer)), lower(btrim(other_done.by))))`
+}
+
 /** A Setting Done that took longer than the setup's ideal time + 10%, with the reason given in Remark. */
 export type SetupOverIdeal = {
   floor: string; machine: string; jobCard: string; part: string; setup: number; doneAt: string
@@ -351,6 +380,7 @@ export async function readSetupsOverIdeal(client: QueryClient, input: {
   const { rows } = await client.query<{
     floor: string; machine: string; jobCard: string; part: string; setup: number; doneAt: Date
     minutes: string | null; idealMinutes: string | null; recorded: boolean; machinist: string | null; reason: string | null
+    busyMinutes: string
   }>(`SELECT unit.code AS floor, machine.machine_number AS machine, work_order.job_card_number AS "jobCard",
       item.uid AS part, setup.setup_number AS setup, event.occurred_at AS "doneAt",
       COALESCE(event.source_payload->>'settingMinutes',
@@ -358,7 +388,11 @@ export async function readSetupsOverIdeal(client: QueryClient, input: {
       COALESCE(event.source_payload->>'idealSetupMinutes', ideal.minutes::text) AS "idealMinutes",
       event.source_payload ? 'settingMinutes' AS recorded,
       COALESCE(NULLIF(event.source_payload->>'doneBy', ''), NULLIF(event.legacy_actor, ''), actor.name) AS machinist,
-      NULLIF(btrim(event.reason), '') AS reason
+      NULLIF(btrim(event.reason), '') AS reason,
+      ${busyElsewhereMinutesSql({ org: "event.organization_id", machine: "machine.id",
+        machinist: "COALESCE(NULLIF(event.source_payload->>'doneBy', ''), NULLIF(event.legacy_actor, ''), actor.name)",
+        from: "COALESCE(event.occurred_at - make_interval(mins => (event.source_payload->>'settingMinutes')::int), checklist.started_at)",
+        to: "event.occurred_at" })} AS "busyMinutes"
     FROM manufacturing.shop_floor_stage_events event
     JOIN manufacturing.shop_floor_setup_state state ON state.id = event.setup_state_id
     JOIN catalog.machines machine ON machine.id = COALESCE(event.machine_id, state.machine_id)
@@ -384,6 +418,8 @@ export async function readSetupsOverIdeal(client: QueryClient, input: {
     // Older entries: only trust times the flags page trusts (checklist opened before the end, under 12 h).
     if (row.minutes === null || !row.recorded && (minutes <= 5 || minutes > 720)) return []
     if (minutes <= idealMinutes * (1 + idealSetupAllowance)) return []
+    // Setting up other machines for at least half of the extra time: not asked, not listed.
+    if (busyElsewhereExcuses(minutes, idealMinutes, Number(row.busyMinutes))) return []
     return [{ floor: row.floor, machine: row.machine, jobCard: row.jobCard, part: row.part, setup: row.setup,
       doneAt: row.doneAt.toISOString(), minutes, idealMinutes, machinist: row.machinist, reason: row.reason }]
   })
