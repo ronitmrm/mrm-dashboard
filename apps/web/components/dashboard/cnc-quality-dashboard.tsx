@@ -56,6 +56,14 @@ function minutes(value: number | null) {
   return value === null ? "—" : value.toFixed(1)
 }
 
+/** 19 min, 1 h 05 min */
+function duration(value: number) {
+  const total = Math.round(value)
+  return total < 60
+    ? `${total} min`
+    : `${Math.floor(total / 60)} h ${String(total % 60).padStart(2, "0")} min`
+}
+
 function elapsed(from: string, to: string) {
   const elapsedMinutes = Math.max(
     0,
@@ -104,6 +112,32 @@ export function CncQualityDashboard({
     const stage = String(row[4])
     stages.set(stage, (stages.get(stage) ?? 0) + Number(row[5]))
   }
+  // Rejection log columns: machine/job, part/setup/shift, defect, cause, stage, pieces.
+  const stageColumn = 4
+  const piecesColumn = 5
+  // Pieces and stage right after the machine so they stay in view without scrolling.
+  const rejectionOrder = [0, piecesColumn, stageColumn, 2, 3, 1]
+  const rejectionRows = [...(rejectionTable?.rows ?? [])].sort(
+    (a, b) => Number(b[piecesColumn]) - Number(a[piecesColumn])
+  )
+  const stageRows = [...stages]
+    .map(([stage, pieces]) => {
+      const byMachine = new Map<string, number>()
+      let events = 0
+      for (const row of rejectionTable?.rows ?? []) {
+        if (String(row[stageColumn]) !== stage) continue
+        events++
+        const machine = String(row[0]).split(" · ")[0] ?? ""
+        byMachine.set(
+          machine,
+          (byMachine.get(machine) ?? 0) + Number(row[piecesColumn])
+        )
+      }
+      const topMachine = [...byMachine].sort((a, b) => b[1] - a[1])[0]
+      return { stage, pieces, events, topMachine }
+    })
+    .sort((a, b) => b.pieces - a.pieces)
+  const stageTotal = stageRows.reduce((sum, { pieces }) => sum + pieces, 0)
   const approved = workload?.approvals.length ?? 0
   const pending = workload?.pending.length ?? 0
   const matched =
@@ -256,90 +290,92 @@ export function CncQualityDashboard({
                 )
               )}
           </section>
+          {/* Off the Quality page (user 2026-12-23); still drawn where already pinned. */}
           {workload
-            ? keep(
-                "cnc-qc-queue",
-                <SectionCard className={section}>
-                  <CardHeader>
-                    <CardTitle className="text-xl">
-                      Approval workload vs completed
-                    </CardTitle>
-                    <CardDescription>
-                      {shift} · requests enter QC when machinist setting is
-                      completed
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div
-                      className={cn(
-                        tint,
-                        "flex flex-wrap gap-x-6 gap-y-2 px-5 py-4"
-                      )}
-                    >
-                      {[
-                        [workload.carryIn, "carry-in"],
-                        [workload.received, "new requests"],
-                        [approved, "approved"],
-                        [pending, "pending"],
-                      ].map(([count, label]) => (
-                        <span
-                          className="text-xs text-muted-foreground"
-                          key={label}
-                        >
-                          <b className="mr-1.5 text-2xl font-semibold text-primary">
-                            {count}
-                          </b>
-                          {label}
-                        </span>
-                      ))}
-                    </div>
-                    <div className="mt-4 flex items-start gap-2 border-t border-dotted pt-3">
-                      <details className="group min-w-0 flex-1">
-                        <summary className={cn(summary, "py-1.5 text-sm")}>
-                          Pending approvals ·{" "}
-                          {
-                            new Set(
-                              workload.pending.map(({ machine }) => machine)
-                            ).size
-                          }{" "}
-                          machines
-                          <ChevronDown
-                            className="size-4 shrink-0 group-open:rotate-180"
-                            aria-hidden="true"
-                          />
-                        </summary>
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {workload.pending.map(
-                            ({ id, machine, part, job, setup, at }) => (
-                              <div
-                                key={id}
-                                className="rounded-lg border bg-[#f7f7f2] px-3 py-2.5 text-xs leading-relaxed dark:bg-muted/60"
-                              >
-                                <strong className="text-primary">
-                                  {machine} · {part}
-                                </strong>
-                                <p>
-                                  {job} / Setup {setup}
-                                </p>
-                                <p>Requested {formatIstDateTime(at)} IST</p>
-                                <p>
-                                  {elapsed(at, workload.endAt)} elapsed at shift
-                                  end
-                                </p>
-                              </div>
-                            )
-                          )}
-                        </div>
-                        <p className="mt-3 text-xs text-muted-foreground">
-                          Pending is reconstructed at shift end. Elapsed wait
-                          includes breaks and earlier shifts.
-                        </p>
-                      </details>
-                      {pin("cnc-qc-queue")}
-                    </div>
-                  </CardContent>
-                </SectionCard>
-              )
+            ? keep("cnc-qc-queue", null, {
+                alone: (
+                  <SectionCard className={section}>
+                    <CardHeader>
+                      <CardTitle className="text-xl">
+                        Approval workload vs completed
+                      </CardTitle>
+                      <CardDescription>
+                        {shift} · requests enter QC when machinist setting is
+                        completed
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <div
+                        className={cn(
+                          tint,
+                          "flex flex-wrap gap-x-6 gap-y-2 px-5 py-4"
+                        )}
+                      >
+                        {[
+                          [workload.carryIn, "carry-in"],
+                          [workload.received, "new requests"],
+                          [approved, "approved"],
+                          [pending, "pending"],
+                        ].map(([count, label]) => (
+                          <span
+                            className="text-xs text-muted-foreground"
+                            key={label}
+                          >
+                            <b className="mr-1.5 text-2xl font-semibold text-primary">
+                              {count}
+                            </b>
+                            {label}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="mt-4 flex items-start gap-2 border-t border-dotted pt-3">
+                        <details className="group min-w-0 flex-1">
+                          <summary className={cn(summary, "py-1.5 text-sm")}>
+                            Pending approvals ·{" "}
+                            {
+                              new Set(
+                                workload.pending.map(({ machine }) => machine)
+                              ).size
+                            }{" "}
+                            machines
+                            <ChevronDown
+                              className="size-4 shrink-0 group-open:rotate-180"
+                              aria-hidden="true"
+                            />
+                          </summary>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {workload.pending.map(
+                              ({ id, machine, part, job, setup, at }) => (
+                                <div
+                                  key={id}
+                                  className="rounded-lg border bg-[#f7f7f2] px-3 py-2.5 text-xs leading-relaxed dark:bg-muted/60"
+                                >
+                                  <strong className="text-primary">
+                                    {machine} · {part}
+                                  </strong>
+                                  <p>
+                                    {job} / Setup {setup}
+                                  </p>
+                                  <p>Requested {formatIstDateTime(at)} IST</p>
+                                  <p>
+                                    {elapsed(at, workload.endAt)} elapsed at
+                                    shift end
+                                  </p>
+                                </div>
+                              )
+                            )}
+                          </div>
+                          <p className="mt-3 text-xs text-muted-foreground">
+                            Pending is reconstructed at shift end. Elapsed wait
+                            includes breaks and earlier shifts.
+                          </p>
+                        </details>
+                        {pin("cnc-qc-queue")}
+                      </div>
+                    </CardContent>
+                  </SectionCard>
+                ),
+              })
             : null}
           {rejectionTable
             ? keep(
@@ -387,6 +423,12 @@ export function CncQualityDashboard({
                           const waits = rows.flatMap(({ waitMinutes }) =>
                             waitMinutes === null ? [] : [waitMinutes]
                           )
+                          const lateCount = rows.filter(
+                            ({ waitMinutes, allowedMinutes }) =>
+                              waitMinutes !== null &&
+                              allowedMinutes != null &&
+                              Math.round(waitMinutes) > allowedMinutes
+                          ).length
                           const average = waits.length
                             ? waits.reduce((total, value) => total + value, 0) /
                               waits.length
@@ -437,6 +479,7 @@ export function CncQualityDashboard({
                               <span className="text-xs text-muted-foreground">
                                 {waits.length} / {rows.length} request
                                 timestamps matched
+                                {lateCount ? ` · ${lateCount} late` : ""}
                               </span>
                               <details className="group">
                                 <summary className={cn(summary, "text-xs")}>
@@ -455,17 +498,64 @@ export function CncQualityDashboard({
                                       part,
                                       job,
                                       waitMinutes,
-                                    }) => (
-                                      <li key={`${id}-${at}`}>
-                                        <strong>{machine}</strong> · {part} /{" "}
-                                        {job}
-                                        <br />
-                                        {formatIstDateTime(at)} IST ·{" "}
-                                        {waitMinutes === null
-                                          ? "Wait unrecorded"
-                                          : `${minutes(waitMinutes)} min wait`}
-                                      </li>
-                                    )
+                                      allowedMinutes,
+                                      remark,
+                                    }) => {
+                                      const late =
+                                        waitMinutes !== null &&
+                                        allowedMinutes != null &&
+                                        Math.round(waitMinutes) > allowedMinutes
+                                      return (
+                                        <li
+                                          key={`${id}-${at}`}
+                                          className={cn(
+                                            "rounded-lg border bg-card px-3 py-2",
+                                            late &&
+                                              "border-[var(--color-warning)] bg-[var(--color-warning-bg)]"
+                                          )}
+                                        >
+                                          <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span>
+                                              <strong>{machine}</strong> ·{" "}
+                                              {part} / {job}
+                                            </span>
+                                            {late ? (
+                                              <span className="rounded-full bg-[var(--color-warning)] px-2 py-0.5 text-[11px] font-semibold text-white">
+                                                Late
+                                              </span>
+                                            ) : null}
+                                          </div>
+                                          <div className="text-muted-foreground">
+                                            Approved {formatIstDateTime(at)} IST
+                                          </div>
+                                          <div>
+                                            {waitMinutes === null ? (
+                                              "Approval time unrecorded"
+                                            ) : (
+                                              <>
+                                                Took{" "}
+                                                <strong>
+                                                  {duration(waitMinutes)}
+                                                </strong>
+                                                {allowedMinutes != null
+                                                  ? ` · allowed ${duration(allowedMinutes)}`
+                                                  : null}
+                                              </>
+                                            )}
+                                          </div>
+                                          {late ? (
+                                            <div className="mt-1 text-[var(--color-warning-text)]">
+                                              <strong>Reason:</strong>{" "}
+                                              {remark ?? "No reason recorded"}
+                                            </div>
+                                          ) : remark ? (
+                                            <div className="mt-1 text-muted-foreground">
+                                              Remark: {remark}
+                                            </div>
+                                          ) : null}
+                                        </li>
+                                      )
+                                    }
                                   )}
                                 </ul>
                               </details>
@@ -479,9 +569,10 @@ export function CncQualityDashboard({
                       </p>
                     ) : null}
                     <p className="mt-4 text-xs text-muted-foreground">
-                      Wait runs from setting done to first-piece approval.
-                      Approvals are assigned to their approval shift. Averages
-                      include matched records only.
+                      Approval time runs from Setting Done to first-piece
+                      approval. Allowed: 30 min, plus 15 min for each other
+                      machine the same inspector approved meanwhile. Late
+                      approvals show the reason typed in Remark.
                     </p>
                   </PanelBody>
                 </SectionCard>
@@ -492,29 +583,55 @@ export function CncQualityDashboard({
                 "cnc-rejection-log",
                 <SectionCard className={section}>
                   <CardContent className="flex items-start gap-2">
-                    <details className="group min-w-0 flex-1">
-                      <summary className={cn(summary, "text-base")}>
-                        Rejection stages, machines and parts{" "}
-                        <ChevronDown
-                          className="size-4 shrink-0 group-open:rotate-180"
-                          aria-hidden="true"
-                        />
-                      </summary>
-                      {stages.size ? (
-                        <div
-                          className={cn(
-                            tint,
-                            "my-4 flex flex-wrap gap-5 p-4 text-sm"
+                    <div className="min-w-0 flex-1">
+                      <CardTitle className="text-xl">
+                        Rejection stages, machines and parts
+                      </CardTitle>
+                      <CardDescription>
+                        {shift} · {number(stageTotal)} rejected pieces by the
+                        stage they were found at, biggest first
+                      </CardDescription>
+                      {stageRows.length ? (
+                        <div className="my-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                          {stageRows.map(
+                            ({ stage, pieces, events, topMachine }) => (
+                              <div
+                                key={stage}
+                                className="grid gap-1.5 rounded-xl border bg-[#f7f7f2] p-4 dark:bg-muted/60"
+                              >
+                                <span className="text-xs text-muted-foreground">
+                                  {stage}
+                                </span>
+                                <span className="text-2xl font-semibold text-primary tabular-nums">
+                                  {number(pieces)}
+                                  <small className="ml-1 text-xs font-normal">
+                                    pcs ·{" "}
+                                    {stageTotal
+                                      ? Math.round((pieces / stageTotal) * 100)
+                                      : 0}
+                                    %
+                                  </small>
+                                </span>
+                                <span
+                                  aria-hidden="true"
+                                  className="h-1.5 overflow-hidden rounded-full bg-[#e4edd8] dark:bg-primary/15"
+                                >
+                                  <span
+                                    className="block h-full rounded-full bg-primary"
+                                    style={{
+                                      width: `${stageTotal ? (pieces / stageTotal) * 100 : 0}%`,
+                                    }}
+                                  />
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                  {events} {events === 1 ? "entry" : "entries"}
+                                  {topMachine
+                                    ? ` · most on ${topMachine[0]} (${number(topMachine[1])} pcs)`
+                                    : ""}
+                                </span>
+                              </div>
+                            )
                           )}
-                        >
-                          {[...stages].map(([stage, count]) => (
-                            <span key={stage}>
-                              <strong className="text-primary">
-                                {number(count)}
-                              </strong>{" "}
-                              {stage}
-                            </span>
-                          ))}
                         </div>
                       ) : null}
                       <OperationalTable
@@ -527,22 +644,44 @@ export function CncQualityDashboard({
                       >
                         <TableHeader>
                           <TableRow>
-                            {rejectionTable.columns.map((label) => (
-                              <TableHead key={label}>{label}</TableHead>
+                            {rejectionOrder.map((column) => (
+                              <TableHead
+                                key={column}
+                                className={cn(
+                                  column === piecesColumn && "text-right"
+                                )}
+                              >
+                                {rejectionTable.columns[column]}
+                              </TableHead>
                             ))}
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {rejectionTable.rows.map((row, index) => (
+                          {rejectionRows.map((row, index) => (
                             <TableRow key={index}>
-                              {row.map((value, column) => (
-                                <TableCell key={column}>{value}</TableCell>
+                              {rejectionOrder.map((column) => (
+                                <TableCell
+                                  key={column}
+                                  className={cn(
+                                    column === piecesColumn &&
+                                      "text-right font-semibold text-primary tabular-nums",
+                                    column === 0 && "font-medium"
+                                  )}
+                                >
+                                  {column === stageColumn ? (
+                                    <span className="rounded-full border bg-[#eef3e5] px-2 py-0.5 text-xs whitespace-nowrap dark:bg-primary/10">
+                                      {row[column]}
+                                    </span>
+                                  ) : (
+                                    row[column]
+                                  )}
+                                </TableCell>
                               ))}
                             </TableRow>
                           ))}
                         </TableBody>
                       </OperationalTable>
-                    </details>
+                    </div>
                     {pin("cnc-rejection-log")}
                   </CardContent>
                 </SectionCard>
