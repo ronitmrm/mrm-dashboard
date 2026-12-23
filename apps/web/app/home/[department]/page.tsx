@@ -20,6 +20,7 @@ import { cncDashboardFilters } from "@/lib/cnc-dashboard-data"
 import { loadCncDashboard } from "@/lib/cnc-department-data"
 import { loadMachinistFlags } from "@/lib/machinist-flags"
 import { loadOperatorFlags } from "@/lib/operator-efficiency-flags"
+import { loadQualityRejectionFlags } from "@/lib/quality-rejection-flags"
 import {
   availablePersonalDashboardWidgets,
   dashboardFloorScope,
@@ -55,7 +56,7 @@ export default async function DepartmentDashboard({
     connectionString: readAuthEnvironment().connectionString,
   })
   try {
-    const [saved, data, operatorFlags, machinistFlags] = await Promise.all([
+    const [saved, data, operatorFlags, machinistFlags, rejectionFlags] = await Promise.all([
       repository.load(session.user.id),
       filters.from <= filters.to
         ? loadCncDashboard(
@@ -77,6 +78,13 @@ export default async function DepartmentDashboard({
       department === "machinist" && cards.includes("cnc-settings-by-user")
         ? loadMachinistFlags().catch((error: unknown) => {
             console.error("Machinist flags failed to load", error)
+            return null
+          })
+        : null,
+      // Half-month bad shifts and repeating setups sit at the bottom of Quality.
+      department === "quality" && cards.includes("cnc-rejection-log")
+        ? loadQualityRejectionFlags().catch((error: unknown) => {
+            console.error("Quality rejection flags failed to load", error)
             return null
           })
         : null,
@@ -119,7 +127,7 @@ export default async function DepartmentDashboard({
     return (
       <div className="w-full min-w-0">
         {departmentId === "quality" ? (
-          <CncQualityDashboard {...props} />
+          <CncQualityDashboard rejectionFlags={rejectionFlags} {...props} />
         ) : (
           <CncReferenceDashboard
             department={departmentId}

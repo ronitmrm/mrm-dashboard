@@ -1,4 +1,5 @@
 import { readMachinistSetups } from "./machinist-flags"
+import { readQualityRejections } from "./quality-rejection-flags"
 import { readLateMaterialMovements, type LateMaterialMovementSummary } from "./material-movement-waits"
 import { repositoryPool, type RepositoryPoolOptions } from "./postgres-runtime"
 
@@ -198,7 +199,7 @@ export function createOperatorEfficiencyFlagRepository(options: RepositoryPoolOp
   const { pool, close } = repositoryPool(options)
   return {
     close,
-    // floorCode "cnc" holds the operator flags, "cnc-machinist" the machinist flags (same tables, same half-months).
+    // floorCode "cnc" holds the operator flags, "cnc-machinist" the machinist flags, "cnc-quality-rejections" the QC rejection flags (same tables, same half-months).
     async readSnapshot<T = OperatorFlagSnapshot>(input: { organizationId: string; floorCode: string; periodFrom: string }) {
       const { rows } = await pool.query<{ snapshot: T; createdAt: Date }>(
         `SELECT snapshot, created_at AS "createdAt" FROM manufacturing.operator_efficiency_flag_periods
@@ -226,6 +227,12 @@ export function createOperatorEfficiencyFlagRepository(options: RepositoryPoolOp
     machinistSetups(input: { organizationId: string; period: { from: string; to: string } }) {
       const at = (date: string, days: number) => new Date(Date.parse(`${date}T06:00:00+05:30`) + days * 86_400_000)
       return readMachinistSetups(pool, { organizationId: input.organizationId,
+        from: at(input.period.from, 0), to: at(input.period.to, 1) })
+    },
+    /** CNC rejections, output and completed setups for a half-month (day starts 06:00 IST). */
+    qualityRejections(input: { organizationId: string; period: { from: string; to: string } }) {
+      const at = (date: string, days: number) => new Date(Date.parse(`${date}T06:00:00+05:30`) + days * 86_400_000)
+      return readQualityRejections(pool, { organizationId: input.organizationId,
         from: at(input.period.from, 0), to: at(input.period.to, 1) })
     },
     /** Every training, check and warning for these operators, oldest first. */

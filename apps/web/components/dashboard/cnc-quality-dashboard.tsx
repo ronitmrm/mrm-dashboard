@@ -40,6 +40,8 @@ import {
 import { PanelBody } from "./cnc-reference-controls"
 import { CncRejectionBreakdown } from "./cnc-rejection-breakdown"
 import { PinDashboardMetricButton } from "./pin-dashboard-metric-button"
+import { QualityRejectionTasks } from "./quality-rejection-tasks"
+import type { QualityRejectionView } from "@/lib/quality-rejection-flags"
 
 const number = new Intl.NumberFormat("en-IN").format
 const dayAndMonth = new Intl.DateTimeFormat("en-GB", {
@@ -81,7 +83,10 @@ export function CncQualityDashboard({
   units,
   only,
   recordsHref,
+  rejectionFlags,
 }: {
+  /** Half-month bad shifts and repeating setups, at the bottom of the Quality page. */
+  rejectionFlags?: QualityRejectionView | null
   /** Render just this card's section, as pinned on My Dashboard. */
   only?: CncDashboardCardId
   recordsHref?: string
@@ -667,6 +672,7 @@ export function CncQualityDashboard({
             : null}
         </>
       ) : null}
+      {rejectionFlags ? <QualityRejectionTasks view={rejectionFlags} /> : null}
     </div>
   )
   return only ? (sections.get(only) ?? null) : page
