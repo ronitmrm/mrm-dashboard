@@ -99,44 +99,6 @@ function Panel({
   )
 }
 
-function Bars({
-  rows,
-  unit = "",
-}: {
-  rows: { label: string; value: number }[]
-  unit?: string
-}) {
-  const maximum = Math.max(1, ...rows.map((row) => row.value))
-  return rows.length ? (
-    <ul className="grid gap-3">
-      {rows.map(({ label, value }) => (
-        <li className="grid gap-1.5" key={label}>
-          <div className="flex justify-between gap-3 text-sm">
-            <span>{label}</span>
-            <b className="shrink-0">
-              {number(value)}
-              {unit}
-            </b>
-          </div>
-          <div
-            aria-hidden="true"
-            className="h-[7px] overflow-hidden rounded-full bg-[#edf1e4] dark:bg-primary/15"
-          >
-            <div
-              className="h-full rounded-full bg-primary"
-              style={{ width: `${(100 * value) / maximum}%` }}
-            />
-          </div>
-        </li>
-      ))}
-    </ul>
-  ) : (
-    <p className="text-sm text-muted-foreground">
-      No recorded values in this selection.
-    </p>
-  )
-}
-
 function Columns({
   groups,
   comparison,
@@ -937,22 +899,6 @@ export function CncReferenceDashboard({
           ) : null}
           {department === "machinist" ? (
             <>
-              {workload ? (
-                <Panel
-                  title="Setup workload vs completed"
-                  subtitle={`${shift} · material placement, setting completion and replanning`}
-                >
-                  <Counts
-                    values={[
-                      [workload.carryIn, "carry-in"],
-                      [workload.received, "new setups"],
-                      [workload.moved, "replanned"],
-                      [workload.approvals.length, "completed"],
-                      [workload.pending.length, "pending"],
-                    ]}
-                  />
-                </Panel>
-              ) : null}
               {allowed("cnc-machinist-downtime-log") ? (
                 <Panel>
                   {tableDetails(
@@ -979,16 +925,7 @@ export function CncReferenceDashboard({
                   />
                 </Panel>
               ) : null}
-              <div className="grid gap-[22px] lg:grid-cols-2">
-                {allowed("cnc-setup-duration") ? (
-                  <Panel
-                    title="Setup time by machine"
-                    subtitle="Average recorded setting start to completion"
-                    action={pin("cnc-setup-duration")}
-                  >
-                    <Bars rows={chart("cnc-setup-duration")} unit=" min" />
-                  </Panel>
-                ) : null}
+              <div className="grid gap-[22px]">
                 {workload ? (
                   <Panel
                     title="Pending setups"
