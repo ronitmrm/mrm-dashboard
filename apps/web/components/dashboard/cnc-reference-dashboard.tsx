@@ -42,7 +42,11 @@ import {
   OperatorEfficiency,
   type ReferenceTableData,
 } from "./cnc-reference-controls"
-import { CncColumns as Columns, CncCounts as Counts } from "./cnc-columns"
+import {
+  CncCapacityChart,
+  CncColumns as Columns,
+  CncCounts as Counts,
+} from "./cnc-columns"
 import { CncRejectionBreakdown } from "./cnc-rejection-breakdown"
 import { PinDashboardMetricButton } from "./pin-dashboard-metric-button"
 
@@ -458,24 +462,6 @@ export function CncReferenceDashboard({
     },
   }
   const workload = data?.setupWorkload
-  const capacityRows = chart("cnc-production-capacity")
-  const capacityGroups = capacityRows
-    .filter((row) => row.label.endsWith(" · Actual"))
-    .map((row) => {
-      const label = row.label.replace(" · Actual", "")
-      return {
-        label,
-        actual: row.value,
-        capacity: capacityRows.find(
-          (candidate) => candidate.label === `${label} · Session capacity`
-        )?.value,
-      }
-    })
-  const totalActual = capacityGroups.reduce((sum, row) => sum + row.actual, 0)
-  const totalCapacity = capacityGroups.reduce(
-    (sum, row) => sum + (row.capacity ?? 0),
-    0
-  )
   const finishedRejected = table("cnc-finished-goods-daily")?.rows.reduce(
     (sum, row) => sum + Number(row[2]),
     0
@@ -1097,22 +1083,7 @@ export function CncReferenceDashboard({
                   action={pin("cnc-production-capacity")}
                 >
                   <div className="grid gap-4">
-                    <Columns groups={capacityGroups} comparison />
-                    <Counts
-                      values={[
-                        [number(totalActual), "actual pieces"],
-                        [
-                          totalCapacity ? number(totalCapacity) : "—",
-                          "session capacity",
-                        ],
-                        [
-                          totalCapacity
-                            ? `${((totalActual / totalCapacity) * 100).toFixed(1)}%`
-                            : "—",
-                          "actual / capacity",
-                        ],
-                      ]}
-                    />
+                    <CncCapacityChart rows={chart("cnc-production-capacity")} />
                     <ReferenceDetails title="How is capacity calculated?">
                       <p className={subheading}>
                         Capacity uses recorded session time less planned breaks

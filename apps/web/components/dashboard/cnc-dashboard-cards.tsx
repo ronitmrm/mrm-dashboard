@@ -27,7 +27,7 @@ import {
 } from "@/lib/cnc-dashboard"
 import { shiftLabel, shiftsOf, unitLabel } from "@/lib/dashboard-units"
 import { formatIstDate } from "@/lib/date-time"
-import { CncColumns, CncCounts } from "./cnc-columns"
+import { CncCapacityChart, CncColumns, CncCounts } from "./cnc-columns"
 import {
   ChartCard,
   DashboardBarChart,
@@ -245,6 +245,21 @@ export function CncDashboardCard({
       {pin}
     </div>
   )
+  const rows = data?.charts[id]
+  const columns = rows && pinnedColumns(id, rows, data)
+  if (columns) {
+    return (
+      <ChartCard
+        actions={actions}
+        className="col-span-full rounded-2xl"
+        compact
+        description={description}
+        title={title}
+      >
+        <div className="grid gap-4">{columns}</div>
+      </ChartCard>
+    )
+  }
   const table = data?.tables?.[id]
   if (table) {
     return (
@@ -328,41 +343,6 @@ export function CncDashboardCard({
           </TableBody>
         </OperationalTable>
       </DataTableCard>
-    )
-  }
-  const rows = data?.charts[id]
-  if (rows && id === "cnc-dispatch-trend") {
-    const count = (key: CncDashboardCardId) =>
-      data?.values[key] == null ? "—" : formatNumber(data.values[key])
-    return (
-      <ChartCard
-        actions={actions}
-        className="col-span-full rounded-2xl"
-        compact
-        description={description}
-        title={title}
-      >
-        <div className="grid gap-4">
-          <CncCounts
-            values={[
-              [
-                count("cnc-dispatch-pieces"),
-                "dispatched pieces · selected dates",
-              ],
-              [
-                count("cnc-dispatch-approvals"),
-                "dispatch approvals · selected dates",
-              ],
-            ]}
-          />
-          <CncColumns
-            groups={rows.map((row) => ({
-              label: formatIstDate(row.label),
-              actual: row.value,
-            }))}
-          />
-        </div>
-      </ChartCard>
     )
   }
   if (rows) {
@@ -456,4 +436,55 @@ export function CncDashboardCard({
       value={value === null ? "—" : formatNumber(value)}
     />
   )
+}
+
+/** Charts pinned from a department page keep that page's column chart. */
+function pinnedColumns(
+  id: CncDashboardCardId,
+  rows: { label: string; value: number }[],
+  data: CncDashboardData | null
+): ReactNode {
+  const plain = rows.map(({ label, value }) => ({ label, actual: value }))
+  if (id === "cnc-dispatch-trend") {
+    const count = (key: CncDashboardCardId) =>
+      data?.values[key] == null ? "—" : formatNumber(data.values[key])
+    return (
+      <>
+        <CncCounts
+          values={[
+            [
+              count("cnc-dispatch-pieces"),
+              "dispatched pieces · selected dates",
+            ],
+            [
+              count("cnc-dispatch-approvals"),
+              "dispatch approvals · selected dates",
+            ],
+          ]}
+        />
+        <CncColumns
+          groups={rows.map((row) => ({
+            label: formatIstDate(row.label),
+            actual: row.value,
+          }))}
+        />
+      </>
+    )
+  }
+  if (id === "cnc-idle-reasons")
+    return (
+      <CncColumns groups={plain} unit="hr" actualLabel="Idle time" palette />
+    )
+  if (id === "cnc-category-efficiency")
+    return (
+      <CncColumns
+        groups={plain}
+        unit="%"
+        actualLabel="Efficiency"
+        minimumMaximum={100}
+        palette
+      />
+    )
+  if (id === "cnc-production-capacity") return <CncCapacityChart rows={rows} />
+  return null
 }
