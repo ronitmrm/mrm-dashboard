@@ -26,6 +26,7 @@ export function UploadedDocumentEditor({
   types,
   departments,
   draft,
+  request,
 }: {
   /** Types offered for a new document; a saved draft passes only its own. */
   types: readonly BrandingType[]
@@ -42,12 +43,25 @@ export function UploadedDocumentEditor({
     /** An earlier revision was released: number is fixed, a reason is needed. */
     isRevision: boolean
   }
+  /** An HOD's request this new document answers. */
+  request?: {
+    id: string
+    type: BrandingType
+    title: string
+    department: string
+    details: string
+    requestedByName: string
+  }
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState("")
-  const [type, setType] = useState<BrandingType | "">(draft ? types[0]! : "")
-  const [department, setDepartment] = useState(draft?.department ?? "")
+  const [type, setType] = useState<BrandingType | "">(
+    draft ? types[0]! : (request?.type ?? "")
+  )
+  const [department, setDepartment] = useState(
+    draft?.department ?? request?.department ?? ""
+  )
   const isRevision = draft?.isRevision ?? false
   return (
     <form
@@ -75,6 +89,17 @@ export function UploadedDocumentEditor({
       <input type="hidden" name="documentId" value={draft?.documentId ?? ""} />
       <input type="hidden" name="version" value={draft?.version ?? 0} />
       <input type="hidden" name="department" value={department} />
+      {request ? (
+        <>
+          <input type="hidden" name="requestId" value={request.id} />
+          <FormSection
+            title={`Requested by ${request.requestedByName}`}
+            width="standard"
+          >
+            <p className="text-sm whitespace-pre-wrap">{request.details}</p>
+          </FormSection>
+        </>
+      ) : null}
       <FormSection title="Document details" width="standard">
         <FormGrid className="xl:grid-cols-2">
           <div className="grid content-start gap-2">
@@ -104,7 +129,7 @@ export function UploadedDocumentEditor({
               name="title"
               required
               maxLength={240}
-              defaultValue={draft?.title}
+              defaultValue={draft?.title ?? request?.title}
             />
           </div>
           <DepartmentSelect

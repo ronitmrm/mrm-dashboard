@@ -1,6 +1,7 @@
 import {
   brandingTypes,
   brandingTypeLabels,
+  isUploadedDocumentType,
   type BrandingType,
 } from "@workspace/db/branding-domain"
 import type { PageAccessDefinition } from "./page-access-types"
@@ -17,7 +18,11 @@ export const brandingPageAccess = brandingTypes.map((type) => ({
   id: `branding.${type}`,
   label: brandingTypeLabels[type],
   module: sidebarModuleLabels.branding,
-  submodule: brandingTypeLabels[type],
+  // Every uploaded type is on the Controlled Documents page.
+  submodule:
+    brandingTypeLabels[
+      isUploadedDocumentType(type) ? "controlled-document" : type
+    ],
   navigation: true,
   readPermissionKey: brandingCapability(type, "read"),
   writePermissionKey: brandingCapability(type, "write"),

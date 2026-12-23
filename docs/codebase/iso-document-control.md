@@ -12,6 +12,11 @@ approval, release, revision history and immutable PDF bytes.
   department's documents, which releases them. Migration 0292 retires
   `iso.documents.release` and attaches the `document-maker` and `document-approver`
   roles to the Design & Engineering HOD and Manager posts.
+- Document Requests (`/iso-document/document-requests`, `quality.document_requests`,
+  migration 0293): anyone holding an HOD post requests for that department; no
+  permission key. Makers and approvers see every request. Make Document opens the
+  upload form with `?request=`; the first save links the document in the same
+  transaction, and the request status is then read from the document.
 - Published registers and PDF previews keep their existing content-access checks.
 - SOPs, Policies, Work Instructions and Controlled Documents are uploaded PDFs
   (`isUploadedDocumentType`); only Notices are written in the app. The PDF engine

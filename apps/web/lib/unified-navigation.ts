@@ -9,6 +9,7 @@ import {
   Database,
   Factory,
   FilePenLine,
+  FilePlus2,
   FileSpreadsheet,
   FileText,
   FileClock,
@@ -41,7 +42,7 @@ import {
 import { uploadedDocumentTypes } from "@workspace/db/branding-domain"
 import type { ProductionFloorCode } from "@workspace/db/production-floors"
 import { customerCertificateDefinitions } from "./customer-certificates/definitions"
-import { appointmentLetterRegister, calibrationPlan, machineMaintenancePlan, machineMaintenanceRegister, measuringInstrumentRegister, offerLetterRegister } from "./iso-documents"
+import { appointmentLetterRegister, calibrationPlan, documentRequests, machineMaintenancePlan, machineMaintenanceRegister, measuringInstrumentRegister, offerLetterRegister } from "./iso-documents"
 
 export type DashboardTabId =
   | "productionDashboardTab"
@@ -137,6 +138,7 @@ export const isoDocumentNavigation = [
     icon: Gauge,
     label: measuringInstrumentRegister.title,
   },
+  { href: documentRequests.href, icon: FilePlus2, label: documentRequests.title },
   ...publishedRegisterNavigation,
   { href: machineMaintenanceRegister.href, icon: Wrench, label: machineMaintenanceRegister.title },
   { href: machineMaintenancePlan.href, icon: CalendarDays, label: machineMaintenancePlan.title },

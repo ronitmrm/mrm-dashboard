@@ -34,6 +34,12 @@ export function canOpenLetterRegister(
   return register.hrHrefs.some((href) => hrHrefs.includes(href))
 }
 
+/** Any HOD asks for a document; Design & Engineering makes it. */
+export const documentRequests = {
+  title: "Document Requests",
+  href: "/iso-document/document-requests",
+} as const
+
 export const calibrationPlan = {
   title: "Calibration Plan",
   href: "/iso-document/calibration-plan",

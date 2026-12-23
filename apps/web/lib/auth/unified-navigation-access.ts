@@ -17,6 +17,7 @@ import { commercialNavigationAccess } from "./commercial-capabilities"
 import { storeNavigationAccess } from "./store-capabilities"
 import { resolveStoreActionCapabilities } from "./store-action-access"
 import { listGrantedCapabilities } from "./require-capability"
+import { hodDepartments } from "./hod-departments"
 import { hrMasterNavigation, hrNavigation, hrPayrollNavigation, hrQuartersNavigation } from "../unified-navigation"
 import { productionModuleIsEnabled } from "../production-module"
 import { productionPageCapabilities } from "./production-capabilities"
@@ -37,6 +38,7 @@ export type UnifiedNavigationAccess = {
   qualityControlHrefs?: string[]
   isoCalibrationPlan?: boolean
   isoCustomerCertificates?: boolean
+  documentRequests?: boolean
   productionStoreFloorCodes?: ProductionFloorCode[]
   brandKitHrefs?: string[]
   brandingHrefs?: string[]
@@ -87,9 +89,11 @@ async function readUnifiedNavigationAccess(
     ...commercialNavigationAccess.map(([, capability]) => capability),
     ...maintenanceNavigationAccess.map(([, capability]) => capability),
   ]
-  const grantedCapabilities = new Set(
-    await listGrantedCapabilities(userId, [...new Set(capabilities)])
-  )
+  const [granted, ownDepartments] = await Promise.all([
+    listGrantedCapabilities(userId, [...new Set(capabilities)]),
+    hodDepartments(userId),
+  ])
+  const grantedCapabilities = new Set(granted)
   const universalProductionTabIds = Object.entries(productionPageCapabilities)
     .filter(
       ([tab]) => tab !== "operationalEntryTab" && tab !== "operationalTablesTab"
@@ -131,6 +135,11 @@ async function readUnifiedNavigationAccess(
     existingStockEntry: grantedCapabilities.has("store.stock.read") && resolveStoreActionCapabilities([...grantedCapabilities]).has("store.receipts.receive"),
     qualityControlHrefs: qualityControlPageAccess.filter(({ readPermissionKey }) => grantedCapabilities.has(readPermissionKey)).map(({ href }) => href),
     isoCustomerCertificates: grantedCapabilities.has(customerCertificatePageAccess.readPermissionKey),
+    documentRequests:
+      ownDepartments.length > 0 ||
+      Object.values(documentControlCapabilities).some((key) =>
+        grantedCapabilities.has(key)
+      ),
     isoCalibrationPlan:
       grantedCapabilities.has(isoCalibrationPlanPageAccess.readPermissionKey) ||
       grantedCapabilities.has("store.stock.read") ||

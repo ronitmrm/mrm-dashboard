@@ -188,6 +188,9 @@ published version. Document Templates remains the authoring and retained-history
 
 ## Lifecycle and ownership
 
+- Any HOD can send a Document Request for their own department, saying what is
+  needed. The Design & Engineering HOD makes the document or declines the request
+  with a reason; the HOD follows the status until release.
 - The Design & Engineering HOD creates and revises the documents of every
   department, manages control metadata and submits drafts for approval.
 - The Design & Engineering Manager approves or rejects them. Rejection returns the

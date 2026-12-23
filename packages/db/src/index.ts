@@ -141,6 +141,10 @@ export {
   type SavedEmailSignature,
 } from "./email-signatures"
 export {
+  createDocumentRequestRepository,
+  type DocumentRequestRow,
+} from "./document-requests"
+export {
   createCustomerCertificateRepository,
   customerCertificateKinds,
   isCustomerCertificateKind,

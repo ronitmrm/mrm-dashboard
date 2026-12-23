@@ -59,6 +59,7 @@ import { masterDataNavigationLinks } from "@/lib/master-data-navigation"
 import { sidebarModuleLabels } from "@/lib/sidebar-module-labels"
 import { customerCertificateDefinitions } from "@/lib/customer-certificates/definitions"
 import {
+  documentRequests,
   appointmentLetterRegister,
   canOpenLetterRegister,
   offerLetterRegister,
@@ -325,6 +326,8 @@ export function UnifiedSidebarNavigation({
           ? navigationAccess.qualityControlHrefs?.includes(item.href)
           : item.href === "/iso-document/calibration-plan"
             ? navigationAccess.isoCalibrationPlan
+          : item.href === documentRequests.href
+            ? navigationAccess.documentRequests
           : customerCertificateHrefs.includes(item.href)
             ? navigationAccess.isoCustomerCertificates
           : item.href === offerLetterRegister.href
