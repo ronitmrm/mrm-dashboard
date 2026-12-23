@@ -9920,7 +9920,9 @@ function ShopFloorRowAction({
                 placeholder={
                   nextStage.id === "raw_material_at_machine"
                     ? "Remark (reason needed if RM is over 30 min late)"
-                    : "Remark"
+                    : nextStage.id === "setting"
+                      ? "Remark (reason needed if setup is over ideal time)"
+                      : "Remark"
                 }
                 onChange={(event) => setRemark(event.target.value)}
               />

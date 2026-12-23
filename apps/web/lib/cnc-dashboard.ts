@@ -128,6 +128,16 @@ export const cncDashboardCards = {
     "Machinist",
     "Working hours the late setups waited after RM reached the machine.",
   ],
+  "cnc-setup-over-ideal": [
+    "Setups over ideal time",
+    "Machinist",
+    "Setting Done more than 10% over the item's ideal setup time (2 h if none is set).",
+  ],
+  "cnc-setup-over-ideal-log": [
+    "Setups over ideal setup time",
+    "Machinist",
+    "Machine, job, time taken, ideal time and the reason given at Setting Done.",
+  ],
   "cnc-setup-rm-wait-log": [
     "Setups started late after RM reached the machine",
     "Machinist",

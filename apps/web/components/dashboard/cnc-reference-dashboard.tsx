@@ -367,6 +367,7 @@ const kpis: Record<
     "cnc-machinist-downtime",
     "cnc-setup-rm-wait",
     "cnc-setup-rm-wait-minutes",
+    "cnc-setup-over-ideal",
   ],
   "shop-floor": [
     "cnc-pieces-produced",
@@ -531,6 +532,12 @@ export function CncReferenceDashboard({
       : undefined,
     "cnc-setup-rm-wait": rmWaitDetail,
     "cnc-setup-rm-wait-minutes": rmWaitDetail,
+    "cnc-setup-over-ideal": allowed("cnc-setup-over-ideal-log")
+      ? {
+          title: "Setups over ideal setup time",
+          records: table("cnc-setup-over-ideal-log"),
+        }
+      : undefined,
     "cnc-open-breakdowns": {
       title: "Machines in open breakdown",
       records: table("cnc-breakdown-log"),

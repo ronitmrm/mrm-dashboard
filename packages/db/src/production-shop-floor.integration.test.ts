@@ -774,7 +774,15 @@ describe("production and shop-floor workflows", () => {
     }
     await expect(repository.recordShopFloorStage(settingAction)).rejects.toThrow("Complete required checklist points")
     await quality.saveSetupChecklistSession({ ...incompleteChecklist, status: "Completed", results: [{ itemKey: "program", value: false }] })
-    await repository.recordShopFloorStage(settingAction)
+    // Over the ideal setup time (2 h when the item has none, + 10%) needs a reason in Remark.
+    await pool.query("UPDATE quality.setup_checklist_sessions SET started_at = now() - interval '3 hours' WHERE id = $1", [checklist.id])
+    await expect(repository.recordShopFloorStage(settingAction)).rejects.toThrow("Type the reason for the delay in Remark")
+    await repository.recordShopFloorStage({ ...settingAction, payload: { remark: "Fixture had to be changed" } })
+    const settingEvent = await pool.query<{ reason: string; minutes: string }>(
+      `SELECT reason, source_payload->>'settingMinutes' AS minutes FROM manufacturing.shop_floor_stage_events
+       WHERE to_stage = 'setting' AND source_payload->>'jobCardNumber' = $1 ORDER BY occurred_at DESC LIMIT 1`, [cncJobCard])
+    expect(settingEvent.rows[0]?.reason).toBe("Fixture had to be changed")
+    expect(Number(settingEvent.rows[0]?.minutes)).toBeGreaterThanOrEqual(179)
     await expect(repository.recordShopFloorStage({
       organizationId, productionFloorCode: "cnc", jobCardNumber: cncJobCard,
       machineNumber: cncMachine, operationSetupCode: "1", stage: "presetting", payload: {},
