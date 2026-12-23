@@ -386,7 +386,7 @@ export const cncDashboardCards = {
   "cnc-maintenance-duration": [
     "Average maintenance time",
     "Maintenance",
-    "Average recorded duration of completed maintenance with timing data.",
+    "Average recorded duration of completed scheduled maintenance (monthly, half-yearly and other planned work). Breakdown repairs are not included.",
   ],
   "cnc-maintenance-work": [
     "Planned and completed maintenance",

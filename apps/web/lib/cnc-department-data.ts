@@ -662,8 +662,9 @@ async function loadMaintenance(
     const done = completed.rows.filter(({ at, floor }) =>
       timeSelection(at, filters, floor)
     )
-    const timed = done.flatMap(({ minutes }) =>
-      minutes === null ? [] : [minutes]
+    // Scheduled maintenance only (monthly, half-yearly…); breakdown repairs have their own average.
+    const timed = done.flatMap(({ minutes, type }) =>
+      minutes === null || type.toLowerCase() === "breakdown" ? [] : [minutes]
     )
     const repairs = done.filter(
       ({ type }) => type.toLowerCase() === "breakdown"

@@ -512,9 +512,12 @@ export function CncReferenceDashboard({
       ),
     },
     "cnc-maintenance-duration": {
-      title: "Maintenance time breakdown",
+      title: "Scheduled maintenance times",
       records: maintenanceRows(
-        (row) => row[2] === "Completed" && typeof row[4] === "number"
+        (row) =>
+          row[2] === "Completed" &&
+          typeof row[4] === "number" &&
+          String(row[5]).toLowerCase() !== "breakdown"
       ),
     },
   }
