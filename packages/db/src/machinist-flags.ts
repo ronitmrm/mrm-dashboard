@@ -50,12 +50,12 @@ export function machinistStopSetups(setups: MachinistSetup[]): MachinistStopSetu
       name, machine, part, setup, settingDone, stops, resetting: stops.length >= machinistFlagRule.resetStops }))
 }
 
-/** Every Setting Done on a CNC machine in [from, to), with the checklist time and the DC063 stops after it. */
-export async function readMachinistSetups(client: QueryClient, input: { organizationId: string; from: Date; to: Date }) {
+/** Every Setting Done on the unit's machines in [from, to), with the checklist time and the DC063 stops after it. */
+export async function readMachinistSetups(client: QueryClient, input: { organizationId: string; from: Date; to: Date; floor: string }) {
   const { rows } = await client.query<Omit<MachinistSetup, "settingDone"> & { settingDone: Date }>(
     `WITH cnc AS (
        SELECT machine.id, machine.machine_number FROM catalog.machines machine
-       JOIN manufacturing.production_floors floor ON floor.id = machine.production_floor_id AND floor.code = 'cnc'
+       JOIN manufacturing.production_floors floor ON floor.id = machine.production_floor_id AND floor.code = $4
      ), setting AS (
        SELECT event.id, event.occurred_at, event.actor_user_id, event.source_payload,
          state.work_order_id, state.operation_setup_id, COALESCE(event.machine_id, state.machine_id) AS machine_id
@@ -120,7 +120,7 @@ export async function readMachinistSetups(client: QueryClient, input: { organiza
      ) stops ON true
      WHERE setting.occurred_at < $3
      ORDER BY code, setting.occurred_at`,
-    [input.organizationId, input.from, input.to])
+    [input.organizationId, input.from, input.to, input.floor])
   return rows.map((row): MachinistSetup => ({ ...row, settingDone: row.settingDone.toISOString() }))
 }
 

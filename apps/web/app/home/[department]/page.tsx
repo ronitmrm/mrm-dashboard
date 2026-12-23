@@ -51,6 +51,8 @@ export default async function DepartmentDashboard({
   if (!departmentCards.length) notFound()
   // A unit may grant fewer pages than another; its other cards stay hidden.
   const cards = departmentCards.filter((id) => cncCardInScope(scope, id))
+  // The half-month task lists belong to one unit; none for "All units".
+  const flagUnit = filters.unit === "all" ? null : filters.unit
 
   const repository = createUserDashboardRepository({
     connectionString: readAuthEnvironment().connectionString,
@@ -67,23 +69,29 @@ export default async function DepartmentDashboard({
           )
         : null,
       // Half-month low-efficiency flags sit at the bottom of Shop Floor.
-      department === "shop-floor" && cards.includes("cnc-floor-operator-detail")
-        ? loadOperatorFlags().catch((error: unknown) => {
+      flagUnit &&
+      department === "shop-floor" &&
+      cards.includes("cnc-floor-operator-detail")
+        ? loadOperatorFlags(flagUnit).catch((error: unknown) => {
             // The rest of the page still shows if the flags cannot load.
             console.error("Operator efficiency flags failed to load", error)
             return null
           })
         : null,
       // Half-month machinist training flags sit at the bottom of Machinist.
-      department === "machinist" && cards.includes("cnc-settings-by-user")
-        ? loadMachinistFlags().catch((error: unknown) => {
+      flagUnit &&
+      department === "machinist" &&
+      cards.includes("cnc-settings-by-user")
+        ? loadMachinistFlags(flagUnit).catch((error: unknown) => {
             console.error("Machinist flags failed to load", error)
             return null
           })
         : null,
       // Half-month bad shifts and repeating setups sit at the bottom of Quality.
-      department === "quality" && cards.includes("cnc-rejection-log")
-        ? loadQualityRejectionFlags().catch((error: unknown) => {
+      flagUnit &&
+      department === "quality" &&
+      cards.includes("cnc-rejection-log")
+        ? loadQualityRejectionFlags(flagUnit).catch((error: unknown) => {
             console.error("Quality rejection flags failed to load", error)
             return null
           })

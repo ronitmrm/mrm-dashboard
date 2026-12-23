@@ -20,8 +20,10 @@ import {
 
 import { readAuthEnvironment } from "./auth/auth"
 import { istDateValue } from "./date-time"
+import type { ProductionFloorCode } from "@workspace/db/production-floors"
 
-export const operatorFlagFloor = "cnc"
+// Each unit keeps its own half-month flags (CNC's under "cnc", Forging's under "forging", ...).
+export const operatorFlagFloor = (unit: ProductionFloorCode) => unit
 
 /** Step 1 give training → training done (3-shift check) → step 2 give warning → warning given. */
 export type OperatorFlagStage = "train" | "trained" | "warn" | "warned"
@@ -41,13 +43,14 @@ export type OperatorFlagsView = {
   floor: OperatorFlagSnapshot["floor"]
   rmLate: LateMaterialMovementSummary
   cards: OperatorFlagCard[]
+  unit: ProductionFloorCode
 }
 
 const day = 86_400_000
 const latest = <T>(rows: T[], match: (row: T) => boolean) =>
   rows.filter(match).at(-1) ?? null
-const shiftDate = (now: Date) =>
-  productionShiftAt(operatorFlagFloor, now)?.productionDate ?? istDateValue(now)
+const shiftDate = (now: Date, unit: ProductionFloorCode = "cnc") =>
+  productionShiftAt(unit, now)?.productionDate ?? istDateValue(now)
 const addDays = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * day)
     .toISOString()
@@ -60,10 +63,11 @@ export function currentOperatorFlagPeriod(now = new Date()) {
 type Repositories = {
   sessions: ReturnType<typeof createProductionShopFloorRepository>
   organizationId: string
+  unit: ProductionFloorCode
 }
 
 async function readSessions(
-  { sessions, organizationId }: Repositories,
+  { sessions, organizationId, unit }: Repositories,
   startDate: string,
   endDate: string
 ) {
@@ -71,7 +75,7 @@ async function readSessions(
   for (let offset = 0; ; offset += 500) {
     const page = await sessions.readProductionSessions({
       organizationId,
-      productionFloorCode: operatorFlagFloor,
+      productionFloorCode: unit,
       startDate,
       endDate,
       limit: 500,
@@ -85,31 +89,33 @@ async function readSessions(
 
 /** The latest finished half-month's flags (worked out once, then unchanged until the next 1st/15th) and each operator's step. */
 export async function loadOperatorFlags(
+  unit: ProductionFloorCode = "cnc",
   now = new Date()
 ): Promise<OperatorFlagsView> {
+  const floorCode = operatorFlagFloor(unit)
   const options = { connectionString: readAuthEnvironment().connectionString }
   const sessions = createProductionShopFloorRepository(options)
   const flags = createOperatorEfficiencyFlagRepository(options)
   try {
     const organizationId = await sessions.organizationIdForCode("MRMPL")
-    const repositories = { sessions, organizationId }
+    const repositories = { sessions, organizationId, unit }
     const period = currentOperatorFlagPeriod(now)
     const key = {
       organizationId,
-      floorCode: operatorFlagFloor,
+      floorCode,
       periodFrom: period.from,
     }
     const lateRm = () =>
       flags.lateMaterialMovements({
         organizationId,
-        floorCode: operatorFlagFloor,
+        floorCode,
         period,
       })
     let saved = await flags.readSnapshot(key)
     if (!saved) {
       await flags.saveSnapshot({
         organizationId,
-        floorCode: operatorFlagFloor,
+        floorCode,
         snapshot: {
           ...operatorEfficiencyFlags(
             await readSessions(repositories, period.from, period.to),
@@ -126,7 +132,7 @@ export async function loadOperatorFlags(
     const rmLate = snapshot.rmLate ?? (await lateRm())
     const actions = await flags.readActions({
       organizationId,
-      floorCode: operatorFlagFloor,
+      floorCode,
       operatorCodes: snapshot.flags.map(({ code }) => code),
     })
     const cards = snapshot.flags.map((flag) => {
@@ -159,7 +165,7 @@ export async function loadOperatorFlags(
       }
     })
     // Trainings still waiting for their 3 shifts: check them against the sessions since.
-    const today = shiftDate(now)
+    const today = shiftDate(now, unit)
     const pending = cards.filter(
       ({ training, warning, check }) =>
         training &&
@@ -177,7 +183,7 @@ export async function loadOperatorFlags(
       const shiftEnded = (productionDate: string, shift: string) =>
         productionShiftEndInstant({
           productionDate,
-          productionFloorCode: operatorFlagFloor,
+          productionFloorCode: unit,
           shift,
         }) <= now
       for (const card of pending) {
@@ -190,7 +196,7 @@ export async function loadOperatorFlags(
         if (card.check.done)
           await flags.addAction({
             organizationId,
-            floorCode: operatorFlagFloor,
+            floorCode,
             periodFrom: card.training!.periodFrom,
             operatorCode: card.flag.code,
             kind: "check",
@@ -204,6 +210,7 @@ export async function loadOperatorFlags(
       period,
       floor: snapshot.floor,
       rmLate,
+      unit,
       cards: cards.map(({ flag, training, warning, check }) => {
         const stillLow =
           check?.done && (check.efficiency ?? 0) < operatorFlagRule.lowEff
