@@ -4,6 +4,7 @@ import { renderCocPdf } from "./coc-pdf"
 import { renderPfasPdf } from "./pfas-pdf"
 import {
   customerCertificateDefinitions,
+  formReference,
   normalizeCertificateValues,
   type DefinedCertificateKind,
 } from "./definitions"
@@ -28,7 +29,10 @@ export function prepareCustomerCertificate(kind: DefinedCertificateKind, input: 
           customerName: values.customerName,
         },
         renderPdf: (referenceNumber: string) =>
-          renderCocPdf(referenceNumber, values, definition),
+          renderCocPdf(referenceNumber, values, {
+            title: definition.title,
+            formReference: formReference(definition),
+          }),
       }
     }
     case "pfas": {
@@ -44,7 +48,10 @@ export function prepareCustomerCertificate(kind: DefinedCertificateKind, input: 
           customerName: values.customerName,
         },
         renderPdf: (referenceNumber: string) =>
-          renderPfasPdf(referenceNumber, values, definition),
+          renderPfasPdf(referenceNumber, values, {
+            title: definition.title,
+            formReference: formReference(definition),
+          }),
       }
     }
   }

@@ -1,11 +1,7 @@
 import { formatIstDate } from "@/lib/date-time"
 import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 import { notFound } from "next/navigation"
-import {
-  brandingLanguageLabels,
-  revisionLabel,
-  type BrandingLanguage,
-} from "@workspace/db/branding-domain"
+import { revisionLabel } from "@workspace/db/branding-domain"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { StandardState } from "@workspace/ui/components/standard-state"
 import {
@@ -36,7 +32,6 @@ export default async function PublishedRegisterPage({
     ({ repository, organizationId }) =>
       repository.listPublished(organizationId, register.type)
   )
-  const hasRevision = true
   return (
     <div className="grid min-w-0 gap-5">
       <PageHeader
@@ -67,8 +62,7 @@ export default async function PublishedRegisterPage({
               "Number",
               "Name",
               "Department",
-              ...(type === "controlled-document" ? [] : ["Languages"]),
-              ...(hasRevision ? ["Current revision"] : []),
+              "Current revision",
               "Status",
               "Effective date",
               "Published date",
@@ -86,19 +80,7 @@ export default async function PublishedRegisterPage({
                 <TableCell>{row.number}</TableCell>
                 <TableCell className="font-medium">{row.title}</TableCell>
                 <TableCell>{row.department}</TableCell>
-                {type !== "controlled-document" ? (
-                  <TableCell>
-                    {row.languages
-                      .map(
-                        (language) =>
-                          brandingLanguageLabels[language as BrandingLanguage]
-                      )
-                      .join(", ")}
-                  </TableCell>
-                ) : null}
-                {hasRevision ? (
-                  <TableCell>{revisionLabel(row.revision)}</TableCell>
-                ) : null}
+                <TableCell>{revisionLabel(row.revision)}</TableCell>
                 <TableCell>
                   <StatusBadge tone="positive" value="Published" />
                 </TableCell>
@@ -109,7 +91,7 @@ export default async function PublishedRegisterPage({
                   <AttachmentViewerLink
                     className="text-primary hover:underline"
                     href={`/registers/${register.type}/${row.id}/pdf`}
-                    fileName={`${row.number}${hasRevision ? `-${revisionLabel(row.revision)}` : ""}.pdf`}
+                    fileName={`${row.number}-${revisionLabel(row.revision)}.pdf`}
                     mediaType="application/pdf"
                   >
                     View PDF
@@ -120,7 +102,7 @@ export default async function PublishedRegisterPage({
           ) : (
             <TableRow>
               <TableCell
-                colSpan={hasRevision && type !== "controlled-document" ? 10 : 9}
+                colSpan={9}
               >
                 <StandardState
                   variant="empty"

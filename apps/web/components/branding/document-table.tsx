@@ -39,7 +39,7 @@ export function BrandingDocumentTable({
             "Number",
             "Name",
             "Department",
-            ...(type === "controlled-document" ? [] : ["Languages"]),
+            ...(type === "notice" ? ["Languages"] : []),
             ...(type === "notice" ? [] : ["Revision"]),
             "Status",
             "Effective date",
@@ -64,7 +64,7 @@ export function BrandingDocumentTable({
                 </Link>
               </TableCell>
               <TableCell>{row.department}</TableCell>
-              {type !== "controlled-document" ? (
+              {type === "notice" ? (
                 <TableCell>
                   {row.languages
                     .map(
@@ -98,9 +98,7 @@ export function BrandingDocumentTable({
         ) : (
           <TableRow>
             <TableCell
-              colSpan={
-                type === "notice" || type === "controlled-document" ? 8 : 9
-              }
+              colSpan={8}
             >
               <StandardState
                 variant="empty"

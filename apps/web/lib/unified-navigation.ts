@@ -38,6 +38,7 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react"
+import { uploadedDocumentTypes } from "@workspace/db/branding-domain"
 import type { ProductionFloorCode } from "@workspace/db/production-floors"
 import { customerCertificateDefinitions } from "./customer-certificates/definitions"
 import { appointmentLetterRegister, calibrationPlan, machineMaintenancePlan, machineMaintenanceRegister, measuringInstrumentRegister, offerLetterRegister } from "./iso-documents"
@@ -85,17 +86,23 @@ export const brandKitNavigation = [
   { href: "/brand-kit/guide", icon: Palette, label: "Brand Guide" },
 ] as const
 
+/** SOPs, Policies, Work Instructions and Controlled Documents share one page. */
+export const documentTypeHrefs = uploadedDocumentTypes.map(
+  (type) => `/branding/${type}`
+)
+export const documentsHref = "/branding/controlled-document"
 export const brandingNavigation = [
-  { href: "/branding/controlled-document", icon: FileSpreadsheet, label: "Controlled Documents" },
-  { href: "/branding/sop", icon: ListChecks, label: "SOPs" },
+  { href: documentsHref, icon: FileSpreadsheet, label: "Controlled Documents" },
   { href: "/branding/notice", icon: FilePenLine, label: "Notices" },
-  { href: "/branding/policy", icon: ScrollText, label: "Policies" },
-  {
-    href: "/branding/work-instruction",
-    icon: ListChecks,
-    label: "Work Instructions",
-  },
 ] as const
+
+/** Every document type's list and records belong to the Controlled Documents entry. */
+export function brandingMenuPath(pathname: string) {
+  const type = documentTypeHrefs.find(
+    (href) => pathname === href || pathname.startsWith(`${href}/`)
+  )
+  return type ? pathname.replace(type, documentsHref) : pathname
+}
 
 export const publishedRegisterNavigation = [
   { href: "/registers/controlled-document", type: "controlled-document", icon: FileSpreadsheet, label: "Controlled Document Register" },

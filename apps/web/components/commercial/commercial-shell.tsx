@@ -33,6 +33,7 @@ import type { UnifiedNavigationAccess } from "@/lib/auth/unified-navigation-acce
 import {
   administrationNavigation,
   brandKitNavigation,
+  brandingMenuPath,
   brandingNavigation,
   qualityControlNavigation,
   publishedRegisterNavigation,
@@ -151,7 +152,11 @@ export function CommercialShell({
     ]
       .sort((left, right) => right.href.length - left.href.length)
       .find((item) =>
-        navigationHrefMatches(pathname, searchParams, item.href)
+        navigationHrefMatches(
+          brandingMenuPath(pathname),
+          searchParams,
+          item.href
+        )
       ) ??
     personalDashboardNavigation
 

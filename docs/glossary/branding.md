@@ -2,27 +2,30 @@
 
 Document Templates contains SOPs, Notices, Policies, Work Instructions and Controlled Documents. Safety signage is outside scope.
 
-## Uploaded controlled documents
+## Uploaded documents
 
-Controlled Documents accepts externally prepared PDFs (up to 5 MB); it does not
-generate or edit their contents. Title, document number, department and effective
-date accompany each upload. The supplied document number is unique within the
-organization and remains unchanged after first release. Authors must ensure the
-PDF's printed number, revision and date agree with the saved metadata.
+SOPs, Policies, Work Instructions and Controlled Documents are prepared outside
+the app and uploaded as PDFs (up to 5 MB). Only Notices are written in the app.
+One Controlled Documents page holds all four: the form's Document type decides
+which list the document appears in. The form also asks for title, department (from the department list), document number,
+current revision and the PDF. The number is the one already on the document, or
+the next MRM-QA number given on the first Save Draft so it can be printed in the
+PDF. It is unique in the organization and fixed after first release. Authors and
+approvers must check that the PDF's printed number and revision match.
 
-An initial draft releases as 00. Create Revision retains the document identity,
-increments 01/02/etc., and requires a replacement PDF and a change reason.
-Only one editable draft exists at a time. Final release freezes metadata and
-exact PDF bytes; released revisions cannot be overwritten or deleted. A draft
-never replaces the current release. Release takes effect immediately. Document
-control requires QA HOD submission, responsible Department Manager approval and
-QA HOD final release. Control metadata, including the responsible role and
-content access, is edited on the document’s Document Control tab.
+A new document releases as 00; one already in use on paper starts at its printed
+revision. Create Revision keeps the number, moves to the next revision, and
+requires a replacement PDF and a reason for change. Only one editable draft
+exists at a time. Released revisions and their PDFs cannot be changed or deleted,
+and a draft never replaces the current release. Release takes effect immediately
+and sets the effective date. Release requires QA HOD submission, responsible
+Department Manager approval and QA HOD final release. Control metadata, including
+the responsible role and content access, is edited on the Document Control tab.
 
-ISO Document → Controlled Document Register lists the latest released revision
-of every controlled document. Authoring and all revision history remain under
-Document Templates → Controlled Documents. The register uses the existing
-signed-in published-document access; authoring has separate read/write grants.
+Registers under ISO Document list the latest released revision of every document
+open to all signed-in users. Authoring and revision history remain under Document
+Templates. The typography and layout rules below apply to Notices and to documents
+written in the app before uploads replaced the editors.
 
 ## Approved print typography (2026-09-15)
 

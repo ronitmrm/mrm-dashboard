@@ -1,3 +1,4 @@
+import { isUploadedDocumentType } from "@workspace/db/branding-domain"
 import { brandingType } from "@/lib/branding/server"
 import { generateBrandingPdf } from "@/lib/branding/pdf"
 import { attachmentContentDisposition } from "@/lib/attachment-viewer"
@@ -19,21 +20,20 @@ export async function GET(
       returnPath: `/branding/${type}/${id}`,
     },
     async ({ repository, organizationId }) => {
-      if (type === "controlled-document") {
+      if (isUploadedDocumentType(type)) {
         const uploaded = await repository.uploadedDraftPdf(organizationId, id)
-        if (!uploaded)
-          return new Response("Upload a draft PDF first", { status: 404 })
-        return new Response(new Uint8Array(uploaded.pdf), {
-          headers: {
-            "Content-Type": "application/pdf",
-            "Cache-Control": "private, no-store",
-            "Content-Disposition": attachmentContentDisposition(
-              request.url,
-              "Draft.pdf"
-            ),
-            "X-Content-Type-Options": "nosniff",
-          },
-        })
+        if (uploaded)
+          return new Response(new Uint8Array(uploaded.pdf), {
+            headers: {
+              "Content-Type": "application/pdf",
+              "Cache-Control": "private, no-store",
+              "Content-Disposition": attachmentContentDisposition(
+                request.url,
+                "Draft.pdf"
+              ),
+              "X-Content-Type-Options": "nosniff",
+            },
+          })
       }
       const document = await repository.get(organizationId, type, id)
       const draft = document?.revisions.find(

@@ -175,7 +175,7 @@ describe("Branding issue contract", () => {
       },
       "notice"
     )
-    expect(() => validateBrandingIssue(parsed, 0, "notice")).not.toThrow()
+    expect(() => validateBrandingIssue(parsed, false, "notice")).not.toThrow()
     const notice = await generateBrandingPdf({
       content: parsed,
       type: "notice",
@@ -199,7 +199,7 @@ describe("Branding issue contract", () => {
       "10:00.\nPlease"
     )
     parsed.translations[1]!.sections[0]!.body = ""
-    expect(() => validateBrandingIssue(parsed, 0, "notice")).toThrow("Hindi")
+    expect(() => validateBrandingIssue(parsed, false, "notice")).toThrow("Hindi")
   })
   it("preserves notice headings and tables across saves and omits empty languages", async () => {
     const richBody = {
@@ -422,7 +422,7 @@ describe("Branding issue contract", () => {
     expect(parseBrandingContent(draft, "policy").translations).toEqual(
       parsed.translations
     )
-    expect(() => validateBrandingIssue(parsed, 0)).not.toThrow()
+    expect(() => validateBrandingIssue(parsed, false)).not.toThrow()
     const outline = brandingOutline(parsed.translations[0]!.sections)
     expect(outline.map(({ label }) => label)).toEqual([
       "1. Input & Output",
@@ -469,7 +469,7 @@ describe("Branding issue contract", () => {
   })
   it("retains three-language content with independent numbers and no notice revision label", async () => {
     const parsed = parseBrandingContent(content, "notice")
-    expect(() => validateBrandingIssue(parsed, 1)).not.toThrow()
+    expect(() => validateBrandingIssue(parsed, true)).not.toThrow()
     expect(parsed.translations[1]?.title).toBe("बैठक")
     expect(parsed.translations[2]?.title).toBe("મીટિંગ")
     expect([
@@ -505,7 +505,7 @@ describe("Branding issue contract", () => {
       { ...content, translations: content.translations.slice(0, 2) },
       "notice"
     )
-    expect(() => validateBrandingIssue(parsed, 0)).toThrow("Gujarati")
+    expect(() => validateBrandingIssue(parsed, false)).toThrow("Gujarati")
   })
   it("keeps visual guide symbols fixed while retaining editable captions", async () => {
     const parsed = parseBrandingContent(
@@ -528,7 +528,7 @@ describe("Branding issue contract", () => {
       },
       "work-instruction"
     )
-    expect(() => validateBrandingIssue(parsed, 0)).not.toThrow()
+    expect(() => validateBrandingIssue(parsed, false)).not.toThrow()
     expect(() =>
       parseBrandingContent(
         {
@@ -586,7 +586,7 @@ describe("Branding issue contract", () => {
       "work-instruction"
     )
     expect(parsed.translations[0]?.sections[3]?.picture).toBe(picture)
-    expect(() => validateBrandingIssue(parsed, 0)).not.toThrow()
+    expect(() => validateBrandingIssue(parsed, false)).not.toThrow()
     expect(brandingStepNumber("gu", 4)).toBe("૪)")
     const result = await generateBrandingPdf({
       content: parsed,

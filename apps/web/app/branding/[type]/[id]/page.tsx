@@ -6,6 +6,8 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowLeft, FileText } from "lucide-react"
 import {
+  brandingTypeSingularLabels,
+  isUploadedDocumentType,
   revisionLabel,
   brandingStepNumber,
   brandingLanguageLabels,
@@ -33,8 +35,8 @@ import {
   ActionToolbar,
 } from "@/components/ui/golden-patterns"
 import { AttachmentViewerLink } from "@/components/attachment-viewer-link"
-import { BrandingDocumentEditor } from "@/components/branding/document-editor"
-import { ControlledDocumentEditor } from "@/components/branding/controlled-document-editor"
+import { NoticeForm } from "@/components/branding/notice-form"
+import { UploadedDocumentEditor } from "@/components/branding/uploaded-document-editor"
 import { BrandingIssueControls } from "@/components/branding/issue-controls"
 import { brandingType, withBranding } from "@/lib/branding/server"
 import { brandingCapability } from "@/lib/auth/branding-capabilities"
@@ -53,7 +55,7 @@ export default async function BrandingDocumentPage({
   const { type: rawType, id } = await params
   const type = brandingType(rawType)
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound()
-  const { document, canWrite, controlAccess } = await withBranding(
+  const { document, departments, canWrite, controlAccess } = await withBranding(
     type,
     "read",
     async ({ repository, organizationId, userId, permittedDepartments }) => {
@@ -64,7 +66,13 @@ export default async function BrandingDocumentPage({
         ])
       )
       return {
-        document: await repository.get(organizationId, type, id, permittedDepartments),
+        document: await repository.get(
+          organizationId,
+          type,
+          id,
+          permittedDepartments
+        ),
+        departments: await repository.departments(organizationId),
         canWrite: granted.has(brandingCapability(type, "write")),
         controlAccess: {
           canManage: granted.has(documentControlCapabilities.manage),
@@ -75,6 +83,7 @@ export default async function BrandingDocumentPage({
     }
   )
   if (!document?.revisions.length) notFound()
+  const uploaded = isUploadedDocumentType(type)
   const { revisions, ...controlMetadata } = document
   const availableRevisions = revisions.filter(
     (revision) =>
@@ -95,7 +104,7 @@ export default async function BrandingDocumentPage({
         workflowState: draft.workflowState,
       }
     : undefined
-  const reference = `${document.number ?? (type === "controlled-document" ? selected.content.inputs["Document number"] || "Number assigned on final release" : "Number assigned on final release")}${type === "notice" ? "" : ` · ${revisionLabel(selected.revision)}`}`
+  const reference = `${document.number ?? (uploaded ? "Number assigned when the draft is saved" : "Number assigned on final release")}${type === "notice" ? "" : ` · ${revisionLabel(selected.revision)}`}`
   const fileName = `${document.number ?? "Draft"}${type === "notice" ? "" : `-${revisionLabel(selected.revision)}`}.pdf`
   const pdfHref =
     selected.state === "issued"
@@ -106,7 +115,7 @@ export default async function BrandingDocumentPage({
       <PageHeader
         title={selected.content.title}
         icon={FileText}
-        description={reference}
+        description={`${brandingTypeSingularLabels[type]} · ${reference}`}
         badge={
           <StatusBadge
             tone={selected.state === "issued" ? "positive" : "neutral"}
@@ -121,9 +130,9 @@ export default async function BrandingDocumentPage({
                 Back to Records
               </Link>
             </Button>
-            {selected.content.translations.length ||
-            (type === "controlled-document" &&
-              (selected.hasUpload || selected.state === "issued")) ? (
+            {selected.state === "issued" ||
+            selected.hasUpload ||
+            selected.content.translations.length ? (
               <Button variant="outline" asChild>
                 <AttachmentViewerLink
                   href={pdfHref}
@@ -162,8 +171,8 @@ export default async function BrandingDocumentPage({
             <TabsTrigger value="control">Document Control</TabsTrigger>
           ) : null}
           {type !== "notice" ||
-          revisions.filter((revision) => revision.state === "issued")
-            .length > 1 ? (
+          revisions.filter((revision) => revision.state === "issued").length >
+            1 ? (
             <TabsTrigger value="history">
               {type === "notice" ? "Earlier PDFs" : "Revision History"}
             </TabsTrigger>
@@ -178,17 +187,29 @@ export default async function BrandingDocumentPage({
               Save changes before previewing or releasing. Release freezes the
               saved document.
             </p>
-            {type === "controlled-document" ? (
-              <ControlledDocumentEditor
-                documentId={id}
-                version={selected.version}
-                initial={selected.content}
-                numberLocked={Boolean(document.number)}
+            {uploaded ? (
+              <UploadedDocumentEditor
+                key={`${selected.id}:${selected.version}`}
+                types={[type]}
+                departments={departments}
+                draft={{
+                  documentId: id,
+                  version: selected.version,
+                  title: selected.content.title,
+                  department: selected.content.department,
+                  number: document.number ?? "",
+                  revision: selected.revision,
+                  changeReason: selected.content.changeReason,
+                  hasUpload: selected.hasUpload,
+                  isRevision: revisions.some(
+                    (revision) => revision.state === "issued"
+                  ),
+                }}
               />
             ) : (
-              <BrandingDocumentEditor
+              <NoticeForm
                 key={`${selected.id}:${selected.version}`}
-                type={type}
+                departments={departments}
                 documentId={id}
                 version={selected.version}
                 initial={selected.content}
@@ -198,14 +219,17 @@ export default async function BrandingDocumentPage({
         ) : null}
         {controlAccess.canManage ? (
           <TabsContent value="control">
-            <DocumentControlMetadataForm documentId={id} initial={controlMetadata} />
+            <DocumentControlMetadataForm
+              documentId={id}
+              initial={controlMetadata}
+            />
           </TabsContent>
         ) : null}
         <TabsContent value="content" className="grid gap-4">
           {draft?.id === selected.id ? (
             <ActionToolbar>
               <span className="text-sm text-muted-foreground">
-                {type === "controlled-document"
+                {uploaded
                   ? "Review the uploaded PDF and revision details before release."
                   : "Issue this saved document after reviewing its text and PDF."}
               </span>
@@ -220,8 +244,10 @@ export default async function BrandingDocumentPage({
           <FormSection title="Document details">
             <p>
               {selected.content.department} · Effective{" "}
-              {formatCalendarDate(selected.content.effectiveDate || "date pending")} ·{" "}
-              {selected.authorName}
+              {formatCalendarDate(
+                selected.content.effectiveDate || "date pending"
+              )}{" "}
+              · {selected.authorName}
             </p>
             {selected.content.changeReason ? (
               <p className="mt-2 whitespace-pre-wrap">
@@ -356,7 +382,7 @@ export default async function BrandingDocumentPage({
                       <StatusBadge
                         value={
                           revision.state === "issued"
-                            ? type === "controlled-document"
+                            ? uploaded
                               ? revision.id !==
                                 availableRevisions.find(
                                   (entry) => entry.state === "issued"
@@ -377,7 +403,9 @@ export default async function BrandingDocumentPage({
                     </TableCell>
                     <TableCell>{revision.authorName}</TableCell>
                     <TableCell>
-                      {revision.issuedAt ? formatIstDate(revision.issuedAt) : "—"}
+                      {revision.issuedAt
+                        ? formatIstDate(revision.issuedAt)
+                        : "—"}
                     </TableCell>
                     <TableCell className="max-w-96 whitespace-pre-wrap">
                       {revision.content.changeReason || "Initial issue"}

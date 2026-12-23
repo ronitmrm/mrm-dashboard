@@ -1,6 +1,10 @@
 import Link from "next/link"
 import { Palette } from "lucide-react"
-import { brandingTypeLabels } from "@workspace/db/branding-domain"
+import {
+  brandingTypeLabels,
+  isUploadedDocumentType,
+  uploadedDocumentTypes,
+} from "@workspace/db/branding-domain"
 import { Button } from "@workspace/ui/components/button"
 import {
   Tabs,
@@ -9,12 +13,13 @@ import {
   TabsTrigger,
 } from "@workspace/ui/components/tabs"
 import { BrandingDocumentTable } from "@/components/branding/document-table"
-import { BrandingDocumentEditor } from "@/components/branding/document-editor"
-import { ControlledDocumentEditor } from "@/components/branding/controlled-document-editor"
+import { NoticeForm } from "@/components/branding/notice-form"
+import { UploadedDocumentEditor } from "@/components/branding/uploaded-document-editor"
 import {
   PageHeader,
   ActionToolbar,
   MetricSummary,
+  ViewTabs,
 } from "@/components/ui/golden-patterns"
 import { brandingType, withBranding } from "@/lib/branding/server"
 import { brandingCapability } from "@/lib/auth/branding-capabilities"
@@ -34,33 +39,70 @@ export default async function BrandingRegisterPage({
     Number.isSafeInteger(requestedPage) && requestedPage > 0
       ? Math.min(requestedPage, 10000)
       : 1
-  const { register, canWrite } = await withBranding(
-    type,
-    "read",
-    async ({ repository, organizationId, userId, permittedDepartments }) => ({
-      register: await repository.list(organizationId, type, page, permittedDepartments),
-      canWrite:
-        (
+  const uploaded = isUploadedDocumentType(type)
+  const pageTypes = uploaded ? uploadedDocumentTypes : [type]
+  const { register, departments, readableTypes, writableTypes } =
+    await withBranding(
+      type,
+      "read",
+      async ({ repository, organizationId, userId, permittedDepartments }) => {
+        const controlKeys = Object.values(documentControlCapabilities)
+        const granted = new Set(
           await listGrantedCapabilities(userId, [
-            brandingCapability(type, "write"),
-            documentControlCapabilities.manage,
+            ...pageTypes.flatMap((value) => [
+              brandingCapability(value, "read"),
+              brandingCapability(value, "write"),
+            ]),
+            ...controlKeys,
           ])
-        ).length === 2,
-    })
-  )
+        )
+        // Same rule as withBranding: document control roles see every type.
+        const seesAll = controlKeys.some((key) => granted.has(key))
+        return {
+          register: await repository.list(
+            organizationId,
+            type,
+            page,
+            permittedDepartments
+          ),
+          departments: await repository.departments(organizationId),
+          readableTypes: pageTypes.filter(
+            (value) => seesAll || granted.has(brandingCapability(value, "read"))
+          ),
+          writableTypes: pageTypes.filter(
+            (value) =>
+              granted.has(documentControlCapabilities.manage) &&
+              granted.has(brandingCapability(value, "read")) &&
+              granted.has(brandingCapability(value, "write"))
+          ),
+        }
+      }
+    )
+  const canWrite = writableTypes.length > 0
   return (
     <div className="grid min-w-0 gap-5">
       <PageHeader
-        title={brandingTypeLabels[type]}
+        title={brandingTypeLabels[uploaded ? "controlled-document" : type]}
         icon={Palette}
         description={
-          type === "controlled-document"
-            ? "Upload prepared PDFs, release documents and retain every revision."
-            : type === "notice"
-              ? `Create and issue branded ${brandingTypeLabels[type].toLowerCase()}.`
-              : "Create branded documents and retain every issued revision."
+          uploaded
+            ? "SOPs, policies, work instructions and other controlled documents. Upload the prepared PDF, release it and keep every revision."
+            : `Create and issue branded ${brandingTypeLabels[type].toLowerCase()}.`
         }
       />
+      {uploaded ? (
+        <ViewTabs
+          active={type}
+          label="Document type"
+          views={uploadedDocumentTypes
+            .filter((value) => readableTypes.includes(value))
+            .map((value) => ({
+              href: `/branding/${value}`,
+              key: value,
+              label: brandingTypeLabels[value],
+            }))}
+        />
+      ) : null}
       <MetricSummary
         scope={`All ${brandingTypeLabels[type].toLowerCase()} · across all pages, before table filters`}
         items={[
@@ -102,10 +144,13 @@ export default async function BrandingRegisterPage({
         </TabsList>
         {canWrite ? (
           <TabsContent value="entry">
-            {type === "controlled-document" ? (
-              <ControlledDocumentEditor />
+            {uploaded ? (
+              <UploadedDocumentEditor
+                types={writableTypes}
+                departments={departments}
+              />
             ) : (
-              <BrandingDocumentEditor type={type} />
+              <NoticeForm departments={departments} />
             )}
           </TabsContent>
         ) : null}

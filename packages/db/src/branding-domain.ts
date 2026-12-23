@@ -42,6 +42,13 @@ export const brandingTypeLabels = {
   "work-instruction": "Work Instructions",
   "controlled-document": "Controlled Documents",
 } as const
+export const brandingTypeSingularLabels = {
+  sop: "SOP",
+  notice: "Notice",
+  policy: "Policy",
+  "work-instruction": "Work Instruction",
+  "controlled-document": "Controlled Document",
+} as const
 export const brandingPrefixes = {
   sop: "SOP",
   notice: "NTC",
@@ -50,7 +57,7 @@ export const brandingPrefixes = {
   "controlled-document": "CD",
 } as const
 export const brandingFields = {
-  "controlled-document": ["Document number"],
+  "controlled-document": [],
   "work-instruction": ["Purpose", "Instructions", "Checks"],
   sop: [
     "Purpose",
@@ -181,6 +188,17 @@ export type BrandingContent = {
 export function isBrandingType(value: unknown): value is BrandingType {
   return brandingTypes.some((type) => type === value)
 }
+/** Everything except Notices is prepared outside the app and uploaded as a PDF. */
+export function isUploadedDocumentType(type: BrandingType) {
+  return type !== "notice"
+}
+/** Uploaded types in the order the one Controlled Documents page shows them. */
+export const uploadedDocumentTypes = [
+  "controlled-document",
+  "sop",
+  "policy",
+  "work-instruction",
+] as const satisfies readonly BrandingType[]
 export function revisionLabel(revision: number) {
   return String(revision).padStart(2, "0")
 }
@@ -328,6 +346,24 @@ export function parseBrandingTranslations(
     }
   })
 }
+/** Uploaded types carry a prepared PDF; only their register details are typed in. */
+export function parseUploadedDocumentContent(value: unknown): BrandingContent {
+  const item = object(value)
+  const title = text(item.title, "Title", 240)
+  const department = text(item.department, "Department", 160)
+  if (!title || !department)
+    throw new Error("Title and department are required.")
+  return {
+    title,
+    department,
+    // Set by final release.
+    effectiveDate: "",
+    inputs: {},
+    languages: [],
+    translations: [],
+    changeReason: text(item.changeReason ?? "", "Change reason", 2000),
+  }
+}
 export function parseBrandingContent(
   value: unknown,
   type: BrandingType
@@ -337,30 +373,6 @@ export function parseBrandingContent(
   const department = text(item.department, "Department", 160)
   if (!title || !department)
     throw new Error("Title and department are required.")
-  if (type === "controlled-document") {
-    const effectiveDate = text(item.effectiveDate, "Effective date", 10)
-    if (
-      effectiveDate &&
-      (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate) ||
-        !Number.isFinite(Date.parse(effectiveDate)) ||
-        new Date(effectiveDate).toISOString().slice(0, 10) !== effectiveDate)
-    )
-      throw new Error("Effective date is invalid.")
-    const number = text(
-      object(item.inputs)["Document number"],
-      "Document number",
-      100
-    )
-    return {
-      title,
-      department,
-      effectiveDate,
-      inputs: { "Document number": number },
-      languages: [],
-      translations: [],
-      changeReason: text(item.changeReason ?? "", "Change reason", 2000),
-    }
-  }
   if (!Array.isArray(item.languages))
     throw new Error("Select at least one language.")
   const languages = brandingLanguages.filter((language) =>
@@ -455,12 +467,13 @@ export function parseBrandingContent(
 }
 export function validateBrandingIssue(
   content: BrandingContent,
-  revision: number,
+  /** Whether an earlier revision was released; its replacement needs a reason. */
+  hasEarlierRelease: boolean,
   type?: BrandingType
 ) {
-  if (!content.effectiveDate)
+  if (!content.effectiveDate && !(type && isUploadedDocumentType(type)))
     throw new Error("Effective date is required before issue.")
-  if (revision > 0 && !content.changeReason)
+  if (hasEarlierRelease && !content.changeReason)
     throw new Error("Enter a reason for this revision.")
   for (const language of content.languages) {
     const translation = content.translations.find(
