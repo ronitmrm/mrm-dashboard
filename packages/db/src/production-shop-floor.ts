@@ -2,7 +2,7 @@ import { assertToolingAvailable } from "./tooling-availability"
 import { readJobCardRevisions, readJobCardRevisionHistory } from "./job-card-revisions"
 import { randomUUID } from "node:crypto"
 import { materialWaitPending, readJobCardMaterialBalances, readMaterialFlowReviews } from "./production-material"
-import { lateMaterialMovementMinutes, materialMovementLimitMinutes, readMaterialMovementWaits } from "./material-movement-waits"
+import { idealSetupAllowance, idealSetupDefaultMinutes, lateMaterialMovementMinutes, materialMovementLimitMinutes, readMaterialMovementWaits } from "./material-movement-waits"
 import {
   assertSettingChecklistComplete,
   pinSetupChecklistTemplate,
@@ -5618,8 +5618,8 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           if (!template.pinnedAt) {
             throw new Error("Record RM at machine before completing Setting.")
           }
-          const checklist = await client.query<{ id: string }>(
-            `SELECT session.id FROM quality.setup_checklist_sessions session
+          const checklist = await client.query<{ id: string; started_at: Date }>(
+            `SELECT session.id, session.started_at FROM quality.setup_checklist_sessions session
              WHERE session.work_order_id = $1 AND session.operation_setup_id = $2
                AND session.machine_id = $3 AND session.reversed_at IS NULL
                AND session.template_id = $4 AND lower(session.session_key) = lower($5)
@@ -5628,6 +5628,22 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           )
           if (!checklist.rows[0]) throw new Error("Complete the required Setting checklist before Setting Done.")
           await assertSettingChecklistComplete(client, template.templateId, checklist.rows[0].id)
+          // Setup time runs from opening the checklist to Setting Done. Over ideal + 10% needs a reason in Remark.
+          const doneAt = new Date(String(input.payload.completedAt ?? ""))
+          const settingMinutes = Math.round(((Number.isNaN(doneAt.getTime()) ? Date.now() : doneAt.getTime())
+            - checklist.rows[0].started_at.getTime()) / 60_000)
+          const ideal = await client.query<{ minutes: string | null }>(
+            `SELECT NULLIF(standard.setup_time_minutes, 0) AS minutes FROM manufacturing.operation_cycle_standards standard
+             WHERE standard.operation_setup_id = $1
+             ORDER BY standard.effective_from DESC NULLS LAST, standard.updated_at DESC LIMIT 1`, [setupId])
+          const idealSetupMinutes = Number(ideal.rows[0]?.minutes ?? 0) || idealSetupDefaultMinutes
+          Object.assign(input.payload, { settingMinutes, idealSetupMinutes })
+          if (settingMinutes > idealSetupMinutes * (1 + idealSetupAllowance) && !String(input.payload.remark ?? "").trim()) {
+            const time = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+            throw new ShopFloorConflictError(
+              `This setup took ${time(settingMinutes)}, more than the ideal setup time of ${time(idealSetupMinutes)}. Type the reason for the delay in Remark and save again.`
+            )
+          }
         }
         const earlierStageOnSameMachine = Boolean(existingOnMachine &&
           (stageRanks.get(existingOnMachine.stage) ?? -1) > (stageRanks.get(stage) ?? -1))

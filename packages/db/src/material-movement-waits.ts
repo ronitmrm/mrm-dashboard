@@ -334,3 +334,57 @@ export async function readSetupStartWaits(client: QueryClient, input: {
       rmBy: row.rmBy, settingBy: row.nextStage === "setting" ? row.nextBy : null }]
   })
 }
+
+// Agreed with the floor: 2 h when the item has no ideal setup time; a reason is needed above ideal + 10%.
+export const idealSetupDefaultMinutes = 120
+export const idealSetupAllowance = 0.1
+
+/** A Setting Done that took longer than the setup's ideal time + 10%, with the reason given in Remark. */
+export type SetupOverIdeal = {
+  floor: string; machine: string; jobCard: string; part: string; setup: number; doneAt: string
+  minutes: number; idealMinutes: number; machinist: string | null; reason: string | null
+}
+
+export async function readSetupsOverIdeal(client: QueryClient, input: {
+  organizationId: string; floors: string[]; from: Date; to: Date
+}): Promise<SetupOverIdeal[]> {
+  const { rows } = await client.query<{
+    floor: string; machine: string; jobCard: string; part: string; setup: number; doneAt: Date
+    minutes: string | null; idealMinutes: string | null; recorded: boolean; machinist: string | null; reason: string | null
+  }>(`SELECT unit.code AS floor, machine.machine_number AS machine, work_order.job_card_number AS "jobCard",
+      item.uid AS part, setup.setup_number AS setup, event.occurred_at AS "doneAt",
+      COALESCE(event.source_payload->>'settingMinutes',
+        round(extract(epoch FROM event.occurred_at - checklist.started_at) / 60)::text) AS minutes,
+      COALESCE(event.source_payload->>'idealSetupMinutes', ideal.minutes::text) AS "idealMinutes",
+      event.source_payload ? 'settingMinutes' AS recorded,
+      COALESCE(NULLIF(event.source_payload->>'doneBy', ''), NULLIF(event.legacy_actor, ''), actor.name) AS machinist,
+      NULLIF(btrim(event.reason), '') AS reason
+    FROM manufacturing.shop_floor_stage_events event
+    JOIN manufacturing.shop_floor_setup_state state ON state.id = event.setup_state_id
+    JOIN catalog.machines machine ON machine.id = COALESCE(event.machine_id, state.machine_id)
+    JOIN manufacturing.production_floors unit ON unit.id = machine.production_floor_id AND unit.code = ANY($2::text[])
+    JOIN manufacturing.work_orders work_order ON work_order.id = state.work_order_id
+    JOIN catalog.items item ON item.id = work_order.item_id
+    JOIN manufacturing.operation_setups setup ON setup.id = state.operation_setup_id
+    LEFT JOIN identity.users actor ON actor.id = event.actor_user_id
+    LEFT JOIN LATERAL (SELECT NULLIF(standard.setup_time_minutes, 0) AS minutes
+      FROM manufacturing.operation_cycle_standards standard WHERE standard.operation_setup_id = setup.id
+      ORDER BY standard.effective_from DESC NULLS LAST, standard.updated_at DESC LIMIT 1) ideal ON true
+    -- Setting Done saved before the reason rule: setup start = last checklist opened for this setup.
+    LEFT JOIN LATERAL (SELECT max(session.started_at) AS started_at FROM quality.setup_checklist_sessions session
+      WHERE session.reversed_at IS NULL AND session.work_order_id = state.work_order_id
+        AND session.operation_setup_id = state.operation_setup_id AND session.started_at <= event.occurred_at) checklist ON true
+    WHERE event.organization_id = $1 AND event.to_stage = 'setting' AND event.reversed_at IS NULL
+      AND event.from_stage IS DISTINCT FROM event.to_stage
+      AND event.occurred_at >= $3 AND event.occurred_at < $4
+    ORDER BY event.occurred_at`, [input.organizationId, input.floors, input.from, input.to])
+  return rows.flatMap(row => {
+    const minutes = Number(row.minutes)
+    const idealMinutes = Number(row.idealMinutes) || idealSetupDefaultMinutes
+    // Older entries: only trust times the flags page trusts (checklist opened before the end, under 12 h).
+    if (row.minutes === null || !row.recorded && (minutes <= 5 || minutes > 720)) return []
+    if (minutes <= idealMinutes * (1 + idealSetupAllowance)) return []
+    return [{ floor: row.floor, machine: row.machine, jobCard: row.jobCard, part: row.part, setup: row.setup,
+      doneAt: row.doneAt.toISOString(), minutes, idealMinutes, machinist: row.machinist, reason: row.reason }]
+  })
+}

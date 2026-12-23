@@ -14,6 +14,7 @@ import { shiftIdleReasons } from "@workspace/db/shift-idle-reasons"
 import {
   materialMovementWorkingMinutes,
   readSetupStartWaits,
+  readSetupsOverIdeal,
   setupStartLimitMinutes,
 } from "@workspace/db/material-movement-waits"
 
@@ -935,6 +936,64 @@ async function loadSetupStartWaits(
   }
 }
 
+// Setting Done over the ideal setup time + 10%, with the reason typed in Remark at Setting Done.
+async function loadSetupsOverIdeal(
+  filters: Filter,
+  floors: readonly ProductionFloorCode[]
+): Promise<CardData> {
+  const options = { connectionString: readAuthEnvironment().connectionString }
+  const publication = createDashboardReadModelRepository(options)
+  const { pool, close } = repositoryPool(options)
+  try {
+    const setups = (
+      await readSetupsOverIdeal(pool, {
+        organizationId: await publication.organizationIdForCode("MRMPL"),
+        floors: [...floors],
+        from: new Date(`${filters.from}T00:00:00+05:30`),
+        to: new Date(Date.parse(`${filters.to}T06:00:00+05:30`) + 86_400_000),
+      })
+    )
+      .filter((setup) =>
+        timeSelection(setup.doneAt, filters, setup.floor as ProductionFloorCode)
+      )
+      .sort((a, b) => b.minutes - b.idealMinutes - (a.minutes - a.idealMinutes))
+    const hours = (minutes: number) =>
+      `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`
+    return {
+      values: { "cnc-setup-over-ideal": setups.length },
+      charts: {},
+      tables: {
+        "cnc-setup-over-ideal-log": {
+          columns: [
+            "Machine",
+            "Job card",
+            "Part",
+            "Setup",
+            "Setting done",
+            "Took",
+            "Ideal",
+            "Machinist",
+            "Reason",
+          ],
+          rows: setups.map((setup) => [
+            setup.machine,
+            setup.jobCard,
+            setup.part,
+            setup.setup,
+            formatIstDateTime(setup.doneAt),
+            hours(setup.minutes),
+            hours(setup.idealMinutes),
+            setup.machinist ?? "—",
+            setup.reason ?? "No reason given",
+          ]),
+        },
+      },
+    }
+  } finally {
+    await Promise.all([publication.close(), close()])
+  }
+}
+
 export async function loadCncDashboard(
   filters: Filter,
   cards: readonly CncDashboardCardId[],
@@ -950,6 +1009,7 @@ export async function loadCncDashboard(
     setupWorkload,
     finished,
     rmWait,
+    overIdeal,
   ] = await Promise.all([
     sources.has("productionSessionsTab")
       ? loadCncSessionDashboard(
@@ -976,6 +1036,9 @@ export async function loadCncDashboard(
     cards.some((id) => id.startsWith("cnc-setup-rm-wait"))
       ? loadSetupStartWaits(filters, scope.machinistTasksTab ?? [])
       : null,
+    cards.some((id) => id.startsWith("cnc-setup-over-ideal"))
+      ? loadSetupsOverIdeal(filters, scope.machinistTasksTab ?? [])
+      : null,
   ])
   const quality = qualityWorkload && qualityWorkloadCards(qualityWorkload)
   const setup = setupWorkload && setupWorkloadCards(setupWorkload)
@@ -1000,6 +1063,7 @@ export async function loadCncDashboard(
       ...setup?.values,
       ...finished?.values,
       ...rmWait?.values,
+      ...overIdeal?.values,
     }),
     charts: picked({
       ...session?.charts,
@@ -1009,6 +1073,7 @@ export async function loadCncDashboard(
       ...setup?.charts,
       ...finished?.charts,
       ...rmWait?.charts,
+      ...overIdeal?.charts,
     }),
     tables: picked({
       ...session?.tables,
@@ -1018,6 +1083,7 @@ export async function loadCncDashboard(
       ...setup?.tables,
       ...finished?.tables,
       ...rmWait?.tables,
+      ...overIdeal?.tables,
     }),
   }
 }
