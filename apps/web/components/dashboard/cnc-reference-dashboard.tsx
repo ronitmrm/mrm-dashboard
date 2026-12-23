@@ -68,7 +68,7 @@ const caption = {
     "Shop Floor · material placement, operator efficiency and dispatch",
   maintenance:
     "Maintenance · open breakdowns, planned work and recorded maintenance time",
-  planning: "Planning · priority decisions and current job progress",
+  planning: "Planning · idle time, machine availability and capacity",
 } as const
 
 function Panel({
@@ -530,7 +530,7 @@ export function CncReferenceDashboard({
       : "Setup workload",
     "shop-floor": `${value("cnc-floor-placements")} material placements completed · ${value("cnc-floor-operators")} recorded operators`,
     maintenance: `${value("cnc-open-breakdowns")} open breakdowns · ${value("cnc-maintenance-planned")} planned · ${value("cnc-maintenance-completed")} planned completions`,
-    planning: `${table("cnc-planner-priorities")?.rows.length ?? 0} priority records`,
+    planning: null,
   }[department]
   const page = (
     <div className="grid gap-5">
@@ -544,13 +544,21 @@ export function CncReferenceDashboard({
         filters={filters}
         units={units}
         summary={
-          department === "production" ? shiftSummary : `${shift} · ${banner}`
+          department === "production"
+            ? shiftSummary
+            : banner
+              ? `${shift} · ${banner}`
+              : shift
         }
       />
       {data ? (
         <>
           <div
-            hidden={department === "shop-floor" || department === "machinist"}
+            hidden={
+              department === "shop-floor" ||
+              department === "machinist" ||
+              department === "planning"
+            }
             className={cn(
               tint,
               "flex flex-wrap items-center justify-between gap-2 px-5 py-4 text-xs"
@@ -1142,9 +1150,6 @@ export function CncReferenceDashboard({
             </Panel>
           ) : null}
           {department === "planning" ? idleReasons : null}
-          {department === "planning" && allowed("cnc-planner-priorities")
-            ? watchlist
-            : null}
           {department === "planning" ? (
             <>
               {allowed("cnc-fleet-hours")
@@ -1255,36 +1260,38 @@ export function CncReferenceDashboard({
                   )
                 : null}
               {allowed("cnc-machine-output")
-                ? keep(
-                    "cnc-machine-output",
-                    <Panel>
-                      <ReferenceDetails
-                        title="Machine production breakdown"
-                        pin={pin("cnc-machine-output")}
-                      >
-                        <ReferenceTable
-                          data={{
-                            columns: [
-                              "Machine",
-                              "Jobs",
-                              "Output",
-                              "Rejected",
-                              "Downtime (min)",
-                            ],
-                            rows: data.machines.map((row) => [
-                              row.machine,
-                              row.jobs.join(", "),
-                              row.produced,
-                              row.rejected,
-                              row.downtime,
-                            ]),
-                          }}
-                          label="Machine production breakdown"
-                          storageKey="cnc-reference-machine-production"
-                        />
-                      </ReferenceDetails>
-                    </Panel>
-                  )
+                ? // Off the Planning page (user 2026-12-23); kept for existing pins.
+                  keep("cnc-machine-output", null, {
+                    alone: (
+                      <Panel>
+                        <ReferenceDetails
+                          title="Machine production breakdown"
+                          pin={pin("cnc-machine-output")}
+                        >
+                          <ReferenceTable
+                            data={{
+                              columns: [
+                                "Machine",
+                                "Jobs",
+                                "Output",
+                                "Rejected",
+                                "Downtime (min)",
+                              ],
+                              rows: data.machines.map((row) => [
+                                row.machine,
+                                row.jobs.join(", "),
+                                row.produced,
+                                row.rejected,
+                                row.downtime,
+                              ]),
+                            }}
+                            label="Machine production breakdown"
+                            storageKey="cnc-reference-machine-production"
+                          />
+                        </ReferenceDetails>
+                      </Panel>
+                    ),
+                  })
                 : null}
             </>
           ) : null}
