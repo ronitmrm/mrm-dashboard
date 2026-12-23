@@ -1,7 +1,13 @@
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { RefreshCw } from "lucide-react"
-import { createStoreRenewalRepository, renewalSamples, type RenewalReading } from "@workspace/db"
+import {
+  createStoreRenewalRepository,
+  createStoreRepository,
+  renewalAwaitsCheck,
+  renewalSamples,
+  type RenewalReading,
+} from "@workspace/db"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Dialog, DialogTrigger } from "@workspace/ui/components/dialog"
@@ -34,13 +40,14 @@ import { requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { formatIstDate, formatIstDateTime, istDateValue } from "@/lib/date-time"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
 import { readRenewalAccess } from "@/lib/store/renewal-access"
-import { renewalHref, renewalNextStep, renewalSteps } from "@/lib/store/renewal-labels"
+import { renewalHref, renewalNextStep, renewalStep } from "@/lib/store/renewal-labels"
 import {
   cancelRenewalAction,
   completeRenewalAction,
   receiveRenewalFromSupplierAction,
   recordRenewalCheckAction,
   saveRenewalBillAction,
+  sendForSamplesAction,
   sendRenewalToSupplierAction,
 } from "../actions"
 
@@ -57,17 +64,23 @@ export default async function RenewalRequestPage({
   if (!request) notFound()
   const access = await readRenewalAccess(session.user.id, request.storeCode)
   if (!access.canView) redirect("/unauthorized")
-  const firstCheck = request.status === "REQUESTED"
-  const awaitingCheck = firstCheck || request.status === "RETURNED"
-  const [points, suppliers] = await Promise.all([
+  const isNew = request.kind === "NEW"
+  const firstCheck = !isNew && request.status === "REQUESTED"
+  const awaitingCheck = renewalAwaitsCheck(request)
+  const toSendForSamples = isNew && request.status === "REQUESTED" && access.canHandle
+  const store = createStoreRepository({ pool: getWebPostgresPool() })
+  const [points, suppliers, departments, vendors] = await Promise.all([
     awaitingCheck && access.canInspect
       ? renewals.listRenewalPoints(organizationId, request.itemTypeId)
       : Promise.resolve([]),
     request.status === "APPROVED" && access.canHandle
       ? renewals.listSuppliers(organizationId)
       : Promise.resolve([]),
+    toSendForSamples ? store.listMovementDepartments(organizationId) : Promise.resolve([]),
+    toSendForSamples ? store.listVendors(organizationId) : Promise.resolve([]),
   ])
-  const step = renewalSteps[request.status]
+  const step = renewalStep(request)
+  const unitGone = ["SCRAPPED", "LOST"].includes(request.assetStatus)
   const defaultSupplier =
     request.supplierId ??
     suppliers.find((supplier) => /patel/i.test(supplier.name))?.id ??
@@ -77,7 +90,7 @@ export default async function RenewalRequestPage({
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader
-        title={`Renewal · ${request.assetCode}`}
+        title={`${isNew ? "New Unit Sample Check" : "Renewal"} · ${request.assetCode}`}
         description={`${request.typeCode} · ${request.assetName} · ${request.storeName}`}
         icon={RefreshCw}
         badge={<StatusBadge tone={step.tone} value={step.label} />}
@@ -105,7 +118,10 @@ export default async function RenewalRequestPage({
                 : []),
               { label: "Supplier", value: request.supplierName || "—" },
               { label: "Supplier trips", value: String(request.trips) },
-              ...(request.status === "COMPLETED"
+              ...(isNew && request.completedOn
+                ? [{ label: "Approved on", value: formatCalendarDate(request.completedOn) }]
+                : []),
+              ...(!isNew && request.status === "COMPLETED"
                 ? [
                     { label: "Cost", value: request.cost === null ? "Not entered yet" : `₹ ${request.cost}` },
                     {
@@ -122,12 +138,48 @@ export default async function RenewalRequestPage({
         </CardContent>
       </SectionCard>
 
+      {toSendForSamples ? (
+        <SectionCard>
+          <CardHeader>
+            <CardTitle>Send for samples</CardTitle>
+            <CardDescription>
+              Choose who makes the 2 samples. The Unit ID moves there for samples only and stays blocked for
+              production until Design & Engineering approves it. Once approved, it stays there ready to use.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form action={sendForSamplesAction} className="grid max-w-xl gap-4">
+              {hidden}
+              <Field>
+                <FieldLabel htmlFor="sample-maker">Department or vendor</FieldLabel>
+                <NativeSelect defaultValue="" id="sample-maker" name="sample_maker" required>
+                  <NativeSelectOption value="">Select department or vendor</NativeSelectOption>
+                  <optgroup label="Departments">
+                    {departments.map((department) => (
+                      <NativeSelectOption key={department.id} value={`DEPARTMENT:${department.code}`}>{department.name}</NativeSelectOption>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Vendors">
+                    {vendors.map((vendor) => (
+                      <NativeSelectOption key={vendor.id} value={`VENDOR:${vendor.id}`}>{vendor.code} · {vendor.name}</NativeSelectOption>
+                    ))}
+                  </optgroup>
+                </NativeSelect>
+              </Field>
+              <Button className="w-fit" type="submit">Send for Samples</Button>
+            </form>
+          </CardContent>
+        </SectionCard>
+      ) : null}
+
       {awaitingCheck && access.canInspect ? (
         <SectionCard>
           <CardHeader>
-            <CardTitle>{firstCheck ? "First sample check" : `Final sample check · trip ${request.trips}`}</CardTitle>
+            <CardTitle>{checkTitle(isNew, firstCheck, request.trips)}</CardTitle>
             <CardDescription>
-              {firstCheck
+              {isNew
+                ? `Record the readings of the 2 samples. Approve makes the unit ready to use with ${request.holderName || "its holder"}. If a reading is outside its limits you can still approve it, with the reason in the remark. Not OK sends the unit back to ${request.supplierName} for correction.`
+                : firstCheck
                 ? "Record the readings, then approve the renewal (die goes to the supplier) or reject it (die is used as it is). Readings outside limits do not block approval."
                 : "OK completes the renewal: it goes to Service History and the unit goes back to its holder. The store adds the bill later. Not OK sends the die back for renewal."}
               {" "}Not ready to decide? Save Progress keeps the readings and remark; attach the report and photos when you decide.
@@ -160,7 +212,7 @@ export default async function RenewalRequestPage({
                 </p>
               )}
               <FormGrid>
-                {firstCheck ? null : (
+                {isNew || firstCheck ? null : (
                   <Field>
                     <FieldLabel htmlFor="renewal-result">Result</FieldLabel>
                     <NativeSelect defaultValue="" id="renewal-result" name="result" required>
@@ -183,13 +235,13 @@ export default async function RenewalRequestPage({
               <Field className="max-w-xl">
                 <FieldLabel htmlFor="renewal-remark">Remark</FieldLabel>
                 <Textarea defaultValue={request.draft?.remark ?? ""} id="renewal-remark" name="remark"
-                  placeholder={firstCheck ? "Needed when rejecting" : "Needed when the result is Not OK"} />
+                  placeholder={isNew ? "Needed when Not OK, or when approving a reading outside limits" : firstCheck ? "Needed when rejecting" : "Needed when the result is Not OK"} />
               </Field>
               <div className="flex flex-wrap gap-2">
-                {firstCheck ? (
+                {isNew || firstCheck ? (
                   <>
-                    <Button name="result" type="submit" value="OK">Approve Renewal</Button>
-                    <Button name="result" type="submit" value="NOT_OK" variant="destructive">Reject Renewal</Button>
+                    <Button name="result" type="submit" value="OK">{isNew ? "Approve" : "Approve Renewal"}</Button>
+                    <Button name="result" type="submit" value="NOT_OK" variant="destructive">{isNew ? "Not OK" : "Reject Renewal"}</Button>
                   </>
                 ) : (
                   <Button type="submit">Save Check</Button>
@@ -226,11 +278,29 @@ export default async function RenewalRequestPage({
         </SectionCard>
       ) : null}
 
+      {access.canHandle && request.status === "SAMPLE_FAILED" ? (
+        <SectionCard>
+          <CardHeader>
+            <CardTitle>Send to supplier for correction</CardTitle>
+            <CardDescription>The sample was not OK. The Unit ID goes back to the supplier it was bought from and stays blocked.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form action={sendRenewalToSupplierAction}>
+              {hidden}
+              <Button type="submit">Send to {request.supplierName}</Button>
+            </form>
+          </CardContent>
+        </SectionCard>
+      ) : null}
+
       {access.canHandle && request.status === "AT_VENDOR" ? (
         <SectionCard>
           <CardHeader>
             <CardTitle>Receive back</CardTitle>
-            <CardDescription>The Unit ID returns to {request.storeName}. Design & Engineering then does the final check.</CardDescription>
+            <CardDescription>
+              The Unit ID returns to {request.storeName}.{" "}
+              {isNew ? "Then send it for new samples." : "Design & Engineering then does the final check."}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <form action={receiveRenewalFromSupplierAction}>
@@ -264,7 +334,7 @@ export default async function RenewalRequestPage({
         </SectionCard>
       ) : null}
 
-      {access.canHandle && request.status === "COMPLETED" ? (
+      {access.canHandle && !isNew && request.status === "COMPLETED" ? (
         <SectionCard id="supplier-bill">
           <CardHeader>
             <CardTitle>Supplier bill</CardTitle>
@@ -317,12 +387,12 @@ export default async function RenewalRequestPage({
               {request.checks.map((check) => (
                 <TableRow key={check.id}>
                   <TableCell>{formatIstDateTime(check.checkedAt)}</TableCell>
-                  <TableCell>{check.stage === "FIRST" ? "First check" : `Final check · trip ${check.trip}`}</TableCell>
+                  <TableCell>{checkTitle(isNew, check.stage === "FIRST", check.trip)}</TableCell>
                   <TableCell>
                     <StatusBadge
                       tone={check.result === "OK" ? "positive" : "danger"}
-                      value={check.stage === "FIRST"
-                        ? check.result === "OK" ? "Approved" : "Rejected"
+                      value={isNew || check.stage === "FIRST"
+                        ? check.result === "OK" ? "Approved" : isNew ? "Not OK" : "Rejected"
                         : check.result === "OK" ? "OK" : "Not OK"}
                     />
                   </TableCell>
@@ -330,7 +400,7 @@ export default async function RenewalRequestPage({
                     {check.readings.length ? (
                       <CheckReadingsDialog
                         readings={check.readings}
-                        title={`${check.stage === "FIRST" ? "First check" : `Final check · trip ${check.trip}`} · ${formatIstDateTime(check.checkedAt)}`}
+                        title={`${checkTitle(isNew, check.stage === "FIRST", check.trip)} · ${formatIstDateTime(check.checkedAt)}`}
                       />
                     ) : "—"}
                   </TableCell>
@@ -361,7 +431,9 @@ export default async function RenewalRequestPage({
         </CardContent>
       </SectionCard>
 
-      {access.canHandle && (request.status === "REQUESTED" || request.status === "APPROVED") ? (
+      {access.canHandle && (isNew
+        ? unitGone && request.status !== "COMPLETED" && request.status !== "CANCELLED"
+        : request.status === "REQUESTED" || request.status === "APPROVED") ? (
         <form action={cancelRenewalAction}>
           {hidden}
           <Button type="submit" variant="outline">Cancel Request</Button>
@@ -369,6 +441,11 @@ export default async function RenewalRequestPage({
       ) : null}
     </div>
   )
+}
+
+function checkTitle(isNew: boolean, first: boolean, trip: number) {
+  if (isNew) return trip ? `Sample check · after correction ${trip}` : "Sample check"
+  return first ? "First sample check" : `Final sample check · trip ${trip}`
 }
 
 /** Button that opens one check's readings: a row per parameter, a column per sample. */

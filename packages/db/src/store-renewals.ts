@@ -19,8 +19,21 @@ export const renewalStatuses = [
   "PASSED",
   "COMPLETED",
   "CANCELLED",
+  // Only for new tooling: samples being made, and samples not OK.
+  "SAMPLING",
+  "SAMPLE_FAILED",
 ] as const
 export type RenewalStatus = (typeof renewalStatuses)[number]
+
+/** RENEWAL = worn unit sent for renewal; NEW = just received unit waiting for approval. */
+export type RenewalKind = "RENEWAL" | "NEW"
+
+/** A renewal is checked first and after each supplier trip; new tooling once its samples are made. */
+export function renewalAwaitsCheck(request: { kind: RenewalKind; status: RenewalStatus }) {
+  return request.kind === "NEW"
+    ? request.status === "SAMPLING"
+    : request.status === "REQUESTED" || request.status === "RETURNED"
+}
 
 export type RenewalInputType = "number" | "text" | "pass_fail"
 
@@ -72,6 +85,11 @@ type RenewalPointRow = {
   lowerLimit: string | null
   upperLimit: string | null
 }
+
+const deviationSql = `(request.kind = 'NEW' AND request.status = 'COMPLETED' AND EXISTS (
+  SELECT 1 FROM store.renewal_checks passed
+  WHERE passed.request_id = request.id AND passed.result = 'OK'
+    AND passed.readings @> '[{"withinLimits": false}]'::jsonb))`
 
 type Actor = { organizationId: string; actorUserId: string | null }
 
@@ -247,13 +265,17 @@ async function lockRequest(
   const result = await client.query<{
     assetCode: string
     assetId: string
+    assetStatus: string
     itemTypeId: string
+    kind: RenewalKind
     status: RenewalStatus
     storeCode: string
     trips: number
+    supplierId: string | null
     supplierName: string | null
   }>(
-    `SELECT request.status, request.trips, asset.id AS "assetId",
+    `SELECT request.status, request.trips, request.kind, request.supplier_id AS "supplierId",
+       asset.status AS "assetStatus", asset.id AS "assetId",
        asset.asset_code AS "assetCode", asset.item_type_id AS "itemTypeId",
        accountable.code AS "storeCode", COALESCE(supplier.name, vendor.name) AS "supplierName"
      FROM store.renewal_requests request
@@ -270,6 +292,62 @@ async function lockRequest(
   if (!allowed.includes(request.status))
     throw new Error("This renewal request has moved on. Refresh the page.")
   return request
+}
+
+async function lockRequestForCheck(client: PoolClient, input: Actor & { requestId: string }) {
+  const request = await lockRequest(client, input.organizationId, input.requestId, [
+    "REQUESTED",
+    "RETURNED",
+    "SAMPLING",
+  ])
+  if (!renewalAwaitsCheck(request))
+    throw new Error("Send this Unit ID for samples before checking it.")
+  return request
+}
+
+/**
+ * New tooling: OK approves the purchase and the unit is ready where it is now;
+ * Not OK keeps it blocked until the supplier corrects it. Both go to Service History.
+ */
+async function finishSampleCheck(
+  client: PoolClient,
+  input: Actor & {
+    requestId: string
+    request: Awaited<ReturnType<typeof lockRequest>>
+    approved: boolean
+    deviation: boolean
+    remark: string | null
+    checkedBy: string
+  }
+) {
+  const { approved, request } = input
+  if (request.assetStatus !== "SAMPLE_CHECK")
+    throw new Error("This Unit ID is no longer waiting for a sample check.")
+  const outcome = !approved ? "Sample not OK" : input.deviation ? "New unit approved with deviation" : "New unit approved"
+  const record = await client.query<{ id: string; completedOn: string }>(
+    `INSERT INTO store.asset_maintenance_records (organization_id, asset_id, maintenance_type,
+       completed_on, completed_by, supplier_name, work_done, result, created_by_user_id)
+     VALUES ($1, $2, 'SAMPLE_CHECK', (now() AT TIME ZONE 'Asia/Kolkata')::date, $3, $4, $5, $6, $7)
+     RETURNING id, completed_on::text AS "completedOn"`,
+    [input.organizationId, request.assetId, input.checkedBy.trim(), request.supplierName,
+      [outcome, input.remark].filter(Boolean).join(": "), approved ? null : "REJECTED", input.actorUserId]
+  )
+  if (!approved) return setStatus(client, { ...input, status: "SAMPLE_FAILED" })
+  await client.query(
+    `UPDATE store.assets SET
+       status = CASE WHEN current_holder_type = 'STORE' THEN 'AVAILABLE' ELSE 'ASSIGNED' END,
+       updated_at = now(), updated_by_user_id = $2
+     WHERE id = $1`,
+    [request.assetId, input.actorUserId]
+  )
+  await client.query(
+    `UPDATE store.renewal_requests
+     SET status = 'COMPLETED', completed_on = $3::date, maintenance_record_id = $4,
+       updated_at = now(), updated_by_user_id = $5
+     WHERE organization_id = $1 AND id = $2`,
+    [input.organizationId, input.requestId, record.rows[0]!.completedOn, record.rows[0]!.id,
+      input.actorUserId]
+  )
 }
 
 async function setStatus(
@@ -310,11 +388,11 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
 
     /** The Unit ID's store and its open renewal request, for the Request Renewal button. */
     async assetRenewalState(organizationId: string, assetCode: string) {
-      const result = await pool.query<{ openRequestId: string | null; storeCode: string }>(
-        `SELECT accountable.code AS "storeCode",
+      const result = await pool.query<{ assetStatus: string; openRequestId: string | null; storeCode: string }>(
+        `SELECT accountable.code AS "storeCode", asset.status AS "assetStatus",
            (SELECT request.id FROM store.renewal_requests request
             WHERE request.asset_id = asset.id
-              AND request.status IN ('REQUESTED', 'APPROVED', 'AT_VENDOR', 'RETURNED', 'PASSED')
+              AND request.status NOT IN ('REJECTED', 'COMPLETED', 'CANCELLED')
             LIMIT 1) AS "openRequestId"
          FROM store.assets asset
          JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
@@ -423,7 +501,10 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         completedOn: string | null
         cost: string | null
         createdAt: Date
+        /** Approved although a reading was outside its limits. */
+        deviation: boolean
         id: string
+        kind: RenewalKind
         makeModel: string
         reason: string
         requestedBy: string
@@ -434,7 +515,8 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         typeCode: string
         supplierName: string | null
       }>(
-        `SELECT request.id, request.status, request.reason,
+        `SELECT request.id, request.kind, request.status, request.reason,
+           ${deviationSql} AS deviation,
            request.requested_by AS "requestedBy", request.created_at AS "createdAt",
            request.trips, request.cost::text, request.completed_on::text AS "completedOn",
            asset.asset_code AS "assetCode", item.type_code AS "typeCode",
@@ -469,9 +551,11 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         completedOn: string | null
         cost: string | null
         createdAt: Date
+        deviation: boolean
         holderName: string | null
         id: string
         itemTypeId: string
+        kind: RenewalKind
         makeModel: string
         originalHolderName: string | null
         reason: string
@@ -484,7 +568,8 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         supplierId: string | null
         supplierName: string | null
       }>(
-        `SELECT request.id, request.status, request.reason,
+        `SELECT request.id, request.kind, request.status, request.reason,
+           ${deviationSql} AS deviation,
            request.requested_by AS "requestedBy", request.created_at AS "createdAt",
            request.trips, request.cost::text, request.bill_number AS "billNumber",
            request.bill_date::text AS "billDate", request.completed_on::text AS "completedOn",
@@ -616,7 +701,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         const open = await client.query(
           `SELECT 1 FROM store.renewal_requests
            WHERE asset_id = $1
-             AND status IN ('REQUESTED', 'APPROVED', 'AT_VENDOR', 'RETURNED', 'PASSED')`,
+             AND status NOT IN ('REJECTED', 'COMPLETED', 'CANCELLED')`,
           [asset.rows[0].id]
         )
         if (open.rows[0])
@@ -642,10 +727,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
       }
     ) {
       return withTransaction(pool, async (client) => {
-        const request = await lockRequest(client, input.organizationId, input.requestId, [
-          "REQUESTED",
-          "RETURNED",
-        ])
+        const request = await lockRequestForCheck(client, input)
         const first = request.status === "REQUESTED"
         const readings = Object.fromEntries(
           input.readings
@@ -679,10 +761,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
       return withTransaction(pool, async (client) => {
         // A final check OK hands the unit back to its holder.
         await lockToolingAllocation(client, input.organizationId)
-        const request = await lockRequest(client, input.organizationId, input.requestId, [
-          "REQUESTED",
-          "RETURNED",
-        ])
+        const request = await lockRequestForCheck(client, input)
         const points = await client.query<RenewalPointRow>(
           `SELECT ${renewalPointColumns}
            FROM store.item_type_renewal_points
@@ -722,8 +801,11 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
           }
         }))
         const first = request.status === "REQUESTED"
+        const deviation = readings.some((reading) => !reading.withinLimits)
+        if (request.kind === "NEW" && input.result === "OK" && deviation && !input.remark?.trim())
+          throw new Error("A reading is outside its limits. Add a remark with the reason for approving it.")
         // First check is D&E's approve/reject call; a die needing renewal often fails readings.
-        if (!first && input.result === "OK" && readings.some((reading) => !reading.withinLimits))
+        if (request.kind === "RENEWAL" && !first && input.result === "OK" && deviation)
           throw new Error("A reading is outside its limits, so the check cannot be OK.")
         if (input.result === "NOT_OK" && !input.remark?.trim())
           throw new Error(first
@@ -739,6 +821,13 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
             input.actorUserId]
         )
         await client.query(`DELETE FROM store.renewal_check_drafts WHERE request_id = $1`, [input.requestId])
+        if (request.kind === "NEW") {
+          const approved = input.result === "OK"
+          await finishSampleCheck(client, {
+            ...input, approved, deviation, remark: input.remark?.trim() || null, request,
+          })
+          return { checkId: check.rows[0]!.id, status: approved ? "COMPLETED" as const : "SAMPLE_FAILED" as const }
+        }
         const status: RenewalStatus = first
           ? input.result === "OK" ? "APPROVED" : "REJECTED"
           : input.result === "OK" ? "COMPLETED" : "APPROVED"
@@ -770,15 +859,47 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
       })
     },
 
-    async sendRenewalToSupplier(
-      input: Actor & { requestId: string; supplierId: string; movedBy: string }
+    /** Main Store hands a new unit to a department or vendor, only to make samples. */
+    async sendForSamples(
+      input: Actor & {
+        requestId: string
+        holderType: "DEPARTMENT" | "VENDOR"
+        holderReference: string
+        movedBy: string
+      }
     ) {
       return withTransaction(pool, async (client) => {
         await lockToolingAllocation(client, input.organizationId)
-        const request = await lockRequest(client, input.organizationId, input.requestId, ["APPROVED"])
+        const request = await lockRequest(client, input.organizationId, input.requestId, ["REQUESTED"])
+        if (request.kind !== "NEW") throw new Error("Only a new Unit ID is sent for samples.")
+        await moveOwnedAsset(client, {
+          actorUserId: input.actorUserId,
+          assetCode: request.assetCode,
+          holderReference: input.holderReference,
+          holderType: input.holderType,
+          movedBy: input.movedBy,
+          organizationId: input.organizationId,
+          remark: "Sent to make samples for approval",
+          renewalRequestId: input.requestId,
+          store: await findStore(client, input.organizationId, request.storeCode),
+          vendorId: input.holderType === "VENDOR" ? input.holderReference : null,
+        })
+        await setStatus(client, { ...input, status: "SAMPLING" })
+      })
+    },
+
+    /** For a renewal, or a new unit whose sample was not OK (always its own supplier). */
+    async sendRenewalToSupplier(
+      input: Actor & { requestId: string; supplierId: string | null; movedBy: string }
+    ) {
+      return withTransaction(pool, async (client) => {
+        await lockToolingAllocation(client, input.organizationId)
+        const request = await lockRequest(client, input.organizationId, input.requestId, ["APPROVED", "SAMPLE_FAILED"])
+        const isNew = request.kind === "NEW"
+        const supplierId = text(isNew ? request.supplierId : input.supplierId, "Supplier")
         const store = await findStore(client, input.organizationId, request.storeCode)
         // Remember who was using it on the first trip, so completion can hand it back.
-        await client.query(
+        if (!isNew) await client.query(
           `UPDATE store.renewal_requests request SET
              original_holder_type = asset.current_holder_type,
              original_holder_reference = asset.current_holder_reference,
@@ -788,7 +909,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
              AND request.original_holder_type IS NULL`,
           [input.requestId]
         )
-        // Blocked while away and until the final check passes.
+        // Blocked while away and until the final check passes; new units already are.
         await client.query(
           `UPDATE store.assets SET status = 'UNDER_MAINTENANCE', updated_at = now(),
              updated_by_user_id = $2
@@ -798,21 +919,21 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         await moveOwnedAsset(client, {
           actorUserId: input.actorUserId,
           assetCode: request.assetCode,
-          holderReference: input.supplierId,
+          holderReference: supplierId,
           holderType: "SUPPLIER",
           movedBy: input.movedBy,
           organizationId: input.organizationId,
-          remark: "Sent for renewal",
+          remark: isNew ? "Sample not OK, sent to supplier for correction" : "Sent for renewal",
           renewalRequestId: input.requestId,
           store,
-          supplierId: input.supplierId,
+          supplierId,
         })
         await client.query(
           `UPDATE store.renewal_requests
            SET status = 'AT_VENDOR', supplier_id = $3, trips = trips + 1,
              updated_at = now(), updated_by_user_id = $4
            WHERE organization_id = $1 AND id = $2`,
-          [input.organizationId, input.requestId, input.supplierId, input.actorUserId]
+          [input.organizationId, input.requestId, supplierId, input.actorUserId]
         )
       })
     },
@@ -829,11 +950,13 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
           holderType: "STORE",
           movedBy: input.movedBy,
           organizationId: input.organizationId,
-          remark: "Back from renewal, waiting for final check",
+          remark: request.kind === "NEW"
+            ? "Corrected by supplier, waiting to go for samples"
+            : "Back from renewal, waiting for final check",
           renewalRequestId: input.requestId,
           store,
         })
-        await setStatus(client, { ...input, status: "RETURNED" })
+        await setStatus(client, { ...input, status: request.kind === "NEW" ? "REQUESTED" : "RETURNED" })
       })
     },
 
@@ -860,7 +983,8 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
       if (cost < 0) throw new Error("Cost cannot be negative.")
       const billNumber = text(input.billNumber, "Bill number")
       return withTransaction(pool, async (client) => {
-        await lockRequest(client, input.organizationId, input.requestId, ["COMPLETED"])
+        const request = await lockRequest(client, input.organizationId, input.requestId, ["COMPLETED"])
+        if (request.kind === "NEW") throw new Error("A new unit's bill is entered with its Purchase Order receipt.")
         const updated = await client.query<{ recordId: string }>(
           `UPDATE store.renewal_requests
            SET cost = $3, bill_number = $4, bill_date = $5::date,
@@ -879,7 +1003,14 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
 
     async cancelRenewal(input: Actor & { requestId: string }) {
       return withTransaction(pool, async (client) => {
-        await lockRequest(client, input.organizationId, input.requestId, ["REQUESTED", "APPROVED"])
+        const request = await lockRequest(client, input.organizationId, input.requestId, [
+          "REQUESTED", "APPROVED", "SAMPLING", "SAMPLE_FAILED", "AT_VENDOR",
+        ])
+        // Cancelling must not skip the check of new tooling, nor drop a die that is away for renewal.
+        if (request.kind === "NEW" && !["SCRAPPED", "LOST"].includes(request.assetStatus))
+          throw new Error("A new Unit ID must be checked. Only a scrapped or lost one can be closed.")
+        if (request.kind === "RENEWAL" && request.status === "AT_VENDOR")
+          throw new Error("This renewal request has moved on. Refresh the page.")
         await setStatus(client, { ...input, status: "CANCELLED" })
       })
     },
@@ -888,7 +1019,8 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
     async renewalAcceptsCheckFiles(organizationId: string, requestId: string) {
       const result = await pool.query(
         `SELECT 1 FROM store.renewal_requests
-         WHERE organization_id = $1 AND id = $2 AND status IN ('REQUESTED', 'RETURNED')`,
+         WHERE organization_id = $1 AND id = $2 AND (status IN ('RETURNED', 'SAMPLING')
+           OR (status = 'REQUESTED' AND kind = 'RENEWAL'))`,
         [organizationId, requestId]
       )
       return Boolean(result.rows[0])

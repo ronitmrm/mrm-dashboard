@@ -26,6 +26,7 @@ import {
 import { storeItemCodeSeries, storeUnitId } from "./store-item-codes"
 import { listStoreStorageLocations, resolveStoreStorageLocation } from "./store-storage-locations"
 import { createStoreCalibrationRepository } from "./store-calibration"
+import { openSampleChecksForReceipt, sampleCheckPendingMessage } from "./store-sample-checks"
 import { isWarrantyDayCount, warrantyEndDate, warrantyPeriodDays } from "./store-warranty"
 
 export type StoreTrackingMode = "CONSUMABLE" | "SERIALIZED"
@@ -1023,6 +1024,11 @@ async function receiveStockWithClient(
       purchaseOrderLineId: orderLine.id,
     })
   }
+  await openSampleChecksForReceipt(client, {
+    actorUserId: input.actorUserId,
+    organizationId: input.organizationId,
+    receiptId: receipt.rows[0]!.id,
+  })
   await refreshPurchaseOrderStatus(client, purchaseOrderId, input.actorUserId)
   return {
     assetCodes,
@@ -3320,6 +3326,9 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
               "Select Unit IDs belonging to this accountable store that are not scrapped or with a Supplier."
             )
           }
+          if (assets.rows.some((asset) => asset.status === "SAMPLE_CHECK")) {
+            throw new Error(sampleCheckPendingMessage)
+          }
           const assetsByCode = new Map(
             assets.rows.map(
               (asset) => [asset.asset_code.toLowerCase(), asset] as const
@@ -3983,6 +3992,10 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         purchaseOrderId: string
         receivedQuantity: string
         remainingQuantity: string
+        /** New tooling on this line: units waiting for, failing and past their sample check. */
+        sampleChecksApproved: number
+        sampleChecksNotOk: number
+        sampleChecksPending: number
         status: string
         supplierId: string
         supplierEmail: string | null
@@ -4046,7 +4059,10 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
                 THEN 'Received'
               WHEN line.received_quantity > 0 THEN 'Partially Received'
               ELSE 'Open'
-            END AS status
+            END AS status,
+            sample_checks.approved AS "sampleChecksApproved",
+            sample_checks.not_ok AS "sampleChecksNotOk",
+            sample_checks.pending AS "sampleChecksPending"
           FROM store.purchase_orders purchase_order
           LEFT JOIN store.accountable_stores accountable
             ON accountable.id = purchase_order.origin_store_id
@@ -4070,6 +4086,16 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             FROM store.purchase_order_line_cancellations cancelled
             WHERE cancelled.purchase_order_line_id = line.id
           ) cancellation ON true
+          LEFT JOIN LATERAL (
+            SELECT count(*) FILTER (WHERE request.status = 'COMPLETED')::int AS approved,
+              count(*) FILTER (WHERE request.status IN ('SAMPLE_FAILED', 'AT_VENDOR'))::int AS not_ok,
+              count(*) FILTER (WHERE request.status IN ('REQUESTED', 'SAMPLING'))::int AS pending
+            FROM store.receipt_lines receipt_line
+            JOIN store.assets received_asset ON received_asset.receipt_line_id = receipt_line.id
+            JOIN store.renewal_requests request
+              ON request.asset_id = received_asset.id AND request.kind = 'NEW'
+            WHERE receipt_line.purchase_order_line_id = line.id
+          ) sample_checks ON true
           LEFT JOIN store.repair_purchase_order_items repair_item
             ON repair_item.purchase_order_id = purchase_order.id
           LEFT JOIN store.assets repair_asset
@@ -6467,6 +6493,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         if (asset.rows[0].status === "SCRAPPED" || asset.rows[0].status === "LOST") {
           throw new Error("A scrapped or lost asset cannot be moved or reassigned.")
         }
+        if (asset.rows[0].status === "SAMPLE_CHECK") throw new Error(sampleCheckPendingMessage)
         const openRepair = await client.query(
           `SELECT 1 FROM store.repair_purchase_order_items repair_item
            JOIN store.purchase_orders purchase_order
@@ -6898,6 +6925,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         if (asset.rows[0].status === "SCRAPPED" || asset.rows[0].status === "LOST") {
           throw new Error("A scrapped or lost unit cannot start a breakdown.")
         }
+        if (asset.rows[0].status === "SAMPLE_CHECK") throw new Error(sampleCheckPendingMessage)
         const open = await client.query(
           `SELECT 1 FROM store.asset_breakdowns
             WHERE organization_id = $1 AND asset_id = $2
@@ -7093,6 +7121,10 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         }
         if (asset.rows[0].status === "LOST") {
           throw new Error("A lost Unit ID cannot change lifecycle status.")
+        }
+        // A new unit that cannot be corrected may still be scrapped.
+        if (asset.rows[0].status === "SAMPLE_CHECK" && input.status !== "SCRAPPED") {
+          throw new Error(sampleCheckPendingMessage)
         }
         const activeCalibration = await client.query(
           `SELECT 1 FROM store.calibration_visits
