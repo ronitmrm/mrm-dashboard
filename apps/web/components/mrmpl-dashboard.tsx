@@ -7830,6 +7830,8 @@ function JobCardDispatchActionForm({
             { label: "Grade", value: selected?.materialGrade, missing: "Not mentioned for this part" },
             { label: "RM PO No.", value: selected?.rmPoNo, missing: "Not mentioned in Work Order" },
             { label: "FG PO No.", value: selected?.fgPoNo, missing: "Not mentioned in Work Order" },
+            { label: "PO Quantity (pcs)", value: selected?.orderPieces ? selected.orderPieces.toLocaleString("en-IN") : "", missing: "Not mentioned in Work Order" },
+            { label: "Produced Qty (pcs)", value: selected?.availablePieces.toLocaleString("en-IN"), missing: "0" },
             { label: "Setup 2 Tool Make/Model", value: selected?.setupTwoMakeModels, missing: "Not mentioned in Tooling Master" },
             { label: "Machining Location", value: selected?.machiningLocation, missing: "Not mentioned in Work Order" },
           ].map((detail) => (
