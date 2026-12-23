@@ -315,6 +315,67 @@ async function releaseRevision(
     })
   }
 }
+export type RevisableDocument = {
+  id: string
+  type: BrandingType
+  number: string
+  /** Released revision in use now. */
+  revision: number
+  title: string
+  department: string
+}
+
+/** Opens the next revision as a draft; null when a draft is already open. */
+async function openRevision(
+  client: Client,
+  input: {
+    organizationId: string
+    type: BrandingType
+    documentId: string
+    userId: string
+    userName: string
+  }
+) {
+  if (input.type === "notice")
+    throw new Error(
+      "This document does not have revisions. Create a new document."
+    )
+  const document = (
+    await client.query(
+      "SELECT id FROM branding.documents WHERE id = $1 AND organization_id = $2 AND type = $3 FOR UPDATE",
+      [input.documentId, input.organizationId, input.type]
+    )
+  ).rows[0]
+  if (!document) throw new Error("Document not found.")
+  const latest = (
+    await client.query<BrandingRevision>(
+      `SELECT ${revisionSelect} FROM branding.revisions WHERE document_id = $1 ORDER BY revision DESC LIMIT 1`,
+      [input.documentId]
+    )
+  ).rows[0]
+  if (!latest || latest.state === "draft") return null
+  const draft = await client.query<{ version: number }>(
+    "INSERT INTO branding.revisions(document_id, revision, content, author_user_id, author_name) VALUES ($1, $2, $3, $4, $5) RETURNING version",
+    [
+      input.documentId,
+      latest.revision + 1,
+      { ...parseContent(latest.content, input.type), changeReason: "" },
+      input.userId,
+      input.userName,
+    ]
+  )
+  await appendDocumentAudit(client, {
+    organizationId: input.organizationId,
+    documentId: input.documentId,
+    actorUserId: input.userId,
+    eventType: "document.revision.created",
+    reason: "New revision opened",
+    beforeState: { revision: latest.revision, state: latest.state },
+    afterState: { revision: latest.revision + 1, state: "draft" },
+  })
+  return { from: latest.revision, version: draft.rows[0]!.version }
+}
+
 export function createBrandingRepository(options: RepositoryPoolOptions) {
   const { pool, close } = repositoryPool(options)
   return {
@@ -435,6 +496,8 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
       /** Uploaded types, before first release: revision already in use on paper. */
       revision?: number
       uploadedPdf?: Uint8Array
+      /** Starts the next revision of a released document: the revision in use now. */
+      reviseFrom?: number
       /** New document made for an HOD's request. */
       requestId?: string
       userId: string
@@ -493,6 +556,15 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
               "Issued documents of this type cannot be revised. Create a new document."
             )
         }
+        let version = input.version
+        if (input.reviseFrom !== undefined) {
+          const opened = await openRevision(client, { ...input, documentId })
+          if (opened?.from !== input.reviseFrom)
+            throw new Error(
+              "A newer revision of this document is already open. Find it in View Records."
+            )
+          version = opened.version
+        }
         const released = await hasRelease(client, documentId)
         if (uploaded && !released) {
           // Nothing to compare with yet, so a first release has no change reason.
@@ -531,7 +603,7 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
                WHERE document_id = $1 AND state = 'draft'
                  AND workflow_state = 'draft' AND version = $2
                FOR UPDATE`,
-              [documentId, input.version]
+              [documentId, version]
             )
           ).rows[0]
           beforeContent = current?.content ?? null
@@ -552,7 +624,7 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
               input.userId,
               input.userName,
               documentId,
-              input.version,
+              version,
               uploaded && !released ? (input.revision ?? null) : null,
             ]
           )
@@ -607,52 +679,25 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
         return documentId
       })
     },
-    async revise(input: {
-      organizationId: string
-      type: BrandingType
-      documentId: string
-      userId: string
-      userName: string
-    }) {
-      if (input.type === "notice")
-        throw new Error(
-          "This document does not have revisions. Create a new document."
+    async revise(input: Parameters<typeof openRevision>[1]) {
+      await withTransaction(pool, (client) => openRevision(client, input))
+    },
+    /** Released documents without an open draft: the ones a revision can start from. */
+    async revisable(organizationId: string, types: readonly BrandingType[]) {
+      return (
+        await pool.query<RevisableDocument>(
+          `SELECT d.id, d.type, d.number, r.revision,
+             r.content->>'title' AS title, r.content->>'department' AS department
+           FROM branding.documents d JOIN LATERAL (
+             SELECT revision, state, content FROM branding.revisions
+             WHERE document_id = d.id ORDER BY revision DESC LIMIT 1
+           ) r ON r.state = 'issued'
+           WHERE d.organization_id = $1 AND d.type = ANY($2::text[])
+             AND d.type <> 'notice'
+           ORDER BY d.number`,
+          [organizationId, types]
         )
-      return withTransaction(pool, async (client) => {
-        const document = (
-          await client.query(
-            "SELECT id FROM branding.documents WHERE id = $1 AND organization_id = $2 AND type = $3 FOR UPDATE",
-            [input.documentId, input.organizationId, input.type]
-          )
-        ).rows[0]
-        if (!document) throw new Error("Document not found.")
-        const latest = (
-          await client.query<BrandingRevision>(
-            `SELECT ${revisionSelect} FROM branding.revisions WHERE document_id = $1 ORDER BY revision DESC LIMIT 1`,
-            [input.documentId]
-          )
-        ).rows[0]
-        if (!latest || latest.state === "draft") return
-        await client.query(
-          "INSERT INTO branding.revisions(document_id, revision, content, author_user_id, author_name) VALUES ($1, $2, $3, $4, $5)",
-          [
-            input.documentId,
-            latest.revision + 1,
-            { ...parseContent(latest.content, input.type), changeReason: "" },
-            input.userId,
-            input.userName,
-          ]
-        )
-        await appendDocumentAudit(client, {
-          organizationId: input.organizationId,
-          documentId: input.documentId,
-          actorUserId: input.userId,
-          eventType: "document.revision.created",
-          reason: "New revision opened",
-          beforeState: { revision: latest.revision, state: latest.state },
-          afterState: { revision: latest.revision + 1, state: "draft" },
-        })
-      })
+      ).rows
     },
     async saveControlMetadata(input: {
       organizationId: string
