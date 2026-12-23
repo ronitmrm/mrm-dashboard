@@ -18,8 +18,9 @@ revision. Create Revision keeps the number, moves to the next revision, and
 requires a replacement PDF and a reason for change. Only one editable draft
 exists at a time. Released revisions and their PDFs cannot be changed or deleted,
 and a draft never replaces the current release. Release takes effect immediately
-and sets the effective date. Release requires QA HOD submission, responsible
-Department Manager approval and QA HOD final release. Control metadata, including
+and sets the effective date. The Design & Engineering HOD makes and submits
+every document; the Design & Engineering Manager approves it, and approval releases
+it. Control metadata, including
 the responsible role and content access, is edited on the Document Control tab.
 
 Registers under ISO Document list the latest released revision of every document
@@ -116,7 +117,7 @@ published version. Document Templates remains the authoring and retained-history
 
 - Existing type-specific sequences such as MRM-SOP-0001, MRM-NTC-0001 and
   MRM-POL-0001 are preserved. New controlled documents use MRM-QA-###. Numbers
-  are assigned on final release, never reused and never reset by year. SOP,
+  are never reused and never reset by year. SOP,
   Policy and Work Instruction revisions retain the number and use 00, 01, etc.
   Notices remain issued once; corrections require a new notice. Existing retained PDFs
   remain available and are never rewritten. New controlled numbers use the
@@ -187,20 +188,18 @@ published version. Document Templates remains the authoring and retained-history
 
 ## Lifecycle and ownership
 
-- Quality Assurance HOD creates and revises documents, manages control metadata,
-  submits drafts and performs final release.
-- The responsible Department Manager approves or rejects documents for their
-  own department. Rejection returns the revision to Draft with remarks.
-- Final release is a separate Quality Assurance action. It takes effect
-  immediately and its date is the revision date.
-- Revision states are `Draft`, `Pending Approval`, `Approved`, `Released` and
-  `Superseded`. A released revision is immutable.
+- The Design & Engineering HOD creates and revises the documents of every
+  department, manages control metadata and submits drafts for approval.
+- The Design & Engineering Manager approves or rejects them. Rejection returns the
+  revision to Draft with remarks.
+- Approval releases the document immediately; that date is the revision date.
+- Revision states are `Draft`, `Pending Approval`, `Released` and `Superseded`. A released revision is immutable.
 - Initial release is revision `00`; later revisions are `01`, `02`, and so on.
   The letter `R` is never displayed.
 - New permanent document numbers are organization-wide, sequential and
   immutable: `MRM-QA-###`. Existing numbers are preserved. Related variants may
-  use `MRM-QA-###-##`. Numbers are assigned only by final release and are never
-  reused or manually changed.
+  use `MRM-QA-###-##`. Numbers are never reused, and never
+  changed after first release.
 - Every later revision requires a change reason. All released and superseded
   revisions remain available permanently.
 - The audit trail is append-only and records each create, edit, submit,

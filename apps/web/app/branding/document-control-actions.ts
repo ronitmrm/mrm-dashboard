@@ -83,6 +83,7 @@ export async function submitDocumentRevision(input: {
 export async function decideDocumentApproval(input: {
   documentId: string
   revisionId: string
+  version: number
   approve: boolean
   remarks: string
   type: string
@@ -91,46 +92,20 @@ export async function decideDocumentApproval(input: {
   try {
     await withDocumentControl(
       "approve",
-      async ({ repository, organizationId, userId }) =>
-        repository.decideApproval({
-          organizationId,
-          documentId: input.documentId,
-          revisionId: input.revisionId,
-          userId,
-          approve: input.approve,
-          remarks: input.remarks,
-          permittedDepartments: await repository.approvalDepartments({
+      ({ repository, organizationId, userId }) =>
+        repository.decideApproval(
+          {
             organizationId,
+            type,
+            documentId: input.documentId,
+            revisionId: input.revisionId,
+            version: input.version,
             userId,
-          }),
-        })
-    )
-    revalidateDocument(type, input.documentId)
-    return { success: true }
-  } catch (error) {
-    return { error: message(error) }
-  }
-}
-
-export async function releaseDocumentRevision(input: {
-  type: string
-  documentId: string
-  revisionId: string
-  version: number
-}) {
-  const type = actionType(input.type)
-  try {
-    await withDocumentControl("release", ({ repository, ...context }) =>
-      repository.issue(
-        {
-          ...context,
-          type,
-          documentId: input.documentId,
-          revisionId: input.revisionId,
-          version: input.version,
-        },
-        generateBrandingPdf
-      )
+            approve: input.approve,
+            remarks: input.remarks,
+          },
+          generateBrandingPdf
+        )
     )
     revalidateDocument(type, input.documentId)
     return { success: true }

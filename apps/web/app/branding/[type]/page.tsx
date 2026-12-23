@@ -45,7 +45,7 @@ export default async function BrandingRegisterPage({
     await withBranding(
       type,
       "read",
-      async ({ repository, organizationId, userId, permittedDepartments }) => {
+      async ({ repository, organizationId, userId }) => {
         const controlKeys = Object.values(documentControlCapabilities)
         const granted = new Set(
           await listGrantedCapabilities(userId, [
@@ -59,12 +59,7 @@ export default async function BrandingRegisterPage({
         // Same rule as withBranding: document control roles see every type.
         const seesAll = controlKeys.some((key) => granted.has(key))
         return {
-          register: await repository.list(
-            organizationId,
-            type,
-            page,
-            permittedDepartments
-          ),
+          register: await repository.list(organizationId, type, page),
           departments: await repository.departments(organizationId),
           readableTypes: pageTypes.filter(
             (value) => seesAll || granted.has(brandingCapability(value, "read"))

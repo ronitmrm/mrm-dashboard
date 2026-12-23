@@ -26,7 +26,6 @@ export async function withBranding<T>(
     organizationId: string
     userId: string
     userName: string
-    permittedDepartments: string[] | null
   }) => Promise<T>
 ) {
   const session = await requireAuthenticatedSession(`/branding/${type}`)
@@ -36,12 +35,7 @@ export async function withBranding<T>(
       ...Object.values(documentControlCapabilities),
     ])
   )
-  const broadRead =
-    granted.has(brandingCapability(type, "read")) ||
-    granted.has(documentControlCapabilities.manage) ||
-    granted.has(documentControlCapabilities.release)
-  if (!broadRead && !granted.has(documentControlCapabilities.approve))
-    redirect("/unauthorized")
+  if (!granted.size) redirect("/unauthorized")
   if (action === "write") {
     await requireCapability(
       brandingCapability(type, "read"),
@@ -55,16 +49,9 @@ export async function withBranding<T>(
   const repository = createBrandingRepository({ pool: getWebPostgresPool() })
   try {
     const organizationId = await repository.organizationId()
-    const permittedDepartments = broadRead
-      ? null
-      : await repository.approvalDepartments({
-          organizationId,
-          userId: session.user.id,
-        })
     return await operation({
       repository,
       organizationId,
-      permittedDepartments,
       userId: session.user.id,
       userName: session.user.name,
     })

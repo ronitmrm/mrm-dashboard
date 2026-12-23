@@ -1,13 +1,12 @@
 "use client"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { Check, FileCheck2, FilePlus2, Send, X } from "lucide-react"
+import { Check, FilePlus2, Send, X } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { StandardState } from "@workspace/ui/components/standard-state"
 import { reviseBrandingDocument } from "@/app/branding/actions"
 import {
   decideDocumentApproval,
-  releaseDocumentRevision,
   submitDocumentRevision,
 } from "@/app/branding/document-control-actions"
 import type { BrandingType } from "@workspace/db/branding-domain"
@@ -19,14 +18,12 @@ export function BrandingIssueControls({
   draft,
   canManage = false,
   canApprove = false,
-  canRelease = false,
 }: {
   type: BrandingType
   documentId: string
   draft?: { id: string; version: number; workflowState: DocumentWorkflowState }
   canManage?: boolean
   canApprove?: boolean
-  canRelease?: boolean
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -97,6 +94,7 @@ export function BrandingIssueControls({
                     type,
                     documentId,
                     revisionId: draft.id,
+                    version: draft.version,
                     approve: true,
                     remarks,
                   })
@@ -104,7 +102,7 @@ export function BrandingIssueControls({
               }
             >
               <Check aria-hidden="true" />
-              Approve
+              Approve and Release
             </Button>
             <Button
               disabled={pending || !remarks.trim()}
@@ -114,6 +112,7 @@ export function BrandingIssueControls({
                     type,
                     documentId,
                     revisionId: draft.id,
+                    version: draft.version,
                     approve: false,
                     remarks,
                   })
@@ -126,23 +125,8 @@ export function BrandingIssueControls({
             </Button>
           </div>
         </>
-      ) : draft.workflowState === "approved" && canRelease ? (
-        <Button
-          disabled={pending}
-          onClick={() =>
-            run(() =>
-              releaseDocumentRevision({
-                type,
-                documentId,
-                revisionId: draft.id,
-                version: draft.version,
-              })
-            )
-          }
-        >
-          <FileCheck2 aria-hidden="true" />
-          {pending ? "Releasing…" : "Final Release"}
-        </Button>
+      ) : draft.workflowState === "pending-approval" ? (
+        <p className="text-sm text-muted-foreground">Waiting for approval.</p>
       ) : null}
       {error ? (
         <StandardState

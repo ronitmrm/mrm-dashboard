@@ -15,7 +15,6 @@ vi.mock("@/lib/auth/require-capability", () => ({
 vi.mock("@workspace/db", () => ({
   createBrandingRepository: () => ({
     organizationId: async () => "organization",
-    approvalDepartments: async () => ["Quality"],
     close: async () => {},
   }),
 }))
@@ -34,13 +33,10 @@ beforeEach(() => {
   access.grants = ["iso.documents.approve"]
 })
 
-it("keeps a document approver's department scope in the retained template workspace", async () => {
-  const departments = await withBranding(
-    "sop",
-    "read",
-    async (context) => context.permittedDepartments
-  )
-  expect(departments).toEqual(["Quality"])
+it("lets an approver read every document but not write", async () => {
+  await expect(
+    withBranding("sop", "read", async () => "opened")
+  ).resolves.toBe("opened")
   await expect(
     withBranding("sop", "write", async () => undefined)
   ).rejects.toThrow("No template write permission")

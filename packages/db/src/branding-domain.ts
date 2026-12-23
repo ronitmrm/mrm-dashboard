@@ -356,7 +356,7 @@ export function parseUploadedDocumentContent(value: unknown): BrandingContent {
   return {
     title,
     department,
-    // Set by final release.
+    // Set on approval.
     effectiveDate: "",
     inputs: {},
     languages: [],

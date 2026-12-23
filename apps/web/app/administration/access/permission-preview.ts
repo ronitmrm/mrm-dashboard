@@ -58,7 +58,6 @@ const taskHrefs: Record<string, string> = {
   "hr.jobs.create": "/hr?panel=jobsPanel",
   "hr.jobs.delete": "/hr?panel=jobsPanel",
   "iso.documents.approve": "/branding",
-  "iso.documents.release": "/branding",
   "iso.documents.manage": "/branding",
   "maintenance.trade.electrical.work": "/maintenance/electrical",
   "maintenance.requests.manage": "/maintenance/approval",
