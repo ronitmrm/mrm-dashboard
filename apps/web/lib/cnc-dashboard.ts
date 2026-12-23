@@ -118,6 +118,16 @@ export const cncDashboardCards = {
     "Machinist",
     "Machine, reason and recorded minutes for stops entered by machinists.",
   ],
+  "cnc-setup-rm-wait": [
+    "RM waiting at machine",
+    "Machinist",
+    "Setups started over 2 working hours after the RM reached the machine.",
+  ],
+  "cnc-setup-rm-wait-log": [
+    "Setups started late after RM reached the machine",
+    "Machinist",
+    "Machine, job, RM time, setup start and working hours waited.",
+  ],
   "cnc-floor-operators": [
     "Operators · selected shifts",
     "Shop Floor",

@@ -250,3 +250,87 @@ export async function readLateMaterialMovements(client: QueryClient, input: {
         markedBy: row.markedBy, reason: row.reason })),
   }
 }
+
+/** A setup whose start came long after its RM reached the machine. */
+export type SetupStartWait = {
+  floor: string; machine: string; jobCard: string; part: string; setup: number; rmAt: string; startedAt: string
+  minutes: number; rmBy: string | null; settingBy: string | null
+}
+export const setupStartLimitMinutes = 120
+
+// Same rule as the CNC flags page (MACH.RMIDLE): each "RM at machine" event in [from, to) runs, in working minutes,
+// to the setup start (checklist start phase or Pre-setting). Machines under breakdown are left out.
+export async function readSetupStartWaits(client: QueryClient, input: {
+  organizationId: string; floors: string[]; from: Date; to: Date; now: Date
+}): Promise<SetupStartWait[]> {
+  const { rows } = await client.query<{
+    floor: string; machine: string; jobCard: string; part: string; setup: number; rmAt: Date; rmBy: string | null
+    nextStage: string | null; nextAt: Date | null; nextBy: string | null; checklistAt: Date | null
+    presettingAt: Date | null; beforeRm: boolean; calendar: MovementCalendar | null; downs: [string, string | null][] | null
+  }>(`SELECT unit.code AS floor, machine.machine_number AS machine, work_order.job_card_number AS "jobCard",
+      item.uid AS part, setup.setup_number AS setup, rm.occurred_at AS "rmAt",
+      COALESCE(NULLIF(rm.legacy_actor, ''), rm_user.name, rm.source_payload->>'doneBy') AS "rmBy",
+      next.to_stage AS "nextStage", next.occurred_at AS "nextAt",
+      COALESCE(NULLIF(next.source_payload->>'doneBy', ''), NULLIF(next.legacy_actor, ''), next_user.name) AS "nextBy",
+      checklist.started_at AS "checklistAt", presetting.occurred_at AS "presettingAt", before_rm.found AS "beforeRm",
+      (SELECT wait.calendar FROM manufacturing.material_movement_waits wait
+        JOIN catalog.machines wait_machine ON wait_machine.id = wait.machine_id
+        WHERE wait_machine.production_floor_id = machine.production_floor_id AND wait.ready_at <= rm.occurred_at
+        ORDER BY wait.ready_at DESC LIMIT 1) AS calendar,
+      (SELECT json_agg(json_build_array(COALESCE(task.started_at, (task.source_payload->>'reportedAt')::timestamptz, task.created_at), task.completed_at))
+        FROM maintenance.tasks task JOIN maintenance.machine_schedules schedule ON schedule.id = task.machine_schedule_id
+        WHERE schedule.machine_id = rm.machine_id AND task.task_type = 'Breakdown'
+          AND COALESCE(task.completed_at, 'infinity') > rm.occurred_at
+          AND COALESCE(task.started_at, (task.source_payload->>'reportedAt')::timestamptz, task.created_at) < $5) AS downs
+    FROM manufacturing.shop_floor_stage_events rm
+    JOIN manufacturing.shop_floor_setup_state state ON state.id = rm.setup_state_id
+    JOIN catalog.machines machine ON machine.id = rm.machine_id
+    JOIN manufacturing.production_floors unit ON unit.id = machine.production_floor_id AND unit.code = ANY($2::text[])
+    JOIN manufacturing.work_orders work_order ON work_order.id = state.work_order_id
+    JOIN catalog.items item ON item.id = work_order.item_id
+    JOIN manufacturing.operation_setups setup ON setup.id = state.operation_setup_id
+    LEFT JOIN identity.users rm_user ON rm_user.id = rm.actor_user_id
+    LEFT JOIN LATERAL (
+      SELECT event.* FROM manufacturing.shop_floor_stage_events event
+      WHERE event.setup_state_id = rm.setup_state_id AND event.reversed_at IS NULL
+        AND event.to_stage NOT IN ('raw_material_at_machine', 'presetting')
+        AND event.occurred_at > rm.occurred_at AND event.occurred_at < $5
+      ORDER BY event.occurred_at, event.id LIMIT 1) next ON true
+    LEFT JOIN identity.users next_user ON next_user.id = next.actor_user_id
+    LEFT JOIN LATERAL (
+      SELECT event.occurred_at FROM manufacturing.shop_floor_stage_events event
+      WHERE event.setup_state_id = rm.setup_state_id AND event.reversed_at IS NULL AND event.to_stage = 'presetting'
+        AND event.occurred_at > rm.occurred_at AND event.occurred_at < COALESCE(next.occurred_at, $5)
+      ORDER BY event.occurred_at LIMIT 1) presetting ON true
+    -- A checklist with its start phase saved is the setup start; one filled only at the end is not.
+    LEFT JOIN LATERAL (
+      SELECT session.started_at FROM quality.setup_checklist_sessions session
+      WHERE session.work_order_id = state.work_order_id AND session.operation_setup_id = state.operation_setup_id
+        AND session.machine_id = rm.machine_id AND session.reversed_at IS NULL
+        AND COALESCE(session.source_payload->>'startedAt', '') <> ''
+        AND session.started_at >= rm.occurred_at AND session.started_at < COALESCE(next.occurred_at, $5)
+      ORDER BY session.started_at LIMIT 1) checklist ON true
+    LEFT JOIN LATERAL (
+      SELECT true AS found FROM quality.setup_checklist_sessions session
+      WHERE next.to_stage = 'setting' AND session.session_key = next.source_payload->>'setupChecklistSessionKey'
+        AND session.reversed_at IS NULL AND COALESCE(session.source_payload->>'startedAt', '') <> ''
+        AND session.started_at < rm.occurred_at LIMIT 1) before_rm ON true
+    WHERE rm.organization_id = $1 AND rm.to_stage = 'raw_material_at_machine' AND rm.reversed_at IS NULL
+      AND rm.occurred_at >= $3 AND rm.occurred_at < $4
+    ORDER BY rm.occurred_at`,
+  [input.organizationId, input.floors, input.from, input.to, input.now])
+  const noCalendar: MovementCalendar = { holidayDates: [], workingDates: [], breaks: [] }
+  return rows.flatMap(row => {
+    // Setting started before the RM was marked, or no start was recorded: not a measurable wait.
+    const starts = [row.checklistAt, row.presettingAt].filter((at): at is Date => at !== null)
+    if (row.beforeRm || !starts.length) return []
+    const startedAt = new Date(Math.min(...starts.map(at => at.getTime())))
+    const down = (row.downs ?? []).some(([start, end]) => Date.parse(start) < startedAt.getTime()
+      && (end === null || Date.parse(end) > row.rmAt.getTime()))
+    if (down) return []
+    return [{ floor: row.floor, machine: row.machine, jobCard: row.jobCard, part: row.part, setup: row.setup,
+      rmAt: row.rmAt.toISOString(), startedAt: startedAt.toISOString(),
+      minutes: materialMovementWorkingMinutes(row.rmAt, startedAt, row.floor, row.calendar ?? noCalendar),
+      rmBy: row.rmBy, settingBy: row.nextStage === "setting" ? row.nextBy : null }]
+  })
+}

@@ -11,7 +11,11 @@ import {
   type ProductionFloorCode,
 } from "@workspace/db/production-floors"
 import { shiftIdleReasons } from "@workspace/db/shift-idle-reasons"
-import { materialMovementWorkingMinutes } from "@workspace/db/material-movement-waits"
+import {
+  materialMovementWorkingMinutes,
+  readSetupStartWaits,
+  setupStartLimitMinutes,
+} from "@workspace/db/material-movement-waits"
 
 import { readAuthEnvironment } from "./auth/auth"
 import {
@@ -866,6 +870,72 @@ async function loadFinishedGoods(
   }
 }
 
+// Setups whose start came over 2 working hours after RM reached the machine (same rule as the CNC flags page).
+async function loadSetupStartWaits(
+  filters: Filter,
+  floors: readonly ProductionFloorCode[]
+): Promise<CardData> {
+  const options = { connectionString: readAuthEnvironment().connectionString }
+  const publication = createDashboardReadModelRepository(options)
+  const { pool, close } = repositoryPool(options)
+  try {
+    const to = new Date(Date.parse(`${filters.to}T06:00:00+05:30`) + 86_400_000)
+    const waits = await readSetupStartWaits(pool, {
+      organizationId: await publication.organizationIdForCode("MRMPL"),
+      floors: [...floors],
+      from: new Date(`${filters.from}T00:00:00+05:30`),
+      to,
+      now: new Date(Math.min(Date.now(), to.getTime())),
+    })
+    const late = waits
+      .filter(
+        (wait) =>
+          wait.minutes > setupStartLimitMinutes &&
+          timeSelection(wait.rmAt, filters, wait.floor as ProductionFloorCode)
+      )
+      .sort((a, b) => b.minutes - a.minutes)
+    const hours = (minutes: number) =>
+      `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`
+    return {
+      values: {
+        "cnc-setup-rm-wait": late.length,
+        // Total working minutes waited, shown under the tile.
+        "cnc-setup-rm-wait-log": late.reduce(
+          (sum, wait) => sum + wait.minutes,
+          0
+        ),
+      },
+      charts: {},
+      tables: {
+        "cnc-setup-rm-wait-log": {
+          columns: [
+            "Machine",
+            "Job card",
+            "Part",
+            "Setup",
+            "RM at machine",
+            "Setup started",
+            "Waited",
+            "Machinist",
+          ],
+          rows: late.map((wait) => [
+            wait.machine,
+            wait.jobCard,
+            wait.part,
+            wait.setup,
+            `${formatIstDateTime(wait.rmAt)}${wait.rmBy ? ` · ${wait.rmBy}` : ""}`,
+            formatIstDateTime(wait.startedAt),
+            hours(wait.minutes),
+            wait.settingBy ?? "—",
+          ]),
+        },
+      },
+    }
+  } finally {
+    await Promise.all([publication.close(), close()])
+  }
+}
+
 export async function loadCncDashboard(
   filters: Filter,
   cards: readonly CncDashboardCardId[],
@@ -880,6 +950,7 @@ export async function loadCncDashboard(
     qualityWorkload,
     setupWorkload,
     finished,
+    rmWait,
   ] = await Promise.all([
     sources.has("productionSessionsTab")
       ? loadCncSessionDashboard(
@@ -902,6 +973,10 @@ export async function loadCncDashboard(
       : undefined,
     finishedGoodsCards.some((id) => cards.includes(id))
       ? loadFinishedGoods(filters, scope.productionSessionsTab ?? [])
+      : null,
+    cards.includes("cnc-setup-rm-wait") ||
+    cards.includes("cnc-setup-rm-wait-log")
+      ? loadSetupStartWaits(filters, scope.machinistTasksTab ?? [])
       : null,
   ])
   const quality = qualityWorkload && qualityWorkloadCards(qualityWorkload)
@@ -926,6 +1001,7 @@ export async function loadCncDashboard(
       ...quality?.values,
       ...setup?.values,
       ...finished?.values,
+      ...rmWait?.values,
     }),
     charts: picked({
       ...session?.charts,
@@ -934,6 +1010,7 @@ export async function loadCncDashboard(
       ...quality?.charts,
       ...setup?.charts,
       ...finished?.charts,
+      ...rmWait?.charts,
     }),
     tables: picked({
       ...session?.tables,
@@ -942,6 +1019,7 @@ export async function loadCncDashboard(
       ...quality?.tables,
       ...setup?.tables,
       ...finished?.tables,
+      ...rmWait?.tables,
     }),
   }
 }
