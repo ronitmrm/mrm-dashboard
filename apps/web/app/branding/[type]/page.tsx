@@ -15,7 +15,7 @@ import {
 } from "@workspace/ui/components/tabs"
 import { BrandingDocumentTable } from "@/components/branding/document-table"
 import { NoticeForm } from "@/components/branding/notice-form"
-import { UploadedDocumentEditor } from "@/components/branding/uploaded-document-editor"
+import { DocumentEntry } from "@/components/branding/document-entry"
 import {
   PageHeader,
   ActionToolbar,
@@ -44,49 +44,59 @@ export default async function BrandingRegisterPage({
       : 1
   const uploaded = isUploadedDocumentType(type)
   const pageTypes = uploaded ? uploadedDocumentTypes : [type]
-  const { register, departments, openRequests, request, writableTypes } =
-    await withBranding(
-      type,
-      "read",
-      async ({ repository, organizationId, userId }) => {
-        const controlKeys = Object.values(documentControlCapabilities)
-        const granted = new Set(
-          await listGrantedCapabilities(userId, [
-            ...pageTypes.flatMap((value) => [
-              brandingCapability(value, "read"),
-              brandingCapability(value, "write"),
-            ]),
-            ...controlKeys,
-          ])
-        )
-        // Same rule as withBranding: document control roles see every type.
-        const seesAll = controlKeys.some((key) => granted.has(key))
-        const requests = createDocumentRequestRepository({
-          pool: getWebPostgresPool(),
-        })
-        const readableTypes = pageTypes.filter(
-          (value) => seesAll || granted.has(brandingCapability(value, "read"))
-        )
-        return {
-          openRequests: uploaded ? await requests.countOpen(organizationId) : 0,
-          request:
-            uploaded &&
-            granted.has(documentControlCapabilities.manage) &&
-            requestId &&
-            /^[0-9a-f-]{36}$/i.test(requestId)
-              ? await requests.open(organizationId, requestId)
-              : undefined,
-          register: await repository.list(organizationId, readableTypes, page),
-          departments: await repository.departments(organizationId),
-          writableTypes: pageTypes.filter(
-            (value) =>
-              granted.has(documentControlCapabilities.manage) &&
-              granted.has(brandingCapability(value, "read")) &&
-              granted.has(brandingCapability(value, "write"))
-          ),
-        }
+  const {
+    register,
+    departments,
+    openRequests,
+    request,
+    revisable,
+    writableTypes,
+  } = await withBranding(
+    type,
+    "read",
+    async ({ repository, organizationId, userId }) => {
+      const controlKeys = Object.values(documentControlCapabilities)
+      const granted = new Set(
+        await listGrantedCapabilities(userId, [
+          ...pageTypes.flatMap((value) => [
+            brandingCapability(value, "read"),
+            brandingCapability(value, "write"),
+          ]),
+          ...controlKeys,
+        ])
+      )
+      // Same rule as withBranding: document control roles see every type.
+      const seesAll = controlKeys.some((key) => granted.has(key))
+      const requests = createDocumentRequestRepository({
+        pool: getWebPostgresPool(),
+      })
+      const readableTypes = pageTypes.filter(
+        (value) => seesAll || granted.has(brandingCapability(value, "read"))
+      )
+      const writableTypes = pageTypes.filter(
+        (value) =>
+          granted.has(documentControlCapabilities.manage) &&
+          granted.has(brandingCapability(value, "read")) &&
+          granted.has(brandingCapability(value, "write"))
+      )
+      return {
+        openRequests: uploaded ? await requests.countOpen(organizationId) : 0,
+        request:
+          uploaded &&
+          granted.has(documentControlCapabilities.manage) &&
+          requestId &&
+          /^[0-9a-f-]{36}$/i.test(requestId)
+            ? await requests.open(organizationId, requestId)
+            : undefined,
+        register: await repository.list(organizationId, readableTypes, page),
+        departments: await repository.departments(organizationId),
+        revisable: uploaded
+          ? await repository.revisable(organizationId, writableTypes)
+          : [],
+        writableTypes,
       }
-    )
+    }
+  )
   const canWrite = writableTypes.length > 0
   // Every uploaded type shares this page: one form and one list.
   const title = brandingTypeLabels[uploaded ? "controlled-document" : type]
@@ -154,10 +164,11 @@ export default async function BrandingRegisterPage({
         {canWrite ? (
           <TabsContent value="entry">
             {uploaded ? (
-              <UploadedDocumentEditor
+              <DocumentEntry
                 types={writableTypes}
                 departments={departments}
                 request={request}
+                revisable={revisable}
               />
             ) : (
               <NoticeForm departments={departments} />

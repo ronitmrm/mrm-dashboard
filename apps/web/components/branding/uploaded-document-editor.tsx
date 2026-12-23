@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { Save } from "lucide-react"
 import {
   brandingTypeSingularLabels,
+  revisionLabel,
   type BrandingType,
 } from "@workspace/db/branding-domain"
 import { documentNumberPrefix } from "@workspace/db/document-control-domain"
@@ -51,6 +52,8 @@ export function UploadedDocumentEditor({
     hasUpload: boolean
     /** An earlier revision was released: number is fixed, a reason is needed. */
     isRevision: boolean
+    /** Not opened yet: saving starts the next revision from this released one. */
+    reviseFrom?: number
   }
   /** An HOD's request this new document answers. */
   request?: {
@@ -99,6 +102,9 @@ export function UploadedDocumentEditor({
       <input type="hidden" name="documentId" value={draft?.documentId ?? ""} />
       <input type="hidden" name="version" value={draft?.version ?? 0} />
       <input type="hidden" name="department" value={department} />
+      {draft?.reviseFrom !== undefined ? (
+        <input type="hidden" name="reviseFrom" value={draft.reviseFrom} />
+      ) : null}
       {request ? (
         <>
           <input type="hidden" name="requestId" value={request.id} />
@@ -110,7 +116,14 @@ export function UploadedDocumentEditor({
           </FormSection>
         </>
       ) : null}
-      <FormSection title="Document details" width="standard">
+      <FormSection
+        title={
+          isRevision
+            ? `${draft?.number} · Revision ${revisionLabel(draft?.revision ?? 0)}`
+            : "Document details"
+        }
+        width="standard"
+      >
         <FormGrid className="xl:grid-cols-2">
           <div className="grid content-start gap-2">
             <Label htmlFor="document-type">Document type</Label>
@@ -205,7 +218,9 @@ export function UploadedDocumentEditor({
           <p className="text-sm text-muted-foreground">
             {draft?.hasUpload
               ? "A PDF is already uploaded. Choose a file only to replace it."
-              : "You can save first to get the number, then upload the PDF with that number and revision printed on it."}
+              : isRevision
+                ? `Upload the changed PDF with revision ${revisionLabel(draft?.revision ?? 0)} printed on it.`
+                : "You can save first to get the number, then upload the PDF with that number and revision printed on it."}
           </p>
         </div>
         {isRevision ? (

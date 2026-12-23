@@ -50,6 +50,9 @@ export async function saveUploadedDocument(form: FormData) {
           documentId: String(form.get("documentId") || "") || undefined,
           version: Number(form.get("version")),
           uploadedPdf,
+          reviseFrom: form.has("reviseFrom")
+            ? Number(form.get("reviseFrom"))
+            : undefined,
           requestId: String(form.get("requestId") || "") || undefined,
           number: String(form.get("number") ?? ""),
           revision: form.has("revision")
