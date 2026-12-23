@@ -44,6 +44,7 @@ import {
 } from "./cnc-reference-controls"
 import {
   CncCapacityChart,
+  CncCategoryEfficiency,
   CncColumns as Columns,
   CncCounts as Counts,
 } from "./cnc-columns"
@@ -532,6 +533,8 @@ export function CncReferenceDashboard({
     maintenance: `${value("cnc-open-breakdowns")} open breakdowns · ${value("cnc-maintenance-planned")} planned · ${value("cnc-maintenance-completed")} planned completions`,
     planning: null,
   }[department]
+  // Off the Planning page (user 2026-12-23); still drawn where already pinned.
+  tableDetails("cnc-machine-capacity")
   const page = (
     <div className="grid gap-5">
       <CncDashboardHeading
@@ -1208,7 +1211,6 @@ export function CncReferenceDashboard({
                             contribute to actual output only.
                           </p>
                         </ReferenceDetails>
-                        {tableDetails("cnc-machine-capacity")}
                       </div>
                     </Panel>
                   )
@@ -1248,13 +1250,9 @@ export function CncReferenceDashboard({
                             Master family.
                           </p>
                         </ReferenceDetails>
-                        <ReferenceDetails title="Machine category-wise efficiency table">
-                          <ReferenceTable
-                            data={table("cnc-category-efficiency")}
-                            label="Machine category-wise efficiency"
-                            storageKey="cnc-category-efficiency"
-                          />
-                        </ReferenceDetails>
+                        <CncCategoryEfficiency
+                          rows={table("cnc-category-efficiency")?.rows}
+                        />
                       </div>
                     </Panel>
                   )
