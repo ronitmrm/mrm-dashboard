@@ -9672,6 +9672,9 @@ function ShopFloorRowAction({
     null
   )
   const remarkRef = useRef<HTMLInputElement>(null)
+  // First-piece report already saved by an approval that was then refused as late:
+  // a retry re-sends the same note, so the saved report is not treated as a correction.
+  const savedReport = useRef<{ key: string; remark: string } | null>(null)
   const [inspectionReadings, setInspectionReadings] = useState<
     Record<string, string[]>
   >({})
@@ -9858,11 +9861,16 @@ function ShopFloorRowAction({
         firstPieceInspection &&
         onSaveFirstPieceReport
       ) {
+        const reportRemark =
+          savedReport.current?.key === firstPieceDraftKey
+            ? savedReport.current.remark
+            : remark
         await onSaveFirstPieceReport(next, {
           ...firstPieceInspection,
           approvedBy: effectiveDoneBy,
-          remark,
+          remark: reportRemark,
         })
+        savedReport.current = { key: firstPieceDraftKey, remark: reportRemark }
       }
       const setupChecklist = needsSetupChecklist
         ? currentChecklistSession
@@ -9879,6 +9887,7 @@ function ShopFloorRowAction({
       setWorker("")
       setRemark("")
       setReasonNeeded(null)
+      savedReport.current = null
       setInspectionReadings({})
     } catch (error) {
       // The message is already shown; a late RM / long setup also points at Remark.
