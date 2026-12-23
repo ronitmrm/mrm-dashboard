@@ -5,6 +5,7 @@ import { ChevronDown } from "lucide-react"
 import {
   machinistFlagRule as rule,
   type MachinistIssueSetup,
+  type MachinistStopSetup,
 } from "@workspace/db/machinist-flags"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -81,6 +82,128 @@ function setupLines(setup: MachinistIssueSetup) {
         ? "No checklist opened before Setting Done"
         : `Checklist opened only when the setup was done (shows ${setup.checklistMinutes} min)`),
   ].filter((line): line is string => Boolean(line))
+}
+
+/** Same as the CNC flags page's "Re-setting report": every Machine Setting stop within 24 h of Setting Done. */
+function ResettingReport({ setups }: { setups: MachinistStopSetup[] }) {
+  const stops = setups.reduce((sum, setup) => sum + setup.stops.length, 0)
+  const resetting = setups.filter((setup) => setup.resetting).length
+  const stopped = setups.reduce(
+    (sum, setup) => sum + setup.stops.reduce((n, stop) => n + stop.minutes, 0),
+    0
+  )
+  const tiles = [
+    [setups.length, "setups stopped"],
+    [stops, "stops"],
+    [resetting, `re-setting (${rule.resetStops}+)`],
+    [hm(stopped), "machine stopped"],
+  ] as const
+  return (
+    <div className="grid gap-3">
+      <h3 className="text-lg font-semibold">Re-setting report · {stops}</h3>
+      <p className="text-sm text-muted-foreground">
+        Every time a machine was stopped as &quot;Machine Setting&quot; within{" "}
+        {rule.resetHours} h of Setting Done. {rule.resetStops}+ stops on one
+        setup = re-setting, flagged in training below. Most stops first.
+      </p>
+      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
+        {tiles.map(([value, label], index) => (
+          <div
+            key={label}
+            className="rounded-2xl border border-border bg-card px-4 py-3"
+          >
+            <b
+              className={cn(
+                "block text-2xl",
+                index === 2 && value && "text-[var(--color-danger)]"
+              )}
+            >
+              {value}
+            </b>
+            <span className="text-sm text-muted-foreground">{label}</span>
+          </div>
+        ))}
+      </div>
+      {stops ? (
+        <OperationalTable
+          containerClassName="max-h-[520px] overflow-y-auto rounded-2xl border bg-card"
+          excelFilters={false}
+        >
+          <TableHeader>
+            <TableRow>
+              <TableHead>Machine · part · setup</TableHead>
+              <TableHead>Main setting by</TableHead>
+              <TableHead>Stopped</TableHead>
+              <TableHead>Operator on machine</TableHead>
+              <TableHead>Re-set by</TableHead>
+              <TableHead>Rejects that shift</TableHead>
+              <TableHead>Issue</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {setups.flatMap((setup) =>
+              setup.stops.map((stop, index) => (
+                <TableRow key={`${setup.machine}|${setup.settingDone}|${index}`}>
+                  <TableCell>
+                    <b>{setup.machine}</b>
+                    <small className="block text-muted-foreground">
+                      {setup.part} · Setup {setup.setup}
+                      {index ? ` · stop ${index + 1}` : ""}
+                    </small>
+                    {!index && setup.resetting ? (
+                      <span className="mt-1 inline-block rounded-full bg-[var(--color-danger-bg)] px-2 py-0.5 text-xs text-[var(--color-danger-text)]">
+                        Re-setting
+                      </span>
+                    ) : null}
+                  </TableCell>
+                  <TableCell>
+                    {setup.name ?? "–"}
+                    <small className="block text-muted-foreground">
+                      Setting Done {dayTime(setup.settingDone)}
+                    </small>
+                  </TableCell>
+                  <TableCell>
+                    {dayTime(stop.at)}
+                    <small className="block text-muted-foreground">
+                      for {hm(stop.minutes)}
+                    </small>
+                  </TableCell>
+                  <TableCell>
+                    {(stop.operator ?? "–").replace(/^\d+ /, "")}
+                  </TableCell>
+                  <TableCell>
+                    {stop.resetBy ?? "–"}
+                    {stop.resetBy && !stop.resetByAsked ? "*" : ""}
+                  </TableCell>
+                  <TableCell className="whitespace-normal">
+                    {stop.rejects ?? "–"}
+                  </TableCell>
+                  <TableCell className="min-w-[200px] whitespace-normal">
+                    {stop.issue ?? (
+                      <span className="text-muted-foreground">
+                        Not recorded
+                      </span>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </OperationalTable>
+      ) : (
+        <p className="rounded-2xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+          No &quot;Machine Setting&quot; stops after Setting Done.
+        </p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Main setting by = who marked Setting Done. Re-set by and Issue are what
+        was entered when the &quot;Machine Setting&quot; stop was closed; a name
+        with * is only who closed the stop (older stops, before the app asked).
+        Rejects that shift = QC rejections on that machine in the same shift;
+        they may be from before or after the stop.
+      </p>
+    </div>
+  )
 }
 
 function MachinistCard({
@@ -263,6 +386,7 @@ export function MachinistTasks({
             Checklist opened only when the setup was already done
           </div>
         </div>
+        <ResettingReport setups={view.stopSetups} />
         <h3 className="text-lg font-semibold">
           Needs training · {view.cards.length}{" "}
           <small className="text-sm font-normal text-muted-foreground">
