@@ -1,7 +1,9 @@
 import Link from "next/link"
 import type { ReactNode } from "react"
 
+import { MachinistTasks } from "@/components/dashboard/machinist-tasks"
 import { ShopFloorTasks } from "@/components/dashboard/operator-flag-review"
+import type { MachinistFlagsView } from "@/lib/machinist-flags"
 import type { OperatorFlagsView } from "@/lib/operator-efficiency-flags"
 
 import { Button } from "@workspace/ui/components/button"
@@ -412,8 +414,10 @@ export function CncReferenceDashboard({
   pinnedIds,
   units,
   operatorFlags,
+  machinistFlags,
 }: {
   operatorFlags?: OperatorFlagsView | null
+  machinistFlags?: MachinistFlagsView | null
   actions: ReactNode
   department: Exclude<CncDashboardDepartment, "quality">
   data: CncDashboardData | null
@@ -965,6 +969,7 @@ export function CncReferenceDashboard({
                   )}
                 </Panel>
               ) : null}
+              {machinistFlags ? <MachinistTasks view={machinistFlags} /> : null}
             </>
           ) : null}
           {department === "shop-floor" ? (

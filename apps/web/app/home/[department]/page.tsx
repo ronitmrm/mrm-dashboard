@@ -18,6 +18,7 @@ import {
 } from "@/lib/cnc-dashboard"
 import { cncDashboardFilters } from "@/lib/cnc-dashboard-data"
 import { loadCncDashboard } from "@/lib/cnc-department-data"
+import { loadMachinistFlags } from "@/lib/machinist-flags"
 import { loadOperatorFlags } from "@/lib/operator-efficiency-flags"
 import {
   availablePersonalDashboardWidgets,
@@ -54,7 +55,7 @@ export default async function DepartmentDashboard({
     connectionString: readAuthEnvironment().connectionString,
   })
   try {
-    const [saved, data, operatorFlags] = await Promise.all([
+    const [saved, data, operatorFlags, machinistFlags] = await Promise.all([
       repository.load(session.user.id),
       filters.from <= filters.to
         ? loadCncDashboard(
@@ -69,6 +70,13 @@ export default async function DepartmentDashboard({
         ? loadOperatorFlags().catch((error: unknown) => {
             // The rest of the page still shows if the flags cannot load.
             console.error("Operator efficiency flags failed to load", error)
+            return null
+          })
+        : null,
+      // Half-month machinist training flags sit at the bottom of Machinist.
+      department === "machinist" && cards.includes("cnc-settings-by-user")
+        ? loadMachinistFlags().catch((error: unknown) => {
+            console.error("Machinist flags failed to load", error)
             return null
           })
         : null,
@@ -116,6 +124,7 @@ export default async function DepartmentDashboard({
           <CncReferenceDashboard
             department={departmentId}
             operatorFlags={operatorFlags}
+            machinistFlags={machinistFlags}
             {...props}
           />
         )}
