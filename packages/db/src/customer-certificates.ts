@@ -26,6 +26,8 @@ export type CustomerCertificateRow = {
   partNumber: string
   poNumber: string
   customerName: string
+  /** Null on certificates made before the format had revisions. */
+  formRevision: number | null
   pdfFileName: string
   createdByName: string | null
   createdAt: string
@@ -36,6 +38,7 @@ const rowColumns = `certificate.id, certificate.kind,
   certificate.document_date::text AS "documentDate",
   certificate.part_number AS "partNumber", certificate.po_number AS "poNumber",
   certificate.customer_name AS "customerName",
+  certificate.form_revision AS "formRevision",
   certificate.pdf_file_name AS "pdfFileName",
   creator.name AS "createdByName",
   to_json(certificate.created_at) #>> '{}' AS "createdAt"`
@@ -95,6 +98,7 @@ export function createCustomerCertificateRepository(
       partNumber: string
       poNumber: string
       customerName: string
+      formRevision: number
       values: CustomerCertificateValues
       userId: string
       renderPdf: (referenceNumber: string) => Promise<Uint8Array>
@@ -120,8 +124,8 @@ export function createCustomerCertificateRepository(
           `INSERT INTO quality.customer_certificates (
              organization_id, kind, serial_number, reference_number, document_date,
              part_number, po_number, customer_name, details, pdf_bytes,
-             pdf_file_name, pdf_sha256, created_by_user_id
-           ) VALUES ($1,$2,$3,$4,$5::date,$6,$7,$8,$9,$10,$11,$12,$13)
+             pdf_file_name, pdf_sha256, created_by_user_id, form_revision
+           ) VALUES ($1,$2,$3,$4,$5::date,$6,$7,$8,$9,$10,$11,$12,$13,$14)
            RETURNING id`,
           [
             input.organizationId,
@@ -137,6 +141,7 @@ export function createCustomerCertificateRepository(
             fileName,
             createHash("sha256").update(bytes).digest("hex"),
             input.userId,
+            input.formRevision,
           ]
         )
         return { id: stored.rows[0]!.id, referenceNumber }

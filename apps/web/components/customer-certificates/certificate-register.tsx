@@ -1,4 +1,5 @@
 import type { CustomerCertificateRow } from "@workspace/db"
+import { revisionLabel } from "@workspace/db/branding-domain"
 import { Button } from "@workspace/ui/components/button"
 import {
   OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -27,6 +28,7 @@ export function CustomerCertificateRegister({ rows, title }: {
         <TableHead>Certificate No.</TableHead>
         <TableHead>Date</TableHead><TableHead>Part Number</TableHead>
         <TableHead>Purchase Order</TableHead><TableHead>Customer</TableHead>
+        <TableHead>Format Revision</TableHead>
         <TableHead>Created By</TableHead><TableHead>Created On</TableHead>
         <TableHead>PDF</TableHead>
       </TableRow></TableHeader>
@@ -45,6 +47,7 @@ export function CustomerCertificateRegister({ rows, title }: {
           <TableCell className="font-medium">{row.partNumber}</TableCell>
           <TableCell>{row.poNumber || "—"}</TableCell>
           <TableCell>{row.customerName || "—"}</TableCell>
+          <TableCell>{row.formRevision === null ? "—" : revisionLabel(row.formRevision)}</TableCell>
           <TableCell>{row.createdByName ?? "—"}</TableCell>
           <TableCell className="whitespace-nowrap">{formatIstDateTime(row.createdAt)}</TableCell>
           <TableCell>
@@ -55,7 +58,7 @@ export function CustomerCertificateRegister({ rows, title }: {
             </Button>
           </TableCell>
         </TableRow>)}
-        {!rows.length ? <TableRow><TableCell colSpan={8}>
+        {!rows.length ? <TableRow><TableCell colSpan={9}>
           <StandardState title="Nothing Made Yet" description="Documents appear here after they are created." />
         </TableCell></TableRow> : null}
       </TableBody>

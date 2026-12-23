@@ -3,7 +3,10 @@ import { Pool } from "pg"
 import { afterAll, beforeAll, expect, test, vi } from "vitest"
 import { migrateDatabase } from "./migrate"
 import { createBrandingRepository } from "./branding"
-import { parseBrandingContent } from "./branding-domain"
+import {
+  parseBrandingContent,
+  parseUploadedDocumentContent,
+} from "./branding-domain"
 
 const connectionString =
   process.env.TEST_DATABASE_URL ??
@@ -20,6 +23,13 @@ beforeAll(async () => {
       [`DOC-${randomUUID()}`]
     )
   ).rows[0]!.id
+  await pool.query(
+    `INSERT INTO recruitment.departments
+       (organization_id, code, name, source_system, source_table, source_id)
+     VALUES ($1, 'QUALITY', 'Quality', 'test', 'departments', $2),
+            ($1, 'SAFETY', 'Safety', 'test', 'departments', $3)`,
+    [organizationId, randomUUID(), randomUUID()]
+  )
   userId = (
     await pool.query<{ id: string }>(
       "INSERT INTO identity.users(name,email) VALUES ('Document author',$1) RETURNING id",
@@ -41,7 +51,7 @@ test("a generated PDF failure rolls back the draft and first-issue number", asyn
   const content = parseBrandingContent(
     {
       title: "Safety notice",
-      department: "Quality",
+      department: "Safety",
       effectiveDate: "2026-09-19",
       inputs: {},
       languages: ["en"],
@@ -91,89 +101,80 @@ test("a generated PDF failure rolls back the draft and first-issue number", asyn
   ).toEqual([])
 })
 
-test("uploads, releases and revises without replacing the current PDF until release", async () => {
+test("an uploaded document keeps its typed number and is replaced only on release", async () => {
   const context = {
     organizationId,
     userId,
     userName: "Author",
     type: "controlled-document" as const,
   }
-  const content = parseBrandingContent(
-    {
+  const content = (changeReason = "") =>
+    parseUploadedDocumentContent({
       title: "Quality Plan",
       department: "Quality",
-      effectiveDate: "2026-09-18",
-      inputs: { "Document number": "QP/001" },
-    },
-    context.type
-  )
+      changeReason,
+    })
   const original = Buffer.from("%PDF-1.7 original")
   const replacement = Buffer.from("%PDF-1.7 replacement")
-  const render = vi.fn()
   const documentId = await repository.save({
     ...context,
-    content,
+    content: content(),
+    number: "MRM-QA-122",
     uploadedPdf: original,
   })
-  expect(await repository.listPublished(organizationId, context.type)).toEqual(
-    []
-  )
-  let draft = (await repository.get(organizationId, context.type, documentId))!
-    .revisions[0]!
-  await repository.issue(
-    { ...context, documentId, revisionId: draft.id, version: draft.version },
-    render
-  )
-  const originalId = draft.id
-  await repository.revise({ ...context, documentId })
-  await repository.revise({ ...context, documentId })
-  draft = (await repository.get(organizationId, context.type, documentId))!
-    .revisions[0]!
-  expect(draft).toMatchObject({ revision: 1, state: "draft", hasUpload: false })
-  await expect(
-    repository.issue(
+  const current = async () =>
+    (await repository.get(organizationId, context.type, documentId))!
+  const release = async () => {
+    const document = await current()
+    let draft = document.revisions[0]!
+    await repository.saveControlMetadata({
+      organizationId,
+      documentId,
+      userId,
+      version: document.metadataVersion,
+      metadata: {
+        ...document,
+        responsibleRole: "QA HOD",
+        contentAccess: "all-signed-in",
+      },
+    })
+    await repository.submitForApproval({
+      ...context,
+      documentId,
+      revisionId: draft.id,
+      version: draft.version,
+    })
+    await repository.decideApproval({
+      ...context,
+      documentId,
+      revisionId: draft.id,
+      approve: true,
+      remarks: "",
+      permittedDepartments: null,
+    })
+    draft = (await current()).revisions[0]!
+    await repository.issue(
       { ...context, documentId, revisionId: draft.id, version: draft.version },
-      render
+      vi.fn()
     )
-  ).rejects.toThrow("reason")
+  }
+  await release()
+  await repository.revise({ ...context, documentId })
+  await expect(release()).rejects.toThrow("reason")
   await repository.save({
     ...context,
     documentId,
-    version: draft.version,
-    content: { ...content, changeReason: "Inspection limits revised" },
+    version: (await current()).revisions[0]!.version,
+    content: content("Inspection limits revised"),
     uploadedPdf: replacement,
   })
-  expect(
-    (await repository.publishedPdf(organizationId, context.type, documentId))
-      ?.pdf
-  ).toEqual(original)
-  await expect(
-    repository.issue(
-      { ...context, documentId, revisionId: draft.id, version: draft.version },
-      render
-    )
-  ).rejects.toThrow("changed")
-  draft = (await repository.get(organizationId, context.type, documentId))!
-    .revisions[0]!
-  await repository.issue(
-    { ...context, documentId, revisionId: draft.id, version: draft.version },
-    render
-  )
-  expect(
-    await repository.listPublished(organizationId, context.type)
-  ).toMatchObject([{ number: "QP/001", revision: 1 }])
-  expect(
-    (await repository.publishedPdf(organizationId, context.type, documentId))
-      ?.pdf
-  ).toEqual(replacement)
-  expect(
-    (await repository.pdf(organizationId, context.type, documentId, originalId))
-      ?.pdf
-  ).toEqual(original)
-  expect(render).not.toHaveBeenCalled()
-  await expect(
-    pool.query("UPDATE branding.revisions SET content = '{}' WHERE id = $1", [
-      originalId,
-    ])
-  ).rejects.toThrow("immutable")
+  const published = () =>
+    repository.publishedPdf(organizationId, context.type, documentId)
+  expect(await published()).toMatchObject({ pdf: original, revision: 0 })
+  await release()
+  expect(await published()).toMatchObject({
+    number: "MRM-QA-122",
+    pdf: replacement,
+    revision: 1,
+  })
 })

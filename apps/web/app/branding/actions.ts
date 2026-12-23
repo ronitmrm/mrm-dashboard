@@ -2,7 +2,11 @@
 import { revalidatePath } from "next/cache"
 import { unstable_rethrow } from "next/navigation"
 import { brandingType, withBranding } from "@/lib/branding/server"
-import { parseBrandingContent } from "@workspace/db/branding-domain"
+import {
+  isUploadedDocumentType,
+  parseBrandingContent,
+  parseUploadedDocumentContent,
+} from "@workspace/db/branding-domain"
 import { generateBrandingPdf } from "@/lib/branding/pdf"
 import { requireCapability } from "@/lib/auth/require-capability"
 import { documentControlCapabilities } from "@/lib/auth/document-control-capabilities"
@@ -12,14 +16,18 @@ function message(error: unknown) {
     ? error.message
     : "The document could not be saved. Please try again."
 }
-export async function saveControlledDocument(form: FormData) {
+/** SOPs, Policies, Work Instructions and Controlled Documents: details + PDF. */
+export async function saveUploadedDocument(form: FormData) {
+  const type = brandingType(String(form.get("type")))
   try {
+    if (!isUploadedDocumentType(type))
+      throw new Error("Notices are written in the app.")
     await requireCapability(
       documentControlCapabilities.manage,
-      "/branding/controlled-document"
+      `/branding/${type}`
     )
     const id = await withBranding(
-      "controlled-document",
+      type,
       "write",
       async ({ repository, ...context }) => {
         const file = form.get("pdf")
@@ -38,37 +46,36 @@ export async function saveControlledDocument(form: FormData) {
         }
         return repository.save({
           ...context,
-          type: "controlled-document",
+          type,
           documentId: String(form.get("documentId") || "") || undefined,
           version: Number(form.get("version")),
           uploadedPdf,
-          content: parseBrandingContent(
-            {
-              title: form.get("title"),
-              department: form.get("department"),
-              effectiveDate: form.get("effectiveDate"),
-              changeReason: form.get("changeReason"),
-              inputs: { "Document number": form.get("number") },
-            },
-            "controlled-document"
-          ),
+          number: String(form.get("number") ?? ""),
+          revision: form.has("revision")
+            ? Number(form.get("revision"))
+            : undefined,
+          content: parseUploadedDocumentContent({
+            title: form.get("title"),
+            department: form.get("department"),
+            changeReason: form.get("changeReason") ?? "",
+          }),
         })
       }
     )
-    revalidatePath("/branding/controlled-document")
-    revalidatePath(`/branding/controlled-document/${id}`)
+    revalidatePath(`/branding/${type}`)
+    revalidatePath(`/branding/${type}/${id}`)
     return { id }
   } catch (error) {
     return { error: message(error) }
   }
 }
-export async function saveBrandingDraft(input: {
-  type: string
+/** Notices are the only documents still written in the app. */
+export async function saveNoticeDraft(input: {
   documentId?: string
   version?: number
   content: unknown
 }) {
-  const type = brandingType(input.type)
+  const type = "notice"
   try {
     await requireCapability(documentControlCapabilities.manage, `/branding/${type}`)
     const id = await withBranding(type, "write", ({ repository, ...context }) =>

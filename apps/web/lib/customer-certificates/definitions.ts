@@ -2,7 +2,11 @@ import type {
   CustomerCertificateKind,
   CustomerCertificateValues,
 } from "@workspace/db"
-import { brandingPictureMaxLength } from "@workspace/db/branding-domain"
+import {
+  brandingPictureMaxLength,
+  revisionLabel,
+} from "@workspace/db/branding-domain"
+import { appFormNumbers } from "@workspace/db/document-control-domain"
 
 import { isSignatoryId } from "./signatories"
 
@@ -46,6 +50,11 @@ type CertificateDefinition = {
   href: `/iso-document/${string}`
   /** Form number printed on the PDF (ISO document control). */
   formNumber: string
+  /**
+   * Revision of this format, printed beside the form number. Raise it together
+   * with the layout, once that revision is released in Controlled Documents.
+   */
+  formRevision: number
   sections: readonly CertificateSection[]
 }
 
@@ -65,7 +74,8 @@ export const cocCertificate = defineCertificate({
   title: "Certificate of Conformance",
   registerTitle: "Certificates of Conformance",
   href: "/iso-document/certificates-of-conformance",
-  formNumber: "MRM-QA-122",
+  formNumber: appFormNumbers.coc,
+  formRevision: 0,
   sections: [
     {
       title: "Product Specification",
@@ -129,7 +139,8 @@ export const pfasCertificate = defineCertificate({
   title: "PFAS-Free Declaration",
   registerTitle: "PFAS Declarations",
   href: "/iso-document/pfas-declarations",
-  formNumber: "MRM-QA-123",
+  formNumber: appFormNumbers.pfas,
+  formRevision: 0,
   sections: [
     {
       title: "Part And Order Details",
@@ -162,6 +173,12 @@ export function certificateDefinition(kind: string) {
   return Object.hasOwn(customerCertificateDefinitions, kind)
     ? customerCertificateDefinitions[kind as DefinedCertificateKind]
     : undefined
+}
+
+export function formReference(
+  definition: Pick<CertificateDefinition, "formNumber" | "formRevision">
+) {
+  return `${definition.formNumber} Rev ${revisionLabel(definition.formRevision)}`
 }
 
 export function fieldsOf(definition: CertificateDefinition) {

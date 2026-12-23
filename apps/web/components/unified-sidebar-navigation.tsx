@@ -73,7 +73,10 @@ import {
   activeNavigationHref,
   administrationNavigation,
   brandKitNavigation,
+  brandingMenuPath,
   brandingNavigation,
+  documentsHref,
+  documentTypeHrefs,
   qualityControlNavigation,
   commercialCostingNavigation,
   commercialMasterDataWorkspaceNavigation,
@@ -296,12 +299,18 @@ export function UnifiedSidebarNavigation({
     normalizedMenuSearch,
     "hr recruitment"
   )
+  // Opens on the first document type this person can see.
+  const firstDocumentsHref = documentTypeHrefs.find((href) =>
+    navigationAccess.brandingHrefs?.includes(href)
+  )
   const filteredBrandingNavigation = filterNavigationItems(
     brandingNavigation.filter((item) =>
-      navigationAccess.brandingHrefs?.includes(item.href)
+      item.href === documentsHref
+        ? firstDocumentsHref !== undefined
+        : navigationAccess.brandingHrefs?.includes(item.href)
     ),
     normalizedMenuSearch,
-    "branding sop notice policy documents"
+    "branding sop notice policy work instruction controlled documents"
   )
   const filteredBrandKitNavigation = filterNavigationItems(
     brandKitNavigation.filter((item) =>
@@ -850,12 +859,18 @@ export function UnifiedSidebarNavigation({
                 asChild
                 className={submoduleButtonClassName}
                 isActive={navigationHrefMatches(
-                  pathname,
+                  brandingMenuPath(pathname),
                   searchParams,
                   item.href
                 )}
               >
-                <SidebarLink href={item.href}>
+                <SidebarLink
+                  href={
+                    item.href === documentsHref
+                      ? (firstDocumentsHref ?? item.href)
+                      : item.href
+                  }
+                >
                   <item.icon aria-hidden="true" />
                   <span>{item.label}</span>
                 </SidebarLink>

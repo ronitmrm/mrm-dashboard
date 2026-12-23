@@ -176,6 +176,17 @@ export function documentRevisionLabel(revision: number) {
   return String(revision).padStart(2, "0")
 }
 
+/**
+ * Numbers printed by formats built into the app. Each format's Controlled
+ * Document entry types its own number in.
+ */
+export const appFormNumbers = {
+  coc: "MRM-QA-122",
+  pfas: "MRM-QA-123",
+} as const
+/** Lower MRM-QA numbers belong to documents numbered before the app. */
+export const firstAutomaticDocumentSequence = 124
+
 export function documentNumber(sequence: number) {
   if (!Number.isSafeInteger(sequence) || sequence < 1)
     throw new Error("Document sequence is invalid.")

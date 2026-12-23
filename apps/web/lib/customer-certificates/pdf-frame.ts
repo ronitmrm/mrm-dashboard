@@ -125,7 +125,7 @@ export type CertificatePage = ReturnType<typeof createPage>
 
 function drawHeader(
   ctx: PdfContext,
-  meta: { title: string; referenceNumber: string; formNumber: string; date: string }
+  meta: { title: string; referenceNumber: string; formReference: string; date: string }
 ) {
   const { doc } = ctx
   drawLogo(ctx, CERTIFICATE_MARGIN, 22, 40)
@@ -134,7 +134,7 @@ function drawHeader(
   const metaX = PAGE_WIDTH - CERTIFICATE_MARGIN - 190
   ;[
     ["Certificate No.", meta.referenceNumber],
-    ["Form No.", meta.formNumber],
+    ["Form No.", meta.formReference],
     ["Date", printableDate(meta.date)],
   ].forEach(([label, value], index) => {
     const y = 20 + index * 15
@@ -172,7 +172,7 @@ function collectPdfBytes(doc: PDFKit.PDFDocument) {
   })
 }
 
-type CertificateMeta = { title: string; referenceNumber: string; formNumber: string; date: string }
+type CertificateMeta = { title: string; referenceNumber: string; formReference: string; date: string }
 
 const CONTENT_LIMIT = FOOTER_TOP - 8
 /** Below this, text gets too small to read; reject instead. */

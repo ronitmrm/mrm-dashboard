@@ -188,7 +188,7 @@ function layout(page: CertificatePage) {
 export function renderCocPdf(
   referenceNumber: string,
   values: CocValues,
-  meta: { title: string; formNumber: string }
+  meta: { title: string; formReference: string }
 ) {
   const measures = cocMeasures(values)
   return renderCertificatePdf(

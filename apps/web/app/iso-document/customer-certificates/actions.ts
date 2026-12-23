@@ -57,6 +57,7 @@ export async function createCustomerCertificateAction(
     const created = await repository.create({
       organizationId: await repository.organizationIdForCode("MRMPL"),
       kind: prepared.kind,
+      formRevision: definition.formRevision,
       ...prepared.summary,
       values: prepared.values,
       userId: session.user.id,

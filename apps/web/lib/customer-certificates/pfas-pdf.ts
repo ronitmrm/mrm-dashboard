@@ -21,7 +21,7 @@ const SUPPLIER = "Mayank Raw Mint Pvt. Ltd."
 export function renderPfasPdf(
   referenceNumber: string,
   values: PfasValues,
-  meta: { title: string; formNumber: string }
+  meta: { title: string; formReference: string }
 ) {
   return renderCertificatePdf(
     { ...meta, referenceNumber, date: values.declarationDate },

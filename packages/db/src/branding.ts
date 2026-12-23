@@ -1,5 +1,7 @@
 import {
+  isUploadedDocumentType,
   parseBrandingContent,
+  parseUploadedDocumentContent,
   validateBrandingIssue,
   type BrandingContent,
   type BrandingType,
@@ -7,6 +9,7 @@ import {
 import {
   defaultDocumentType,
   documentNumber,
+  firstAutomaticDocumentSequence,
   parseDocumentControlMetadata,
   type DocumentControlMetadata,
   type DocumentWorkflowState,
@@ -16,6 +19,7 @@ import {
   withTransaction,
   type RepositoryPoolOptions,
 } from "./postgres-runtime"
+import type { PoolClient } from "pg"
 
 export type BrandingRevision = {
   id: string
@@ -73,6 +77,57 @@ const controlFieldsSelect = `d.document_type AS "documentType",
   d.record_locations AS "recordLocations", d.content_access AS "contentAccess",
   d.metadata_version AS "metadataVersion"`
 
+type Client = Pick<PoolClient, "query">
+
+function parseContent(value: unknown, type: BrandingType) {
+  return isUploadedDocumentType(type)
+    ? parseUploadedDocumentContent(value)
+    : parseBrandingContent(value, type)
+}
+
+async function numberInUse(
+  client: Client,
+  organizationId: string,
+  number: string,
+  exceptDocumentId: string
+) {
+  const used = await client.query(
+    `SELECT 1 FROM branding.documents
+     WHERE organization_id = $1 AND lower(number) = lower($2) AND id <> $3`,
+    [organizationId, number, exceptDocumentId]
+  )
+  return Boolean(used.rowCount)
+}
+
+/** Next free MRM-QA number, passing over numbers typed in by hand. */
+async function allocateNumber(
+  client: Client,
+  organizationId: string,
+  documentId: string
+) {
+  for (;;) {
+    const counter = await client.query<{ value: string }>(
+      `INSERT INTO document_control.counters(organization_id, value)
+       VALUES ($1, $2)
+       ON CONFLICT (organization_id) DO UPDATE
+       SET value = greatest(document_control.counters.value + 1, $2)
+       RETURNING value`,
+      [organizationId, firstAutomaticDocumentSequence]
+    )
+    const number = documentNumber(Number(counter.rows[0]!.value))
+    if (!(await numberInUse(client, organizationId, number, documentId)))
+      return number
+  }
+}
+
+async function hasRelease(client: Client, documentId: string) {
+  const issued = await client.query(
+    "SELECT 1 FROM branding.revisions WHERE document_id = $1 AND state = 'issued' LIMIT 1",
+    [documentId]
+  )
+  return Boolean(issued.rowCount)
+}
+
 async function appendDocumentAudit(
   client: { query: (text: string, values?: unknown[]) => Promise<unknown> },
   input: {
@@ -125,6 +180,16 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
       if (!result.rows[0]) throw new Error("Organization not found.")
       return result.rows[0].id
     },
+    /** Active departments, as offered on every document form. */
+    async departments(organizationId: string) {
+      return (
+        await pool.query<{ name: string }>(
+          `SELECT DISTINCT btrim(name) AS name FROM recruitment.departments
+           WHERE organization_id = $1 AND active ORDER BY name`,
+          [organizationId]
+        )
+      ).rows.map(({ name }) => name)
+    },
     async list(
       organizationId: string,
       type: BrandingType,
@@ -159,7 +224,7 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
         )
       ).rows[0]!
       const result = await pool.query<BrandingRegisterRow>(
-        `SELECT d.id, d.type, COALESCE(d.number, CASE WHEN d.type = 'controlled-document' THEN r.content->'inputs'->>'Document number' END) AS number,
+        `SELECT d.id, d.type, d.number,
         r.content->>'title' AS title, r.content->>'department' AS department,
         r.content->'languages' AS languages, r.content->>'effectiveDate' AS "effectiveDate",
         r.revision, r.state, r.author_name AS "authorName", r.updated_at::text AS "updatedAt",
@@ -236,14 +301,29 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
       documentId?: string
       version?: number
       content: BrandingContent
+      /** Uploaded types, before first release: blank keeps or allocates a number. */
+      number?: string
+      /** Uploaded types, before first release: revision already in use on paper. */
+      revision?: number
       uploadedPdf?: Uint8Array
       userId: string
       userName: string
     }) {
-      const content = parseBrandingContent(input.content, input.type)
+      const uploaded = isUploadedDocumentType(input.type)
+      const content = parseContent(input.content, input.type)
+      const typedNumber = input.number?.trim() ?? ""
+      if (typedNumber.length > 100)
+        throw new Error("Document number is too long.")
+      const firstRevision = input.revision ?? 0
+      if (
+        !Number.isSafeInteger(firstRevision) ||
+        firstRevision < 0 ||
+        firstRevision > 99
+      )
+        throw new Error("Current revision must be between 0 and 99.")
       if (
         input.uploadedPdf &&
-        (input.type !== "controlled-document" ||
+        (!uploaded ||
           !input.uploadedPdf.byteLength ||
           input.uploadedPdf.byteLength > 5242880 ||
           Buffer.from(input.uploadedPdf).subarray(0, 5).toString() !== "%PDF-")
@@ -282,6 +362,36 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
               "Issued documents of this type cannot be revised. Create a new document."
             )
         }
+        const released = await hasRelease(client, documentId)
+        if (uploaded && !released) {
+          // Nothing to compare with yet, so a first release has no change reason.
+          content.changeReason = ""
+          if (
+            typedNumber &&
+            (await numberInUse(
+              client,
+              input.organizationId,
+              typedNumber,
+              documentId
+            ))
+          )
+            throw new Error(
+              `Document number ${typedNumber} is already used by another document.`
+            )
+          await client.query(
+            "UPDATE branding.documents SET number = $1 WHERE id = $2",
+            [
+              typedNumber ||
+                document.number ||
+                (await allocateNumber(
+                  client,
+                  input.organizationId,
+                  documentId
+                )),
+              documentId,
+            ]
+          )
+        }
         let beforeContent: BrandingContent | null = null
         if (input.documentId) {
           const current = (
@@ -294,12 +404,26 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
             )
           ).rows[0]
           beforeContent = current?.content ?? null
+          // A draft written in the app before uploads keeps its text.
+          if (uploaded && beforeContent?.translations.length) {
+            content.inputs = beforeContent.inputs
+            content.languages = beforeContent.languages
+            content.translations = beforeContent.translations
+          }
           const result = await client.query(
             `UPDATE branding.revisions SET content = $1, version = version + 1,
-            author_user_id = $2, author_name = $3, updated_at = now()
+            author_user_id = $2, author_name = $3, updated_at = now(),
+            revision = coalesce($6, revision)
             WHERE document_id = $4 AND state = 'draft'
               AND workflow_state = 'draft' AND version = $5 RETURNING id`,
-            [content, input.userId, input.userName, documentId, input.version]
+            [
+              content,
+              input.userId,
+              input.userName,
+              documentId,
+              input.version,
+              uploaded && !released ? (input.revision ?? null) : null,
+            ]
           )
           if (!result.rowCount)
             throw new Error(
@@ -307,9 +431,25 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
             )
         } else {
           await client.query(
-            "INSERT INTO branding.revisions(document_id, revision, content, author_user_id, author_name) VALUES ($1, 0, $2, $3, $4)",
-            [documentId, content, input.userId, input.userName]
+            "INSERT INTO branding.revisions(document_id, revision, content, author_user_id, author_name) VALUES ($1, $5, $2, $3, $4)",
+            [
+              documentId,
+              content,
+              input.userId,
+              input.userName,
+              uploaded ? firstRevision : 0,
+            ]
           )
+        }
+        // Checked after the version check so a stale form reports that first.
+        if (content.department !== beforeContent?.department) {
+          const known = await client.query(
+            `SELECT 1 FROM recruitment.departments
+             WHERE organization_id = $1 AND active AND btrim(name) = $2`,
+            [input.organizationId, content.department]
+          )
+          if (!known.rowCount)
+            throw new Error("Choose a department from the list.")
         }
         if (input.uploadedPdf) {
           await client.query(
@@ -361,7 +501,7 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
           [
             input.documentId,
             latest.revision + 1,
-            { ...latest.content, changeReason: "" },
+            { ...parseContent(latest.content, input.type), changeReason: "" },
             input.userId,
             input.userName,
           ]
@@ -416,7 +556,8 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
             metadata.dataFrequencyIntervalDays,
             metadata.dataFrequencyDetail,
             metadata.dataRetention,
-            metadata.recordLocations,
+            // jsonb: pg would otherwise send a JavaScript array as a Postgres array.
+            JSON.stringify(metadata.recordLocations),
             metadata.contentAccess,
             input.organizationId,
             input.documentId,
@@ -442,8 +583,11 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
     }) {
       return withTransaction(pool, async (client) => {
         const control = (
-          await client.query<{ responsibleRole: string | null }>(
-            `SELECT responsible_role AS "responsibleRole"
+          await client.query<{
+            number: string | null
+            responsibleRole: string | null
+          }>(
+            `SELECT number, responsible_role AS "responsibleRole"
              FROM branding.documents
              WHERE id = $1 AND organization_id = $2 AND type = $3`,
             [input.documentId, input.organizationId, input.type]
@@ -476,10 +620,18 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
           throw new Error("Only a draft can be submitted for approval.")
         if (revision.version !== input.version)
           throw new Error("This draft changed. Reload before submitting.")
-        const content = parseBrandingContent(revision.content, input.type)
-        validateBrandingIssue(content, revision.revision, input.type)
-        if (input.type === "controlled-document" && !revision.hasUpload)
-          throw new Error("Upload the PDF before submitting for approval.")
+        const content = parseContent(revision.content, input.type)
+        validateBrandingIssue(
+          content,
+          await hasRelease(client, input.documentId),
+          input.type
+        )
+        if (isUploadedDocumentType(input.type)) {
+          if (!control.number)
+            throw new Error("Save the draft again to get its document number.")
+          if (!revision.hasUpload)
+            throw new Error("Upload the PDF before submitting for approval.")
+        }
         await client.query(
           `UPDATE branding.revisions SET workflow_state = 'pending-approval',
              submitted_at = now(), submitted_by_user_id = $1,
@@ -583,8 +735,8 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
         const nextState = input.approve ? "approved" : "draft"
         await client.query(
           `UPDATE branding.revisions SET workflow_state = $1,
-             approved_at = CASE WHEN $2 THEN now() ELSE NULL END,
-             approved_by_user_id = CASE WHEN $2 THEN $3 ELSE NULL END,
+             approved_at = CASE WHEN $2::boolean THEN now() ELSE NULL END,
+             approved_by_user_id = CASE WHEN $2::boolean THEN $3::uuid ELSE NULL END,
              approval_remarks = NULLIF($4, ''), version = version + 1,
              updated_at = now()
            WHERE id = $5`,
@@ -649,21 +801,20 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
           )
         if (revision.version !== input.version)
           throw new Error("This draft changed. Reload and review before issue.")
-        const content = parseBrandingContent(revision.content, input.type)
-        validateBrandingIssue(content, revision.revision, input.type)
+        const uploaded = isUploadedDocumentType(input.type)
+        const content = parseContent(revision.content, input.type)
+        validateBrandingIssue(
+          content,
+          await hasRelease(client, input.documentId),
+          input.type
+        )
         let number = document.number
         if (!number) {
-          const counter = (
-            await client.query<{ value: string }>(
-              `INSERT INTO document_control.counters(organization_id, value)
-               VALUES ($1, 1)
-               ON CONFLICT (organization_id) DO UPDATE
-               SET value = document_control.counters.value + 1
-               RETURNING value`,
-              [input.organizationId]
-            )
-          ).rows[0]!
-          number = documentNumber(Number(counter.value))
+          number = await allocateNumber(
+            client,
+            input.organizationId,
+            input.documentId
+          )
           await client.query(
             "UPDATE branding.documents SET number = $1 WHERE id = $2",
             [number, input.documentId]
@@ -681,13 +832,9 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
         const releasedContent = {
           ...content,
           effectiveDate: issuedAt.slice(0, 10),
-          inputs:
-            input.type === "controlled-document"
-              ? { ...content.inputs, "Document number": number }
-              : content.inputs,
         }
         const bytes =
-          input.type === "controlled-document"
+          uploaded
             ? (
                 await client.query<{ uploaded_pdf: Buffer | null }>(
                   "SELECT uploaded_pdf FROM branding.revisions WHERE id = $1",
@@ -718,13 +865,7 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
             input.userId,
             input.userName,
             revision.id,
-            input.type === "controlled-document"
-              ? "uploaded-pdf-v1"
-              : input.type === "notice"
-                ? "mrm-notice-v13"
-                : input.type === "work-instruction"
-                  ? "mrm-wi-v11"
-                  : "mrm-book-v9",
+            uploaded ? "uploaded-pdf-v1" : "mrm-notice-v13",
             releasedContent,
           ]
         )
@@ -770,7 +911,7 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
           await pool.query<{ pdf: Buffer }>(
             `SELECT r.uploaded_pdf AS pdf FROM branding.revisions r
          JOIN branding.documents d ON d.id = r.document_id
-         WHERE d.organization_id = $1 AND d.id = $2 AND d.type = 'controlled-document'
+         WHERE d.organization_id = $1 AND d.id = $2 AND d.type <> 'notice'
            AND r.state = 'draft' AND r.uploaded_pdf IS NOT NULL`,
             [organizationId, documentId]
           )

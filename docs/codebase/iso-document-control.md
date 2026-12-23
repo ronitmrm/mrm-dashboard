@@ -11,7 +11,17 @@ department approval, release, revision history and immutable PDF bytes.
 - `iso.documents.manage`, `.approve` and `.release` remain stable permission keys,
   grouped under Document Templates. Approval remains department scoped.
 - Published registers and PDF previews keep their existing content-access checks.
-- Numbering uses `document_control.counters` within final release. Existing numbers,
+- SOPs, Policies, Work Instructions and Controlled Documents are uploaded PDFs
+  (`isUploadedDocumentType`); only Notices are written in the app. The PDF engine
+  still previews older drafts that were written in the app.
+- Document Templates has two menu entries: Controlled Documents (one form and one
+  list per uploaded type, at `/branding/[type]`) and Notices.
+- An uploaded document gets its number at the first Save Draft: the typed number,
+  or the next free `document_control.counters` value (starting at
+  `firstAutomaticDocumentSequence`; lower numbers predate the app). The number and
+  starting revision can be corrected until first release. Notices are numbered at
+  final release. A change reason is asked only once a release exists.
+- Departments come from active `recruitment.departments`. Existing numbers,
   issued PDF bytes and append-only audit history remain unchanged.
 
 On 2026-10-13, Pending Actions, SIPOC, Customer Satisfaction, Risk-Based Thinking,
@@ -34,6 +44,10 @@ form (there is no copy/Create Similar). Numbers are per kind (`COC-0001`,
 
 - `lib/customer-certificates/definitions.ts`: one definition per kind gives its
   menu label, register href, form fields and validation.
+- Each kind's `formNumber` (`appFormNumbers`) and `formRevision` identify its format.
+  Both are printed, and `form_revision` is stored on each certificate (null before
+  0291). The format's Controlled Document entry holds the approved sample PDF for
+  each revision; raise `formRevision` with the layout change after that release.
 - `components/customer-certificates/certificate-pages.tsx`: register and "new"
   pages shared by every kind's route folder.
 - `lib/customer-certificates/render.ts`: per-kind register summary + PDF renderer.
