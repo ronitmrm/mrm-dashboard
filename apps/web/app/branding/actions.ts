@@ -7,6 +7,7 @@ import {
   parseBrandingContent,
   parseUploadedDocumentContent,
 } from "@workspace/db/branding-domain"
+import { documentRequests } from "@/lib/iso-documents"
 import { requireCapability } from "@/lib/auth/require-capability"
 import { documentControlCapabilities } from "@/lib/auth/document-control-capabilities"
 function message(error: unknown) {
@@ -49,6 +50,7 @@ export async function saveUploadedDocument(form: FormData) {
           documentId: String(form.get("documentId") || "") || undefined,
           version: Number(form.get("version")),
           uploadedPdf,
+          requestId: String(form.get("requestId") || "") || undefined,
           number: String(form.get("number") ?? ""),
           revision: form.has("revision")
             ? Number(form.get("revision"))
@@ -61,6 +63,7 @@ export async function saveUploadedDocument(form: FormData) {
         })
       }
     )
+    revalidatePath(documentRequests.href)
     revalidatePath(`/branding/${type}`)
     revalidatePath(`/branding/${type}/${id}`)
     return { id }

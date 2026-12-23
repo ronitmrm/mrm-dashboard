@@ -14,6 +14,7 @@ import {
   type DocumentControlMetadata,
   type DocumentWorkflowState,
 } from "./document-control-domain"
+import { linkDocumentRequest } from "./document-requests"
 import {
   repositoryPool,
   withTransaction,
@@ -429,6 +430,8 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
       /** Uploaded types, before first release: revision already in use on paper. */
       revision?: number
       uploadedPdf?: Uint8Array
+      /** New document made for an HOD's request. */
+      requestId?: string
       userId: string
       userName: string
     }) {
@@ -563,6 +566,12 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
               uploaded ? firstRevision : 0,
             ]
           )
+          if (input.requestId)
+            await linkDocumentRequest(client, {
+              organizationId: input.organizationId,
+              requestId: input.requestId,
+              documentId,
+            })
         }
         // Checked after the version check so a stale form reports that first.
         if (content.department !== beforeContent?.department) {

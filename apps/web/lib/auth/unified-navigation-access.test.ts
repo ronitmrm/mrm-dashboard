@@ -5,6 +5,7 @@ vi.mock("./require-capability", () => ({
   listGrantedCapabilities: async (_userId: string, requested: string[]) =>
     authorization.granted.filter((key) => requested.includes(key)),
 }))
+vi.mock("./hod-departments", () => ({ hodDepartments: async () => [] }))
 vi.mock("../production-module", () => ({
   productionModuleIsEnabled: () => true,
 }))
