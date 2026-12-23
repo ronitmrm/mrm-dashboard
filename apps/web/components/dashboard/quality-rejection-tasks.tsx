@@ -162,7 +162,7 @@ export function QualityRejectionTasks({
             view.badShifts.map((bad) => (
               <div
                 key={`${bad.date}${bad.shift}`}
-                className="rounded-2xl border border-border bg-card px-4 py-3 text-sm"
+                className="rounded-2xl border-[1.5px] border-[var(--color-danger)] bg-card px-4 py-3 text-sm"
               >
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <b>
