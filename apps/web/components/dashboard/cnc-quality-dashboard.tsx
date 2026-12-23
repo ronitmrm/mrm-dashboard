@@ -553,7 +553,7 @@ export function CncQualityDashboard({
                     ) : null}
                     <p className="mt-4 text-xs text-muted-foreground">
                       Approval time runs from Setting Done to first-piece
-                      approval. Allowed: 30 min, plus 15 min for each other
+                      approval. Allowed: 45 min, plus 15 min for each other
                       machine the same inspector approved meanwhile. Late
                       approvals show the reason typed in Remark.
                     </p>

@@ -226,10 +226,10 @@ async function readWorkload(
 }
 
 // Agreed 2026-12-22, same rule as Quality approved in the app (packages/db material-movement-waits).
-const approvalStandardMinutes = 30
+const approvalStandardMinutes = 45
 const approvalPerBusyMinutes = 15
 
-/** Approvals saved before the rule have no stored allowance: 30 min + 15 per other machine the same inspector approved during the wait. */
+/** Approvals saved before the rule have no stored allowance: 45 min + 15 per other machine the same inspector approved during the wait. */
 function fillAllowedMinutes(approvals: CncQualityApproval[]) {
   for (const approval of approvals) {
     if (approval.allowedMinutes != null || !approval.requestedAt) continue

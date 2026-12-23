@@ -9683,7 +9683,7 @@ function ShopFloorRowAction({
   const stage = str(row?.shopFloorStage) as ShopFloorStageId
   const stageIndex = shopFloorStageIndex(stage)
   const nextStage = next ? nextShopFloorStage(next) : undefined
-  // Approval already over the standard 30 min since Setting Done (server:
+  // Approval already over the standard 45 min since Setting Done (server:
   // qualityApprovalStandardMinutes; it may allow more when the inspector was busy
   // on other machines): ask for the reason before the first press.
   const [clock, setClock] = useState(() => Date.now())
@@ -9695,7 +9695,7 @@ function ShopFloorRowAction({
     nextStage?.id === "quality_approval" && next
       ? Math.floor((clock - Date.parse(str(next.shopFloorUpdatedAt))) / 60_000)
       : NaN
-  const lateApproval = approvalWaitMinutes > 30
+  const lateApproval = approvalWaitMinutes > 45
   const reasonStage =
     reasonNeeded && reasonNeeded === nextStage?.id
       ? reasonNeeded

@@ -335,9 +335,10 @@ export async function readSetupStartWaits(client: QueryClient, input: {
   })
 }
 
-// Agreed with the floor (2026-12-22): Quality approval within 30 min of Setting Done,
-// plus 15 min for each other machine the same inspector approved meanwhile. Later needs a reason.
-export const qualityApprovalStandardMinutes = 30
+// Agreed with the floor (2026-12-22, standard raised to 45 min on 2026-12-23): Quality approval
+// within 45 min of Setting Done, plus 15 min for each other machine the same inspector approved
+// meanwhile. Later needs a reason.
+export const qualityApprovalStandardMinutes = 45
 export const qualityApprovalPerBusyMinutes = 15
 
 // Agreed with the floor: 2 h when the item has no ideal setup time; a reason is needed above ideal + 10%.
