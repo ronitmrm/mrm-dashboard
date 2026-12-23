@@ -111,3 +111,40 @@ export function CncCounts({ values }: { values: [ReactNode, string][] }) {
     </div>
   )
 }
+
+/** "Session-based capacity vs actual": actual and capacity columns per day, then the totals. */
+export function CncCapacityChart({
+  rows,
+}: {
+  rows: { label: string; value: number }[]
+}) {
+  const groups = rows
+    .filter((row) => row.label.endsWith(" · Actual"))
+    .map((row) => {
+      const label = row.label.replace(" · Actual", "")
+      return {
+        label,
+        actual: row.value,
+        capacity: rows.find(
+          (candidate) => candidate.label === `${label} · Session capacity`
+        )?.value,
+      }
+    })
+  const actual = groups.reduce((sum, row) => sum + row.actual, 0)
+  const capacity = groups.reduce((sum, row) => sum + (row.capacity ?? 0), 0)
+  return (
+    <>
+      <CncColumns groups={groups} comparison />
+      <CncCounts
+        values={[
+          [number(actual), "actual pieces"],
+          [capacity ? number(capacity) : "—", "session capacity"],
+          [
+            capacity ? `${((actual / capacity) * 100).toFixed(1)}%` : "—",
+            "actual / capacity",
+          ],
+        ]}
+      />
+    </>
+  )
+}
