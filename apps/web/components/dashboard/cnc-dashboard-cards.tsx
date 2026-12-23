@@ -26,6 +26,8 @@ import {
   type CncDashboardFilters,
 } from "@/lib/cnc-dashboard"
 import { shiftLabel, shiftsOf, unitLabel } from "@/lib/dashboard-units"
+import { formatIstDate } from "@/lib/date-time"
+import { CncColumns, CncCounts } from "./cnc-columns"
 import {
   ChartCard,
   DashboardBarChart,
@@ -329,6 +331,40 @@ export function CncDashboardCard({
     )
   }
   const rows = data?.charts[id]
+  if (rows && id === "cnc-dispatch-trend") {
+    const count = (key: CncDashboardCardId) =>
+      data?.values[key] == null ? "—" : formatNumber(data.values[key])
+    return (
+      <ChartCard
+        actions={actions}
+        className="col-span-full rounded-2xl"
+        compact
+        description={description}
+        title={title}
+      >
+        <div className="grid gap-4">
+          <CncCounts
+            values={[
+              [
+                count("cnc-dispatch-pieces"),
+                "dispatched pieces · selected dates",
+              ],
+              [
+                count("cnc-dispatch-approvals"),
+                "dispatch approvals · selected dates",
+              ],
+            ]}
+          />
+          <CncColumns
+            groups={rows.map((row) => ({
+              label: formatIstDate(row.label),
+              actual: row.value,
+            }))}
+          />
+        </div>
+      </ChartCard>
+    )
+  }
   if (rows) {
     const unit = [
       "cnc-downtime-reasons",
