@@ -27,13 +27,15 @@ async function run(
 }
 
 export async function createDocumentRequest(input: {
+  revisesDocumentId?: string
   type: string
   title: string
   department: string
   details: string
 }) {
-  return run(({ repository, organizationId, userId, userName }) =>
+  return run(({ repository, organizationId, userId, userName, seesAll }) =>
     repository.create({
+      revisesDocumentId: input.revisesDocumentId,
       type: input.type,
       title: input.title,
       department: input.department,
@@ -41,6 +43,7 @@ export async function createDocumentRequest(input: {
       organizationId,
       userId,
       userName,
+      seesAll,
     })
   )
 }

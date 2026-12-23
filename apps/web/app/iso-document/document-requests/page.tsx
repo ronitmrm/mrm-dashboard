@@ -29,21 +29,29 @@ const statusTones = {
 } as const
 
 export default async function DocumentRequestsPage() {
-  const { rows, hodDepartments, canMake, seesAll } = await withDocumentRequests(
-    async ({ repository, organizationId, ...access }) => {
-      if (!access.seesAll && !access.hodDepartments.length)
-        redirect("/unauthorized")
-      return {
-        ...access,
-        rows: await repository.list(
-          organizationId,
-          access.seesAll ? null : access.hodDepartments
-        ),
+  const { rows, documents, hodDepartments, canMake, seesAll } =
+    await withDocumentRequests(
+      async ({ repository, organizationId, ...access }) => {
+        if (!access.seesAll && !access.hodDepartments.length)
+          redirect("/unauthorized")
+        return {
+          ...access,
+          documents: access.hodDepartments.length
+            ? await repository.revisable(
+                organizationId,
+                access.seesAll ? null : access.hodDepartments
+              )
+            : [],
+          rows: await repository.list(
+            organizationId,
+            access.seesAll ? null : access.hodDepartments
+          ),
+        }
       }
-    }
-  )
+    )
   const headings = [
     "Requested on",
+    "Request for",
     "Document",
     "Type",
     "Department",
@@ -57,10 +65,13 @@ export default async function DocumentRequestsPage() {
       <PageHeader
         title={documentRequests.title}
         icon={FilePlus2}
-        description="Any HOD can ask for a document for their department. Design & Engineering HOD makes it and Design & Engineering Manager approves it."
+        description="Any HOD can ask for a new document or a revision for their department. Design & Engineering HOD makes it and Design & Engineering Manager approves it."
       />
       {hodDepartments.length ? (
-        <DocumentRequestForm departments={hodDepartments} />
+        <DocumentRequestForm
+          departments={hodDepartments}
+          documents={documents}
+        />
       ) : null}
       <OperationalTable
         filterStorageKey="document-requests"
@@ -86,6 +97,9 @@ export default async function DocumentRequestsPage() {
               return (
                 <TableRow key={row.id}>
                   <TableCell>{formatIstDate(row.requestedAt)}</TableCell>
+                  <TableCell>
+                    {row.revisesDocumentId ? "Revision" : "New Document"}
+                  </TableCell>
                   <TableCell className="font-medium">
                     {href ? (
                       <Link
@@ -125,6 +139,11 @@ export default async function DocumentRequestsPage() {
                       {row.status === "Requested" ? (
                         <DocumentRequestActions
                           makeHref={`/branding/${row.type}?request=${row.id}`}
+                          makeLabel={
+                            row.revisesDocumentId
+                              ? "Make Revision"
+                              : "Make Document"
+                          }
                           requestId={row.id}
                         />
                       ) : null}

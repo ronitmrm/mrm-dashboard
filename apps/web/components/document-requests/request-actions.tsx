@@ -10,9 +10,11 @@ import { declineDocumentRequest } from "@/app/iso-document/document-requests/act
 
 export function DocumentRequestActions({
   makeHref,
+  makeLabel,
   requestId,
 }: {
   makeHref: string
+  makeLabel: string
   requestId: string
 }) {
   const router = useRouter()
@@ -24,7 +26,7 @@ export function DocumentRequestActions({
     return (
       <div className="flex flex-wrap gap-2">
         <Button asChild size="sm">
-          <Link href={makeHref}>Make Document</Link>
+          <Link href={makeHref}>{makeLabel}</Link>
         </Button>
         <Button onClick={() => setDeclining(true)} size="sm" variant="outline">
           Decline

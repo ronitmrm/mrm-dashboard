@@ -16,7 +16,9 @@ approval, release, revision history and immutable PDF bytes.
   migration 0293): anyone holding an HOD post requests for that department; no
   permission key. Makers and approvers see every request. Make Document opens the
   upload form with `?request=`; the first save links the document in the same
-  transaction, and the request status is then read from the document.
+  transaction, and the request status is then read from the document. A revision
+  request (migration 0295) keeps `revises_document_id`; its status follows the
+  revision made for it (`made_revision`).
 - Published registers and PDF previews keep their existing content-access checks.
 - SOPs, Policies, Work Instructions and Controlled Documents are uploaded PDFs
   (`isUploadedDocumentType`); only Notices are written in the app. The PDF engine

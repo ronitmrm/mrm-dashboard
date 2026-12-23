@@ -142,6 +142,7 @@ export {
 } from "./email-signatures"
 export {
   createDocumentRequestRepository,
+  type ExistingDocument,
   type DocumentRequestRow,
 } from "./document-requests"
 export {
@@ -338,7 +339,6 @@ export {
   type BrandingDocument,
   type BrandingRevision,
   type BrandingRegisterRow,
-  type RevisableDocument,
   type DocumentControlFields,
 } from "./branding"
 export { createOrderAcceptanceRepository } from "./order-acceptance"
