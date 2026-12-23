@@ -2093,9 +2093,11 @@ export function createQualityRepository(options: RepositoryPoolOptions) {
             normalizeProductionFloorCode(input.productionFloorCode)]
         )
         const previous = existing.rows[0]
+        // Same readings and no correction: the report is already saved. The note may differ
+        // when an approval refused as late is pressed again with the reason typed in Remark;
+        // that reason goes on the approval, not into a correction of the report.
         if (previous && !input.correctionReason &&
-          sameQualityReadings(payloadRows(previous.source_payload?.dimensions), input.dimensions) &&
-          String(previous.notes ?? "") === String(input.notes ?? "")) {
+          sameQualityReadings(payloadRows(previous.source_payload?.dimensions), input.dimensions)) {
           return { id: previous.id }
         }
         const context = previous ?? await qualityContextFor(
