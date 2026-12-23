@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { ChevronDown } from "lucide-react"
 import {
   qualityRejectionRule as rule,
@@ -90,6 +90,7 @@ export function QualityRejectionTasks({
   view: QualityRejectionView
 }) {
   const [open, setOpen] = useState<Set<string>>(new Set())
+  const setupsBox = useRef<HTMLDetailsElement>(null)
   const { period } = view
   const range = `${day(period.from)} – ${day(period.to)}`
   const normal = pct(view.rejected, view.made)
@@ -115,6 +116,7 @@ export function QualityRejectionTasks({
       return next
     })
   const jump = (key: string) => {
+    if (setupsBox.current) setupsBox.current.open = true
     toggle(key, true)
     requestAnimationFrame(() =>
       document
@@ -233,134 +235,144 @@ export function QualityRejectionTasks({
           )}
         </div>
 
-        <h3 className="text-lg font-semibold">
-          Top {view.setups.length} completed setups rejecting again and again
-        </h3>
-        <p className="-mt-2 text-sm text-muted-foreground">
-          Only setups <b>completed</b> in {range} (good pieces reached the order
-          quantity). Setups still running are not flagged. A setup is flagged
-          when it had rejections on <b>2 of every 3 days</b> it ran, counting
-          its whole run, even days before {day(period.from)}. A setup that ran
-          only <b>1 day</b> is flagged only if its order is over{" "}
-          {rule.oneDayMinOrder} pcs <b>and</b> more than {rule.oneDayMaxPct}% of
-          the pieces made were rejected. Orders of {rule.oneDayMinOrder} pcs or
-          less are not flagged. {view.meetingRule} of{" "}
-          {view.completedWithRejections} completed setups with rejections meet
-          this; the {view.setups.length} with the most pieces rejected are
-          shown. Each small box is one shift; red = rejections. Tap a setup to
-          see every rejection.
-        </p>
-        {view.setups.length ? (
-          <div className="overflow-x-auto rounded-2xl border border-border bg-card">
-            <div className="min-w-[860px] text-sm">
-              <div className="grid grid-cols-[1.4fr_0.8fr_1.4fr_0.8fr_0.9fr_1.1fr] gap-3 border-b border-border px-4 py-2 text-xs font-semibold text-muted-foreground">
-                <span>Setup · job card · machines</span>
-                <span>Rejected</span>
-                <span>Which shifts (start → complete)</span>
-                <span>Days with rejects</span>
-                <span>Completed</span>
-                <span>Main defect</span>
-              </div>
-              {view.setups.map((setup) => (
-                <div
-                  key={setup.key}
-                  id={rowId(setup.key)}
-                  className="scroll-mt-24 border-b border-border last:border-0"
-                >
-                  <button
-                    type="button"
-                    className="grid w-full grid-cols-[1.4fr_0.8fr_1.4fr_0.8fr_0.9fr_1.1fr] items-start gap-3 px-4 py-3 text-left hover:bg-muted/40"
-                    aria-expanded={open.has(setup.key)}
-                    onClick={() => toggle(setup.key)}
-                  >
-                    <span>
-                      <b>{partOp(setup.part, setup.setup)}</b>{" "}
-                      <em className={cn(redTag, "not-italic")}>Repeating</em>
-                      <small className="block text-muted-foreground">
-                        {setup.jobCard} · {setup.machines.join(", ")}
-                      </small>
-                    </span>
-                    <span>
-                      <b>{setup.rejected} pcs</b>
-                      <small className="block text-muted-foreground">
-                        {pct(setup.rejected, setup.made)} of{" "}
-                        {number(setup.made)}
-                      </small>
-                    </span>
-                    <ShiftStrip setup={setup} shifts={shiftNames} />
-                    <span className="font-semibold text-[var(--color-danger-text)]">
-                      {setup.runDays > 1 ? (
-                        `${setup.rejectDays} of ${setup.runDays} days`
-                      ) : (
-                        <>
-                          Ran 1 day
-                          <small className="block font-normal text-muted-foreground">
-                            {pct(setup.rejected, setup.made)} rejected (limit{" "}
-                            {rule.oneDayMaxPct}%)
+        <details ref={setupsBox} className="group/setups">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-lg font-semibold [&::-webkit-details-marker]:hidden">
+            <ChevronDown className="size-4 -rotate-90 transition-transform group-open/setups:rotate-0" />
+            Top {view.setups.length} completed setups rejecting again and again
+          </summary>
+          <div className="mt-2 grid gap-4">
+            <p className="text-sm text-muted-foreground">
+              Only setups <b>completed</b> in {range} (good pieces reached the
+              order quantity). Setups still running are not flagged. A setup is
+              flagged when it had rejections on <b>2 of every 3 days</b> it ran,
+              counting its whole run, even days before {day(period.from)}. A
+              setup that ran only <b>1 day</b> is flagged only if its order is
+              over {rule.oneDayMinOrder} pcs <b>and</b> more than{" "}
+              {rule.oneDayMaxPct}% of the pieces made were rejected. Orders of{" "}
+              {rule.oneDayMinOrder} pcs or less are not flagged.{" "}
+              {view.meetingRule} of {view.completedWithRejections} completed
+              setups with rejections meet this; the {view.setups.length} with
+              the most pieces rejected are shown. Each small box is one shift;
+              red = rejections. Tap a setup to see every rejection.
+            </p>
+            {view.setups.length ? (
+              <div className="overflow-x-auto rounded-2xl border border-border bg-card">
+                <div className="min-w-[860px] text-sm">
+                  <div className="grid grid-cols-[1.4fr_0.8fr_1.4fr_0.8fr_0.9fr_1.1fr] gap-3 border-b border-border px-4 py-2 text-xs font-semibold text-muted-foreground">
+                    <span>Setup · job card · machines</span>
+                    <span>Rejected</span>
+                    <span>Which shifts (start → complete)</span>
+                    <span>Days with rejects</span>
+                    <span>Completed</span>
+                    <span>Main defect</span>
+                  </div>
+                  {view.setups.map((setup) => (
+                    <div
+                      key={setup.key}
+                      id={rowId(setup.key)}
+                      className="scroll-mt-24 border-b border-border last:border-0"
+                    >
+                      <button
+                        type="button"
+                        className="grid w-full grid-cols-[1.4fr_0.8fr_1.4fr_0.8fr_0.9fr_1.1fr] items-start gap-3 px-4 py-3 text-left hover:bg-muted/40"
+                        aria-expanded={open.has(setup.key)}
+                        onClick={() => toggle(setup.key)}
+                      >
+                        <span>
+                          <b>{partOp(setup.part, setup.setup)}</b>{" "}
+                          <em className={cn(redTag, "not-italic")}>
+                            Repeating
+                          </em>
+                          <small className="block text-muted-foreground">
+                            {setup.jobCard} · {setup.machines.join(", ")}
                           </small>
-                        </>
-                      )}
-                    </span>
-                    <span>
-                      {day(istDate(setup.completedAt))}{" "}
-                      {istTime(setup.completedAt)}
-                      <small className="block text-muted-foreground">
-                        started {day(setup.started)}
-                      </small>
-                    </span>
-                    <span className="flex items-start justify-between gap-2">
-                      <span>
-                        {setup.defect}
-                        <small className="block text-muted-foreground">
-                          {setup.cause}
-                        </small>
-                      </span>
-                      <ChevronDown
-                        className={cn(
-                          "size-4 shrink-0 transition-transform",
-                          open.has(setup.key) && "rotate-180"
-                        )}
-                      />
-                    </span>
-                  </button>
-                  {open.has(setup.key) ? (
-                    <div className="grid gap-1 bg-muted/30 px-4 py-2">
-                      {[...setup.rejections]
-                        .sort((a, b) =>
-                          (a.date + a.shift).localeCompare(b.date + b.shift)
-                        )
-                        .map((row, index) => (
-                          <div
-                            key={index}
-                            className="grid grid-cols-[110px_80px_1fr_1fr_70px] gap-3"
-                          >
-                            <span>
-                              {day(row.date)} · {row.shift}
-                            </span>
-                            <span>{row.machine}</span>
-                            <span>{row.defect}</span>
-                            <span className="text-muted-foreground">
-                              {row.cause}
-                            </span>
-                            <b className="text-right">{row.pieces} pcs</b>
-                          </div>
-                        ))}
+                        </span>
+                        <span>
+                          <b>{setup.rejected} pcs</b>
+                          <small className="block text-muted-foreground">
+                            {pct(setup.rejected, setup.made)} of{" "}
+                            {number(setup.made)}
+                          </small>
+                        </span>
+                        <ShiftStrip setup={setup} shifts={shiftNames} />
+                        <span className="font-semibold text-[var(--color-danger-text)]">
+                          {setup.runDays > 1 ? (
+                            `${setup.rejectDays} of ${setup.runDays} days`
+                          ) : (
+                            <>
+                              Ran 1 day
+                              <small className="block font-normal text-muted-foreground">
+                                {pct(setup.rejected, setup.made)} rejected
+                                (limit {rule.oneDayMaxPct}%)
+                              </small>
+                            </>
+                          )}
+                        </span>
+                        <span>
+                          {day(istDate(setup.completedAt))}{" "}
+                          {istTime(setup.completedAt)}
+                          <small className="block text-muted-foreground">
+                            started {day(setup.started)}
+                          </small>
+                        </span>
+                        <span className="flex items-start justify-between gap-2">
+                          <span>
+                            {setup.defect}
+                            <small className="block text-muted-foreground">
+                              {setup.cause}
+                            </small>
+                          </span>
+                          <ChevronDown
+                            className={cn(
+                              "size-4 shrink-0 transition-transform",
+                              open.has(setup.key) && "rotate-180"
+                            )}
+                          />
+                        </span>
+                      </button>
+                      {open.has(setup.key) ? (
+                        <div className="grid gap-1 bg-muted/30 px-4 py-2">
+                          {[...setup.rejections]
+                            .sort((a, b) =>
+                              (a.date + a.shift).localeCompare(b.date + b.shift)
+                            )
+                            .map((row, index) => (
+                              <div
+                                key={index}
+                                className="grid grid-cols-[110px_80px_1fr_1fr_70px] gap-3"
+                              >
+                                <span>
+                                  {day(row.date)} · {row.shift}
+                                </span>
+                                <span>{row.machine}</span>
+                                <span>{row.defect}</span>
+                                <span className="text-muted-foreground">
+                                  {row.cause}
+                                </span>
+                                <b className="text-right">{row.pieces} pcs</b>
+                              </div>
+                            ))}
+                        </div>
+                      ) : null}
                     </div>
-                  ) : null}
+                  ))}
                 </div>
-              ))}
-            </div>
+              </div>
+            ) : (
+              <p className="rounded-2xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+                No completed setup had rejections on most of its days.
+              </p>
+            )}
           </div>
-        ) : (
-          <p className="rounded-2xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
-            No completed setup had rejections on most of its days.
-          </p>
-        )}
+        </details>
 
         <QualityInspectorTable rows={view.inspectors ?? []} />
 
-        <div className="grid gap-1 rounded-2xl border border-border bg-card px-4 py-3 text-sm">
-          <b>Keep in mind</b>
+        <details className="group/notes grid gap-1 rounded-2xl border border-border bg-card px-4 py-3 text-sm">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 font-semibold [&::-webkit-details-marker]:hidden">
+            <ChevronDown className="size-4 -rotate-90 transition-transform group-open/notes:rotate-0" />
+            Keep in mind
+          </summary>
           <p>
             • Shift = when the parts were made, not when the rejection was
             entered.
@@ -384,7 +396,7 @@ export function QualityRejectionTasks({
               (vague). QC should pick a more exact reason.
             </p>
           ) : null}
-        </div>
+        </details>
       </div>
     </details>
   )
