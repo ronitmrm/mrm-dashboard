@@ -9684,7 +9684,9 @@ function ShopFloorRowAction({
     reasonNeeded && reasonNeeded === nextStage?.id
       ? reasonNeeded === "raw_material_at_machine"
         ? "Reason for late RM"
-        : "Reason for setup delay"
+        : reasonNeeded === "quality_approval"
+          ? "Reason for late approval"
+          : "Reason for setup delay"
       : null
   const checklistSessionId = next ? setupChecklistSessionId(next) : ""
   const snapshotChecklistSession = useMemo(
