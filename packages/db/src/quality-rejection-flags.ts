@@ -1,5 +1,7 @@
 import type { PoolClient } from "pg"
 
+import type { QualityInspectorRow } from "./quality-inspector-flags"
+
 type QueryClient = Pick<PoolClient, "query">
 
 // Same rules as the CNC flags page ("Quality Control" → "Rejections" tab, agreed 2026-12-22):
@@ -56,6 +58,8 @@ export type QualityRejectionSnapshot = {
   doubleEntries: (QualityRejection & { times: number })[]
   /** Reasons given across all rejections, most pieces first. */
   causes: { cause: string; pieces: number }[]
+  /** "All QC inspectors" for the half-month (snapshots saved before 2026-12-23 have none). */
+  inspectors?: QualityInspectorRow[]
   /** Saved with the half-month like the other flags; one entry per repeating setup. */
   flags: { code: string }[]
 }
