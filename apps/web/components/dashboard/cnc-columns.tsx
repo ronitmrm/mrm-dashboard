@@ -148,3 +148,76 @@ export function CncCapacityChart({
     </>
   )
 }
+
+/** "Machine category-wise efficiency" detail: one card per machine category, lowest efficiency first. */
+export function CncCategoryEfficiency({
+  rows,
+}: {
+  rows?: (number | string)[][]
+}) {
+  if (!rows?.length) return null
+  const categories = rows
+    .map(
+      ([label, machines, produced, rejected, , worked, earned, percent]) => ({
+        label: String(label),
+        machines: Number(machines),
+        produced: Number(produced),
+        rejected: Number(rejected),
+        worked: Number(worked),
+        earned: Number(earned),
+        // Same rounded figure as the chart above.
+        efficiency: Number.parseFloat(String(percent)) || 0,
+      })
+    )
+    .sort((a, b) => a.efficiency - b.efficiency)
+  return (
+    <div className="grid gap-2">
+      <p className={subheading}>Each category, lowest efficiency first</p>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {categories.map((row) => {
+          const tone =
+            row.efficiency < 70
+              ? "text-[#b45309]"
+              : row.efficiency >= 100
+                ? "text-[#5f7d0f]"
+                : "text-primary"
+          const bar =
+            row.efficiency < 70
+              ? "bg-[#d97706]"
+              : row.efficiency >= 100
+                ? "bg-[#b8d446]"
+                : "bg-primary"
+          return (
+            <div
+              className="grid gap-2 rounded-xl border bg-card px-4 py-3"
+              key={row.label}
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-semibold">{row.label}</span>
+                <strong className={cn("text-2xl font-semibold", tone)}>
+                  {row.efficiency.toFixed(1)}%
+                </strong>
+              </div>
+              <div
+                className="h-2 overflow-hidden rounded-full bg-muted"
+                title={`${row.efficiency.toFixed(1)}% of standard time`}
+              >
+                <div
+                  className={cn("h-full rounded-full", bar)}
+                  style={{ width: `${Math.min(100, row.efficiency)}%` }}
+                />
+              </div>
+              <p className={subheading}>
+                {row.machines} {row.machines === 1 ? "machine" : "machines"} ·{" "}
+                {number(row.produced)} pcs · {number(row.rejected)} rejected
+              </p>
+              <p className={subheading}>
+                {number(row.earned)} h earned of {number(row.worked)} h worked
+              </p>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
