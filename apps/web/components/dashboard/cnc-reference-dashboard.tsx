@@ -592,7 +592,7 @@ export function CncReferenceDashboard({
       {data ? (
         <>
           <div
-            hidden={department === "shop-floor"}
+            hidden={department === "shop-floor" || department === "machinist"}
             className={cn(
               tint,
               "flex flex-wrap items-center justify-between gap-2 px-5 py-4 text-xs"
@@ -903,14 +903,6 @@ export function CncReferenceDashboard({
           ) : null}
           {department === "machinist" ? (
             <>
-              {allowed("cnc-machinist-downtime-log") ? (
-                <Panel>
-                  {tableDetails(
-                    "cnc-machinist-downtime-log",
-                    `Machinist-entered production downtime · ${value("cnc-machinist-downtime")} min`
-                  )}
-                </Panel>
-              ) : null}
               {workload ? (
                 <Panel
                   title="Settings completed by user"
