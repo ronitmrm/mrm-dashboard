@@ -2,14 +2,16 @@
 
 Domain contract: [Document Templates](../glossary/branding.md).
 `branding.documents` and `branding.revisions` own authoring, control metadata,
-department approval, release, revision history and immutable PDF bytes.
+approval, release, revision history and immutable PDF bytes.
 
 - Document Control is a tab on `/branding/[type]/[id]`. It retains the responsible
   role required for submission, classification, content access and record metadata.
 - Shared actions live in `app/branding/document-control-actions.ts`; authorization
   and PDF access live in `lib/branding/document-control.ts`.
-- `iso.documents.manage`, `.approve` and `.release` remain stable permission keys,
-  grouped under Document Templates. Approval remains department scoped.
+- `iso.documents.manage` makes and submits; `iso.documents.approve` approves every
+  department's documents, which releases them. Migration 0292 retires
+  `iso.documents.release` and attaches the `document-maker` and `document-approver`
+  roles to the Design & Engineering HOD and Manager posts.
 - Published registers and PDF previews keep their existing content-access checks.
 - SOPs, Policies, Work Instructions and Controlled Documents are uploaded PDFs
   (`isUploadedDocumentType`); only Notices are written in the app. The PDF engine
@@ -20,7 +22,7 @@ department approval, release, revision history and immutable PDF bytes.
   or the next free `document_control.counters` value (starting at
   `firstAutomaticDocumentSequence`; lower numbers predate the app). The number and
   starting revision can be corrected until first release. Notices are numbered at
-  final release. A change reason is asked only once a release exists.
+  approval. A change reason is asked only once a release exists.
 - Departments come from active `recruitment.departments`. Existing numbers,
   issued PDF bytes and append-only audit history remain unchanged.
 

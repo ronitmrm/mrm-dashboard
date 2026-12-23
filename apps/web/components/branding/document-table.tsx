@@ -54,7 +54,7 @@ export function BrandingDocumentTable({
         {rows.length ? (
           rows.map((row) => (
             <TableRow key={row.id}>
-              <TableCell>{row.number ?? "Assigned on final release"}</TableCell>
+              <TableCell>{row.number ?? "Assigned on approval"}</TableCell>
               <TableCell>
                 <Link
                   className="font-medium text-primary hover:underline"
@@ -82,24 +82,32 @@ export function BrandingDocumentTable({
                   tone={row.state === "issued" ? "positive" : "neutral"}
                   value={row.state === "issued" ? "Issued" : "Draft"}
                 />
-                {type !== "notice" && row.state === "issued" && row.hasDraft ? (
+                {row.awaitingApproval ? (
+                  <StatusBadge
+                    className="ml-2"
+                    tone="warning"
+                    value="Waiting for Approval"
+                  />
+                ) : null}
+                {type !== "notice" &&
+                row.state === "issued" &&
+                row.hasDraft &&
+                !row.awaitingApproval ? (
                   <span className="ml-2 text-xs text-muted-foreground">
                     Revision draft
                   </span>
                 ) : null}
               </TableCell>
-              <TableCell>{formatCalendarDate(row.effectiveDate || "—")}</TableCell>
-              <TableCell>{row.authorName}</TableCell>
               <TableCell>
-                {formatIstDate(row.updatedAt)}
+                {formatCalendarDate(row.effectiveDate || "—")}
               </TableCell>
+              <TableCell>{row.authorName}</TableCell>
+              <TableCell>{formatIstDate(row.updatedAt)}</TableCell>
             </TableRow>
           ))
         ) : (
           <TableRow>
-            <TableCell
-              colSpan={8}
-            >
+            <TableCell colSpan={8}>
               <StandardState
                 variant="empty"
                 title="No documents yet"

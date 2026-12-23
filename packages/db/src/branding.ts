@@ -38,6 +38,7 @@ export type BrandingRevision = {
   submittedByUserId: string | null
   approvedAt: string | null
   approvedByUserId: string | null
+  approvedByName: string | null
   approvalRemarks: string | null
   releasedByUserId: string | null
 }
@@ -57,6 +58,7 @@ export type BrandingRegisterRow = BrandingDocument & {
   revision: number
   state: "draft" | "issued"
   hasDraft: boolean
+  awaitingApproval: boolean
   authorName: string
   updatedAt: string
 }
@@ -64,7 +66,8 @@ const revisionSelect = `id, document_id AS "documentId", revision, content, stat
   author_name AS "authorName", updated_at::text AS "updatedAt", issued_at::text AS "issuedAt", template_version AS "templateVersion", uploaded_pdf IS NOT NULL AS "hasUpload",
   workflow_state AS "workflowState", submitted_at::text AS "submittedAt",
   submitted_by_user_id AS "submittedByUserId", approved_at::text AS "approvedAt",
-  approved_by_user_id AS "approvedByUserId", approval_remarks AS "approvalRemarks",
+  approved_by_user_id AS "approvedByUserId",
+  (SELECT name FROM identity.users WHERE users.id = approved_by_user_id) AS "approvedByName", approval_remarks AS "approvalRemarks",
   released_by_user_id AS "releasedByUserId"`
 
 const controlFieldsSelect = `d.document_type AS "documentType",
@@ -169,6 +172,147 @@ function documentContentAuditState(content: BrandingContent | null) {
     )
   ) as Record<string, unknown>
 }
+type RenderDocument = (input: {
+  content: BrandingContent
+  number: string
+  revision: number
+  issuedAt: string
+  authorName: string
+  type: BrandingType
+}) => Promise<Uint8Array>
+
+/** Freezes an approved revision: number, effective date and PDF bytes. */
+async function releaseRevision(
+  client: Client,
+  input: {
+    organizationId: string
+    type: BrandingType
+    documentId: string
+    revisionId: string
+    userId: string
+  },
+  render: RenderDocument
+) {
+  const document = (
+    await client.query<BrandingDocument>(
+      "SELECT id, type, number FROM branding.documents WHERE id = $1 AND organization_id = $2 AND type = $3 FOR UPDATE",
+      [input.documentId, input.organizationId, input.type]
+    )
+  ).rows[0]
+  if (!document) throw new Error("Document not found.")
+  const revision = (
+    await client.query<BrandingRevision>(
+      `SELECT ${revisionSelect} FROM branding.revisions WHERE id = $1 AND document_id = $2 FOR UPDATE`,
+      [input.revisionId, input.documentId]
+    )
+  ).rows[0]
+  if (!revision) throw new Error("Revision not found.")
+  if (revision.workflowState !== "approved")
+    throw new Error("Approval is required before release.")
+  if (input.type === "notice" && document.number)
+    throw new Error(
+      "Issued documents of this type cannot be revised. Create a new document."
+    )
+  const uploaded = isUploadedDocumentType(input.type)
+  const content = parseContent(revision.content, input.type)
+  validateBrandingIssue(
+    content,
+    await hasRelease(client, input.documentId),
+    input.type
+  )
+  let number = document.number
+  if (!number) {
+    number = await allocateNumber(
+      client,
+      input.organizationId,
+      input.documentId
+    )
+    await client.query(
+      "UPDATE branding.documents SET number = $1 WHERE id = $2",
+      [number, input.documentId]
+    )
+  }
+  const issuedAt = new Date().toISOString()
+  const previousRelease = (
+    await client.query<{ id: string; revision: number }>(
+      `SELECT id, revision FROM branding.revisions
+     WHERE document_id = $1 AND state = 'issued'
+     ORDER BY revision DESC LIMIT 1`,
+      [input.documentId]
+    )
+  ).rows[0]
+  const releasedContent = {
+    ...content,
+    effectiveDate: issuedAt.slice(0, 10),
+  }
+  const bytes = uploaded
+    ? (
+        await client.query<{ uploaded_pdf: Buffer | null }>(
+          "SELECT uploaded_pdf FROM branding.revisions WHERE id = $1",
+          [revision.id]
+        )
+      ).rows[0]?.uploaded_pdf
+    : await render({
+        content: releasedContent,
+        number,
+        revision: revision.revision,
+        issuedAt,
+        authorName: revision.authorName,
+        type: input.type,
+      })
+  if (!bytes)
+    throw new Error("Upload the PDF for this revision before release.")
+  if (!bytes.byteLength || bytes.byteLength > 5242880)
+    throw new Error("PDF exceeds the 5 MB document limit.")
+  await client.query(
+    `UPDATE branding.revisions SET state = 'issued',
+     workflow_state = 'released', released_by_user_id = $3,
+     template_version = $5, content = $6, pdf = $1, uploaded_pdf = NULL,
+     issued_at = $2, updated_at = $2,
+     version = version + 1 WHERE id = $4`,
+    [
+      Buffer.from(bytes),
+      issuedAt,
+      input.userId,
+      revision.id,
+      uploaded ? "uploaded-pdf-v1" : "mrm-notice-v13",
+      releasedContent,
+    ]
+  )
+  await appendDocumentAudit(client, {
+    organizationId: input.organizationId,
+    documentId: input.documentId,
+    actorUserId: input.userId,
+    eventType: "document.released",
+    reason: content.changeReason || "Initial release",
+    beforeState: { workflowState: revision.workflowState },
+    afterState: {
+      workflowState: "released",
+      number,
+      revision: revision.revision,
+      revisionDate: issuedAt,
+    },
+    metadata: { revisionId: revision.id },
+  })
+  if (previousRelease) {
+    await appendDocumentAudit(client, {
+      organizationId: input.organizationId,
+      documentId: input.documentId,
+      actorUserId: input.userId,
+      eventType: "document.revision.superseded",
+      beforeState: {
+        revisionId: previousRelease.id,
+        revision: previousRelease.revision,
+        status: "released",
+      },
+      afterState: {
+        revisionId: previousRelease.id,
+        revision: previousRelease.revision,
+        status: "superseded",
+      },
+    })
+  }
+}
 export function createBrandingRepository(options: RepositoryPoolOptions) {
   const { pool, close } = repositoryPool(options)
   return {
@@ -190,16 +334,7 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
         )
       ).rows.map(({ name }) => name)
     },
-    async list(
-      organizationId: string,
-      type: BrandingType,
-      page = 1,
-      permittedDepartments: string[] | null = null
-    ) {
-      const departments =
-        permittedDepartments?.map((department) =>
-          department.trim().toLowerCase()
-        ) ?? null
+    async list(organizationId: string, type: BrandingType, page = 1) {
       const summary = (
         await pool.query<{
           total: number
@@ -212,15 +347,12 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
         count(*) FILTER (WHERE NOT issued)::integer AS drafts,
         count(*) FILTER (WHERE issued AND draft AND type <> 'notice')::integer AS "revisionsInProgress"
         FROM (SELECT d.type,
-          EXISTS(SELECT 1 FROM branding.revisions r WHERE r.document_id = d.id AND r.state = 'issued'
-            AND ($3::text[] IS NULL OR lower(btrim(r.content->>'department')) = ANY($3))) AS issued,
-          EXISTS(SELECT 1 FROM branding.revisions r WHERE r.document_id = d.id AND r.state = 'draft'
-            AND ($3::text[] IS NULL OR lower(btrim(r.content->>'department')) = ANY($3))) AS draft
+          EXISTS(SELECT 1 FROM branding.revisions r WHERE r.document_id = d.id AND r.state = 'issued') AS issued,
+          EXISTS(SELECT 1 FROM branding.revisions r WHERE r.document_id = d.id AND r.state = 'draft') AS draft
           FROM branding.documents d WHERE d.organization_id = $1 AND d.type = $2
-            AND EXISTS (SELECT 1 FROM branding.revisions r WHERE r.document_id = d.id
-              AND ($3::text[] IS NULL OR lower(btrim(r.content->>'department')) = ANY($3)))
+            AND EXISTS (SELECT 1 FROM branding.revisions r WHERE r.document_id = d.id)
         ) documents`,
-          [organizationId, type, departments]
+          [organizationId, type]
         )
       ).rows[0]!
       const result = await pool.query<BrandingRegisterRow>(
@@ -228,15 +360,14 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
         r.content->>'title' AS title, r.content->>'department' AS department,
         r.content->'languages' AS languages, r.content->>'effectiveDate' AS "effectiveDate",
         r.revision, r.state, r.author_name AS "authorName", r.updated_at::text AS "updatedAt",
-        EXISTS(SELECT 1 FROM branding.revisions draft WHERE draft.document_id = d.id AND draft.state = 'draft'
-          AND ($4::text[] IS NULL OR lower(btrim(draft.content->>'department')) = ANY($4))) AS "hasDraft"
+        EXISTS(SELECT 1 FROM branding.revisions draft WHERE draft.document_id = d.id AND draft.state = 'draft') AS "hasDraft",
+        EXISTS(SELECT 1 FROM branding.revisions draft WHERE draft.document_id = d.id AND draft.workflow_state = 'pending-approval') AS "awaitingApproval"
         FROM branding.documents d JOIN LATERAL (
           SELECT * FROM branding.revisions WHERE document_id = d.id
-            AND ($4::text[] IS NULL OR lower(btrim(content->>'department')) = ANY($4))
           ORDER BY (state = 'issued') DESC, revision DESC LIMIT 1
         ) r ON true WHERE d.organization_id = $1 AND d.type = $2
         ORDER BY d.created_at DESC, d.id LIMIT 101 OFFSET $3`,
-        [organizationId, type, (page - 1) * 100, departments]
+        [organizationId, type, (page - 1) * 100]
       )
       return {
         summary,
@@ -247,7 +378,10 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
     async listPublished(organizationId: string, type: BrandingType) {
       return (
         await pool.query<
-          Omit<BrandingRegisterRow, "hasDraft" | "updatedAt"> & {
+          Omit<
+            BrandingRegisterRow,
+            "awaitingApproval" | "hasDraft" | "updatedAt"
+          > & {
             revisionId: string
             issuedAt: string
           }
@@ -266,12 +400,7 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
         )
       ).rows
     },
-    async get(
-      organizationId: string,
-      type: BrandingType,
-      documentId: string,
-      permittedDepartments: string[] | null = null
-    ) {
+    async get(organizationId: string, type: BrandingType, documentId: string) {
       const document = (
         await pool.query<BrandingDocument & DocumentControlFields>(
           `SELECT d.id, d.type, d.number, ${controlFieldsSelect}
@@ -283,14 +412,8 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
       const revisions = (
         await pool.query<BrandingRevision>(
           `SELECT ${revisionSelect} FROM branding.revisions WHERE document_id = $1
-           AND ($2::text[] IS NULL OR lower(btrim(content->>'department')) = ANY($2))
            ORDER BY revision DESC`,
-          [
-            documentId,
-            permittedDepartments?.map((department) =>
-              department.trim().toLowerCase()
-            ) ?? null,
-          ]
+          [documentId]
         )
       ).rows
       return { ...document, revisions }
@@ -651,58 +774,20 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
         })
       })
     },
-    async approvalDepartments(input: {
-      organizationId: string
-      userId: string
-    }) {
-      const account = (
-        await pool.query<{ role: string | null }>(
-          "SELECT role FROM identity.users WHERE id = $1",
-          [input.userId]
-        )
-      ).rows[0]
-      if (!account) throw new Error("Signed-in user not found.")
-      if (account.role === "admin") return null
-      return (
-        await pool.query<{ department: string }>(
-          `WITH linked_employee_codes AS (
-             SELECT employee_code FROM identity.employee_links
-             WHERE user_id = $1 AND organization_id = $2
-             UNION
-             SELECT employee_code FROM workforce.employees
-             WHERE user_id = $1 AND organization_id = $2 AND active
-           ), assigned_departments AS (
-             SELECT department.name AS department
-             FROM linked_employee_codes employee
-             JOIN recruitment.posts post ON post.organization_id = $2
-               AND lower(btrim(post.employee_code)) = lower(btrim(employee.employee_code))
-             JOIN recruitment.departments department
-               ON department.id = post.department_id AND department.active
-             WHERE post.status = 'Occupied'
-                OR (post.status = 'Appointed' AND post.joining_date <= current_date)
-                OR (post.status = 'Resigned' AND post.last_working_date >= current_date)
-             UNION
-             SELECT employee.department FROM workforce.employees employee
-             WHERE employee.user_id = $1 AND employee.organization_id = $2
-               AND employee.active AND nullif(btrim(employee.department), '') IS NOT NULL
-           )
-           SELECT DISTINCT btrim(department) AS department
-           FROM assigned_departments
-           WHERE nullif(btrim(department), '') IS NOT NULL
-           ORDER BY department`,
-          [input.userId, input.organizationId]
-        )
-      ).rows.map(({ department }) => department)
-    },
-    async decideApproval(input: {
-      organizationId: string
-      documentId: string
-      revisionId: string
-      userId: string
-      approve: boolean
-      remarks: string
-      permittedDepartments: string[] | null
-    }) {
+    /** Approval releases the revision at once; rejection returns it to Draft. */
+    async decideApproval(
+      input: {
+        organizationId: string
+        type: BrandingType
+        documentId: string
+        revisionId: string
+        version: number
+        userId: string
+        approve: boolean
+        remarks: string
+      },
+      render: RenderDocument
+    ) {
       const remarks = input.remarks.trim()
       if (!input.approve && !remarks)
         throw new Error("Rejection remarks are required.")
@@ -721,17 +806,8 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
         if (!revision) throw new Error("Revision not found.")
         if (revision.workflowState !== "pending-approval")
           throw new Error("This revision is not awaiting approval.")
-        const department = revision.content.department.trim()
-        if (
-          input.permittedDepartments &&
-          !input.permittedDepartments.some(
-            (entry) =>
-              entry.localeCompare(department, undefined, {
-                sensitivity: "accent",
-              }) === 0
-          )
-        )
-          throw new Error("You may approve only your assigned departments.")
+        if (revision.version !== input.version)
+          throw new Error("This document changed. Reload and review it again.")
         const nextState = input.approve ? "approved" : "draft"
         await client.query(
           `UPDATE branding.revisions SET workflow_state = $1,
@@ -754,155 +830,7 @@ export function createBrandingRepository(options: RepositoryPoolOptions) {
           afterState: { workflowState: nextState },
           metadata: { revisionId: revision.id, revision: revision.revision },
         })
-      })
-    },
-    async issue(
-      input: {
-        organizationId: string
-        type: BrandingType
-        documentId: string
-        revisionId: string
-        version: number
-        userId: string
-        userName: string
-      },
-      render: (input: {
-        content: BrandingContent
-        number: string
-        revision: number
-        issuedAt: string
-        authorName: string
-        type: BrandingType
-      }) => Promise<Uint8Array>
-    ) {
-      return withTransaction(pool, async (client) => {
-        const document = (
-          await client.query<BrandingDocument>(
-            "SELECT id, type, number FROM branding.documents WHERE id = $1 AND organization_id = $2 AND type = $3 FOR UPDATE",
-            [input.documentId, input.organizationId, input.type]
-          )
-        ).rows[0]
-        if (!document) throw new Error("Document not found.")
-        const revision = (
-          await client.query<BrandingRevision>(
-            `SELECT ${revisionSelect} FROM branding.revisions WHERE id = $1 AND document_id = $2 FOR UPDATE`,
-            [input.revisionId, input.documentId]
-          )
-        ).rows[0]
-        if (!revision) throw new Error("Revision not found.")
-        if (revision.state === "issued") return revision.id
-        if (revision.workflowState !== "approved")
-          throw new Error(
-            "Department approval is required before final release."
-          )
-        if (input.type === "notice" && document.number)
-          throw new Error(
-            "Issued documents of this type cannot be revised. Create a new document."
-          )
-        if (revision.version !== input.version)
-          throw new Error("This draft changed. Reload and review before issue.")
-        const uploaded = isUploadedDocumentType(input.type)
-        const content = parseContent(revision.content, input.type)
-        validateBrandingIssue(
-          content,
-          await hasRelease(client, input.documentId),
-          input.type
-        )
-        let number = document.number
-        if (!number) {
-          number = await allocateNumber(
-            client,
-            input.organizationId,
-            input.documentId
-          )
-          await client.query(
-            "UPDATE branding.documents SET number = $1 WHERE id = $2",
-            [number, input.documentId]
-          )
-        }
-        const issuedAt = new Date().toISOString()
-        const previousRelease = (
-          await client.query<{ id: string; revision: number }>(
-            `SELECT id, revision FROM branding.revisions
-             WHERE document_id = $1 AND state = 'issued'
-             ORDER BY revision DESC LIMIT 1`,
-            [input.documentId]
-          )
-        ).rows[0]
-        const releasedContent = {
-          ...content,
-          effectiveDate: issuedAt.slice(0, 10),
-        }
-        const bytes =
-          uploaded
-            ? (
-                await client.query<{ uploaded_pdf: Buffer | null }>(
-                  "SELECT uploaded_pdf FROM branding.revisions WHERE id = $1",
-                  [revision.id]
-                )
-              ).rows[0]?.uploaded_pdf
-            : await render({
-                content: releasedContent,
-                number,
-                revision: revision.revision,
-                issuedAt,
-                authorName: input.userName,
-                type: input.type,
-              })
-        if (!bytes)
-          throw new Error("Upload the PDF for this revision before release.")
-        if (!bytes.byteLength || bytes.byteLength > 5242880)
-          throw new Error("PDF exceeds the 5 MB document limit.")
-        await client.query(
-          `UPDATE branding.revisions SET state = 'issued',
-             workflow_state = 'released', released_by_user_id = $3,
-             template_version = $6, content = $7, pdf = $1, uploaded_pdf = NULL,
-             issued_at = $2, updated_at = $2, author_user_id = $3,
-             author_name = $4, version = version + 1 WHERE id = $5`,
-          [
-            Buffer.from(bytes),
-            issuedAt,
-            input.userId,
-            input.userName,
-            revision.id,
-            uploaded ? "uploaded-pdf-v1" : "mrm-notice-v13",
-            releasedContent,
-          ]
-        )
-        await appendDocumentAudit(client, {
-          organizationId: input.organizationId,
-          documentId: input.documentId,
-          actorUserId: input.userId,
-          eventType: "document.released",
-          reason: content.changeReason || "Initial release",
-          beforeState: { workflowState: revision.workflowState },
-          afterState: {
-            workflowState: "released",
-            number,
-            revision: revision.revision,
-            revisionDate: issuedAt,
-          },
-          metadata: { revisionId: revision.id },
-        })
-        if (previousRelease) {
-          await appendDocumentAudit(client, {
-            organizationId: input.organizationId,
-            documentId: input.documentId,
-            actorUserId: input.userId,
-            eventType: "document.revision.superseded",
-            beforeState: {
-              revisionId: previousRelease.id,
-              revision: previousRelease.revision,
-              status: "released",
-            },
-            afterState: {
-              revisionId: previousRelease.id,
-              revision: previousRelease.revision,
-              status: "superseded",
-            },
-          })
-        }
-        return revision.id
+        if (input.approve) await releaseRevision(client, input, render)
       })
     },
     async uploadedDraftPdf(organizationId: string, documentId: string) {

@@ -58,7 +58,7 @@ export default async function BrandingDocumentPage({
   const { document, departments, canWrite, controlAccess } = await withBranding(
     type,
     "read",
-    async ({ repository, organizationId, userId, permittedDepartments }) => {
+    async ({ repository, organizationId, userId }) => {
       const granted = new Set(
         await listGrantedCapabilities(userId, [
           brandingCapability(type, "write"),
@@ -66,18 +66,12 @@ export default async function BrandingDocumentPage({
         ])
       )
       return {
-        document: await repository.get(
-          organizationId,
-          type,
-          id,
-          permittedDepartments
-        ),
+        document: await repository.get(organizationId, type, id),
         departments: await repository.departments(organizationId),
         canWrite: granted.has(brandingCapability(type, "write")),
         controlAccess: {
           canManage: granted.has(documentControlCapabilities.manage),
           canApprove: granted.has(documentControlCapabilities.approve),
-          canRelease: granted.has(documentControlCapabilities.release),
         },
       }
     }
@@ -104,7 +98,7 @@ export default async function BrandingDocumentPage({
         workflowState: draft.workflowState,
       }
     : undefined
-  const reference = `${document.number ?? (uploaded ? "Number assigned when the draft is saved" : "Number assigned on final release")}${type === "notice" ? "" : ` · ${revisionLabel(selected.revision)}`}`
+  const reference = `${document.number ?? (uploaded ? "Number assigned when the draft is saved" : "Number assigned on approval")}${type === "notice" ? "" : ` · ${revisionLabel(selected.revision)}`}`
   const fileName = `${document.number ?? "Draft"}${type === "notice" ? "" : `-${revisionLabel(selected.revision)}`}.pdf`
   const pdfHref =
     selected.state === "issued"
@@ -230,8 +224,8 @@ export default async function BrandingDocumentPage({
             <ActionToolbar>
               <span className="text-sm text-muted-foreground">
                 {uploaded
-                  ? "Review the uploaded PDF and revision details before release."
-                  : "Issue this saved document after reviewing its text and PDF."}
+                  ? "Open the PDF and check its number and revision. Approval releases it at once."
+                  : "Review the text and PDF. Approval issues the notice at once."}
               </span>
               <BrandingIssueControls
                 type={type}
@@ -352,6 +346,7 @@ export default async function BrandingDocumentPage({
                   "Name",
                   "Status",
                   "Author",
+                  "Approved by",
                   "Issued",
                   "Change reason",
                   "PDF",
@@ -402,6 +397,7 @@ export default async function BrandingDocumentPage({
                       />
                     </TableCell>
                     <TableCell>{revision.authorName}</TableCell>
+                    <TableCell>{revision.approvedByName ?? "—"}</TableCell>
                     <TableCell>
                       {revision.issuedAt
                         ? formatIstDate(revision.issuedAt)

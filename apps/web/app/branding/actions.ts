@@ -7,7 +7,6 @@ import {
   parseBrandingContent,
   parseUploadedDocumentContent,
 } from "@workspace/db/branding-domain"
-import { generateBrandingPdf } from "@/lib/branding/pdf"
 import { requireCapability } from "@/lib/auth/require-capability"
 import { documentControlCapabilities } from "@/lib/auth/document-control-capabilities"
 function message(error: unknown) {
@@ -108,38 +107,6 @@ export async function reviseBrandingDocument(input: {
       repository.revise({ ...context, type, documentId: input.documentId })
     )
     revalidatePath(`/branding/${type}/${input.documentId}`)
-    return { success: true }
-  } catch (error) {
-    return { error: message(error) }
-  }
-}
-export async function issueBrandingDocument(input: {
-  type: string
-  documentId: string
-  revisionId: string
-  version: number
-}) {
-  const type = brandingType(input.type)
-  try {
-    await requireCapability(
-      documentControlCapabilities.release,
-      `/branding/${type}/${input.documentId}`
-    )
-    await withBranding(type, "write", ({ repository, ...context }) =>
-      repository.issue(
-        {
-          ...context,
-          type,
-          documentId: input.documentId,
-          revisionId: input.revisionId,
-          version: input.version,
-        },
-        generateBrandingPdf
-      )
-    )
-    revalidatePath(`/branding/${type}`)
-    revalidatePath(`/branding/${type}/${input.documentId}`)
-    revalidatePath(`/registers/${type}`)
     return { success: true }
   } catch (error) {
     return { error: message(error) }

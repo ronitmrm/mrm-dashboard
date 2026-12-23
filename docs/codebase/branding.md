@@ -83,19 +83,19 @@ Download/register modules read stored bytes and do not directly import generatio
 
 `packages/db/src/branding.ts` serializes issue under document/revision row locks.
 Optimistic versions reject stale drafts. ISO workflow state is separate from the
-stored PDF state: draft, pending approval, approved, then released. Final release
-requires `iso.documents.release`, allocates the organization-wide MRM-QA number,
-sets the effective/revision date to release day, renders or retains the PDF and
-stores the audit event in one transaction. A failure rolls back number allocation
-and release. Database triggers protect released revisions. Notice remains
+stored PDF state: draft, pending approval, then released. `decideApproval` requires
+`iso.documents.approve` and, in one transaction, records the approval, allocates
+the number if there is none, sets the effective/revision date to that day, renders
+or retains the PDF and stores the audit events. A failure rolls back the approval,
+the number and the release. Database triggers protect released revisions. Notice remains
 single-issue; SOP, Policy, Work Instruction and uploaded controlled documents use
 the revision lifecycle and retain the current released PDF until replacement.
 
 ## Controlled PDF uploads
 
-Migration 0155 adds bounded draft `uploaded_pdf` bytes. `saveControlledDocument`
+Migration 0155 adds bounded draft `uploaded_pdf` bytes. `saveUploadedDocument`
 uses pdf-lib to validate an unencrypted, nonempty PDF up to 5 MB. Release retains
 those exact bytes in `pdf`, clears the draft upload and never invokes generation.
 The marker remains `uploaded-pdf-v1`; new revisions start without an upload.
-The uploaded file is reviewed during approval. New permanent document numbers are
-system-assigned only during final release; retained legacy numbers are immutable.
+The uploaded file is reviewed during approval. An uploaded document is numbered at
+its first Save Draft; numbers are immutable after first release.

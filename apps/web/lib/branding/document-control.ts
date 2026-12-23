@@ -69,31 +69,9 @@ export async function withDocumentContentAccess<T>(
         ...Object.values(documentControlCapabilities),
       ])
     )
-    let allowed =
-      granted.has(brandingCapability(input.type, "read")) ||
-      granted.has(documentControlCapabilities.manage) ||
-      granted.has(documentControlCapabilities.release) ||
+    const allowed =
+      granted.size > 0 ||
       (!input.draft && dossier.contentAccess === "all-signed-in")
-    if (!allowed && granted.has(documentControlCapabilities.approve)) {
-      const departments = await repository.approvalDepartments({
-        organizationId,
-        userId: session.user.id,
-      })
-      const revision = dossier.revisions.find((entry) =>
-        input.draft ? entry.state === "draft" : entry.state === "issued"
-      )
-      allowed =
-        departments === null ||
-        Boolean(
-          revision &&
-          departments.some(
-            (department) =>
-              department.localeCompare(revision.content.department, undefined, {
-                sensitivity: "accent",
-              }) === 0
-          )
-        )
-    }
     if (!allowed) notFound()
     return await operation({ repository, organizationId })
   } finally {

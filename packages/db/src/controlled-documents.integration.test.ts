@@ -66,28 +66,40 @@ test("a generated PDF failure rolls back the draft and first-issue number", asyn
     context.type
   )
   const documentId = await repository.save({ ...context, content })
-  const before = (await repository.get(
+  const current = async () =>
+    (await repository.get(organizationId, context.type, documentId))!
+  const created = await current()
+  await repository.saveControlMetadata({
     organizationId,
-    context.type,
-    documentId
-  ))!
+    documentId,
+    userId,
+    version: created.metadataVersion,
+    metadata: { ...created, responsibleRole: "Safety HOD" },
+  })
+  await repository.submitForApproval({
+    ...context,
+    documentId,
+    revisionId: created.revisions[0]!.id,
+    version: created.revisions[0]!.version,
+  })
+  const before = await current()
   const draft = before.revisions[0]!
   const render = vi.fn().mockRejectedValue(new Error("PDF generation failed"))
   await expect(
-    repository.issue(
+    repository.decideApproval(
       {
         ...context,
         documentId,
         revisionId: draft.id,
         version: draft.version,
+        approve: true,
+        remarks: "",
       },
       render
     )
   ).rejects.toThrow("PDF generation failed")
   expect(render).toHaveBeenCalledOnce()
-  expect(
-    await repository.get(organizationId, context.type, documentId)
-  ).toEqual(before)
+  expect(await current()).toEqual(before)
   expect(
     await repository.pdf(organizationId, context.type, documentId, draft.id)
   ).toBeNull()
@@ -134,7 +146,7 @@ test("an uploaded document keeps its typed number and is replaced only on releas
       version: document.metadataVersion,
       metadata: {
         ...document,
-        responsibleRole: "QA HOD",
+        responsibleRole: "Design & Engineering HOD",
         contentAccess: "all-signed-in",
       },
     })
@@ -144,17 +156,16 @@ test("an uploaded document keeps its typed number and is replaced only on releas
       revisionId: draft.id,
       version: draft.version,
     })
-    await repository.decideApproval({
-      ...context,
-      documentId,
-      revisionId: draft.id,
-      approve: true,
-      remarks: "",
-      permittedDepartments: null,
-    })
     draft = (await current()).revisions[0]!
-    await repository.issue(
-      { ...context, documentId, revisionId: draft.id, version: draft.version },
+    await repository.decideApproval(
+      {
+        ...context,
+        documentId,
+        revisionId: draft.id,
+        version: draft.version,
+        approve: true,
+        remarks: "",
+      },
       vi.fn()
     )
   }
