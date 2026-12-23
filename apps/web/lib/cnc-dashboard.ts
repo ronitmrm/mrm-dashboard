@@ -539,6 +539,10 @@ export type CncQualityApproval = CncQualityRequest & {
   user: string
   requestedAt: string | null
   waitMinutes: number | null
+  /** Quality only: time allowed for this approval (30 min + 15 per other machine approved meanwhile). */
+  allowedMinutes?: number | null
+  /** Remark saved with the approval; the reason when it was late. */
+  remark?: string | null
 }
 
 export type CncQualityWorkload = {

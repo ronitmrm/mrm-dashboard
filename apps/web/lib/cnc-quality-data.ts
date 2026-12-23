@@ -23,6 +23,8 @@ type QueueEvent = Omit<CncQualityRequest, "at"> & {
   stage: string
   user: string | null
   settingStartedAt: Date | null
+  reason: string | null
+  allowedMinutes: string | null
 }
 
 export function loadCncQualityWorkload(
@@ -95,7 +97,8 @@ async function readWorkload(
       `
       WITH cnc_events AS NOT MATERIALIZED (
         SELECT event.id AS event_id, event.setup_state_id, event.occurred_at,
-          event.to_stage, event.actor_user_id, event.legacy_actor, machine.machine_number, machine.id AS machine_id
+          event.to_stage, event.actor_user_id, event.legacy_actor, machine.machine_number, machine.id AS machine_id,
+          NULLIF(btrim(event.reason), '') AS reason, event.source_payload->>'approvalAllowedMinutes' AS allowed_minutes
         FROM manufacturing.shop_floor_stage_events event
         JOIN manufacturing.shop_floor_setup_state setup_state ON setup_state.id = event.setup_state_id
         JOIN catalog.machines machine ON machine.id = COALESCE(event.machine_id, setup_state.machine_id)
@@ -118,7 +121,8 @@ async function readWorkload(
         timeline.to_stage AS stage, timeline.machine_number AS machine,
         work.job_card_number AS job, item.uid AS part, setup.setup_number::text AS setup,
         COALESCE(NULLIF(timeline.legacy_actor, ''), actor.name) AS "user",
-        COALESCE(start_event.at, checklist.at) AS "settingStartedAt"
+        COALESCE(start_event.at, checklist.at) AS "settingStartedAt",
+        timeline.reason, timeline.allowed_minutes AS "allowedMinutes"
       FROM timeline
       JOIN manufacturing.shop_floor_setup_state setup_state ON setup_state.id = timeline.setup_state_id
       JOIN manufacturing.work_orders work ON work.id = setup_state.work_order_id
@@ -157,7 +161,15 @@ async function readWorkload(
     let carryIn = 0
     let received = 0
     let moved = 0
-    for (const { at, stage, user, settingStartedAt, ...details } of rows) {
+    for (const {
+      at,
+      stage,
+      user,
+      settingStartedAt,
+      reason,
+      allowedMinutes,
+      ...details
+    } of rows) {
       const request = pending.get(details.id)
       const event = { ...details, at: at.toISOString() }
       const selected =
@@ -187,10 +199,18 @@ async function readWorkload(
             waitMinutes: startedAt
               ? (at.getTime() - Date.parse(startedAt)) / 60_000
               : null,
+            ...(setupWork
+              ? {}
+              : {
+                  allowedMinutes:
+                    allowedMinutes === null ? null : Number(allowedMinutes),
+                  remark: reason,
+                }),
           })
         }
       }
     }
+    if (!setupWork) fillAllowedMinutes(approvals)
     return {
       carryIn,
       received,
@@ -202,6 +222,32 @@ async function readWorkload(
     }
   } finally {
     await Promise.all([repository.close(), close()])
+  }
+}
+
+// Agreed 2026-12-22, same rule as Quality approved in the app (packages/db material-movement-waits).
+const approvalStandardMinutes = 30
+const approvalPerBusyMinutes = 15
+
+/** Approvals saved before the rule have no stored allowance: 30 min + 15 per other machine the same inspector approved during the wait. */
+function fillAllowedMinutes(approvals: CncQualityApproval[]) {
+  for (const approval of approvals) {
+    if (approval.allowedMinutes != null || !approval.requestedAt) continue
+    const from = Date.parse(approval.requestedAt)
+    const to = Date.parse(approval.at)
+    const busy = new Set(
+      approvals
+        .filter(
+          (other) =>
+            other.user === approval.user &&
+            other.machine !== approval.machine &&
+            Date.parse(other.at) > from &&
+            Date.parse(other.at) <= to
+        )
+        .map(({ machine }) => machine)
+    ).size
+    approval.allowedMinutes =
+      approvalStandardMinutes + approvalPerBusyMinutes * busy
   }
 }
 
