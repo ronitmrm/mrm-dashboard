@@ -48,6 +48,7 @@
     "./production-floors": "./src/production-floors.ts",
     "./production-breaks": "./src/production-breaks.ts",
     "./machinist-flags": "./src/machinist-flags.ts",
+    "./quality-rejection-flags": "./src/quality-rejection-flags.ts",
     "./material-movement-waits": "./src/material-movement-waits.ts",
     "./operator-efficiency-flags": "./src/operator-efficiency-flags.ts",
     "./production-session-domain": "./src/production-session-domain.ts",
