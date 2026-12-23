@@ -9683,14 +9683,32 @@ function ShopFloorRowAction({
   const stage = str(row?.shopFloorStage) as ShopFloorStageId
   const stageIndex = shopFloorStageIndex(stage)
   const nextStage = next ? nextShopFloorStage(next) : undefined
-  const lateReason =
+  // Approval already over the standard 30 min since Setting Done (server:
+  // qualityApprovalStandardMinutes; it may allow more when the inspector was busy
+  // on other machines): ask for the reason before the first press.
+  const [clock, setClock] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const approvalWaitMinutes =
+    nextStage?.id === "quality_approval" && next
+      ? Math.floor((clock - Date.parse(str(next.shopFloorUpdatedAt))) / 60_000)
+      : NaN
+  const lateApproval = approvalWaitMinutes > 30
+  const reasonStage =
     reasonNeeded && reasonNeeded === nextStage?.id
-      ? reasonNeeded === "raw_material_at_machine"
+      ? reasonNeeded
+      : lateApproval
+        ? "quality_approval"
+        : null
+  const lateReason = reasonStage
+    ? reasonStage === "raw_material_at_machine"
         ? "Reason for late RM"
-        : reasonNeeded === "quality_approval"
-          ? "Reason for late approval"
-          : "Reason for setup delay"
-      : null
+      : reasonStage === "quality_approval"
+        ? "Reason for late approval"
+        : "Reason for setup delay"
+    : null
   const checklistSessionId = next ? setupChecklistSessionId(next) : ""
   const snapshotChecklistSession = useMemo(
     () =>
@@ -9926,6 +9944,9 @@ function ShopFloorRowAction({
     <div className="flex items-center gap-1 text-sm font-medium text-[var(--color-warning-text)] sm:col-start-2">
       <ArrowUp className="size-4 shrink-0" />
       Note {lateReason.replace(/^Reason/, "reason")}
+      {lateApproval
+        ? ` (${approvalWaitMinutes >= 60 ? `${Math.floor(approvalWaitMinutes / 60)} h ${approvalWaitMinutes % 60} min` : `${approvalWaitMinutes} min`} since Setting Done)`
+        : ""}
     </div>
   ) : null
   // Approval: Remark sits by the "Quality approved" button, below the readings,
