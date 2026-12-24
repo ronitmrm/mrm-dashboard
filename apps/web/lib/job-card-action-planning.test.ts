@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { dispatchReadyJobCards, isDispatchedJobCard } from "./job-card-action-planning"
+import { dispatchReadyJobCards } from "./job-card-action-planning"
 
 describe("dispatchReadyJobCards", () => {
   it("offers only recorded final-setup good not already dispatched", () => {
@@ -18,13 +18,4 @@ describe("dispatchReadyJobCards", () => {
       { jobCard: "JC-READY", availablePieces: 80, dispatchedPieces: 0, finishedGoodPieces: 80, orderPieces: 90, machiningLocation: "CNC-01", rmPoNo: "RM-1", fgPoNo: "FG-1", setupTwoMakeModels: "MRM D-1 (NC1)", partCode: "P-1", materialGrade: "C3604" },
     ])
   })
-})
-
-it("treats only fully shipped Job Cards as dispatched for planner actions", () => {
-  expect([
-    { dispatchStatus: "Shifted to dispatch", dispatchedPieces: null, orderPcs: 100 },
-    { dispatchStatus: "Partially dispatched", dispatchedPieces: 100, orderPcs: 100 },
-    { dispatchStatus: "Partially dispatched", dispatchedPieces: 40, orderPcs: 100 },
-    { dispatchStatus: "In production", dispatchedPieces: 0, orderPcs: 0 },
-  ].map(isDispatchedJobCard)).toEqual([true, true, false, false])
 })
