@@ -4090,6 +4090,7 @@ function initializeMachinePlanDetails(
         description: rowText(row, "description"),
         jcNo: rowText(row, "jcNo"),
         fgPoNo: rowText(row, "fgPoNo"),
+        rmPoNo: rowText(row, "rmPoNo"),
         optionNumber,
         orderPcs: machineOrderPcs,
         totalOrderPcs: setupOrderPcs,
@@ -4314,7 +4315,7 @@ function machinePlanDetails(...args: Parameters<typeof initializeMachinePlanDeta
   return finalizeMachinePlanDetails(prepared.details, planningCalendar, machineRows, prepared.machineUnavailableWindows, toolingAvailability);
 }
 
-const planningPresentationFields = ["setupName", "description", "fgPoNo", "rmLocation", "cycleTime", "cycleBasis", "batchWeightKg", "batchTimeMinutes", "loadingUnloading", "operationWeight", "planningAssumption"] as const;
+const planningPresentationFields = ["setupName", "description", "fgPoNo", "rmPoNo", "rmLocation", "cycleTime", "cycleBasis", "batchWeightKg", "batchTimeMinutes", "loadingUnloading", "operationWeight", "planningAssumption"] as const;
 function planningPresentationKey(row: Record<string, unknown>) {
   return [rowText(row, "jcNo"), canonicalKey(row.partCode), rowText(row, "optionNumber"), rowText(row, "setupNo")].join("|");
 }
