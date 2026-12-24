@@ -194,12 +194,9 @@ import {
   type PlanningRefreshLock,
 } from "@/lib/dashboard-live-state"
 import {
-  mergeFirstPieceInspectionTasks as mergeStoredFirstPieceInspectionTasks,
   readFirstPieceInspectionDraft as readFirstPieceInspectionDraftFromStorage,
-  readFirstPieceInspectionTasks as readFirstPieceInspectionTasksFromStorage,
   removeFirstPieceInspectionDraft as removeFirstPieceInspectionDraftFromStorage,
   writeFirstPieceInspectionDraft as writeFirstPieceInspectionDraftToStorage,
-  writeFirstPieceInspectionTasks as writeFirstPieceInspectionTasksToStorage,
   type FirstPieceInspectionDraft,
 } from "@/lib/first-piece-inspection-draft"
 import {
@@ -1250,7 +1247,6 @@ function FirstPieceInspectionShell({
   const { state: dashboardDeliveryState } = useDashboardDelivery({
     floor: productionFloorCode,
   })
-  const [storedTasks, setStoredTasks] = useState<DashboardPayload[]>([])
   const [completedTaskKeys, setCompletedTaskKeys] = useState<Set<string>>(
     () => new Set()
   )
@@ -1270,28 +1266,14 @@ function FirstPieceInspectionShell({
     [dashboardDeliveryState.data, dashboardPayload, productionFloorCode]
   )
   const productionControl = asRecord(payload.productionControl)
-  const liveTasks = useMemo(
-    () =>
-      shopFloorQueueRows(productionControl)
-        .filter((row) => roleTaskMatches(row, "quality"))
-        .map((row) => row.next),
-    [productionControl]
-  )
   const tasks = useMemo(
     () =>
-      (dashboardDeliveryState.accessDenied ? [] : mergeFirstPieceInspectionTasks(liveTasks, storedTasks)).filter(
-        (task) => !completedTaskKeys.has(shopFloorPlanKey(task))
-      ),
-    [completedTaskKeys, liveTasks, storedTasks, dashboardDeliveryState.accessDenied]
+      (dashboardDeliveryState.accessDenied
+        ? []
+        : pendingFirstPieceTasks(productionControl)
+      ).filter((task) => !completedTaskKeys.has(shopFloorPlanKey(task))),
+    [completedTaskKeys, productionControl, dashboardDeliveryState.accessDenied]
   )
-
-  useEffect(() => {
-    const timeout = window.setTimeout(
-      () => setStoredTasks(readStoredFirstPieceInspectionTasks()),
-      0
-    )
-    return () => window.clearTimeout(timeout)
-  }, [])
 
   async function submitAction(path: string, body: Record<string, unknown>) {
     const normalizedBody = normalizeUserEnteredPayload(body)
@@ -1313,13 +1295,6 @@ function FirstPieceInspectionShell({
   function completeTask(row: DashboardPayload) {
     const taskKey = shopFloorPlanKey(row)
     setCompletedTaskKeys((current) => new Set(current).add(taskKey))
-    setStoredTasks((current) => {
-      const remaining = current.filter(
-        (task) => shopFloorPlanKey(task) !== taskKey
-      )
-      writeStoredFirstPieceInspectionTasks(remaining)
-      return remaining
-    })
   }
 
   const isLoading =
@@ -2686,9 +2661,6 @@ function DashboardShell({
   const [preferredDataEntryDefaults, setPreferredDataEntryDefaults] = useState<
     Record<string, unknown>
   >({})
-  const [firstPieceInspectionTasks, setFirstPieceInspectionTasks] = useState<
-    DashboardPayload[]
-  >([])
   const [optimisticShopFloorStatuses, setOptimisticShopFloorStatuses] =
     useState<ShopFloorStatusPatch[]>([])
   const [
@@ -2742,18 +2714,6 @@ function DashboardShell({
   const isPlanningRefreshLockActive = planningRefreshLock
     ? !refreshLockHasSettled(planningRefreshLock, dashboardRefreshStatus)
     : false
-
-  useEffect(() => {
-    const timeout = window.setTimeout(() => {
-      setFirstPieceInspectionTasks((currentTasks) =>
-        mergeFirstPieceInspectionTasks(
-          readStoredFirstPieceInspectionTasks(),
-          currentTasks
-        )
-      )
-    }, 0)
-    return () => window.clearTimeout(timeout)
-  }, [])
 
   useEffect(() => {
     if (scopedStateUrl) return
@@ -2932,16 +2892,7 @@ function DashboardShell({
     setActiveTab("masterGapsTab")
   }
 
-  function openFirstPieceInspection(row: DashboardPayload) {
-    const scopedRow = { ...row, productionFloorCode: activeProductionFloor }
-    setFirstPieceInspectionTasks((openTasks) => {
-      const key = shopFloorPlanKey(scopedRow)
-      if (openTasks.some((task) => shopFloorPlanKey(task) === key))
-        return openTasks
-      const nextTasks = [...openTasks, scopedRow]
-      writeStoredFirstPieceInspectionTasks(nextTasks)
-      return nextTasks
-    })
+  function openFirstPieceInspection() {
     window.location.assign(
       `/dashboard/first-piece-inspection?${new URLSearchParams({ floor: activeProductionFloor }).toString()}`
     )
@@ -2985,17 +2936,6 @@ function DashboardShell({
     }
     setActiveTab(tab)
     window.history.replaceState({}, "", destination.href)
-  }
-
-  function closeFirstPieceInspection(row: DashboardPayload) {
-    const key = shopFloorPlanKey(row)
-    setFirstPieceInspectionTasks((openTasks) => {
-      const nextTasks = openTasks.filter(
-        (task) => shopFloorPlanKey(task) !== key
-      )
-      writeStoredFirstPieceInspectionTasks(nextTasks)
-      return nextTasks
-    })
   }
 
   const hasDashboardData = dashboardDeliveryState.data !== null
@@ -3234,8 +3174,6 @@ function DashboardShell({
                   openDataEntry={openDataEntry}
                   openMasterReadiness={openMasterReadiness}
                   openFirstPieceInspection={openFirstPieceInspection}
-                  closeFirstPieceInspection={closeFirstPieceInspection}
-                  firstPieceInspectionTasks={firstPieceInspectionTasks}
                   navigationAccess={navigationAccess}
                   onMasterEntryTypeChange={setPreferredDataEntryType}
                   preferredDataEntryType={preferredDataEntryType}
@@ -3436,8 +3374,6 @@ function DashboardContent({
   openDataEntry,
   openMasterReadiness,
   openFirstPieceInspection,
-  closeFirstPieceInspection,
-  firstPieceInspectionTasks,
   navigationAccess,
   onMasterEntryTypeChange,
   preferredDataEntryType,
@@ -3456,9 +3392,7 @@ function DashboardContent({
   correctionCandidates: DashboardPayload[]
   openDataEntry: (entryType: string, defaults?: Record<string, unknown>) => void
   openMasterReadiness: () => void
-  openFirstPieceInspection: (row: DashboardPayload) => void
-  closeFirstPieceInspection: (row: DashboardPayload) => void
-  firstPieceInspectionTasks: DashboardPayload[]
+  openFirstPieceInspection: () => void
   navigationAccess: UnifiedNavigationAccess
   onMasterEntryTypeChange: (entryType: string) => void
   preferredDataEntryType: string
@@ -3725,11 +3659,11 @@ function DashboardContent({
   if (activeTab === "firstPieceInspectionTab") {
     return (
       <FirstPieceInspectionPanel
-        tasks={firstPieceInspectionTasks}
+        tasks={pendingFirstPieceTasks(productionControl)}
         productionControl={productionControl}
         submitAction={submitAction}
         openDataEntry={openDataEntry}
-        onTaskComplete={closeFirstPieceInspection}
+        onTaskComplete={() => undefined}
       />
     )
   }
@@ -8396,7 +8330,7 @@ function RoleTaskPanel({
     defaults?: Record<string, unknown>
   ) => void
   enableFirstPieceInspection?: boolean
-  onStartFirstPieceInspection?: (row: DashboardPayload) => void
+  onStartFirstPieceInspection?: () => void
   role: RoleTaskKind
 }) {
   const { signedInMachinist, signedInQuality, signedInShopFloor, workerOptions } =
@@ -8727,9 +8661,7 @@ function RoleTaskPanel({
                           <Button
                             type="button"
                             size="sm"
-                            onClick={() =>
-                              onStartFirstPieceInspection(row.next)
-                            }
+                            onClick={() => onStartFirstPieceInspection()}
                           >
                             <CheckCircle2 className="size-4" />
                             Open First Piece Report
@@ -8895,7 +8827,7 @@ function FirstPieceInspectionPanel({
             Open First-Piece Reports
           </CardTitle>
           <CardDescription>
-            Open Reports Stay On This Page Until They Are Submitted. Partially
+            Reports Stay On This Page Until Quality Approval Is Done. Partially
             Completed Readings Are Saved Automatically In This Browser.
           </CardDescription>
         </CardHeader>
@@ -19886,6 +19818,12 @@ function roleTaskMatches(
   )
 }
 
+function pendingFirstPieceTasks(productionControl: DashboardPayload) {
+  return shopFloorQueueRows(productionControl)
+    .filter((row) => roleTaskMatches(row, "quality"))
+    .map((row) => row.next)
+}
+
 function nextShopFloorStage(row: DashboardPayload) {
   const nextId = nextShopFloorStageId(row.shopFloorStage, row.machineType)
   return shopFloorStages.find((stage) => stage.id === nextId)
@@ -21471,35 +21409,6 @@ function sameProductionCardText(left: unknown, right: unknown) {
 
 function storedSetupChecklistSessionKey(sessionId: string) {
   return `mrmpl:setup-checklist:fresh-2026-08-11:${sessionId}`
-}
-
-function readStoredFirstPieceInspectionTasks() {
-  if (typeof window === "undefined") return []
-  return readFirstPieceInspectionTasksFromStorage(window.localStorage).filter(
-    (task) =>
-      Boolean(shopFloorPlanKey(task)) &&
-      normalizeProductionFloorCode(task.productionFloorCode) ===
-        productionFloorFromLocation()
-  )
-}
-
-function writeStoredFirstPieceInspectionTasks(tasks: DashboardPayload[]) {
-  if (typeof window === "undefined") return
-  const activeFloor = productionFloorFromLocation()
-  const otherFloorTasks = readFirstPieceInspectionTasksFromStorage(
-    window.localStorage
-  ).filter(
-    (task) =>
-      normalizeProductionFloorCode(task.productionFloorCode) !== activeFloor
-  )
-  writeFirstPieceInspectionTasksToStorage(window.localStorage, [
-    ...otherFloorTasks,
-    ...tasks,
-  ])
-}
-
-function mergeFirstPieceInspectionTasks(...taskGroups: DashboardPayload[][]) {
-  return mergeStoredFirstPieceInspectionTasks(shopFloorPlanKey, ...taskGroups)
 }
 
 function readStoredFirstPieceInspectionDraft(

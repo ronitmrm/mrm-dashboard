@@ -9,7 +9,6 @@ export type FirstPieceInspectionDraft = {
 type DraftStorage = Pick<Storage, "getItem" | "removeItem" | "setItem">
 
 const productionResetStorageVersion = "fresh-2026-08-11"
-const openTasksStorageKey = `mrmpl:first-piece-inspection:${productionResetStorageVersion}:open-tasks`
 
 function draftStorageKey(reportId: string) {
   return `mrmpl:first-piece-inspection:${productionResetStorageVersion}:draft:${reportId}`
@@ -26,40 +25,6 @@ function asString(value: unknown) {
   if (typeof value === "string") return value.trim()
   if (value === null || value === undefined) return ""
   return String(value)
-}
-
-export function readFirstPieceInspectionTasks(storage: DraftStorage) {
-  try {
-    const parsed = JSON.parse(storage.getItem(openTasksStorageKey) || "[]")
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter(
-      (task): task is FirstPieceInspectionRecord =>
-        typeof task === "object" && task !== null && !Array.isArray(task)
-    )
-  } catch {
-    return []
-  }
-}
-
-export function writeFirstPieceInspectionTasks(
-  storage: DraftStorage,
-  tasks: FirstPieceInspectionRecord[]
-) {
-  storage.setItem(openTasksStorageKey, JSON.stringify(tasks))
-}
-
-export function mergeFirstPieceInspectionTasks(
-  keyForTask: (task: FirstPieceInspectionRecord) => string,
-  ...taskGroups: FirstPieceInspectionRecord[][]
-) {
-  const tasksByKey = new Map<string, FirstPieceInspectionRecord>()
-  for (const tasks of taskGroups) {
-    for (const task of tasks) {
-      const key = keyForTask(task)
-      if (key) tasksByKey.set(key, task)
-    }
-  }
-  return [...tasksByKey.values()]
 }
 
 export function readFirstPieceInspectionDraft(
