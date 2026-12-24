@@ -203,7 +203,7 @@ export function StoreMasterWorkspace({
 
   return (
     <div className="grid gap-6">
-      {selectedMaster === "ITEM_TYPE" ? <p className="text-sm text-muted-foreground">To change many items at once, download CSV from View Records, change Identification or Asset Name and upload from Data Entry. Keep Asset Code unchanged. For existing codes only Identification and Asset Name are updated; the Asset Name must already exist in the item’s current Subcategory, and a blank Identification keeps the saved one. Rows you did not change are skipped. Up to 100 changed codes per upload. Blank Asset Code creates a new item.</p> : null}
+      {selectedMaster === "ITEM_TYPE" ? <p className="text-sm text-muted-foreground">To change many items at once, download CSV from View Records, change Identification or Asset Name and upload from Data Entry. Keep Asset Code unchanged. For existing codes only Identification and Asset Name are updated; the Asset Name must already exist in the item’s current Subcategory, and a blank Identification keeps the saved one. Rows you did not change are skipped. Up to 100 changed codes per upload. Blank Asset Code creates a new item. To set Identification on single pieces, upload a CSV with only Unit ID (for example NC1634-0001) and Identification.</p> : null}
       {!selectionLocked ? (
  <SectionCard width="compact">
           <CardHeader>

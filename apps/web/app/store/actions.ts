@@ -668,6 +668,16 @@ export async function createStoreItemTypeAction(formData: FormData) {
   return feedback ?? { typeCode: createdTypeCode }
 }
 
+export async function updateStoreUnitIdentificationsAction(
+  units: { identification: string; unitId: string }[]
+) {
+  return withStore(
+    masterCapability("ITEM_TYPE", "save"),
+    (repository, actorUserId, organizationId) =>
+      repository.updateAssetIdentifications({ actorUserId, organizationId, units })
+  )
+}
+
 async function storeItemDrawingArtifact(input: {
   actorUserId: string
   bytes: Buffer
