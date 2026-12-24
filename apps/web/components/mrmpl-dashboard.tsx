@@ -211,7 +211,7 @@ import {
   machineConstraintQueueReview,
   type MachineConstraintQueueReviewGroup,
 } from "@/lib/machine-constraint-review"
-import { dispatchReadyJobCards, isDispatchedJobCard } from "@/lib/job-card-action-planning"
+import { dispatchReadyJobCards } from "@/lib/job-card-action-planning"
 import {
   maintenanceChecklistStepsForSchedule,
   type MaintenanceChecklistStep,
@@ -4144,23 +4144,20 @@ function PlannerDecisionConsole({
   )
 }
 
-// Nothing is left to plan once a Job Card is fully dispatched, or its final
-// setup is Item Complete (that is when actualFinishDate is filled).
-function closedJobCardKeys(productionControl: DashboardPayload) {
+// Nothing is left to plan once the final setup is Item Complete, which is when
+// actualFinishDate is filled. Dispatch alone does not close a Job Card here.
+function completedJobCardKeys(productionControl: DashboardPayload) {
   return new Set(
-    [
-      ...asArray(productionControl.workOrders).filter(isDispatchedJobCard),
-      ...asArray(productionControl.productionDashboardRows).filter((row) =>
-        Boolean(str(row.actualFinishDate))
-      ),
-    ].map((row) => machineKey(jobCardNumber(row)))
+    asArray(productionControl.productionDashboardRows)
+      .filter((row) => Boolean(str(row.actualFinishDate)))
+      .map((row) => machineKey(jobCardNumber(row)))
   )
 }
 
 function openWorkOrders(productionControl: DashboardPayload) {
-  const closed = closedJobCardKeys(productionControl)
+  const completed = completedJobCardKeys(productionControl)
   return asArray(productionControl.workOrders).filter(
-    (row) => !closed.has(machineKey(jobCardNumber(row)))
+    (row) => !completed.has(machineKey(jobCardNumber(row)))
   )
 }
 
@@ -4170,11 +4167,11 @@ function plannerSelectableRows(
   productionControl: DashboardPayload,
   plannedRows: DashboardPayload[]
 ) {
-  const closed = closedJobCardKeys(productionControl)
+  const completed = completedJobCardKeys(productionControl)
   return plannedRows.filter(
     (row) =>
       !shopFloorItemIsFinished(row) &&
-      !closed.has(machineKey(jobCardNumber(row)))
+      !completed.has(machineKey(jobCardNumber(row)))
   )
 }
 
