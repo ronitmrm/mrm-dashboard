@@ -5664,7 +5664,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           SELECT asset.id, asset.item_type_id AS "itemTypeId",
             asset.asset_code AS "assetCode",
             item.type_code AS "typeCode", item.asset_name AS "assetName",
-            asset.identification_name AS "identificationName",
+            COALESCE(NULLIF(item.identification_name, ''), asset.identification_name) AS "identificationName",
             asset.status, asset.current_holder_type AS "holderType",
             asset.current_holder_name AS "holderName",
             asset.current_holder_reference AS "holderReference",
@@ -5677,7 +5677,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           LEFT JOIN store.locations location ON location.id = asset.current_location_id
           WHERE asset.organization_id = $1
             AND ($2 = '' OR concat_ws(' ', asset.asset_code, item.type_code,
-              item.asset_name, asset.identification_name, asset.manufacturer_make,
+              item.asset_name, item.identification_name, asset.identification_name,
+              asset.manufacturer_make,
               asset.current_holder_name) ILIKE '%' || $2 || '%')
           ORDER BY asset.asset_code
         `,
@@ -6124,7 +6125,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             item.asset_subcategory AS subcategory,
             item.asset_name AS "assetName",
             make_model.name AS "makeModel",
-            asset.identification_name AS "identificationName",
+            COALESCE(NULLIF(item.identification_name, ''), asset.identification_name) AS "identificationName",
             asset.manufacturer_serial_number AS "manufacturerSerialNumber",
             asset.manufacturer_make AS "manufacturerMake",
             item.model_number AS "modelNumber",
@@ -7501,7 +7502,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         `
           SELECT asset.asset_code AS "assetCode", item.type_code AS "typeCode",
             item.asset_name AS "assetName",
-            asset.identification_name AS "identificationName", asset.status,
+            COALESCE(NULLIF(item.identification_name, ''), asset.identification_name) AS "identificationName", asset.status,
             (SELECT max(movement.moved_at) FROM store.stock_movements movement
               WHERE movement.asset_id = asset.id
                 AND movement.to_holder_type = 'MACHINE'
@@ -7539,7 +7540,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         `
           SELECT asset.asset_code AS "assetCode", item.type_code AS "typeCode",
             item.asset_name AS "assetName",
-            asset.identification_name AS "identificationName",
+            COALESCE(NULLIF(item.identification_name, ''), asset.identification_name) AS "identificationName",
             movement.movement_type AS "movementType",
             ${movementHolderSql("from")} AS "fromHolder",
             ${movementHolderSql("to")} AS "toHolder",
