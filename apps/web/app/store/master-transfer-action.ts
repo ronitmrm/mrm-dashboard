@@ -31,6 +31,7 @@ import {
   createStoreSupplierPriceAction,
   createStoreVendorAction,
   saveStoreBillToCompanyAction,
+  updateStoreUnitIdentificationsAction,
 } from "./actions"
 
 function form(row: MasterCsvRow, fields: Record<string, string[]>) {
@@ -58,6 +59,27 @@ export async function importStoreMasterCsvAction(formData: FormData) {
       }
     }
     await withCsvImportTransaction(async () => {
+      if (master === "ITEM_TYPE" && rows.some((row) => csvValue(row, "unit_id"))) {
+        const units = new Map<string, { identification: string; unitId: string; row: number }>()
+        for (const [index, row] of rows.entries()) {
+          rowNumber = index + 2
+          const unitId = csvValue(row, "unit_id")
+          const identification = csvValue(row, "identification", "identification_name")
+          if (!unitId) throw new Error("Unit ID is required on every row of a Unit ID file.")
+          if (!identification) throw new Error(`Identification is required for Unit ID "${unitId}".`)
+          if (units.has(unitId.toLowerCase())) throw new Error(`Unit ID "${unitId}" occurs more than once.`)
+          units.set(unitId.toLowerCase(), { identification, unitId, row: rowNumber })
+        }
+        const { missingUnitIds } = await updateStoreUnitIdentificationsAction(
+          [...units.values()].map(({ identification, unitId }) => ({ identification, unitId }))
+        )
+        const missing = missingUnitIds[0]
+        if (missing) {
+          rowNumber = units.get(missing.toLowerCase())!.row
+          throw new Error(`Unit ID "${missing}" was not found.`)
+        }
+        return
+      }
       const references = await readReferences(master)
       let updates = 0
       for (const [index, row] of rows.entries()) {

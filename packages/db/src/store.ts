@@ -4619,6 +4619,17 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           input.makeModelId ?? currentMakeModel?.rows[0]?.make_model_id
         )
         const assetType = storeAssetType(input.assetType)
+        // Pieces still carrying the item's old Identification follow the new one.
+        await client.query(
+          `UPDATE store.assets asset SET identification_name = ''
+           FROM store.item_types item
+           WHERE item.id = $1 AND item.organization_id = $2
+             AND asset.item_type_id = item.id
+             AND asset.identification_name <> ''
+             AND asset.identification_name = item.identification_name
+             AND item.identification_name <> $3`,
+          [input.id, input.organizationId, input.identificationName?.trim() ?? ""]
+        )
         const result = await client.query<{ id: string }>(
           `UPDATE store.item_types
            SET asset_type = $1, asset_category = $2, asset_subcategory = $3,
@@ -5664,7 +5675,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           SELECT asset.id, asset.item_type_id AS "itemTypeId",
             asset.asset_code AS "assetCode",
             item.type_code AS "typeCode", item.asset_name AS "assetName",
-            COALESCE(NULLIF(item.identification_name, ''), asset.identification_name) AS "identificationName",
+            COALESCE(NULLIF(asset.identification_name, ''), item.identification_name) AS "identificationName",
             asset.status, asset.current_holder_type AS "holderType",
             asset.current_holder_name AS "holderName",
             asset.current_holder_reference AS "holderReference",
@@ -5998,6 +6009,30 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       }
     },
 
+    async updateAssetIdentifications(input: {
+      actorUserId?: string | null
+      organizationId: string
+      units: { identification: string; unitId: string }[]
+    }) {
+      const result = await pool.query<{ unitId: string }>(
+        `WITH input AS (
+           SELECT * FROM jsonb_to_recordset($2::jsonb) AS unit("unitId" text, identification text)
+         ), updated AS (
+           UPDATE store.assets asset
+           SET identification_name = input.identification,
+             updated_by_user_id = $3, updated_at = now()
+           FROM input
+           WHERE asset.organization_id = $1
+             AND lower(asset.asset_code) = lower(input."unitId")
+           RETURNING lower(asset.asset_code) AS code
+         )
+         SELECT "unitId" FROM input
+         WHERE lower("unitId") NOT IN (SELECT code FROM updated)`,
+        [input.organizationId, JSON.stringify(input.units), input.actorUserId ?? null]
+      )
+      return { missingUnitIds: result.rows.map((row) => row.unitId) }
+    },
+
     async updateAssetEquipmentDetails(input: {
       actorUserId?: string | null
       assetCode: string
@@ -6125,7 +6160,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             item.asset_subcategory AS subcategory,
             item.asset_name AS "assetName",
             make_model.name AS "makeModel",
-            COALESCE(NULLIF(item.identification_name, ''), asset.identification_name) AS "identificationName",
+            COALESCE(NULLIF(asset.identification_name, ''), item.identification_name) AS "identificationName",
             asset.manufacturer_serial_number AS "manufacturerSerialNumber",
             asset.manufacturer_make AS "manufacturerMake",
             item.model_number AS "modelNumber",
@@ -7502,7 +7537,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         `
           SELECT asset.asset_code AS "assetCode", item.type_code AS "typeCode",
             item.asset_name AS "assetName",
-            COALESCE(NULLIF(item.identification_name, ''), asset.identification_name) AS "identificationName", asset.status,
+            COALESCE(NULLIF(asset.identification_name, ''), item.identification_name) AS "identificationName", asset.status,
             (SELECT max(movement.moved_at) FROM store.stock_movements movement
               WHERE movement.asset_id = asset.id
                 AND movement.to_holder_type = 'MACHINE'
@@ -7540,7 +7575,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         `
           SELECT asset.asset_code AS "assetCode", item.type_code AS "typeCode",
             item.asset_name AS "assetName",
-            COALESCE(NULLIF(item.identification_name, ''), asset.identification_name) AS "identificationName",
+            COALESCE(NULLIF(asset.identification_name, ''), item.identification_name) AS "identificationName",
             movement.movement_type AS "movementType",
             ${movementHolderSql("from")} AS "fromHolder",
             ${movementHolderSql("to")} AS "toHolder",

@@ -1,6 +1,9 @@
 import { beforeEach, expect, test, vi } from "vitest"
 
-const { save } = vi.hoisted(() => ({
+const { save, saveUnits } = vi.hoisted(() => ({
+  saveUnits: vi.fn(async (units: { unitId: string }[]) => ({
+    missingUnitIds: units.map((unit) => unit.unitId).filter((id) => id.startsWith("NC9")),
+  })),
   save: vi.fn<(data: FormData) => Promise<void | { error: string }>>(),
 }))
 vi.mock("@/lib/master-data-csv", () => import("../../lib/master-data-csv"))
@@ -53,6 +56,7 @@ vi.mock("./actions", () => ({
   createStoreSupplierPriceAction: save,
   createStoreVendorAction: save,
   saveStoreBillToCompanyAction: save,
+  updateStoreUnitIdentificationsAction: saveUnits,
 }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("next/navigation", () => ({ unstable_rethrow: vi.fn() }))
@@ -94,6 +98,16 @@ test("rejects unknown or repeated Asset Codes without creating another item", as
   expect((await importCsv("ITEM_TYPE", "Asset Code,Asset Name\nNC999,Main Die"))?.error).toContain("was not found")
   expect(save).not.toHaveBeenCalled()
   expect((await importCsv("ITEM_TYPE", "Asset Code,Asset Name\nNC001,Main Die\nnc001,Trimming Punch"))?.error).toContain("more than once")
+  expect(save).not.toHaveBeenCalled()
+})
+
+test("sets Identification on single pieces by Unit ID and refuses an unknown one", async () => {
+  expect(await importCsv("ITEM_TYPE", "Unit ID,Identification\nNC001-0001,M36\nNC001-0002,M64")).toBeUndefined()
+  expect(saveUnits.mock.lastCall?.[0]).toEqual([
+    { identification: "M36", unitId: "NC001-0001" }, { identification: "M64", unitId: "NC001-0002" },
+  ])
+  expect((await importCsv("ITEM_TYPE", "Unit ID,Identification\nNC001-0001,M36\nNC999-0001,M64"))?.error)
+    .toContain('Row 3: Unit ID "NC999-0001" was not found')
   expect(save).not.toHaveBeenCalled()
 })
 
