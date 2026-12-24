@@ -9996,8 +9996,10 @@ function ShopFloorRowAction({
         />
         <StatusBadge value="Task not ready" />
         <div className="text-sm text-muted-foreground">
-          {displayValue(next.shopFloorTaskBlocker) ||
-            "Previous setup WIP buffer is not ready"}
+          {displayValue(next.shopFloorTaskBlocker).replace(
+            /No recorded Setup 1 WIP is available to start production/,
+            "Waiting for good pieces from the previous setup to be recorded. End its production session with the weight or count, then assign the worker here"
+          ) || "Previous setup WIP buffer is not ready"}
         </div>
       </div>
     )
@@ -19807,7 +19809,10 @@ function roleTaskMatches(
 ) {
   const nextStage = nextShopFloorStage(row.next)
   if (!nextStage) return false
-  if (row.next.shopFloorTaskReady === false) return false
+  // Waiting to start (e.g. no good pieces from the previous setup yet): the
+  // machinist still sees the task, with the reason instead of Start machine.
+  if (row.next.shopFloorTaskReady === false)
+    return role === "machinist" && nextStage.id === "operator_started"
   if (role === "shopFloor") {
     return nextStage.id === "raw_material_at_machine" && !row.current
   }
