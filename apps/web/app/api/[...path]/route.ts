@@ -2317,7 +2317,7 @@ async function post(request: NextRequest, context: RouteContext) {
             const performerStage = new Set([
               "raw_material_at_machine", "shop_floor_rm", "presetting",
               "tools_drawing", "setting", "quality_approval", "qc_approval",
-              "operator_started", "worker_start",
+              "resetting", "operator_started", "worker_start",
             ]).has(text(payload.stage).toLowerCase())
             const performer = performerStage
               ? await signedInPerformer({

@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg"
+import { settingSentBackSql } from "./material-movement-waits"
 
 type QueryClient = Pick<PoolClient, "query">
 
@@ -14,11 +15,16 @@ export type MachinistStop = {
   resetBy?: string | null; resetByAsked?: boolean; issue?: string | null; rejects?: string | null
 }
 
+/** Quality sent the setup back for re-setting while approving: when, by whom, their note, and how long the fix took. */
+export type MachinistSentBack = { at: string; by: string | null; note: string | null; fixMinutes: number }
+
 export type MachinistSetup = {
   code: string | null; name: string | null; machine: string; part: string; setup: string; settingDone: string
-  // Checklist opened → Setting Done in clock minutes (null when no checklist was opened before it).
+  // Checklist opened → Setting Done in clock minutes (null when no checklist was opened before it),
+  // less the time it sat with Quality before a send-back for re-setting.
   checklistMinutes: number | null
   stops: MachinistStop[]
+  sentBack?: MachinistSentBack[]
 }
 
 export type MachinistIssueSetup = Omit<MachinistSetup, "code" | "name"> & { resetting: boolean; checklistLate: boolean }
@@ -41,13 +47,14 @@ export type MachinistFlagSnapshot = {
   stopSetups?: MachinistStopSetup[]
 }
 
-/** Every setup with a "Machine Setting" stop, most stops (then longest stopped) first. */
+/** Every setup with a "Machine Setting" stop or a Quality send-back, most stops (then longest stopped) first. */
 export function machinistStopSetups(setups: MachinistSetup[]): MachinistStopSetup[] {
   const total = (setup: MachinistSetup) => setup.stops.reduce((sum, stop) => sum + stop.minutes, 0)
-  return setups.filter((setup) => setup.stops.length)
+  return setups.filter((setup) => setup.stops.length || setup.sentBack?.length)
     .sort((a, b) => b.stops.length - a.stops.length || total(b) - total(a))
-    .map(({ name, machine, part, setup, settingDone, stops }) => ({
-      name, machine, part, setup, settingDone, stops, resetting: stops.length >= machinistFlagRule.resetStops }))
+    .map(({ name, machine, part, setup, settingDone, stops, sentBack }) => ({
+      name, machine, part, setup, settingDone, stops, sentBack: sentBack ?? [],
+      resetting: stops.length >= machinistFlagRule.resetStops }))
 }
 
 /** Every Setting Done on the unit's machines in [from, to), with the checklist time and the DC063 stops after it. */
@@ -63,14 +70,17 @@ export async function readMachinistSetups(client: QueryClient, input: { organiza
        JOIN manufacturing.shop_floor_setup_state state ON state.id = event.setup_state_id
        WHERE event.organization_id = $1 AND event.reversed_at IS NULL
          AND event.from_stage IS DISTINCT FROM event.to_stage AND event.to_stage = 'setting'
+         AND NOT ${settingSentBackSql("event")}
          AND event.occurred_at >= $2 AND event.occurred_at < $3::timestamptz + interval '24 hours'
      )
      SELECT NULLIF(setting.source_payload->>'doneByEmployeeCode', '') AS code,
        COALESCE(actor.name, setting.source_payload->>'doneBy') AS name,
        cnc.machine_number AS machine, item.uid AS part, setup.setup_number::text AS setup,
        setting.occurred_at AS "settingDone",
-       round(extract(epoch FROM setting.occurred_at - checklist.started_at) / 60)::int AS "checklistMinutes",
-       COALESCE(stops.list, '[]'::json) AS stops
+       (round(extract(epoch FROM setting.occurred_at - checklist.started_at) / 60)
+         - COALESCE((setting.source_payload->>'sentBackMinutes')::numeric, 0))::int AS "checklistMinutes",
+       COALESCE(stops.list, '[]'::json) AS stops,
+       COALESCE(setting.source_payload->'sentBack', '[]'::jsonb) AS "sentBack"
      FROM setting
      JOIN cnc ON cnc.id = setting.machine_id
      JOIN manufacturing.operation_setups setup ON setup.id = setting.operation_setup_id

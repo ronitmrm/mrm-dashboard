@@ -346,6 +346,13 @@ export const qualityApprovalAllowance = 0.1
 export const idealSetupDefaultMinutes = 120
 export const idealSetupAllowance = 0.1
 
+/** SQL: this Setting Done event was sent back by Quality for re-setting, so the later Setting Done is the real one. */
+export function settingSentBackSql(event: string) {
+  return `EXISTS (SELECT 1 FROM manufacturing.shop_floor_stage_events sent_back
+    WHERE sent_back.setup_state_id = ${event}.setup_state_id AND sent_back.to_stage = 'resetting'
+      AND sent_back.reversed_at IS NULL AND sent_back.source_payload->>'settingEventId' = ${event}.id::text)`
+}
+
 /** Over ideal is excused when the machinist spent at least half of the extra time setting up other machines. */
 export function busyElsewhereExcuses(minutes: number, idealMinutes: number, busyMinutes: number) {
   return Math.min(minutes, busyMinutes) >= (minutes - idealMinutes) / 2
@@ -416,7 +423,7 @@ export async function readSetupsOverIdeal(client: QueryClient, input: {
       WHERE session.reversed_at IS NULL AND session.work_order_id = state.work_order_id
         AND session.operation_setup_id = state.operation_setup_id AND session.started_at <= event.occurred_at) checklist ON true
     WHERE event.organization_id = $1 AND event.to_stage = 'setting' AND event.reversed_at IS NULL
-      AND event.from_stage IS DISTINCT FROM event.to_stage
+      AND event.from_stage IS DISTINCT FROM event.to_stage AND NOT ${settingSentBackSql("event")}
       AND event.occurred_at >= $3 AND event.occurred_at < $4
     ORDER BY event.occurred_at`, [input.organizationId, input.floors, input.from, input.to])
   return rows.flatMap(row => {
