@@ -15133,6 +15133,7 @@ function DataEntryForm({
     ...locallyGeneratedCodes.map((code) => ({ code })),
   ])
   const resolvedDefaults = {
+    ...(spec.entryType === "rm_inward" ? { rmInwardDate: istDateValue() } : {}),
     ...defaults,
     ...(spec.entryType === "machine_master" && productionFloorCode
       ? { productionFloorCode }
