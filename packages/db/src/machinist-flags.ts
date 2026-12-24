@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg"
-import { settingSentBackSql } from "./material-movement-waits"
+import { settingSentBackSql } from "./setting-sent-back"
 
 type QueryClient = Pick<PoolClient, "query">
 
