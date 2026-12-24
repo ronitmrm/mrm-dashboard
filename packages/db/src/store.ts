@@ -4834,6 +4834,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         holderReference: string | null
         holderType: StoreHolderType
         id: string
+        identificationName: string
         isAvailableToIssueHere: boolean
         isMainAccountable: boolean
         itemTypeId: string
@@ -4844,6 +4845,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       }>(
         `SELECT asset.id, asset.item_type_id AS "itemTypeId",
             asset.asset_code AS "assetCode", asset.status,
+            COALESCE(NULLIF(asset.identification_name, ''), item.identification_name) AS "identificationName",
             accountable.code AS "accountableStoreCode",
             accountable.name AS "accountableStoreName",
             (accountable.kind = 'MAIN') AS "isMainAccountable",
@@ -4860,6 +4862,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             COALESCE(receipt_line.unit_price,
               asset.acquisition_unit_price)::text AS "unitPrice"
           FROM store.assets asset
+          JOIN store.item_types item ON item.id = asset.item_type_id
           JOIN store.accountable_stores accountable
             ON accountable.id = asset.accountable_store_id
           LEFT JOIN store.locations location ON location.id = asset.current_location_id
