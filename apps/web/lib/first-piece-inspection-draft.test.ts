@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  mergeFirstPieceInspectionTasks,
   readFirstPieceInspectionDraft,
-  readFirstPieceInspectionTasks,
   removeFirstPieceInspectionDraft,
   writeFirstPieceInspectionDraft,
-  writeFirstPieceInspectionTasks,
 } from "./first-piece-inspection-draft"
 
 function memoryStorage() {
@@ -23,23 +20,6 @@ function memoryStorage() {
 }
 
 describe("first-piece inspection browser drafts", () => {
-  it("keeps opened tasks available and deduplicates them by plan key", () => {
-    const storage = memoryStorage()
-    const originalTask = { planKey: "jc-1", item: "M1" }
-    const updatedTask = { planKey: "jc-1", item: "M1 updated" }
-    const secondTask = { planKey: "jc-2", item: "M2" }
-
-    writeFirstPieceInspectionTasks(storage, [originalTask])
-
-    expect(
-      mergeFirstPieceInspectionTasks(
-        (task) => String(task.planKey ?? ""),
-        readFirstPieceInspectionTasks(storage),
-        [updatedTask, secondTask]
-      )
-    ).toEqual([updatedTask, secondTask])
-  })
-
   it("restores unfinished approver, remark, and piece readings", () => {
     const storage = memoryStorage()
 
