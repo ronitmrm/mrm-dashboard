@@ -4144,9 +4144,23 @@ function PlannerDecisionConsole({
   )
 }
 
-function undispatchedWorkOrders(productionControl: DashboardPayload) {
+// Nothing is left to plan once a Job Card is fully dispatched, or its final
+// setup is Item Complete (that is when actualFinishDate is filled).
+function closedJobCardKeys(productionControl: DashboardPayload) {
+  return new Set(
+    [
+      ...asArray(productionControl.workOrders).filter(isDispatchedJobCard),
+      ...asArray(productionControl.productionDashboardRows).filter((row) =>
+        Boolean(str(row.actualFinishDate))
+      ),
+    ].map((row) => machineKey(jobCardNumber(row)))
+  )
+}
+
+function openWorkOrders(productionControl: DashboardPayload) {
+  const closed = closedJobCardKeys(productionControl)
   return asArray(productionControl.workOrders).filter(
-    (row) => !isDispatchedJobCard(row)
+    (row) => !closed.has(machineKey(jobCardNumber(row)))
   )
 }
 
@@ -4156,15 +4170,11 @@ function plannerSelectableRows(
   productionControl: DashboardPayload,
   plannedRows: DashboardPayload[]
 ) {
-  const dispatched = new Set(
-    asArray(productionControl.workOrders)
-      .filter(isDispatchedJobCard)
-      .map((row) => machineKey(jobCardNumber(row)))
-  )
+  const closed = closedJobCardKeys(productionControl)
   return plannedRows.filter(
     (row) =>
       !shopFloorItemIsFinished(row) &&
-      !dispatched.has(machineKey(jobCardNumber(row)))
+      !closed.has(machineKey(jobCardNumber(row)))
   )
 }
 
@@ -4176,7 +4186,7 @@ function RawMaterialRejectionPlannerForm({
   submitAction: SubmitAction
 }) {
   const workOrders = useMemo(
-    () => undispatchedWorkOrders(productionControl),
+    () => openWorkOrders(productionControl),
     [productionControl]
   )
   const productionSessions = asArray(productionControl.productionCardRows)
@@ -6752,7 +6762,7 @@ function PlannerPriorityForm({
   submitAction: (path: string, body: Record<string, unknown>) => Promise<void>
 }) {
   const workOrders = useMemo(
-    () => undispatchedWorkOrders(productionControl),
+    () => openWorkOrders(productionControl),
     [productionControl]
   )
   const itemOptions = useMemo(
@@ -7448,7 +7458,7 @@ function RouteChangePlannerForm({
   submitAction: (path: string, body: Record<string, unknown>) => Promise<void>
 }) {
   const workOrders = useMemo(
-    () => undispatchedWorkOrders(productionControl),
+    () => openWorkOrders(productionControl),
     [productionControl]
   )
   const routeRows = asArray(productionControl.routeMasterRows)
