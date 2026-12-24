@@ -9584,6 +9584,7 @@ function ShopFloorItemSummary({
         </span>
         <StatusBadge value={statusLabel} />
         <span>{jobCardNumber(row)}</span>
+        <span>RM PO: {displayValue(row.rmPoNo)}</span>
         <span>FG PO: {displayValue(row.fgPoNo)}</span>
         <span>Setup {displayValue(row.setupNo)}</span>
         <span>Option {displayValue(row.optionNumber)}</span>
@@ -9598,7 +9599,8 @@ function ShopFloorItemSummary({
         <StatusBadge value={statusLabel} />
       </div>
       <div className="text-xs text-muted-foreground">
-        {jobCardNumber(row)} | FG PO: {displayValue(row.fgPoNo)} | Setup{" "}
+        {jobCardNumber(row)} | RM PO: {displayValue(row.rmPoNo)} | FG PO:{" "}
+        {displayValue(row.fgPoNo)} | Setup{" "}
         {displayValue(row.setupNo)} | Option {displayValue(row.optionNumber)}
       </div>
       <div className="text-xs text-muted-foreground">
