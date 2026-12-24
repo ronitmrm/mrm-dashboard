@@ -15055,6 +15055,57 @@ function MaintenanceChecklistPreview({ rows }: { rows: DashboardPayload[] }) {
     </div>
   )
 }
+// RM arrives with an Item Code and RM PO No.; together they identify the Job Card.
+function rmInwardFields(
+  fields: LegacyField[],
+  jobCards: DashboardPayload[],
+  values: Record<string, unknown>
+): LegacyField[] {
+  const same = (left: unknown, right: unknown) =>
+    str(left).toLowerCase() === str(right).toLowerCase()
+  const open = jobCards.filter((row) =>
+    row.isRework !== true && str(row.jcNo) && str(row.partCode) &&
+    !["Cancelled", "Rejected"].includes(str(row.status))
+  )
+  const itemRows = open.filter((row) => same(row.partCode, values.partCode))
+  const poNumbers = uniqueValues(itemRows.map((row) => str(row.rmPoNo)))
+  const poNo = poNumbers.length === 1
+    ? poNumbers[0]
+    : poNumbers.find((value) => value === values.rmPoNo)
+  const matches = poNo ? itemRows.filter((row) => same(row.rmPoNo, poNo)) : []
+  const jobCardNumbers = uniqueValues(matches.map((row) => str(row.jcNo)))
+  const choices = (options: string[]) => options.length === 1 ? options : ["", ...options]
+  return [
+    {
+      name: "partCode",
+      label: "Item Code",
+      required: true,
+      placeholder: "Select Item Code",
+      options: ["", ...uniqueValues(open.map((row) => str(row.partCode)))],
+    },
+    {
+      name: "rmPoNo",
+      label: "RM PO No.",
+      required: true,
+      placeholder: !itemRows.length
+        ? "Select Item Code first"
+        : poNumbers.length ? "Select RM PO No." : "No RM PO No. in Work Order",
+      options: choices(poNumbers),
+      dependsOn: ["partCode"],
+    },
+    ...fields.map((field) => field.name === "jcNo" ? {
+      ...field,
+      placeholder: matches.length ? "Select Job Card" : "Fills on its own",
+      options: choices(jobCardNumbers),
+      dependsOn: ["partCode", "rmPoNo"],
+      optionLabels: jobCardNumbers.length > 1
+        ? Object.fromEntries(matches.map((row) =>
+            [str(row.jcNo), `${str(row.jcNo)} - ${formatNumber(Number(row.orderPcs) || 0)} pcs`]))
+        : undefined,
+    } : field),
+  ]
+}
+
 function DataEntryForm({
   spec,
   submitAction,
@@ -15107,11 +15158,9 @@ function DataEntryForm({
   const resolvedFields = spec.fields.filter((field) =>
     field.name !== "machiningLocation" || productionFloorCode === "forging"
   ).map((field) => {
-    if ((spec.entryType === "rm_inward" && field.name === "jcNo") ||
-      (spec.entryType === "rework_received" && field.name === "originalJobCardNumber") ||
+    if ((spec.entryType === "rework_received" && field.name === "originalJobCardNumber") ||
       (spec.entryType === "rework_rejected" && field.name === "jobCardNumber")) {
       const activities = asArray(productionControl.jobCardActivityOptions ?? productionControl.workOrders)
-        .filter(row => spec.entryType !== "rm_inward" || row.isRework !== true)
         .filter(row => spec.entryType !== "rework_rejected" || row.isRework === true && !["Cancelled", "Rejected"].includes(str(row.status)))
         .map(row => str(row.jcNo)).filter(Boolean)
       return { ...field, options: ["", ...activities] }
@@ -15205,7 +15254,7 @@ function DataEntryForm({
       width={
         resolvedFields.length === 1
           ? "compact"
-          : resolvedFields.length <= 4
+          : resolvedFields.length <= 4 && spec.entryType !== "rm_inward"
             ? "standard"
             : "wide"
       }
@@ -15229,6 +15278,15 @@ function DataEntryForm({
           key={`${spec.entryType}-${defaultsKey}`}
           title={`Save ${spec.title}`}
           fields={resolvedFields}
+          resolveFields={
+            spec.entryType === "rm_inward"
+              ? (values) => rmInwardFields(
+                  resolvedFields,
+                  asArray(productionControl.jobCardActivityOptions ?? productionControl.workOrders),
+                  values
+                )
+              : undefined
+          }
           defaults={resolvedDefaults}
           deriveValues={
             spec.entryType === "route"
@@ -17543,6 +17601,9 @@ type LegacyField = {
   placeholder?: string
   type?: "text" | "date" | "number" | "time"
   options?: string[]
+  optionLabels?: Record<string, string>
+  /** Fields whose change clears this one. */
+  dependsOn?: string[]
   defaultValue?: string
   required?: boolean
   min?: string
@@ -17557,6 +17618,7 @@ function LegacyActionForm({
   buttonLabel,
   onSubmit,
   deriveValues,
+  resolveFields,
 }: {
   title: string
   fields: LegacyField[]
@@ -17564,12 +17626,13 @@ function LegacyActionForm({
   buttonLabel: string
   onSubmit: (body: Record<string, unknown>) => void | Promise<void>
   deriveValues?: (values: Record<string, unknown>) => Record<string, string>
+  resolveFields?: (values: Record<string, unknown>) => LegacyField[]
 }) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [values, setValues] = useState(defaults)
   const [formError, setFormError] = useState("")
   const derivedValues = deriveValues?.(values) ?? {}
-  const displayedFields = fields
+  const displayedFields = resolveFields?.(values) ?? fields
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -17579,7 +17642,7 @@ function LegacyActionForm({
     setFormError("")
     try {
       await onSubmit({
-        ...formPayload(new FormData(form), fields),
+        ...formPayload(new FormData(form), displayedFields),
         ...derivedValues,
       })
       form.reset()
@@ -17604,9 +17667,9 @@ function LegacyActionForm({
         </div>
         <div
           className={
-            fields.length === 1
+            displayedFields.length === 1
               ? "grid gap-3"
-              : fields.length <= 4
+              : displayedFields.length <= 4
                 ? "grid gap-3 sm:grid-cols-2"
                 : "grid gap-3 sm:grid-cols-2 @5xl/main:grid-cols-3"
           }
@@ -17618,7 +17681,7 @@ function LegacyActionForm({
               ) : null}
               {field.options ? (
                 <SearchableSelect
-                  key={field.options.join("|")}
+                  key={[...field.options, ...(field.dependsOn ?? []).map((name) => str(values[name]))].join("|")}
                   className="h-9 rounded-md border bg-background px-3 text-sm"
                   name={field.name}
                   disabled={field.readOnly}
@@ -17631,13 +17694,20 @@ function LegacyActionForm({
                   onChange={(event) => {
                     setValues((current) => ({
                         ...current,
+                        ...Object.fromEntries(displayedFields
+                          .filter((other) => other.dependsOn?.includes(field.name))
+                          .map((other) => [other.name, ""])),
                         [field.name]: event.target.value,
                       }))
                   }}
                 >
                   {field.options.map((option) => (
                     <option key={option} value={option}>
-                      {field.name === "shift" && option === "All"
+                      {field.optionLabels?.[option]
+                        ? field.optionLabels[option]
+                        : !option && field.placeholder
+                        ? field.placeholder
+                        : field.name === "shift" && option === "All"
                           ? "All shifts"
                           : field.name === "productionFloorCode"
                         ? (productionFloors.find(
