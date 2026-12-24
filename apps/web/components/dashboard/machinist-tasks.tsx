@@ -92,29 +92,21 @@ function ResettingReport({ setups }: { setups: MachinistStopSetup[] }) {
     (sum, setup) => sum + setup.stops.reduce((n, stop) => n + stop.minutes, 0),
     0
   )
-  const sentBack = setups.reduce(
-    (sum, setup) => sum + (setup.sentBack?.length ?? 0),
-    0
-  )
   const tiles = [
-    [setups.filter((setup) => setup.stops.length).length, "setups stopped"],
+    [setups.length, "setups stopped"],
     [stops, "stops"],
     [resetting, `re-setting (${rule.resetStops}+)`],
     [hm(stopped), "machine stopped"],
-    [sentBack, "sent back by Quality"],
   ] as const
   return (
     <div className="grid gap-3">
-      <h3 className="text-lg font-semibold">
-        Re-setting report · {stops + sentBack}
-      </h3>
+      <h3 className="text-lg font-semibold">Re-setting report · {stops}</h3>
       <p className="text-sm text-muted-foreground">
         Every time a machine was stopped as &quot;Machine Setting&quot; within{" "}
-        {rule.resetHours} h of Setting Done, and every setup Quality sent back
-        for re-setting while approving. {rule.resetStops}+ stops on one setup =
-        re-setting, flagged in training below. Most stops first.
+        {rule.resetHours} h of Setting Done. {rule.resetStops}+ stops on one
+        setup = re-setting, flagged in training below. Most stops first.
       </p>
-      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
         {tiles.map(([value, label], index) => (
           <div
             key={label}
@@ -132,7 +124,7 @@ function ResettingReport({ setups }: { setups: MachinistStopSetup[] }) {
           </div>
         ))}
       </div>
-      {stops || sentBack ? (
+      {stops ? (
         <OperationalTable
           containerClassName="max-h-[520px] overflow-y-auto rounded-2xl border bg-card"
           excelFilters={false}
@@ -194,53 +186,13 @@ function ResettingReport({ setups }: { setups: MachinistStopSetup[] }) {
                     )}
                   </TableCell>
                 </TableRow>
-              )).concat(
-                (setup.sentBack ?? []).map((back, index) => (
-                  <TableRow
-                    key={`${setup.machine}|${setup.settingDone}|back${index}`}
-                  >
-                    <TableCell>
-                      <b>{setup.machine}</b>
-                      <small className="block text-muted-foreground">
-                        {setup.part} · Setup {setup.setup}
-                      </small>
-                    </TableCell>
-                    <TableCell>
-                      {setup.name ?? "–"}
-                      <small className="block text-muted-foreground">
-                        Setting Done {dayTime(setup.settingDone)}
-                      </small>
-                    </TableCell>
-                    <TableCell>
-                      <span className="inline-block rounded-full bg-[var(--color-danger-bg)] px-2 py-0.5 text-xs text-[var(--color-danger-text)]">
-                        Sent back by Quality
-                      </span>
-                      <small className="block text-muted-foreground">
-                        {dayTime(back.at)}
-                        {back.by ? ` · ${back.by}` : ""} · fix took{" "}
-                        {hm(back.fixMinutes)}
-                      </small>
-                    </TableCell>
-                    <TableCell>–</TableCell>
-                    <TableCell>{setup.name ?? "–"}</TableCell>
-                    <TableCell>–</TableCell>
-                    <TableCell className="min-w-[200px] whitespace-normal">
-                      {back.note ?? (
-                        <span className="text-muted-foreground">
-                          No note given
-                        </span>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))
-              )
+              ))
             )}
           </TableBody>
         </OperationalTable>
       ) : (
         <p className="rounded-2xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
-          No &quot;Machine Setting&quot; stops after Setting Done, and no
-          setups sent back by Quality.
+          No &quot;Machine Setting&quot; stops after Setting Done.
         </p>
       )}
       <p className="text-xs text-muted-foreground">
