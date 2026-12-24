@@ -94,7 +94,8 @@ export function operationalEntrySnapshot(
         jobCardActivityOptions: rowsForUnit(record(source.productionControl).workOrders)
           .filter(row => entry !== "rm_inward" || record(row).isRework !== true)
           .filter(row => entry !== "rework_rejected" || record(row).isRework === true && !["Cancelled", "Rejected"].includes(String(record(row).status)))
-          .map(row => ({ jcNo: record(row).jcNo, ...(entry === "rework_rejected" ? { orderPcs: record(row).orderPcs, isRework: true } : {}) })),
+          .map(row => ({ jcNo: record(row).jcNo, ...(entry === "rework_rejected" ? { orderPcs: record(row).orderPcs, isRework: true } : {}),
+            ...(entry === "rm_inward" ? { partCode: record(row).partCode, rmPoNo: record(row).rmPoNo, orderPcs: record(row).orderPcs, status: record(row).status } : {}) })),
       } : {}),
       [sources[entry]]: rowsForUnit(
         record(source.productionControl)[sources[entry]]
