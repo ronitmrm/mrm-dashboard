@@ -152,7 +152,7 @@ const FOUNDATION_STATEMENTS = [
         WHERE machine.organization_id = $2
           AND lower(machine.machine_number) = lower(reference.machine_number)
       )
-    ON CONFLICT (organization_id, lower(machine_number)) DO NOTHING
+    ON CONFLICT (organization_id, lower(machine_number)) WHERE active DO NOTHING
   `,
   `
     INSERT INTO workforce.employees (

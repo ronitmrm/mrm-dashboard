@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import type { PoolClient } from "pg"
 
 import { queueDashboardRefresh } from "./dashboard-refresh-queue"
+import { retireMachine, type MachineRetirement } from "./machine-retirement"
 import { applyMasterTextReferences, masterTextReferences } from "./master-text-references"
 import {
   repositoryPool,
@@ -379,6 +380,29 @@ export function createMasterDataLifecycleRepository(
         )
         await queueDashboardRefresh(client, input.organizationId)
         return { id: source.id, renamed: true }
+      })
+    },
+
+    async retireMachine(input: MachineRetirement & {
+      authorize?: (record: MasterRecordAccess) => Promise<unknown>
+      actorUserId?: string | null
+      organizationId: string
+      reason: string
+      recordId: string
+    }) {
+      return withTransaction(pool, async (client) => {
+        const reason = requiredText(input.reason, "Reason")
+        const source = await masterRow(
+          client,
+          masterTargets.machine_master,
+          input.organizationId,
+          requiredText(input.recordId, "Machine")
+        )
+        if (!source) throw new Error("Machine was not found.")
+        await authorizeMasterRecord(client, "machine_master", source.snapshot, input.authorize)
+        const result = await retireMachine(client, { ...input, machineId: source.id, reason })
+        await queueDashboardRefresh(client, input.organizationId)
+        return result
       })
     },
 

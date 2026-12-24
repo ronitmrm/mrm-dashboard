@@ -1727,6 +1727,55 @@ async function post(request: NextRequest, context: RouteContext) {
         if (!isMasterDataKind(kind)) {
           throw new RouteError(400, "This master does not support deletion.")
         }
+        const machineAction = text(body.machineAction)
+        if (machineAction) {
+          if (kind !== "machine_master" || !["scrap", "shift"].includes(machineAction))
+            throw new RouteError(400, "Select Scrap or Shift for the machine.")
+          const shiftTo = machineAction === "shift"
+            ? {
+                floor: requiredProductionFloor(body.toProductionFloorCode),
+                location: requiredDashboardText(body.location, "Machine location"),
+              }
+            : null
+          if (shiftTo)
+            await authorizedDashboardSession(
+              request,
+              masterCapability("machine_master", "save", shiftTo.floor)
+            )
+          const retired = await withMasterDataLifecycleRepository(
+            request,
+            ({ actorUserId, organizationId, repository }) =>
+              repository.retireMachine({
+                ...(shiftTo
+                  ? {
+                      action: "shift" as const,
+                      productionFloorCode: shiftTo.floor,
+                      location: shiftTo.location,
+                    }
+                  : { action: "scrap" as const }),
+                authorize: (record) =>
+                  authorizedDashboardSession(
+                    request,
+                    masterRecordCapability(record, "delete")
+                  ),
+                actorUserId,
+                organizationId,
+                reason: requiredDashboardText(body.reason, "Reason"),
+                recordId: requiredDashboardText(body.recordId, "Machine"),
+              }),
+            deleteCapability
+          )
+          return json(
+            await withPlanningRefresh(request, path, body, {
+              ...retired,
+              message: shiftTo
+                ? `${retired.machineNumber} shifted. Check its Machine Family and choose its setup checklist in the new unit.`
+                : `${retired.machineNumber} scrapped. Its old records are kept.${retired.storeItems
+                    ? ` ${retired.storeItems} Store item${retired.storeItems === 1 ? " is" : "s are"} still on it; return ${retired.storeItems === 1 ? "it" : "them"} in Store.`
+                    : ""}`,
+            })
+          )
+        }
         const result = await withMasterDataLifecycleRepository(
           request,
           ({ actorUserId, organizationId, repository }) =>
