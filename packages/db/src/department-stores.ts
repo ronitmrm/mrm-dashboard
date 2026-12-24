@@ -849,6 +849,7 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
           assetSubcategory: string
           availableQuantity: string
           companyQuantity: string
+          identificationName: string
           itemTypeId: string
           makeModel: string
           storageLocations: string
@@ -859,7 +860,7 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
             item.asset_category AS "assetCategory",
             item.asset_subcategory AS "assetSubcategory",
             item.asset_name AS "assetName", make_model.name AS "makeModel",
-            item.unit,
+            item.identification_name AS "identificationName", item.unit,
             COALESCE((SELECT string_agg(storage.code, ', ' ORDER BY storage.code)
               FROM store.consumable_storage_locations saved_storage
               JOIN store.locations storage ON storage.id = saved_storage.location_id
@@ -931,6 +932,7 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
           holderName: string | null
           holderReference: string | null
           holderType: string
+          identificationName: string
           inGaugeSet: boolean
           isGauge: boolean
           itemTypeId: string
@@ -946,6 +948,7 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
             item.asset_category AS "assetCategory",
             item.asset_subcategory AS "assetSubcategory",
             item.asset_name AS "assetName", make_model.name AS "makeModel", item.unit,
+            COALESCE(NULLIF(asset.identification_name, ''), item.identification_name) AS "identificationName",
             asset.status, asset.current_holder_type AS "holderType",
             asset.current_holder_name AS "holderName",
             asset.current_holder_reference AS "holderReference",
@@ -1231,6 +1234,7 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
         assetSubcategory: string
         departmentName: string
         holderReference: string | null
+        identificationName: string
         inGaugeSet: boolean
         makeModel: string
         status: string
@@ -1242,6 +1246,7 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
            item.asset_category AS "assetCategory",
            item.asset_subcategory AS "assetSubcategory",
            item.asset_name AS "assetName", make_model.name AS "makeModel", item.unit,
+           COALESCE(NULLIF(asset.identification_name, ''), item.identification_name) AS "identificationName",
            asset.current_holder_reference AS "holderReference",
            COALESCE(asset.current_holder_name, asset.current_holder_reference, 'Unknown')
              AS "departmentName",

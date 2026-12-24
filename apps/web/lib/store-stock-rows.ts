@@ -2,6 +2,7 @@ type StoreStockItem = {
   availableStock: string
   companyOnHand: string
   id: string
+  identificationName: string
   storageLocations: string
   trackingMode: "CONSUMABLE" | "SERIALIZED"
   typeCode: string
@@ -15,6 +16,7 @@ type StoreStockPhysicalUnit = {
   holderReference: string | null
   holderType: string
   id: string
+  identificationName: string
   isAvailableToIssueHere: boolean
   isMainAccountable: boolean
   itemTypeId: string
@@ -83,6 +85,7 @@ export function storeStockRows<T extends StoreStockItem>(
           ["SCRAPPED", "LOST"].includes(physicalUnit.status) ? "0" : "1"
         ),
         displayedCode: physicalUnit.assetCode,
+        identificationName: physicalUnit.identificationName,
         locationHolder:
           physicalUnit.locationName ??
           physicalUnit.holderName ??

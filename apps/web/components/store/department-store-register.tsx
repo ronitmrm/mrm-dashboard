@@ -172,6 +172,7 @@ export function DepartmentStoreRegister({ action, basePath, canRecordLoss, canRe
               <TableHead>Asset Code</TableHead><TableHead>Unit ID</TableHead>
               <TableHead>Asset Category</TableHead><TableHead>Asset Subcategory</TableHead>
               <TableHead>Asset Name</TableHead><TableHead>Make/Model</TableHead>
+              <TableHead>Identification</TableHead>
               <TableHead>Type</TableHead><TableHead>Available here</TableHead>
               {store.kind === "MAIN" ? <TableHead>Company on hand</TableHead> : null}<TableHead>Status</TableHead>
               <TableHead>Assigned location</TableHead><TableHead>Storage location</TableHead>
@@ -188,6 +189,7 @@ export function DepartmentStoreRegister({ action, basePath, canRecordLoss, canRe
                 <TableCell>{item.assetSubcategory}</TableCell>
                 <TableCell>{item.assetName}</TableCell>
                 <TableCell>{item.makeModel}</TableCell>
+                <TableCell>{item.identificationName || "—"}</TableCell>
                 <TableCell>Consumable</TableCell><TableCell>{item.availableQuantity} {item.unit}</TableCell>
                 {store.kind === "MAIN" ? <TableCell>{item.companyQuantity} {item.unit}</TableCell> : null}
                 <TableCell><StatusBadge value={Number(item.availableQuantity) > 0 ? "AVAILABLE" : "OUT OF STOCK"} /></TableCell>
@@ -206,6 +208,7 @@ export function DepartmentStoreRegister({ action, basePath, canRecordLoss, canRe
                 <TableCell>{asset.assetSubcategory}</TableCell>
                 <TableCell>{asset.assetName}</TableCell>
                 <TableCell>{asset.makeModel}</TableCell>
+                <TableCell>{asset.identificationName || "—"}</TableCell>
                 <TableCell>Non Consumable</TableCell><TableCell>{asset.availableHere ? "1" : "0"} {asset.unit}</TableCell>
                 {store.kind === "MAIN" ? <TableCell>1 {asset.unit}</TableCell> : null}
                 <TableCell><StatusBadge tone={asset.status === "LOST" ? "danger" : undefined} value={asset.status} /></TableCell>
@@ -221,13 +224,14 @@ export function DepartmentStoreRegister({ action, basePath, canRecordLoss, canRe
                 <TableCell>{asset.assetSubcategory}</TableCell>
                 <TableCell>{asset.assetName}</TableCell>
                 <TableCell>{asset.makeModel}</TableCell>
+                <TableCell>{asset.identificationName || "—"}</TableCell>
                 <TableCell>Non Consumable</TableCell><TableCell>0 {asset.unit}</TableCell>
                 {store.kind === "MAIN" ? <TableCell>1 {asset.unit}</TableCell> : null}<TableCell><StatusBadge value={asset.status} /></TableCell>
                 <TableCell>{asset.departmentName}</TableCell>
                 <TableCell>{asset.storageLocation}</TableCell>
                 {store.kind === "PRODUCTION" ? <TableCell>{asset.accountableStoreName}</TableCell> : null}
               </TableRow>)}
-              {!stockCount ? <TableRow><TableCell colSpan={11 + (selectMode ? 1 : 0) + (store.kind !== "QUALITY" ? 1 : 0)}>
+              {!stockCount ? <TableRow><TableCell colSpan={12 + (selectMode ? 1 : 0) + (store.kind !== "QUALITY" ? 1 : 0)}>
                 {store.kind === "PRODUCTION" ? "No stock or Department allocations recorded." : "No stock accountable to this Store."}
               </TableCell></TableRow> : null}
             </TableBody>
