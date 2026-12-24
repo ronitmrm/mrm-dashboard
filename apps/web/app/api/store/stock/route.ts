@@ -33,6 +33,7 @@ export async function GET() {
       "Asset Subcategory": row.assetSubcategory,
       "Asset Name": row.assetName,
       "Make/Model": row.makeModel,
+      Identification: row.identificationName,
       "Main Available": row.availableQuantity,
       "Company On Hand": row.companyQuantity,
       "Asset Type": row.assetType === "NON_CONSUMABLE" ? "Non Consumable" : "Consumable",

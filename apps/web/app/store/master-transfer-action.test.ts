@@ -20,6 +20,7 @@ vi.mock("@workspace/db", () => ({
     listItemTypes: async () => ["NC001", "NC002"].map((typeCode, index) => ({
       id: index ? "item-two" : "item-id", typeCode, assetCategoryId: "category-id",
       assetSubcategoryId: "subcategory-id", assetType: "NON_CONSUMABLE", identificationName: "Keep identification",
+      assetName: "Fixture", assetNameId: "name-id",
       makeModelId: "appm11-id", minimumStock: "2", modelNumber: "Keep model", ratedLoad: "10 kg", unit: "No.",
     })),
     listAssetClassificationMasters: async () => ({
@@ -81,6 +82,12 @@ test("updates different Asset Names by existing code while preserving item detai
   expect(save.mock.calls[0]?.[0].get("make_model_id")).toBe("appm11-id")
   expect(save.mock.calls[0]?.[0].get("unit")).toBe("No.")
   expect(save.mock.calls[0]?.[0].get("identification_name")).toBe("Keep identification")
+})
+
+test("updates Identification by existing code and skips unchanged rows", async () => {
+  expect(await importCsv("ITEM_TYPE", "Asset Code,Asset Name,Identification\nNC001,Fixture,100 mm\nNC002,Fixture,")).toBeUndefined()
+  expect(save.mock.calls.map(([data]) => [data.get("master_id"), data.get("asset_name_id"), data.get("identification_name")]))
+    .toEqual([["item-id", "name-id", "100 mm"]])
 })
 
 test("rejects unknown or repeated Asset Codes without creating another item", async () => {

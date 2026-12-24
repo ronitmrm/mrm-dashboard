@@ -1,9 +1,10 @@
 # Store
 
 Store Item Type CSV rows with an existing Asset Code update that item's Asset
-Name only. The name must exist within its current Subcategory. Code, unit IDs,
-quantities and other item details are preserved. Unknown or repeated codes are
-rejected; uploads are atomic and allow up to 100 existing codes. Blank-code rows
+Name and Identification only. The name must exist within its current Subcategory;
+a blank Identification keeps the saved one. Code, unit IDs, quantities and other
+item details are preserved. Unchanged rows are skipped. Unknown or repeated codes
+are rejected; uploads are atomic and change up to 100 existing codes. Blank-code rows
 retain the normal new-item creation flow.
 
 **Store Classification Master**: The maintained hierarchy of Asset Category,

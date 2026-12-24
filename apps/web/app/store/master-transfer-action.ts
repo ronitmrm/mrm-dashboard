@@ -55,18 +55,19 @@ export async function importStoreMasterCsvAction(formData: FormData) {
         if (!code) continue
         if (codes.has(code)) throw new Error(`Asset Code "${code}" occurs more than once.`)
         codes.add(code)
-        if (codes.size > 100) throw new Error("Update at most 100 existing Asset Codes per upload.")
       }
     }
     await withCsvImportTransaction(async () => {
       const references = await readReferences(master)
+      let updates = 0
       for (const [index, row] of rows.entries()) {
         rowNumber = index + 2
-        const result = await importRow(
-          master,
-          resolveReferences(master, row, references),
-          rowNumber
-        )
+        const resolved = resolveReferences(master, row, references)
+        if (!resolved) continue
+        if (master === "ITEM_TYPE" && resolved.master_id && ++updates > 100) {
+          throw new Error("Change at most 100 existing Asset Codes per upload.")
+        }
+        const result = await importRow(master, resolved, rowNumber)
         if (result && "error" in result) throw new Error(result.error)
       }
     })
@@ -154,14 +155,22 @@ function resolveReferences(
     if (code) {
       const item = masters.items.find(item => item.typeCode.toLowerCase() === code.toLowerCase())
       if (!item) throw new Error(`Asset Code "${code}" was not found. Existing-code updates never create another item.`)
+      const assetName = csvValue(row, "asset_name", "asset_name_id")
+      const assetNameId = !assetName || assetName.toLowerCase() === item.assetName.trim().toLowerCase()
+        ? item.assetNameId
+        : referenceId(assetName,
+          masters.assetNames.filter(name => name.subcategoryId === item.assetSubcategoryId), "Asset Name in the current Subcategory")
+      // A blank Identification keeps the saved one; clearing it is done with Edit.
+      const identificationName = csvValue(row, "identification", "identification_name") || item.identificationName
+      // Unchanged rows are skipped so the full downloaded list can be uploaded back.
+      if (assetNameId === item.assetNameId && identificationName === item.identificationName) return null
       return {
         master_id: item.id,
         asset_category_id: item.assetCategoryId,
         asset_subcategory_id: item.assetSubcategoryId,
-        asset_name_id: referenceId(csvValue(row, "asset_name", "asset_name_id"),
-          masters.assetNames.filter(name => name.subcategoryId === item.assetSubcategoryId), "Asset Name in the current Subcategory"),
+        asset_name_id: assetNameId,
         asset_type: item.assetType,
-        identification_name: item.identificationName,
+        identification_name: identificationName,
         make_model_id: item.makeModelId,
         minimum_stock: item.minimumStock,
         model_number: item.modelNumber ?? "",

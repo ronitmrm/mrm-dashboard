@@ -163,8 +163,8 @@ export default async function StoreStockPage({
   const today = istDateValue()
   const actionFormId = "stock-row-action"
   const columnCount = mode === "view" || mode === "adjust"
-    ? 14
-    : mode === "order" ? 16 : 15
+    ? 15
+    : mode === "order" ? 17 : 16
 
   return (
     <div className="flex flex-col gap-6">
@@ -395,6 +395,7 @@ export default async function StoreStockPage({
                 <TableHead>Asset Subcategory</TableHead>
                 <TableHead>Asset Name</TableHead>
                 <TableHead>Make/Model</TableHead>
+                <TableHead>Identification</TableHead>
                 <TableHead>Main Available</TableHead>
                 <TableHead>Company On Hand</TableHead>
                 <TableHead data-filterable="true">Asset Type</TableHead>
@@ -528,6 +529,7 @@ export default async function StoreStockPage({
                     <TableCell>{item.assetSubcategory}</TableCell>
                     <TableCell>{item.assetName}</TableCell>
                     <TableCell>{item.makeModel}</TableCell>
+                    <TableCell>{item.identificationName || "—"}</TableCell>
                     <TableCell>{item.availableQuantity}</TableCell>
                     <TableCell>{item.companyQuantity}</TableCell>
                     <TableCell>
