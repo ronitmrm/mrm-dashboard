@@ -5658,7 +5658,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           // Approval wait runs from Setting Done on this machine to now; over the allowed time needs a reason in Remark.
           const approvedAt = new Date(String(input.payload.completedAt ?? ""))
           const at = Number.isNaN(approvedAt.getTime()) ? new Date() : approvedAt
-          const wait = await client.query<{ settingAt: Date | null; busy: string }>(
+          const wait = await client.query<{ settingAt: Date | null; busy: string; idealMinutes: string | null }>(
             `WITH setting AS (
                SELECT max(event.occurred_at) AS at FROM manufacturing.shop_floor_stage_events event
                JOIN manufacturing.shop_floor_setup_state state ON state.id = event.setup_state_id
@@ -5667,6 +5667,10 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
                  AND event.to_stage = 'setting' AND event.from_stage IS DISTINCT FROM event.to_stage
                  AND event.reversed_at IS NULL AND event.occurred_at <= $5)
              SELECT setting.at AS "settingAt", (
+               SELECT standard.quality_approval_minutes FROM manufacturing.operation_cycle_standards standard
+               WHERE standard.operation_setup_id = $2
+               ORDER BY standard.effective_from DESC NULLS LAST, standard.updated_at DESC LIMIT 1
+             )::text AS "idealMinutes", (
                SELECT count(DISTINCT event.machine_id) FROM manufacturing.shop_floor_stage_events event
                WHERE event.organization_id = $4 AND event.to_stage = 'quality_approval'
                  AND event.from_stage IS DISTINCT FROM event.to_stage AND event.reversed_at IS NULL
@@ -5679,8 +5683,10 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           if (settingAt) {
             const approvalWaitMinutes = Math.max(0, Math.round((at.getTime() - settingAt.getTime()) / 60_000))
             const approvalBusyMachines = Number(wait.rows[0]?.busy ?? 0)
-            const approvalAllowedMinutes = qualityApprovalStandardMinutes + qualityApprovalPerBusyMinutes * approvalBusyMachines
-            Object.assign(input.payload, { approvalWaitMinutes, approvalAllowedMinutes, approvalBusyMachines })
+            // The item's ideal approval time from the process route, else the standard 45 min.
+            const approvalIdealMinutes = Math.round(Number(wait.rows[0]?.idealMinutes ?? 0)) || qualityApprovalStandardMinutes
+            const approvalAllowedMinutes = approvalIdealMinutes + qualityApprovalPerBusyMinutes * approvalBusyMachines
+            Object.assign(input.payload, { approvalWaitMinutes, approvalAllowedMinutes, approvalBusyMachines, approvalIdealMinutes })
             if (approvalWaitMinutes > approvalAllowedMinutes && !String(input.payload.remark ?? "").trim()) {
               const time = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`
               throw new ShopFloorConflictError(

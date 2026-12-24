@@ -54,6 +54,7 @@ describe("planning master contract", () => {
         loading: "4",
         unloading: "3",
         setupTimeMinutes: "30",
+        qualityApprovalMinutes: "60",
         partNo: "WRONG",
         setupName: "Mistyped",
       })
@@ -62,6 +63,7 @@ describe("planning master contract", () => {
       loading: "4",
       unloading: "3",
       setupTimeMinutes: "30",
+      qualityApprovalMinutes: "60",
       machineFamily: "D5",
       machineType: "Drilling",
       optionNumber: "1",

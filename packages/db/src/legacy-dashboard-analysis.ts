@@ -4105,6 +4105,8 @@ function initializeMachinePlanDetails(
         cycleBasis: rowText(cycle ?? {}, "cycleBasis"),
         batchWeightKg: rowValue(cycle ?? {}, "batchWeightKg"),
         batchTimeMinutes: rowValue(cycle ?? {}, "batchTimeMinutes"),
+        // Ideal first-piece approval time (blank = standard 45 min), for the late-approval note on the task.
+        qualityApprovalMinutes: safeNumber(rowValue(cycle ?? {}, "qualityApprovalMinutes")) || null,
         loadingUnloading: safeNumber(rowValue(cycle ?? {}, "loadingUnloading", "LOADING AND UNLOADING")),
         operationWeight: safeNumber(rowValue(cycle ?? {}, "operationWeight", "OPERATION WT.", "OPERATION WEIGHT")),
         stageWeight: safeNumber(rowValue(route ?? {}, "stageWeight", "STAGE WT.", "STAGE WEIGHT")),
@@ -8639,6 +8641,7 @@ function cycleMasterTableRow(row: Record<string, unknown>) {
     totalTime,
     loadingUnloading,
     setupTimeMinutes: rowValue(row, "SETUP TIME MIN", "setupTimeMinutes"),
+    qualityApprovalMinutes: rowValue(row, "QUALITY APPROVAL TIME MIN", "qualityApprovalMinutes"),
   };
 }
 

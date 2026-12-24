@@ -1867,6 +1867,7 @@ export function createDashboardPlanningRepository(
       routeCode: string
       setupNumber: number
       setupTimeMinutes?: number
+      qualityApprovalMinutes?: number
       sourcePayload?: unknown
     }) {
       return transaction(pool, async (client) => {
@@ -1914,9 +1915,10 @@ export function createDashboardPlanningRepository(
         }
         const existing = await client.query<{
           id: string; source_id: string; pieces_per_cycle: string; setup_time_minutes: string
+          quality_approval_minutes: string | null
         }>(
           `
-            SELECT id, source_id, pieces_per_cycle, setup_time_minutes
+            SELECT id, source_id, pieces_per_cycle, setup_time_minutes, quality_approval_minutes
             FROM manufacturing.operation_cycle_standards
             WHERE operation_setup_id = $1 AND effective_to IS NULL
             ORDER BY created_at DESC, id DESC
@@ -1935,10 +1937,20 @@ export function createDashboardPlanningRepository(
         if (!Number.isFinite(setupTimeMinutes) || setupTimeMinutes < 0) {
           throw new CycleStandardInputError("Setup time must be zero or more minutes.")
         }
+        // Ideal Quality approval time after Setting Done. Blank keeps the saved one; none saved = standard 45 min.
+        const approvalInput = input.qualityApprovalMinutes ?? payload.qualityApprovalMinutes
+        const savedApproval = existing.rows[0]?.quality_approval_minutes
+        const qualityApprovalMinutes = approvalInput == null || approvalInput === ""
+          ? savedApproval == null ? null : Number(savedApproval)
+          : Number(approvalInput)
+        if (qualityApprovalMinutes !== null && (!Number.isFinite(qualityApprovalMinutes) || qualityApprovalMinutes <= 0)) {
+          throw new CycleStandardInputError("Quality approval time must be more than zero minutes.")
+        }
         const sourcePayload = {
           ...payload,
           cycleTime: machiningSeconds,
           setupTimeMinutes,
+          qualityApprovalMinutes,
           cycleBasis: blasting ? "weight_batch" : "piece",
           batchWeightKg: blasting ? Number(payload.batchWeightKg) : null,
           batchTimeMinutes: blasting ? Number(payload.batchTimeMinutes) : null,
@@ -1958,6 +1970,7 @@ export function createDashboardPlanningRepository(
           blasting ? 1 : input.piecesPerCycle ?? existing.rows[0]?.pieces_per_cycle ?? 1,
           setupTimeMinutes,
           input.actorUserId ?? null,
+          qualityApprovalMinutes,
         ]
         if (input.recordId && input.recordId !== existing.rows[0]?.id
           && input.recordId !== existing.rows[0]?.source_id) {
@@ -1969,17 +1982,18 @@ export function createDashboardPlanningRepository(
                 UPDATE manufacturing.operation_cycle_standards
                 SET cycle_time_seconds = $1, pieces_per_cycle = $2,
                   setup_time_minutes = $3, updated_by_user_id = $4,
+                  quality_approval_minutes = $5,
                   source_payload = CASE
                     WHEN jsonb_typeof(source_payload->'payload') = 'object'
                     THEN source_payload || jsonb_build_object(
-                      'payload', (source_payload->'payload') || $5::jsonb
+                      'payload', (source_payload->'payload') || $6::jsonb
                         || jsonb_build_object('cycleRevisionEffectiveAt', now())
                     )
-                    ELSE COALESCE(source_payload, '{}'::jsonb) || $5::jsonb
+                    ELSE COALESCE(source_payload, '{}'::jsonb) || $6::jsonb
                       || jsonb_build_object('cycleRevisionEffectiveAt', now())
                   END, updated_at = now(),
                   row_version = row_version + 1
-                WHERE id = $6 RETURNING id
+                WHERE id = $7 RETURNING id
               `,
               [...values, sourcePayload, existing.rows[0].id]
             )
@@ -1988,11 +2002,11 @@ export function createDashboardPlanningRepository(
                 INSERT INTO manufacturing.operation_cycle_standards (
                   organization_id, operation_setup_id, cycle_time_seconds,
                   pieces_per_cycle, setup_time_minutes, created_by_user_id,
-                  updated_by_user_id, source_system, source_table, source_id,
+                  updated_by_user_id, quality_approval_minutes, source_system, source_table, source_id,
                   source_payload
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $6,
-                  'mrm-dashboard', 'cycle', $7, $8)
+                VALUES ($1, $2, $3, $4, $5, $6, $6, $7,
+                  'mrm-dashboard', 'cycle', $8, $9)
                 RETURNING id
               `,
               [

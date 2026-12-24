@@ -113,6 +113,7 @@ export function planningMasterPayload(
       loading: text(input.loading),
       unloading: text(input.unloading),
       setupTimeMinutes: text(input.setupTimeMinutes),
+      qualityApprovalMinutes: text(input.qualityApprovalMinutes),
       ...routeIdentity,
     }
   }

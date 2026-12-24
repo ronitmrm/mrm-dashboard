@@ -123,9 +123,10 @@ export function QualityInspectorTable({
                   Late approvals · {shown.name} · {shown.late.length}
                 </DialogTitle>
                 <DialogDescription>
-                  Machine waited longer than allowed after Setting Done (45 min,
-                  plus 15 min for each other machine approved meanwhile).
-                  Longest first.
+                  Machine waited longer than allowed after Setting Done (the
+                  item&apos;s quality approval time from Cycle Time, or 45 min
+                  if not set, plus 15 min for each other machine approved
+                  meanwhile). Longest first.
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-2">

@@ -639,6 +639,7 @@ const dataEntrySpecs: DataEntrySpec[] = [
       { name: "unloading", label: "Unloading Time Sec", type: "number", step: "0.01" },
       { name: "totalTime", label: "Total Cycle Time Sec", type: "number", step: "0.01" },
       { name: "setupTimeMinutes", label: "Setup Time Min", type: "number", step: "0.01" },
+      { name: "qualityApprovalMinutes", label: "Quality Approval Time Min", type: "number", step: "0.01" },
       { name: "batchWeightKg", label: "Batch Weight Kg", type: "number", step: "0.001" },
       { name: "batchTimeMinutes", label: "Batch Time Minutes", type: "number", step: "0.01" },
       { name: "setupName", label: "Setup Name" },
@@ -9683,9 +9684,9 @@ function ShopFloorRowAction({
   const stage = str(row?.shopFloorStage) as ShopFloorStageId
   const stageIndex = shopFloorStageIndex(stage)
   const nextStage = next ? nextShopFloorStage(next) : undefined
-  // Approval already over the standard 45 min since Setting Done (server:
-  // qualityApprovalStandardMinutes; it may allow more when the inspector was busy
-  // on other machines): ask for the reason before the first press.
+  // Approval already over the item's ideal time since Setting Done (server: process route
+  // quality approval time, else qualityApprovalStandardMinutes; it may allow more when the
+  // inspector was busy on other machines): ask for the reason before the first press.
   const [clock, setClock] = useState(() => Date.now())
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 30_000)
@@ -9695,7 +9696,9 @@ function ShopFloorRowAction({
     nextStage?.id === "quality_approval" && next
       ? Math.floor((clock - Date.parse(str(next.shopFloorUpdatedAt))) / 60_000)
       : NaN
-  const lateApproval = approvalWaitMinutes > 45
+  // The item's ideal approval time from the process route (Cycle Time), else 45 min.
+  const approvalIdealMinutes = Number(next?.qualityApprovalMinutes) || 45
+  const lateApproval = approvalWaitMinutes > approvalIdealMinutes
   const reasonStage =
     reasonNeeded && reasonNeeded === nextStage?.id
       ? reasonNeeded
@@ -10876,6 +10879,7 @@ function dataEntryDefaultsFromGap(
       unloading: "",
       totalTime: "",
       setupTimeMinutes: "",
+      qualityApprovalMinutes: "",
     }
   }
 
@@ -12231,7 +12235,7 @@ function masterTableColumns(
 }
 
 function masterTableCellText(row: DashboardPayload, key: string) {
-  if (["cycleTime", "loading", "unloading", "setupTimeMinutes"].includes(key) && row.cycleBasis === "weight_batch") return "-"
+  if (["cycleTime", "loading", "unloading", "setupTimeMinutes", "qualityApprovalMinutes"].includes(key) && row.cycleBasis === "weight_batch") return "-"
   if (key === "rmInwardDate") return formatRmInwardDate(row[key]) || "-"
   return displayValue(row[key])
 }
@@ -15501,7 +15505,7 @@ function PlanningMasterRelationForm({
                   Total cycle time = machining + loading + unloading. Sessions,
                   capacity and planning use the total.
                 </p>
-                <FormGrid className="max-w-xs">
+                <FormGrid className="max-w-xl md:grid-cols-2">
                   <Field label="Setup Time Min">
                     <Input
                       name="setupTimeMinutes"
@@ -15511,10 +15515,25 @@ function PlanningMasterRelationForm({
                       defaultValue={str(defaults.setupTimeMinutes)}
                     />
                   </Field>
+                  <Field label="Quality Approval Time Min">
+                    <Input
+                      name="qualityApprovalMinutes"
+                      type="number"
+                      min="1"
+                      step="0.01"
+                      placeholder="45"
+                      defaultValue={str(defaults.qualityApprovalMinutes)}
+                    />
+                  </Field>
                 </FormGrid>
                 <p className="text-sm text-muted-foreground">
-                  Normal time to set the machine for this setup. Shown as the
-                  setup target on Job Cards. Optional.
+                  Setup time: normal time to set the machine for this setup.
+                  Shown as the setup target on Job Cards. Optional.
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Quality approval time: time Quality gets to approve the first
+                  piece after Setting Done (plus 15 min for each other machine
+                  they approve meanwhile). Later needs a reason. Blank = 45 min.
                 </p>
               </div>
             ) : (
