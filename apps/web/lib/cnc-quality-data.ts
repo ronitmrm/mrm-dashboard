@@ -25,6 +25,8 @@ type QueueEvent = Omit<CncQualityRequest, "at"> & {
   settingStartedAt: Date | null
   reason: string | null
   allowedMinutes: string | null
+  // Saved at Setting Done / Quality approved: these already add or leave out the time before a send-back.
+  recordedMinutes: string | null
 }
 
 export function loadCncQualityWorkload(
@@ -98,7 +100,8 @@ async function readWorkload(
       WITH cnc_events AS NOT MATERIALIZED (
         SELECT event.id AS event_id, event.setup_state_id, event.occurred_at,
           event.to_stage, event.actor_user_id, event.legacy_actor, machine.machine_number, machine.id AS machine_id,
-          NULLIF(btrim(event.reason), '') AS reason, event.source_payload->>'approvalAllowedMinutes' AS allowed_minutes
+          NULLIF(btrim(event.reason), '') AS reason, event.source_payload->>'approvalAllowedMinutes' AS allowed_minutes,
+          event.source_payload->>CASE WHEN event.to_stage = 'setting' THEN 'settingMinutes' ELSE 'approvalWaitMinutes' END AS recorded_minutes
         FROM manufacturing.shop_floor_stage_events event
         JOIN manufacturing.shop_floor_setup_state setup_state ON setup_state.id = event.setup_state_id
         JOIN catalog.machines machine ON machine.id = COALESCE(event.machine_id, setup_state.machine_id)
@@ -122,7 +125,7 @@ async function readWorkload(
         work.job_card_number AS job, item.uid AS part, setup.setup_number::text AS setup,
         COALESCE(NULLIF(timeline.legacy_actor, ''), actor.name) AS "user",
         COALESCE(start_event.at, checklist.at) AS "settingStartedAt",
-        timeline.reason, timeline.allowed_minutes AS "allowedMinutes"
+        timeline.reason, timeline.allowed_minutes AS "allowedMinutes", timeline.recorded_minutes AS "recordedMinutes"
       FROM timeline
       JOIN manufacturing.shop_floor_setup_state setup_state ON setup_state.id = timeline.setup_state_id
       JOIN manufacturing.work_orders work ON work.id = setup_state.work_order_id
@@ -152,7 +155,8 @@ async function readWorkload(
       ) checklist ON true
       ORDER BY timeline.occurred_at, timeline.event_id
     `,
-      [organizationId, start, end, requestStages, setupWork, floor]
+      // A setup sent back for re-setting is waiting for the machinist again.
+      [organizationId, start, end, setupWork ? [...requestStages, "resetting"] : requestStages, setupWork, floor]
     )
 
     const pending = new Map<string, CncQualityRequest>()
@@ -168,6 +172,7 @@ async function readWorkload(
       settingStartedAt,
       reason,
       allowedMinutes,
+      recordedMinutes,
       ...details
     } of rows) {
       const request = pending.get(details.id)
@@ -176,6 +181,19 @@ async function readWorkload(
         at >= start &&
         (filters.shift === "all" ||
           unitShiftAt(floor, at)?.shift === filters.shift)
+      if (stage === "resetting") {
+        // Quality sent it back: for setup work that Setting Done no longer counts and the setup waits
+        // again; for Quality the wait ends here and restarts at the next Setting Done.
+        if (setupWork) {
+          for (let index = approvals.length - 1; index >= 0; index--) {
+            if (approvals[index]!.id !== details.id) continue
+            approvals.splice(index, 1)
+            break
+          }
+          if (!request) pending.set(details.id, event)
+        } else pending.delete(details.id)
+        continue
+      }
       if (requestStages.includes(stage)) {
         if (!request) {
           pending.set(details.id, event)
@@ -196,9 +214,11 @@ async function readWorkload(
             ...event,
             user: user ?? "Unrecorded",
             requestedAt: request?.at ?? null,
-            waitMinutes: startedAt
-              ? (at.getTime() - Date.parse(startedAt)) / 60_000
-              : null,
+            waitMinutes: recordedMinutes !== null && Number.isFinite(Number(recordedMinutes))
+              ? Number(recordedMinutes)
+              : startedAt
+                ? (at.getTime() - Date.parse(startedAt)) / 60_000
+                : null,
             ...(setupWork
               ? {}
               : {

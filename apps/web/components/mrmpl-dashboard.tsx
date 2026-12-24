@@ -8738,6 +8738,16 @@ function RoleTaskPanel({
                           <ShopFloorRowAction
                             next={row.next}
                             onSaveStage={saveStage}
+                            onSendBack={
+                              role === "quality"
+                                ? (taskRow, extra) =>
+                                    saveSendBackForResetting(
+                                      submitAction,
+                                      taskRow,
+                                      extra
+                                    )
+                                : undefined
+                            }
                             onSaveFirstPieceReport={
                               enableFirstPieceInspection
                                 ? saveFirstPieceReport
@@ -8967,6 +8977,14 @@ function FirstPieceInspectionPanel({
                               <ShopFloorRowAction
                                 next={task}
                                 onSaveStage={saveStage}
+                                onSendBack={async (row, extra) => {
+                                  await saveSendBackForResetting(
+                                    submitAction,
+                                    row,
+                                    extra
+                                  )
+                                  onTaskComplete(row)
+                                }}
                                 onSaveFirstPieceReport={saveFirstPieceReport}
                                 inspectionMasters={masters}
                                 signedInQuality={signedInQuality}
@@ -9628,9 +9646,50 @@ function ShopFloorItemSummary({
   )
 }
 
+const sentBackForResettingLabel = "Sent back for re-setting"
+
+// Quality found the dimensions wrong while approving: back to the machinist for re-setting
+// (they press Setting done again, same checklist). The note is optional.
+async function saveSendBackForResetting(
+  submitAction: SubmitAction,
+  row: DashboardPayload,
+  extra: Record<string, unknown>
+) {
+  const payload = {
+    jcNo: jobCardNumber(row),
+    partCode: itemCode(row),
+    optionNumber: displayValue(row.optionNumber),
+    setupNo: displayValue(row.setupNo),
+    setupName: displayValue(row.setupName),
+    machine: displayValue(row.machine),
+    machineType: displayValue(row.machineType),
+    productionFloorCode: normalizeProductionFloorCode(
+      row.productionFloorCode ?? productionFloorFromLocation()
+    ),
+    stage: "resetting",
+    stageLabel: sentBackForResettingLabel,
+    role: "Quality",
+    doneBy: "",
+    worker: "",
+    remark: "",
+    completedAt: new Date().toISOString(),
+    ...extra,
+  }
+  await submitAction(
+    "data-entry",
+    {
+      entryType: "shop_floor_status",
+      key: dataEntryKey("shop_floor_status", payload),
+      payload,
+    },
+    { throwOnError: true }
+  )
+}
+
 function ShopFloorRowAction({
   next,
   onSaveStage,
+  onSendBack,
   onSaveFirstPieceReport,
   onSaveSetupChecklistSession,
   inspectionMasters = [],
@@ -9647,6 +9706,10 @@ function ShopFloorRowAction({
     row: DashboardPayload,
     stage: ShopFloorStageId,
     extra?: Record<string, unknown>
+  ) => Promise<void>
+  onSendBack?: (
+    row: DashboardPayload,
+    extra: Record<string, unknown>
   ) => Promise<void>
   onSaveFirstPieceReport?: (
     row: DashboardPayload,
@@ -9670,6 +9733,7 @@ function ShopFloorRowAction({
 }) {
   const [worker, setWorker] = useState("")
   const [remark, setRemark] = useState("")
+  const [sendBackNote, setSendBackNote] = useState("")
   // Set when the save was refused because RM or the setup is late and needs a reason.
   const [reasonNeeded, setReasonNeeded] = useState<ShopFloorStageId | null>(
     null
@@ -9926,11 +9990,44 @@ function ShopFloorRowAction({
     }
   }
 
+  async function sendBack() {
+    if (!next || !onSendBack || isSubmitting || !hasEligibleDoneBy) return
+    if (
+      !window.confirm(
+        "Send this setup back to the machinist for re-setting? You will approve it again after they press Setting done."
+      )
+    )
+      return
+    setIsSubmitting(true)
+    try {
+      await onSendBack(next, {
+        doneBy: effectiveDoneBy,
+        remark: sendBackNote.trim(),
+      })
+      // Readings are taken again after the re-setting.
+      if (firstPieceDraftKey)
+        removeStoredFirstPieceInspectionDraft(firstPieceDraftKey)
+      setSendBackNote("")
+      setRemark("")
+      setReasonNeeded(null)
+      savedReport.current = null
+      setInspectionReadings({})
+    } catch {
+      // The message is already shown.
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
   if (!next) {
     return (
       <span className="text-sm text-muted-foreground">No Action Pending</span>
     )
   }
+
+  const sentBackByQuality =
+    nextStage?.id === "setting" &&
+    str(next.shopFloorStageLabel) === sentBackForResettingLabel
 
   const remarkBox = (
     <Input
@@ -9983,6 +10080,21 @@ function ShopFloorRowAction({
       {nextStage ? (
         <>
           <div className="text-sm font-medium">{nextStage.label}</div>
+          {sentBackByQuality ? (
+            <div className="grid gap-1 rounded-md border-[1.5px] border-[var(--color-danger)] bg-[var(--color-danger-bg)] p-2.5 text-sm text-[var(--color-danger-text)]">
+              <b>
+                Sent back by Quality for re-setting
+                {str(next.shopFloorDoneBy) ? ` (${str(next.shopFloorDoneBy)})` : ""}
+              </b>
+              <span>
+                {str(next.shopFloorRemark) || "No note given by Quality."}
+              </span>
+              <span className="text-xs">
+                Fix the setting, then press Setting done. No need to fill the
+                checklist again.
+              </span>
+            </div>
+          ) : null}
           <div className="grid gap-2 sm:grid-cols-2">
             <Input
               aria-label={`${nextStage.label} done by`}
@@ -10078,22 +10190,46 @@ function ShopFloorRowAction({
               {lateReasonNote}
             </div>
           ) : null}
-          <Button
-            type="button"
-            size="sm"
-            className="w-fit"
-            disabled={
-              !canSubmitInspection ||
-              !setupChecklistReady ||
-              !hasEligibleDoneBy ||
-              (needsWorkerSelection && !hasEligibleWorker) ||
-              isSubmitting
-            }
-            onClick={() => void submitNextStage()}
-          >
-            <CheckCircle2 className="size-4" />
-            {nextStage.button}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              className="w-fit"
+              disabled={
+                !canSubmitInspection ||
+                !setupChecklistReady ||
+                !hasEligibleDoneBy ||
+                (needsWorkerSelection && !hasEligibleWorker) ||
+                isSubmitting
+              }
+              onClick={() => void submitNextStage()}
+            >
+              <CheckCircle2 className="size-4" />
+              {nextStage.button}
+            </Button>
+            {nextStage.id === "quality_approval" && onSendBack ? (
+              <>
+                <Input
+                  aria-label="Note for re-setting"
+                  className="h-8 w-full sm:w-64"
+                  value={sendBackNote}
+                  placeholder="Note for re-setting (optional)"
+                  onChange={(event) => setSendBackNote(event.target.value)}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="w-fit border-[var(--color-danger)] text-[var(--color-danger-text)]"
+                  disabled={!hasEligibleDoneBy || isSubmitting}
+                  onClick={() => void sendBack()}
+                >
+                  <Undo2 className="size-4" />
+                  Send back for re-setting
+                </Button>
+              </>
+            ) : null}
+          </div>
         </>
       ) : (
         <div className="text-sm text-muted-foreground">

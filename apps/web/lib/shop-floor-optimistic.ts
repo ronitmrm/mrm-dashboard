@@ -41,13 +41,15 @@ export function shopFloorStatusPatchFromAction(path: string, body: Record<string
 function shopFloorStatusPatchFromDataEntry(entryType: unknown, payloadValue: unknown): ShopFloorStatusPatch | undefined {
   if (text(entryType) !== "shop_floor_status") return undefined;
   const payload = record(payloadValue);
+  // Sent back by Quality for re-setting: the setup is back at the machinist's Setting done step.
+  const sentBack = text(payload.stage) === "resetting";
   const patch = {
     jcNo: text(payload.jcNo),
     partCode: text(payload.partCode),
     optionNumber: displayText(payload.optionNumber),
     setupNo: displayText(payload.setupNo),
     machine: displayText(payload.machine),
-    stage: text(payload.stage),
+    stage: sentBack ? "raw_material_at_machine" : text(payload.stage),
     stageLabel: optionalText(payload.stageLabel),
     doneBy: optionalText(payload.doneBy),
     worker: optionalText(payload.worker),

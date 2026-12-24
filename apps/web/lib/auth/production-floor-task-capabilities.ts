@@ -201,6 +201,7 @@ function dataEntryTask(body: Record<string, unknown>) {
     case "raw_material_at_machine":
       return "shop_floor_material"
     case "quality_approval":
+    case "resetting":
       return "quality_approval"
     case "presetting":
     case "setting":
