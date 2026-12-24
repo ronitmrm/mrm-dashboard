@@ -211,7 +211,7 @@ import {
   machineConstraintQueueReview,
   type MachineConstraintQueueReviewGroup,
 } from "@/lib/machine-constraint-review"
-import { dispatchReadyJobCards } from "@/lib/job-card-action-planning"
+import { dispatchReadyJobCards, isDispatchedJobCard } from "@/lib/job-card-action-planning"
 import {
   maintenanceChecklistStepsForSchedule,
   type MaintenanceChecklistStep,
@@ -4144,6 +4144,30 @@ function PlannerDecisionConsole({
   )
 }
 
+function undispatchedWorkOrders(productionControl: DashboardPayload) {
+  return asArray(productionControl.workOrders).filter(
+    (row) => !isDispatchedJobCard(row)
+  )
+}
+
+// Rows a planner may pick for an action. Queue checks must keep using every
+// planned row, so a machine that is still occupied never looks free.
+function plannerSelectableRows(
+  productionControl: DashboardPayload,
+  plannedRows: DashboardPayload[]
+) {
+  const dispatched = new Set(
+    asArray(productionControl.workOrders)
+      .filter(isDispatchedJobCard)
+      .map((row) => machineKey(jobCardNumber(row)))
+  )
+  return plannedRows.filter(
+    (row) =>
+      !shopFloorItemIsFinished(row) &&
+      !dispatched.has(machineKey(jobCardNumber(row)))
+  )
+}
+
 function RawMaterialRejectionPlannerForm({
   productionControl,
   submitAction,
@@ -4151,7 +4175,10 @@ function RawMaterialRejectionPlannerForm({
   productionControl: DashboardPayload
   submitAction: SubmitAction
 }) {
-  const workOrders = asArray(productionControl.workOrders)
+  const workOrders = useMemo(
+    () => undispatchedWorkOrders(productionControl),
+    [productionControl]
+  )
   const productionSessions = asArray(productionControl.productionCardRows)
   const eligibleWorkOrders = useMemo(
     () =>
@@ -4877,8 +4904,8 @@ function ParallelMachinePlannerForm({
   const plannedRows = asArray(productionControl.machinePlanDetailRows)
   const machineRows = asArray(productionControl.machinePlanningRows)
   const eligibleRows = useMemo(
-    () => plannedRows.filter((row) => !shopFloorItemIsFinished(row)),
-    [plannedRows]
+    () => plannerSelectableRows(productionControl, plannedRows),
+    [plannedRows, productionControl]
   )
   const [selectedItem, setSelectedItem] = useState("")
   const [target, setTarget] = useState("")
@@ -5331,7 +5358,7 @@ function EarlyDownstreamPlannerForm({
       string,
       { row: DashboardPayload; setup: number; route: DashboardPayload }
     >()
-    const sorted = [...plannedRows].sort(
+    const sorted = plannerSelectableRows(productionControl, plannedRows).sort(
       (a, b) => plannerSetupNumber(a.setupNo) - plannerSetupNumber(b.setupNo)
     )
     for (const row of sorted) {
@@ -5584,12 +5611,18 @@ function PartMachineSwitchPlannerForm({
     [productionControl.machinePlanDetailRows]
   )
   const machineRows = asArray(productionControl.machinePlanningRows)
+  const selectableRows = useMemo(
+    () => plannerSelectableRows(productionControl, plannedRows),
+    [plannedRows, productionControl]
+  )
   const itemOptions = useMemo(
     () =>
       uniqueValues(
-        plannedRows.map((row) => itemCode(row)).filter((value) => value !== "-")
+        selectableRows
+          .map((row) => itemCode(row))
+          .filter((value) => value !== "-")
       ),
-    [plannedRows]
+    [selectableRows]
   )
   const [selectedItem, setSelectedItem] = useState("")
   const [target, setTarget] = useState("")
@@ -5611,14 +5644,14 @@ function PartMachineSwitchPlannerForm({
   const jobCardOptions = useMemo(
     () =>
       uniqueValues(
-        plannedRows
+        selectableRows
           .filter(
             (row) => machineKey(itemCode(row)) === machineKey(selectedItem)
           )
           .map((row) => jobCardNumber(row))
           .filter((value) => value !== "-")
       ),
-    [plannedRows, selectedItem]
+    [selectableRows, selectedItem]
   )
   const setupOptions = useMemo(
     () =>
@@ -6718,7 +6751,10 @@ function PlannerPriorityForm({
   productionControl: DashboardPayload
   submitAction: (path: string, body: Record<string, unknown>) => Promise<void>
 }) {
-  const workOrders = asArray(productionControl.workOrders)
+  const workOrders = useMemo(
+    () => undispatchedWorkOrders(productionControl),
+    [productionControl]
+  )
   const itemOptions = useMemo(
     () =>
       uniqueValues(workOrders.map(itemCode).filter((value) => value !== "-")),
@@ -7411,7 +7447,10 @@ function RouteChangePlannerForm({
   productionControl: DashboardPayload
   submitAction: (path: string, body: Record<string, unknown>) => Promise<void>
 }) {
-  const workOrders = asArray(productionControl.workOrders)
+  const workOrders = useMemo(
+    () => undispatchedWorkOrders(productionControl),
+    [productionControl]
+  )
   const routeRows = asArray(productionControl.routeMasterRows)
   const [target, setTarget] = useState("")
   const [lookupPartCode, setLookupPartCode] = useState("")
