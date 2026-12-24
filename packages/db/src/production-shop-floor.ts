@@ -2,7 +2,7 @@ import { assertToolingAvailable } from "./tooling-availability"
 import { readJobCardRevisions, readJobCardRevisionHistory } from "./job-card-revisions"
 import { randomUUID } from "node:crypto"
 import { materialWaitPending, readJobCardMaterialBalances, readMaterialFlowReviews } from "./production-material"
-import { busyElsewhereExcuses, busyElsewhereMinutesSql, idealSetupAllowance, idealSetupDefaultMinutes, lateMaterialMovementMinutes, materialMovementLimitMinutes, qualityApprovalPerBusyMinutes, qualityApprovalStandardMinutes, readMaterialMovementWaits } from "./material-movement-waits"
+import { busyElsewhereExcuses, busyElsewhereMinutesSql, idealSetupAllowance, idealSetupDefaultMinutes, lateMaterialMovementMinutes, materialMovementLimitMinutes, qualityApprovalAllowance, qualityApprovalPerBusyMinutes, qualityApprovalStandardMinutes, readMaterialMovementWaits } from "./material-movement-waits"
 import {
   assertSettingChecklistComplete,
   pinSetupChecklistTemplate,
@@ -5685,7 +5685,8 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
             const approvalBusyMachines = Number(wait.rows[0]?.busy ?? 0)
             // The item's ideal approval time from the process route, else the standard 45 min.
             const approvalIdealMinutes = Math.round(Number(wait.rows[0]?.idealMinutes ?? 0)) || qualityApprovalStandardMinutes
-            const approvalAllowedMinutes = approvalIdealMinutes + qualityApprovalPerBusyMinutes * approvalBusyMachines
+            const approvalAllowedMinutes = Math.round(approvalIdealMinutes * (1 + qualityApprovalAllowance))
+              + qualityApprovalPerBusyMinutes * approvalBusyMachines
             Object.assign(input.payload, { approvalWaitMinutes, approvalAllowedMinutes, approvalBusyMachines, approvalIdealMinutes })
             if (approvalWaitMinutes > approvalAllowedMinutes && !String(input.payload.remark ?? "").trim()) {
               const time = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`

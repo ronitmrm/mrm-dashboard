@@ -9696,9 +9696,9 @@ function ShopFloorRowAction({
     nextStage?.id === "quality_approval" && next
       ? Math.floor((clock - Date.parse(str(next.shopFloorUpdatedAt))) / 60_000)
       : NaN
-  // The item's ideal approval time from the process route (Cycle Time), else 45 min.
+  // The item's ideal approval time from the process route (Cycle Time), else 45 min; +10% like setup time.
   const approvalIdealMinutes = Number(next?.qualityApprovalMinutes) || 45
-  const lateApproval = approvalWaitMinutes > approvalIdealMinutes
+  const lateApproval = approvalWaitMinutes > Math.round(approvalIdealMinutes * 1.1)
   const reasonStage =
     reasonNeeded && reasonNeeded === nextStage?.id
       ? reasonNeeded
@@ -15532,8 +15532,9 @@ function PlanningMasterRelationForm({
                 </p>
                 <p className="text-sm text-muted-foreground">
                   Quality approval time: time Quality gets to approve the first
-                  piece after Setting Done (plus 15 min for each other machine
-                  they approve meanwhile). Later needs a reason. Blank = 45 min.
+                  piece after Setting Done, plus 10%, plus 15 min for each other
+                  machine they approve meanwhile. Later needs a reason. Blank =
+                  45 min.
                 </p>
               </div>
             ) : (
