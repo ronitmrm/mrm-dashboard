@@ -411,6 +411,8 @@ async function machineIdForReference(
     `
       SELECT id FROM catalog.machines
       WHERE organization_id = $1 AND lower(machine_number) = lower($2)
+      ORDER BY active DESC, updated_at DESC
+      LIMIT 1
     `,
     [organizationId, machineNumber.trim()]
   )

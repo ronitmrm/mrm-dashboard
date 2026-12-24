@@ -178,6 +178,7 @@ async function machineIdFor(
       WHERE machine.organization_id = $1
         AND lower(machine.machine_number) = lower($2)
         AND floor.code = $3
+        AND machine.active
     `,
     [
       organizationId,

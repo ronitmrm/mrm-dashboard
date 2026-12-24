@@ -11844,6 +11844,9 @@ function MasterTablesPanel({
   const [deleteRow, setDeleteRow] = useState<DashboardPayload | null>(null)
   const [replacementRecordId, setReplacementRecordId] = useState("")
   const [deleteReason, setDeleteReason] = useState("")
+  const [machineAction, setMachineAction] = useState("")
+  const [shiftFloorCode, setShiftFloorCode] = useState("")
+  const [shiftLocation, setShiftLocation] = useState("")
   const [isDeleting, setIsDeleting] = useState(false)
   const rows = useMemo(
     () =>
@@ -11859,6 +11862,17 @@ function MasterTablesPanel({
   )
   const filteredRows = rows
   const deleteRecordId = deleteRow ? masterTableRecordId(deleteRow) : ""
+  const isMachine = selectedSpec?.entryType === "machine_master"
+  const isDelete = !isMachine || machineAction === "delete"
+  const shiftFloors = productionFloors.filter(
+    (floor) =>
+      floor.code !== productionFloorCode &&
+      canUseMaster("machine_master", "save", floor.code)
+  )
+  const removalReady =
+    isDelete ||
+    machineAction === "scrap" ||
+    (machineAction === "shift" && shiftFloorCode && shiftLocation.trim())
   const replacementRows = rows.filter(
     (row) =>
       masterTableRecordId(row) && masterTableRecordId(row) !== deleteRecordId
@@ -11878,6 +11892,13 @@ function MasterTablesPanel({
           productionFloorCode,
           replacementRecordId: replacementRecordId || undefined,
           returnTab: "masterTablesTab",
+          ...(isDelete
+            ? {}
+            : {
+                machineAction,
+                toProductionFloorCode: shiftFloorCode,
+                location: shiftLocation.trim(),
+              }),
         },
         { throwOnError: true }
       )
@@ -12034,19 +12055,22 @@ function MasterTablesPanel({
                               productionFloorCode
                             ) ? (
                               <Button
-                                aria-label={`Delete ${masterTableRowLabel(row, columns)}`}
+                                aria-label={`${isMachine ? "Remove Or Shift" : "Delete"} ${masterTableRowLabel(row, columns)}`}
                                 disabled={!masterTableRecordId(row)}
                                 onClick={() => {
                                   setDeleteRow(row)
                                   setReplacementRecordId("")
                                   setDeleteReason("")
+                                  setMachineAction("")
+                                  setShiftFloorCode("")
+                                  setShiftLocation("")
                                 }}
                                 size="sm"
                                 type="button"
                                 variant="outline"
                               >
                                 <Trash2 className="size-3.5" />
-                                Delete
+                                {isMachine ? "Remove / Shift" : "Delete"}
                               </Button>
                             ) : null}
                           </div>
@@ -12071,10 +12095,15 @@ function MasterTablesPanel({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete {selectedSpec.title} Row</DialogTitle>
+            <DialogTitle>
+              {isMachine
+                ? "Remove Or Shift Machine"
+                : `Delete ${selectedSpec.title} Row`}
+            </DialogTitle>
             <DialogDescription>
-              Unused rows delete immediately. If this row is used, select the
-              correct replacement so linked records remain valid.
+              {isMachine
+                ? "Scrap or shift keeps all old production records. Finish or move running work on the machine first."
+                : "Unused rows delete immediately. If this row is used, select the correct replacement so linked records remain valid."}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4">
@@ -12084,6 +12113,49 @@ function MasterTablesPanel({
                 {deleteRow ? masterTableRowLabel(deleteRow, columns) : ""}
               </span>
             </div>
+            {isMachine ? (
+              <Field label="What Do You Want To Do?">
+                <SearchableSelect
+                  className="h-9 rounded-md border bg-background px-3 text-sm"
+                  disabled={isDeleting}
+                  value={machineAction}
+                  onChange={(event) => setMachineAction(event.target.value)}
+                >
+                  <option value="">Select</option>
+                  <option value="scrap">Scrap The Machine</option>
+                  <option value="shift">Shift To Another Unit</option>
+                  <option value="delete">Delete (Added By Mistake)</option>
+                </SearchableSelect>
+              </Field>
+            ) : null}
+            {machineAction === "shift" ? (
+              <>
+                <Field label="Shift To Unit">
+                  <SearchableSelect
+                    className="h-9 rounded-md border bg-background px-3 text-sm"
+                    disabled={isDeleting}
+                    value={shiftFloorCode}
+                    onChange={(event) => setShiftFloorCode(event.target.value)}
+                  >
+                    <option value="">Select Unit</option>
+                    {shiftFloors.map((floor) => (
+                      <option key={floor.code} value={floor.code}>
+                        {floor.shortLabel}
+                      </option>
+                    ))}
+                  </SearchableSelect>
+                </Field>
+                <Field label="Machine Location In The New Unit">
+                  <Input
+                    disabled={isDeleting}
+                    onChange={(event) => setShiftLocation(event.target.value)}
+                    required
+                    value={shiftLocation}
+                  />
+                </Field>
+              </>
+            ) : null}
+            {isDelete ? (
             <Field label="Select Replacement (Required Only If Used)">
               <SearchableSelect
                 className="h-9 rounded-md border bg-background px-3 text-sm"
@@ -12102,11 +12174,16 @@ function MasterTablesPanel({
                 ))}
               </SearchableSelect>
             </Field>
-            <Field label="Reason For Deletion">
+            ) : null}
+            <Field label={isDelete ? "Reason For Deletion" : "Reason"}>
               <Input
                 disabled={isDeleting}
                 onChange={(event) => setDeleteReason(event.target.value)}
-                placeholder="Example: Duplicate master"
+                placeholder={
+                  isDelete
+                    ? "Example: Duplicate master"
+                    : "Example: Sold as scrap / Needed in the other unit"
+                }
                 required
                 value={deleteReason}
               />
@@ -12122,14 +12199,23 @@ function MasterTablesPanel({
               Cancel
             </Button>
             <Button
-              disabled={!deleteReason.trim() || !deleteRecordId || isDeleting}
+              disabled={
+                !deleteReason.trim() ||
+                !deleteRecordId ||
+                !removalReady ||
+                isDeleting
+              }
               onClick={deleteSelectedMaster}
               type="button"
               variant="destructive"
             >
               {isDeleting
-                ? "Deleting..."
-                : replacementRecordId
+                ? "Saving..."
+                : machineAction === "scrap"
+                  ? "Scrap Machine"
+                  : machineAction === "shift"
+                    ? "Shift Machine"
+                    : replacementRecordId
                   ? "Replace And Delete"
                   : "Delete"}
             </Button>

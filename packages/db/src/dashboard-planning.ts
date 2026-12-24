@@ -1046,8 +1046,9 @@ export function createDashboardPlanningRepository(
           "catalog.machine",
           `${input.organizationId}:${machineNumber}`
         )
-        const existing = await client.query<{
+        const matches = await client.query<{
           id: string
+          active: boolean
           source_id: string
           legacy_id: string | null
           production_floor_id: string
@@ -1055,7 +1056,7 @@ export function createDashboardPlanningRepository(
           unit: string
         }>(
           `
-            SELECT machine.id, machine.source_id,
+            SELECT machine.id, machine.active, machine.source_id,
               machine.source_payload->>'_id' AS legacy_id,
               machine.production_floor_id, machine.machine_number, floor.name AS unit
             FROM catalog.machines machine
@@ -1066,22 +1067,34 @@ export function createDashboardPlanningRepository(
           `,
           [input.organizationId, machineNumber]
         )
-        if (existing.rows[0] && existing.rows[0].production_floor_id !== productionFloorId) {
-          // Machine numbers are unique across all units (machines_number_unique).
+        const working = matches.rows.find((row) => row.active)
+        if (working && working.production_floor_id !== productionFloorId) {
+          // Working machine numbers are unique across all units (machines_number_unique).
           throw new DuplicateMasterError(
-            `Machine ${existing.rows[0].machine_number} already exists in ${existing.rows[0].unit}. Each machine number can be used only once across all units.`
+            `Machine ${working.machine_number} already exists in ${working.unit}. Each machine number can be used only once across all units. To move it, use Remove / Shift in that unit's Machine Master.`
           )
         }
-        if (input.recordId && (!existing.rows[0] || ![
-          existing.rows[0].id,
-          existing.rows[0].source_id,
-          existing.rows[0].legacy_id,
+        // Without a working row this may be a scrapped machine of this unit being added back.
+        const existing = matches.rows.find((row) => row.production_floor_id === productionFloorId)
+        if (input.recordId && (!working || ![
+          working.id,
+          working.source_id,
+          working.legacy_id,
         ].includes(input.recordId))) {
           throw new Error("The Machine Master record to edit was not found. Reload the master.")
         }
         const sourcePayload = input.sourcePayload ?? input
-        rejectDuplicateMaster(input.rejectDuplicates && !input.recordId, !!existing.rows[0])
-        const result = existing.rows[0]
+        rejectDuplicateMaster(input.rejectDuplicates && !input.recordId, !!working)
+        if (existing && !working) {
+          await client.query(
+            `UPDATE maintenance.machine_schedules SET active = true, updated_at = now(),
+               row_version = row_version + 1
+             WHERE machine_id = $1 AND NOT active
+               AND source_payload->>'generated' IS DISTINCT FROM 'true'`,
+            [existing.id]
+          )
+        }
+        const result = existing
           ? await client.query<{ id: string }>(
               `
                 UPDATE catalog.machines
@@ -1097,7 +1110,7 @@ export function createDashboardPlanningRepository(
                 input.name?.trim() || null,
                 input.actorUserId ?? null,
                 sourcePayload,
-                existing.rows[0].id,
+                existing.id,
               ]
             )
           : await client.query<{ id: string }>(
