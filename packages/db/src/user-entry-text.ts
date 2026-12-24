@@ -24,6 +24,7 @@ const preservedFieldNames = new Set([
   "kind",
   "locale",
   "machine",
+  "machineaction",
   "machineload",
   "machinemake",
   "machinewarranty",

@@ -12215,6 +12215,8 @@ function MasterTablesPanel({
                   ? "Scrap Machine"
                   : machineAction === "shift"
                     ? "Shift Machine"
+                    : !isDelete
+                      ? "Save"
                     : replacementRecordId
                   ? "Replace And Delete"
                   : "Delete"}

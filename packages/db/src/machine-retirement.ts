@@ -83,6 +83,8 @@ export async function retireMachine(
       location,
     }
     delete payload._id
+    // Imported machines also carry the old unit as text; productionFloorCode is the one that counts.
+    delete payload.productionUnit
     const { rows: [moved] } = await client.query<{ id: string }>(
       `INSERT INTO catalog.machines (organization_id, production_floor_id, machine_number, name,
          machine_type_id, created_by_user_id, updated_by_user_id, source_system, source_table,

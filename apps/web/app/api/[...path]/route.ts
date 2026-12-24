@@ -1727,7 +1727,7 @@ async function post(request: NextRequest, context: RouteContext) {
         if (!isMasterDataKind(kind)) {
           throw new RouteError(400, "This master does not support deletion.")
         }
-        const machineAction = text(body.machineAction)
+        const machineAction = text(body.machineAction).toLowerCase()
         if (machineAction) {
           if (kind !== "machine_master" || !["scrap", "shift"].includes(machineAction))
             throw new RouteError(400, "Select Scrap or Shift for the machine.")
