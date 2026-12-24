@@ -229,7 +229,7 @@ async function readWorkload(
 const approvalStandardMinutes = 45
 const approvalPerBusyMinutes = 15
 
-/** Approvals saved before the rule have no stored allowance: 45 min + 15 per other machine the same inspector approved during the wait. */
+/** Approvals saved before the rule have no stored allowance: 45 min + 10% + 15 per other machine the same inspector approved during the wait. */
 function fillAllowedMinutes(approvals: CncQualityApproval[]) {
   for (const approval of approvals) {
     if (approval.allowedMinutes != null || !approval.requestedAt) continue
@@ -247,7 +247,7 @@ function fillAllowedMinutes(approvals: CncQualityApproval[]) {
         .map(({ machine }) => machine)
     ).size
     approval.allowedMinutes =
-      approvalStandardMinutes + approvalPerBusyMinutes * busy
+      Math.round(approvalStandardMinutes * 1.1) + approvalPerBusyMinutes * busy
   }
 }
 
