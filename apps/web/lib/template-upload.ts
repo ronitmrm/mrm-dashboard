@@ -78,7 +78,7 @@ const csvFieldsByEntryType = new Map([
     "machineStabiliserNo", "machineMcbNo", "machineWarranty", "status", "remarks",
   ]],
   ["rm_inward", [
-    "jcNo", "rmPoNo", "partCode", "rmInwardDate", "rmInwardKg", "rmLocation",
+    "jcNo", "rmPoNo", "partCode", "rmInwardDate", "rmInwardKg", "rmLocation", "extraRmReason",
   ]],
   ["work_order", [
     "jcNo", "partCode", "fgPoNo", "rmPoNo", "poDate", "orderPcs", "orderKg", "requiredRmKg", "machiningLocation",

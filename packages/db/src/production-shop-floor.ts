@@ -78,6 +78,7 @@ type RawMaterialReceiptInput = {
 }
 
 type RawMaterialWorkOrder = {
+  id: string
   job_card_number: string
   part_code: string
   rm_po_number: string
@@ -521,7 +522,7 @@ async function writeRawMaterialReceipt(
 
   const workOrderResult = await client.query<RawMaterialWorkOrder>(
     `
-      SELECT work_order.job_card_number, work_order.source_payload,
+      SELECT work_order.id, work_order.job_card_number, work_order.source_payload,
         work_order.status, item.uid AS part_code,
         COALESCE(
           NULLIF(btrim(work_order.source_payload->>'rmPoNo'), ''),
@@ -612,6 +613,14 @@ async function writeRawMaterialReceipt(
   }
   if (existing.rows[0]?.reversed_at) {
     throw new ShopFloorConflictError("This RM Inward row was deleted. Correct the row before uploading it again.")
+  }
+  if (!existing.rows[0] && !payloadText(input.payload, "extraRmReason")) {
+    const [material] = await readJobCardMaterialBalances(client, input.organizationId, undefined, workOrder.id)
+    if (material?.receiptSufficient) {
+      throw new ShopFloorConflictError(
+        `RM receipt rejected: ${workOrder.rm_po_number} is already full for Job Card "${workOrder.job_card_number}" (${material.usableKg} kg of ${material.requiredKg} kg). To receive more, enter an Extra RM Reason.`
+      )
+    }
   }
   return existing.rows[0] ?? (
     await client.query<{ id: string }>(

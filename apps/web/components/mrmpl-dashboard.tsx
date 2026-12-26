@@ -727,6 +727,7 @@ const dataEntrySpecs: DataEntrySpec[] = [
         step: "0.01",
       },
       { name: "rmLocation", label: "RM Location", placeholder: "e.g. RM Store / Rack A3" },
+      { name: "extraRmReason", label: "Extra RM Reason" },
     ],
   },
   {
@@ -15264,6 +15265,7 @@ function MaintenanceChecklistPreview({ rows }: { rows: DashboardPayload[] }) {
   )
 }
 // RM arrives with an Item Code and RM PO No.; together they identify the Job Card.
+// Job Cards that already have their RM are offered only when Extra RM is chosen.
 function rmInwardFields(
   fields: LegacyField[],
   jobCards: DashboardPayload[],
@@ -15275,7 +15277,10 @@ function rmInwardFields(
     row.isRework !== true && str(row.jcNo) && str(row.partCode) &&
     !["Cancelled", "Rejected"].includes(str(row.status))
   )
-  const itemRows = open.filter((row) => same(row.partCode, values.partCode))
+  const itemCodeRows = open.filter((row) => same(row.partCode, values.partCode))
+  const fullRows = itemCodeRows.filter((row) => row.rmFull === true)
+  const isExtra = fullRows.length > 0 && values.extraRm === "yes"
+  const itemRows = isExtra ? fullRows : itemCodeRows.filter((row) => row.rmFull !== true)
   const poNumbers = uniqueValues(itemRows.map((row) => str(row.rmPoNo)))
   const poNo = poNumbers.length === 1
     ? poNumbers[0]
@@ -15295,22 +15300,36 @@ function rmInwardFields(
       name: "rmPoNo",
       label: "RM PO No.",
       required: true,
-      placeholder: !itemRows.length
+      placeholder: !itemCodeRows.length
         ? "Select Item Code first"
+        : !itemRows.length ? "RM already full"
         : poNumbers.length ? "Select RM PO No." : "No RM PO No. in Work Order",
       options: choices(poNumbers),
-      dependsOn: ["partCode"],
+      dependsOn: ["partCode", "extraRm"],
     },
-    ...fields.map((field) => field.name === "jcNo" ? {
+    ...fields.filter((field) => field.name !== "extraRmReason").map((field) => field.name === "jcNo" ? {
       ...field,
       placeholder: matches.length ? "Select Job Card" : "Fills on its own",
       options: choices(jobCardNumbers),
-      dependsOn: ["partCode", "rmPoNo"],
+      dependsOn: ["partCode", "rmPoNo", "extraRm"],
       optionLabels: jobCardNumbers.length > 1
         ? Object.fromEntries(matches.map((row) =>
             [str(row.jcNo), `${str(row.jcNo)} - ${formatNumber(Number(row.orderPcs) || 0)} pcs`]))
         : undefined,
     } : field),
+    ...(fullRows.length ? [{
+      name: "extraRm",
+      label: `${fullRows.map((row) => `${str(row.rmPoNo)} Full (${formatNumber(Number(row.rmUsableKg) || 0)} Of ${formatNumber(Number(row.requiredRmKg) || 0)} Kg)`).join(", ")}. Receive Extra?`,
+      placeholder: "No",
+      options: ["", "yes"],
+      optionLabels: { yes: "Yes, with a reason" },
+      dependsOn: ["partCode"],
+    }] : []),
+    ...(isExtra ? fields.filter((field) => field.name === "extraRmReason").map((field) => ({
+      ...field,
+      required: true,
+      placeholder: "e.g. Parts rejected, RM rejected",
+    })) : []),
   ]
 }
 
@@ -15518,6 +15537,7 @@ function DataEntryForm({
               returnTab: defaults.__returnTab,
               payload: {
                 ...body,
+                extraRm: undefined,
                 ...(productionFloorCode ? { productionFloorCode } : {}),
               },
             }, { throwOnError: true })

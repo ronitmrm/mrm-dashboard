@@ -358,6 +358,7 @@ describe("production and shop-floor workflows", () => {
         jcNo: thirdJobCard,
         partCode: itemUid,
         rmPoNo: rmPoNumber,
+        extraRmReason: "Parts rejected",
       },
       receiptNumber: rmPoNumber,
       receivedOn: "2026-08-12",
@@ -400,6 +401,7 @@ describe("production and shop-floor workflows", () => {
       payload: {
         jcNo: firstJobCard,
         rmPoNo: rmPoNumber,
+        extraRmReason: "Parts rejected",
         status: "Received",
       },
       quantityKg: 125.5,
@@ -424,6 +426,7 @@ describe("production and shop-floor workflows", () => {
       payload: {
         jcNo: firstJobCard,
         rmPoNo: rmPoNumber,
+        extraRmReason: "Parts rejected",
         status: "Received",
       },
       quantityKg: 126,
@@ -470,7 +473,7 @@ describe("production and shop-floor workflows", () => {
   test("updates historical receipt locations atomically without receiving stock or queuing planning", async () => {
     const sourceId = `test:rm-location:${suffix}`
     const receipt = await repository.upsertRawMaterialReceipt({
-      organizationId, payload: { jcNo: fourthJobCard }, quantityKg: 31.25,
+      organizationId, payload: { jcNo: fourthJobCard, extraRmReason: "Parts rejected" }, quantityKg: 31.25,
       receiptNumber: rmPoNumber, receivedOn: "2026-10-14", sourceId,
     })
     await pool.query("UPDATE manufacturing.raw_material_receipts SET remaining_quantity_kg = 12.5 WHERE id = $1", [receipt.id])
@@ -500,7 +503,7 @@ describe("production and shop-floor workflows", () => {
       await expect(repository.updateRawMaterialLocation({ ...edit, location: " " })).rejects.toThrow(/RM Location/)
       await pool.query("UPDATE manufacturing.work_orders SET status = 'Open' WHERE organization_id = $1 AND job_card_number = $2", [organizationId, fourthJobCard])
       const sibling = await repository.upsertRawMaterialReceipt({
-        organizationId, payload: { jcNo: fourthJobCard, rmLocation: "Other rack" }, quantityKg: 10,
+        organizationId, payload: { jcNo: fourthJobCard, rmLocation: "Other rack", extraRmReason: "Parts rejected" }, quantityKg: 10,
         receiptNumber: rmPoNumber, receivedOn: "2026-10-14", sourceId: `${sourceId}:sibling`,
       })
       try {
@@ -2526,6 +2529,7 @@ test("RM shortage flag and completion blocker clear at 95% usable receipt", asyn
   await expect(complete()).rejects.toThrow("RM is pending")
   await receipt(0.001)
   expect(await review()).toEqual([])
+  await expect(receipt(1)).rejects.toThrow("already full")
   await expect(complete()).resolves.toMatchObject({ ok: true })
   const workspace = await repository.readJobCardWorkspace({ organizationId, jobCardNumber })
   expect(workspace.analytics.material).toMatchObject({ requiredKg: 50.22, receiptSufficient: true, shortAccepted: false })

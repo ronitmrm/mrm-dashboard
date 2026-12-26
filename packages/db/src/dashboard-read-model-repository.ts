@@ -14,6 +14,7 @@ import {
 } from "./dashboard-corrections"
 import { normalizeSourceCoverage } from "./dashboard-coverage"
 import { queueDashboardRefresh } from "./dashboard-refresh-queue"
+import { readJobCardMaterialBalances } from "./production-material"
 import { releaseReversedParallelMachineClaim } from "./production-shop-floor"
 import {
   readCorrectionCandidateSource,
@@ -579,6 +580,7 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
         const sourceRevision = await readDashboardSourceRevision(client, input.organizationId,
           input.productionFloorCode, [...input.entryTypes,
             ...(input.toolingAssetCodes ? ["tooling_asset_codes"] : []),
+            ...(input.entryTypes.includes("rm_inward") ? ["rawMaterialRejections"] : []),
             ...(input.entryTypes.includes("software_raw") ? ["productionEntries", "sessions"] : [])], input.identity)
         const metadata = await client.query<{ version: string | null; status: string | null }>(
           `SELECT model.version::text, job.status FROM (SELECT $1::uuid AS organization_id) requested
@@ -613,7 +615,13 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
              ORDER BY publication_version DESC LIMIT 1`, [input.organizationId, input.productionFloorCode])
           const key = (row: JsonRecord) => text(row.jcNo).toLowerCase()
           const prior = new Map((published.rows[0]?.rows ?? []).map(row => [key(row), row]))
-          productionControl.workOrders = facts.productionControl.workOrders.map(row => ({ ...prior.get(key(row)), ...row }))
+          // RM Inward hides Job Cards whose RM is already full, so it needs the live balance.
+          const balances = new Map(input.entryTypes.includes("rm_inward")
+            ? (await readJobCardMaterialBalances(client, input.organizationId, input.productionFloorCode))
+              .map(row => [row.jobCardNumber.toLowerCase(), { rmUsableKg: row.usableKg, rmFull: row.receiptSufficient }])
+            : [])
+          productionControl.workOrders = facts.productionControl.workOrders.map(row =>
+            ({ ...prior.get(key(row)), ...row, ...balances.get(key(row)) }))
         }
         if (input.toolingAssetCodes) productionControl.toolingAssetCodes = await readToolingAssetCodes(client, input.organizationId)
         return { ...envelope, notModified: false, dashboard: {
