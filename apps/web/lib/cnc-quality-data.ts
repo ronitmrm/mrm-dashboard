@@ -291,7 +291,8 @@ export function setupWorkloadCards(
   )
   return {
     values: {
-      "cnc-setup-workload": workload.carryIn + workload.received,
+      // Setups the machinist set or still has waiting; ones the planner took back before setting are not machinist work (user 2026-12-26).
+      "cnc-setup-workload": workload.approvals.length + workload.pending.length,
       "cnc-setups-completed": workload.approvals.length,
       "cnc-setup-pending": workload.pending.length,
       "cnc-setup-avg-minutes": averageApprovalWait(workload.approvals),
