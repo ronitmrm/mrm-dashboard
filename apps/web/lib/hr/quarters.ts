@@ -1,13 +1,14 @@
 import type { QuartersRoom, QuartersStay } from "@workspace/db"
 
-/** Each Emp Code's name and department from its latest assignment. */
-export function employeeDirectory(rows: readonly { employeeCode: string | null; employeeName: string; department: string | null; joinedOn: string | null }[]) {
-  const directory = new Map<string, { name: string; department: string | null; joinedOn: string }>()
+/** Each Emp Code's name and department from its current assignment, else its latest one. */
+export function employeeDirectory(rows: readonly { employeeCode: string | null; employeeName: string; department: string | null; joinedOn: string | null; endedOn: string | null }[]) {
+  const directory = new Map<string, { name: string; department: string | null; latest: string }>()
   for (const row of rows) {
     const code = row.employeeCode?.trim()
     if (!code) continue
+    const latest = `${row.endedOn ? 0 : 1}${row.joinedOn ?? ""}`
     const known = directory.get(code)
-    if (!known || (row.joinedOn ?? "") >= known.joinedOn) directory.set(code, { name: row.employeeName, department: row.department, joinedOn: row.joinedOn ?? "" })
+    if (!known || latest >= known.latest) directory.set(code, { name: row.employeeName, department: row.department, latest })
   }
   return directory
 }

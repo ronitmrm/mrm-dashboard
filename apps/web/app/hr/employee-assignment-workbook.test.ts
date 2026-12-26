@@ -177,6 +177,7 @@ describe("employee assignment workbook", () => {
           "Ravi",
           "E-2",
           "Resigned",
+          "05-08-2025",
           "31-08-2026",
         ],
       ],
@@ -186,6 +187,7 @@ describe("employee assignment workbook", () => {
     expect(parseEmployeeAssignmentWorkbook(workbook)).toEqual([
       expect.objectContaining({
         employeeEvent: "Resigned",
+        joiningDate: "2025-08-05",
         lastWorkingDate: "2026-08-31",
       }),
     ])
@@ -202,6 +204,7 @@ describe("employee assignment workbook", () => {
           "Ravi",
           "E-2",
           "Resigned",
+          "",
           "",
         ],
       ],
@@ -230,6 +233,7 @@ describe("employee assignment workbook", () => {
           "Ravi",
           "E-2",
           "Resigned",
+          "",
           "2026-08-31",
         ],
       ],
@@ -238,7 +242,7 @@ describe("employee assignment workbook", () => {
     expect(() => parseEmployeeAssignmentWorkbook(workbook)).toThrow(
       /row 2.*Last Working Date.*DD-MM-YYYY/
     )
-    XLSX.utils.sheet_add_aoa(sheet, [["31-02-2026"]], { origin: "I2" })
+    XLSX.utils.sheet_add_aoa(sheet, [["31-02-2026"]], { origin: "J2" })
     expect(() => parseEmployeeAssignmentWorkbook(workbook)).toThrow(
       /row 2.*Last Working Date.*DD-MM-YYYY/
     )

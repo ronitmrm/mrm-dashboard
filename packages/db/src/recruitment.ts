@@ -3721,7 +3721,8 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
            combined.vacancy_code AS combined_vacancy_code,
            profile.employee_code IS NOT NULL AS personal_details_saved,
            term.assignment_id IS NOT NULL AS term_details_saved,
-           department.name AS department, designation.name AS designation,
+           COALESCE(department.name, assignment.past_department) AS department,
+           COALESCE(designation.name, assignment.past_designation) AS designation,
            assignment.employee_name,
            CASE WHEN profile.employee_code IS NOT NULL
              THEN nullif(btrim(profile.details->>'contactNo'), '')
@@ -4417,6 +4418,7 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
           employeeCode?: string | null
           employeeEvent: string
           employeeName?: string | null
+          joiningDate?: string | null
           lastWorkingDate?: string | null
           rowNumber: number
           targetCode: string
@@ -4618,6 +4620,7 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
             employeeCode: string | null
             employeeName: string | null
             id: string
+            joiningDate: string | null
             lastWorkingDate: string | null
             status: string
             updateCount: number
@@ -4625,7 +4628,12 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
         >()
         const auditEvents: AuditInput[] = []
         let updatedPostCount = 0
+        const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())
         for (const row of orderedAssignments) {
+          const joiningDate = optional(row.joiningDate)
+          if (joiningDate && row.employeeEvent === "Joined" && joiningDate > today) {
+            throw new Error(`Row ${row.rowNumber}: Joining Date cannot be in the future for ${row.targetCode}.`)
+          }
           const key = `${row.targetType}:${row.targetCode.toLowerCase()}`
           const targets = targetsByCode.get(key)!
           for (const target of targets) {
@@ -4659,6 +4667,7 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
               employeeCode: assignment.employeeCode,
               employeeName: assignment.employeeName,
               id: target.post_id,
+              joiningDate: assignment.status === "Appointed" || assignment.status === "Occupied" ? joiningDate : null,
               lastWorkingDate: assignment.lastWorkingDate,
               status: assignment.status,
               updateCount: (previousUpdate?.updateCount ?? 0) + 1,
@@ -4677,6 +4686,7 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
                     postId: target.post_id,
                     rowNumber: row.rowNumber,
                     status: assignment.status,
+                    joiningDate,
                     lastWorkingDate: assignment.lastWorkingDate,
                     targetCode: row.targetCode,
                     targetType: row.targetType,
@@ -4701,6 +4711,7 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
                 value->>'employeeName' AS employee_name,
                 value->>'employeeCode' AS employee_code,
                 value->>'status' AS status,
+                migration.try_date(value->>'joiningDate') AS joining_date,
                 migration.try_date(value->>'lastWorkingDate') AS last_working_date,
                 nullif(value->>'actorUserId', '')::uuid AS actor_user_id,
                 (value->>'updateCount')::bigint AS update_count
@@ -4710,6 +4721,7 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
             SET employee_name = updates.employee_name,
               employee_code = updates.employee_code,
               status = updates.status,
+              joining_date = COALESCE(updates.joining_date, post.joining_date),
               last_working_date = updates.last_working_date,
               updated_by_user_id = updates.actor_user_id,
               updated_at = now(),
@@ -4723,6 +4735,21 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
         if (updated.rows.length !== updates.length) {
           throw new Error(
             "Not every approved post in the assignment was updated."
+          )
+        }
+        const joinedUpdates = updates.filter((update) => update.joiningDate && update.status === "Occupied")
+        if (joinedUpdates.length) {
+          // An employee already on the post keeps the same assignment, so correct its joining date too.
+          await client.query(
+            `UPDATE recruitment.employee_post_assignments assignment
+             SET joined_on = post.joining_date, updated_at = now()
+             FROM recruitment.posts post
+             WHERE post.id = ANY($1::uuid[]) AND post.organization_id = $2
+               AND assignment.organization_id = $2 AND assignment.post_id = post.id
+               AND assignment.ended_on IS NULL
+               AND assignment.employee_code IS NOT DISTINCT FROM post.employee_code
+               AND assignment.joined_on IS DISTINCT FROM post.joining_date`,
+            [joinedUpdates.map((update) => update.id), input.organizationId]
           )
         }
         await auditMany(client, auditEvents)
