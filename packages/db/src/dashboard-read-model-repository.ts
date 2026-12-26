@@ -618,7 +618,7 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
           // RM Inward hides Job Cards whose RM is already full, so it needs the live balance.
           const balances = new Map(input.entryTypes.includes("rm_inward")
             ? (await readJobCardMaterialBalances(client, input.organizationId, input.productionFloorCode))
-              .map(row => [row.jobCardNumber.toLowerCase(), { rmUsableKg: row.usableKg, rmFull: row.receiptSufficient }])
+              .map(row => [row.jobCardNumber.toLowerCase(), { rmUsableKg: row.usableKg, rmMaxKg: row.maxKg, rmFull: row.receiptSufficient }])
             : [])
           productionControl.workOrders = facts.productionControl.workOrders.map(row =>
             ({ ...prior.get(key(row)), ...row, ...balances.get(key(row)) }))

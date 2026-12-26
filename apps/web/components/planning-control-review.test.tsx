@@ -42,7 +42,7 @@ const render = (defaultQueue?: string, floor: "cnc" | "forging" = "cnc") => rend
       setupNo: "1", rawRows: 2, rawOutputQty: 100, rawActualQty: 95 }]}
     onClose={async () => {}}
     onResolve={async () => {}}
-    onAcceptMaterial={async () => {}}
+    onAcceptMaterial={async () => {}} onExtraMaterialReason={async () => {}}
 />)
 
 test("opens Machine Review only for CNC Planning Control", () => {
@@ -93,7 +93,7 @@ test("keeps material, flow conflict and route actions together in the material q
 test("keeps session flags available when RM status cannot be loaded", () => {
   feeds.materialError = "Receipt review unavailable"
   const markup = renderToStaticMarkup(<PlanningControlReview floor="cnc" workflowRows={[]}
-    onClose={async () => {}} onResolve={async () => {}} onAcceptMaterial={async () => {}} />)
+    onClose={async () => {}} onResolve={async () => {}} onAcceptMaterial={async () => {}} onExtraMaterialReason={async () => {}} />)
   expect(markup).not.toContain("Receipt review unavailable")
   expect(markup).toContain("Efficiency 110%")
   expect(markup).toContain("Close flag")
@@ -112,7 +112,7 @@ test("dispatch commitments remain through partial dispatch and clear only on com
         { jcNo: "D-SHIPPED", partCode: "M1", status: "Dispatched", committedDispatchDate: "2026-10-31" },
         { jcNo: "D-NO-DATE", partCode: "M1", status: "Pending" },
       ]}
-      onClose={async () => {}} onResolve={async () => {}} onAcceptMaterial={async () => {}} />)
+      onClose={async () => {}} onResolve={async () => {}} onAcceptMaterial={async () => {}} onExtraMaterialReason={async () => {}} />)
     for (const label of ["D-PARTIAL", "D-TODAY", "D-FUTURE", "Overdue", "Due today", "Upcoming", "Dispatched 40 pcs"]) expect(markup).toContain(label)
     expect(markup).not.toContain("D-SHIPPED")
     expect(markup).not.toContain("D-NO-DATE")

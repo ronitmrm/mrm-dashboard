@@ -15288,6 +15288,10 @@ function rmInwardFields(
   const matches = poNo ? itemRows.filter((row) => same(row.rmPoNo, poNo)) : []
   const jobCardNumbers = uniqueValues(matches.map((row) => str(row.jcNo)))
   const choices = (options: string[]) => options.length === 1 ? options : ["", ...options]
+  const jobCard = matches.find((row) =>
+    same(row.jcNo, jobCardNumbers.length === 1 ? jobCardNumbers[0] : values.jcNo))
+  const totalKg = (Number(jobCard?.rmUsableKg) || 0) + (Number(values.rmInwardKg) || 0)
+  const isOver = Number(jobCard?.rmMaxKg) > 0 && totalKg > Number(jobCard?.rmMaxKg) + 0.000001
   return [
     {
       name: "partCode",
@@ -15325,8 +15329,11 @@ function rmInwardFields(
       optionLabels: { yes: "Yes, with a reason" },
       dependsOn: ["partCode"],
     }] : []),
-    ...(isExtra ? fields.filter((field) => field.name === "extraRmReason").map((field) => ({
+    ...(isExtra || isOver ? fields.filter((field) => field.name === "extraRmReason").map((field) => ({
       ...field,
+      label: isOver
+        ? `${field.label} (Total ${formatNumber(totalKg)} Kg, Required ${formatNumber(Number(jobCard?.requiredRmKg) || 0)} Kg)`
+        : field.label,
       required: true,
       placeholder: "e.g. Parts rejected, RM rejected",
     })) : []),
@@ -17588,6 +17595,8 @@ function PlanningControlPanel({
         onAcceptMaterial={(row, reason) =>
           submitAction("raw-material-short-accept", { jobCardNumber: row.jobCardNumber,
             expectedRowVersion: row.rowVersion, productionFloorCode, reason }, { throwOnError: true })}
+        onExtraMaterialReason={(receiptId, reason) =>
+          submitAction("raw-material-extra-reason", { productionFloorCode, receiptId, reason }, { throwOnError: true })}
         onClose={(session, comment) =>
           submitAction("production-session-efficiency-flag-close", {
             productionFloorCode,
@@ -17979,6 +17988,12 @@ function LegacyActionForm({
                   min={field.min}
                   step={field.step}
                   readOnly={field.readOnly}
+                  onChange={resolveFields && field.type === "number"
+                    ? (event) => {
+                        const { value } = event.target
+                        setValues((current) => ({ ...current, [field.name]: value }))
+                      }
+                    : undefined}
                   {...(field.name in derivedValues
                     ? { value: derivedValues[field.name] }
                     : { defaultValue: str(defaults[field.name]) })}

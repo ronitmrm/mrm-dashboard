@@ -1,7 +1,7 @@
 import { assertToolingAvailable } from "./tooling-availability"
 import { readJobCardRevisions, readJobCardRevisionHistory } from "./job-card-revisions"
 import { randomUUID } from "node:crypto"
-import { materialWaitPending, readJobCardMaterialBalances, readMaterialFlowReviews } from "./production-material"
+import { materialWaitPending, readJobCardMaterialBalances, readMaterialFlowReviews, rmReceiptExcess } from "./production-material"
 import { busyElsewhereExcuses, busyElsewhereMinutesSql, idealSetupAllowance, idealSetupDefaultMinutes, lateMaterialMovementMinutes, materialMovementLimitMinutes, qualityApprovalAllowance, qualityApprovalPerBusyMinutes, qualityApprovalStandardMinutes, readMaterialMovementWaits } from "./material-movement-waits"
 import {
   assertSettingChecklistComplete,
@@ -75,6 +75,8 @@ type RawMaterialReceiptInput = {
   receiptNumber: string
   receivedOn: string
   sourceId?: string
+  /** CSV rows save without a reason; Planning Control then asks for it. */
+  flagExtra?: boolean
 }
 
 type RawMaterialWorkOrder = {
@@ -575,7 +577,7 @@ async function writeRawMaterialReceipt(
 
   const receiptNumber = workOrder.rm_po_number
   const sourceId = input.sourceId?.trim() || randomUUID()
-  const sourcePayload = {
+  const sourcePayload: Record<string, unknown> = {
     ...input.payload,
     jcNo: workOrder.job_card_number,
     rmPoNo: workOrder.rm_po_number,
@@ -616,13 +618,20 @@ async function writeRawMaterialReceipt(
   }
   if (!existing.rows[0] && !payloadText(input.payload, "extraRmReason")) {
     const [material] = await readJobCardMaterialBalances(client, input.organizationId, undefined, workOrder.id)
-    if (material?.receiptSufficient) {
+    const totalKg = (material?.usableKg ?? 0) + input.quantityKg
+    const excess = Boolean(material && rmReceiptExcess(totalKg, material.maxKg))
+    if (input.flagExtra) {
+      if (excess) sourcePayload.extraRmFlag = true
+    } else if (material && (material.receiptSufficient || excess)) {
       throw new ShopFloorConflictError(
-        `RM receipt rejected: ${workOrder.rm_po_number} is already full for Job Card "${workOrder.job_card_number}" (${material.usableKg} kg of ${material.requiredKg} kg). To receive more, enter an Extra RM Reason.`
+        `RM receipt rejected: ${material.receiptSufficient
+          ? `${workOrder.rm_po_number} is already full for Job Card "${workOrder.job_card_number}" (${material.usableKg} kg of ${material.requiredKg} kg)`
+          : `this makes ${Number(totalKg.toFixed(3))} kg for Job Card "${workOrder.job_card_number}", more than 5% above the required ${material.requiredKg} kg`}. To receive more, enter an Extra RM Reason.`
       )
     }
   }
-  return existing.rows[0] ?? (
+  if (existing.rows[0]) return { ...existing.rows[0], extraRmFlagged: false }
+  const created = (
     await client.query<{ id: string }>(
       `
         INSERT INTO manufacturing.raw_material_receipts (
@@ -648,6 +657,7 @@ async function writeRawMaterialReceipt(
       ]
     )
   ).rows[0]!
+  return { ...created, extraRmFlagged: sourcePayload.extraRmFlag === true }
 }
 
 async function workOrderContext(
@@ -6101,11 +6111,62 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
     },
 
     async readRawMaterialReviews(input: { organizationId: string; productionFloorCode: string }) {
-      const [rows, materialFlowReviews] = await Promise.all([
+      const [rows, materialFlowReviews, flagged] = await Promise.all([
         readJobCardMaterialBalances(pool, input.organizationId, input.productionFloorCode),
         readMaterialFlowReviews(pool, input.organizationId, input.productionFloorCode),
+        pool.query<{ id: string; jobCardNumber: string; rmPoNumber: string; receivedOn: string; quantityKg: string }>(
+          `SELECT id, job_card_number AS "jobCardNumber", receipt_number AS "rmPoNumber",
+             received_on::text AS "receivedOn", quantity_kg::text AS "quantityKg"
+           FROM manufacturing.raw_material_receipts
+           WHERE organization_id = $1 AND reversed_at IS NULL
+             AND source_payload->>'extraRmFlag' = 'true'
+             AND COALESCE(btrim(source_payload->>'extraRmReason'), '') = ''
+           ORDER BY received_on, created_at`, [input.organizationId]),
       ])
-      return { rows: rows.filter(row => row.receivedKg > 0 && row.requiredKg !== null && !row.receiptSufficient), materialFlowReviews }
+      const balances = new Map(rows.map(row => [row.jobCardNumber.toLowerCase(), row]))
+      // The flag clears on its own once the total is back within 5% of Required RM.
+      const extraReceipts = flagged.rows.flatMap(receipt => {
+        const balance = balances.get(receipt.jobCardNumber.toLowerCase())
+        return balance && rmReceiptExcess(balance.usableKg, balance.maxKg)
+          ? [{ ...receipt, quantityKg: Number(receipt.quantityKg), partCode: balance.partCode,
+            requiredKg: balance.requiredKg, usableKg: balance.usableKg }]
+          : []
+      })
+      return { rows: rows.filter(row => row.receivedKg > 0 && row.requiredKg !== null && !row.receiptSufficient), materialFlowReviews, extraReceipts }
+    },
+
+    async saveExtraRawMaterialReason(input: {
+      organizationId: string; actorUserId?: string | null; productionFloorCode: ProductionFloorCode
+      receiptId: string; reason: string
+    }) {
+      const reason = requiredText(input.reason, "Extra RM Reason")
+      return transaction(pool, async client => {
+        const found = await client.query<{ source_payload: Record<string, unknown>; snapshot: Record<string, unknown> }>(
+          `SELECT source_payload, to_jsonb(receipt) AS snapshot
+           FROM manufacturing.raw_material_receipts receipt
+           WHERE organization_id = $1 AND id = $2 AND reversed_at IS NULL FOR UPDATE`,
+          [input.organizationId, input.receiptId])
+        const receipt = found.rows[0]
+        if (!receipt) throw new ShopFloorConflictError("RM Inward entry was not found. Refresh and try again.")
+        if (productionFloorCodeForRecord({ sourcePayload: receipt.source_payload }) !== input.productionFloorCode) {
+          throw new ProductionUnitAccessError("This RM Inward entry belongs to another Production Unit.")
+        }
+        const updated = await client.query<{ snapshot: Record<string, unknown> }>(
+          `UPDATE manufacturing.raw_material_receipts receipt
+           SET source_payload = source_payload || jsonb_build_object('extraRmReason', $2::text),
+             updated_at = now(), updated_by_user_id = $3, row_version = row_version + 1
+           WHERE id = $1 RETURNING to_jsonb(receipt) AS snapshot`,
+          [input.receiptId, reason, input.actorUserId ?? null])
+        await client.query(
+          `INSERT INTO audit.events (
+             organization_id, event_type, target_schema, target_table, target_id,
+             actor_user_id, reason, before_state, after_state, source_system, source_table, source_id
+           ) VALUES ($1, 'raw_material_receipt.extra_reason_saved', 'manufacturing',
+             'raw_material_receipts', $2, $3, $4, $5, $6, 'mrm-dashboard', 'rm_extra_reason', $7)`,
+          [input.organizationId, input.receiptId, input.actorUserId ?? null, reason,
+            receipt.snapshot, updated.rows[0]!.snapshot, randomUUID()])
+        return { ok: true }
+      })
     },
 
     async acceptShortRawMaterial(input: {

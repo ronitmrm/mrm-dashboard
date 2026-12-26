@@ -29,6 +29,7 @@ import { formatIstDate, istDateValue } from "@/lib/date-time"
 type Session = Record<string, unknown>
 type Workflow = Record<string, unknown>
 type Material = Awaited<ReturnType<ReturnType<typeof createProductionShopFloorRepository>["readRawMaterialReviews"]>>["rows"][number]
+type ExtraReceipt = Awaited<ReturnType<ReturnType<typeof createProductionShopFloorRepository>["readRawMaterialReviews"]>>["extraReceipts"][number]
 type MaterialFlowReview = Awaited<ReturnType<ReturnType<typeof createProductionShopFloorRepository>["readRawMaterialReviews"]>>["materialFlowReviews"][number]
 const workflowKey = (row: Workflow) =>
   [row.machine, row.jcNo, row.partCode, row.optionNumber, row.setupNo].join("|")
@@ -74,7 +75,7 @@ function ReviewRow({ id, floor, job, part, machine, setup, summary, details, act
   )
 }
 
-export function PlanningControlReview({ floor, workflowRows, reworkRows = [], dispatchRows = [], defaultQueue, machineReview, onClose, onResolve, onAcceptMaterial }: {
+export function PlanningControlReview({ floor, workflowRows, reworkRows = [], dispatchRows = [], defaultQueue, machineReview, onClose, onResolve, onAcceptMaterial, onExtraMaterialReason }: {
   floor: ProductionFloorCode
   workflowRows: Workflow[]
   reworkRows?: Workflow[]
@@ -84,6 +85,7 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
   onClose: (session: Session, comment: string) => Promise<void>
   onResolve: (row: Workflow) => Promise<void>
   onAcceptMaterial: (row: Material, reason: string) => Promise<unknown>
+  onExtraMaterialReason: (receiptId: string, reason: string) => Promise<unknown>
 }) {
   const delivery = useConditionalRecords(
     `/api/production-sessions?floor=${encodeURIComponent(floor)}&efficiencyFlagsOnly=1&limit=500&conditional=1`,
@@ -108,6 +110,7 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
     : []
   const materials = ((materialDelivery.data?.rows ?? []) as Material[]).filter((row) =>
     !row.shortAccepted && !acceptedMaterialKeys.includes(`${row.id}:${row.rowVersion}`))
+  const extraReceipts = ((materialDelivery.data?.extraReceipts ?? []) as ExtraReceipt[]).filter(row => !closedIds.includes(row.id))
   const materialFlowReviews = (materialDelivery.data?.materialFlowReviews ?? []) as MaterialFlowReview[]
   const finishedShort = ((shortDelivery.data?.rows ?? []) as FinishedShortRow[])
     .filter(row => !row.reason && !shortReasons.includes(row.jobCard))
@@ -118,7 +121,7 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
   const today = istDateValue()
   const counts = {
     production: sessions.length + workflows.length,
-    material: materials.length + materialFlowReviews.length + reworkRows.length,
+    material: materials.length + extraReceipts.length + materialFlowReviews.length + reworkRows.length,
     dispatch: commitments.length,
     "shift-coverage": null,
     "fg-short": finishedShort.length,
@@ -153,6 +156,23 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
       setError(failure instanceof Error ? failure.message : "Could not close the efficiency flag.")
       delivery.refresh()
     } finally { setSavingId("") }
+  }
+
+  async function saveExtraReason(event: FormEvent<HTMLFormElement>, receiptId: string) {
+    event.preventDefault()
+    const reason = (comments[receiptId] ?? "").trim()
+    if (!reason || savingId) return
+    setSavingId(`extra:${receiptId}`)
+    setError("")
+    try {
+      await onExtraMaterialReason(receiptId, reason)
+      setClosedIds(current => [...current, receiptId])
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not save the extra RM reason.")
+    } finally {
+      materialDelivery.refresh()
+      setSavingId("")
+    }
   }
 
   async function resolveWorkflow(row: Workflow) {
@@ -267,6 +287,21 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
                         action={<Button size="sm" variant="outline" asChild><Link href={awaitingMaterial ? `/?tab=operationalEntryTab&floor=${floor}&entry=rm_inward` : `/?tab=masterGapsTab&floor=${floor}`}>
                           {awaitingMaterial ? "Receive material" : "Select route"}
                         </Link></Button>} />
+                    })}
+                    {extraReceipts.map(row => {
+                      const id = `extra:${row.id}`
+                      return <ReviewRow key={id} id={id} floor={floor} job={row.jobCardNumber} part={row.partCode}
+                        summary={<><StatusBadge tone="warning" value="Extra RM received" />
+                          <div className="tabular-nums">Total {kg(row.usableKg)} · Required {kg(row.requiredKg)}</div></>}
+                        details={<div>{row.rmPoNumber} · {kg(row.quantityKg)} by CSV on {formatCalendarDate(row.receivedOn)}</div>}
+                        action={<form className="grid min-w-44 gap-2" onSubmit={event => void saveExtraReason(event, row.id)}>
+                          <Label className="sr-only" htmlFor={`extra-reason-${row.id}`}>Extra RM reason for {row.jobCardNumber}</Label>
+                          <Textarea id={`extra-reason-${row.id}`} required rows={2} value={comments[row.id] ?? ""} placeholder="Why was extra RM received?"
+                            disabled={Boolean(savingId)} onChange={event => setComments(current => ({ ...current, [row.id]: event.target.value }))} />
+                          <Button type="submit" size="sm" variant="outline" className="w-fit" disabled={Boolean(savingId) || !(comments[row.id] ?? "").trim()}>
+                            {savingId === id ? "Saving…" : "Save reason"}
+                          </Button>
+                        </form>} />
                     })}
                     {materials.map(row => {
                       const id = `rm:${row.id}`
