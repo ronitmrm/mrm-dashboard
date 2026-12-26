@@ -104,7 +104,7 @@ export function CncColumns({
                   title={`${actualLabel}: ${number(actual)} ${unit}`}
                 >
                   <span
-                    className="absolute inset-x-0 bottom-full mb-1 text-xs font-medium text-primary"
+                    className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 text-xs font-medium whitespace-nowrap text-primary"
                     style={{ color: shade && "var(--foreground)" }}
                   >
                     {number(actual)}
