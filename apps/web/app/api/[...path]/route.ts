@@ -255,7 +255,7 @@ const dataEntryTemplateFields: Record<string, string[]> = {
     "requiredRmKg",
     "machiningLocation",
   ],
-  rm_inward: ["jcNo", "rmPoNo", "partCode", "rmInwardDate", "rmInwardKg", "rmLocation"],
+  rm_inward: ["jcNo", "rmPoNo", "partCode", "rmInwardDate", "rmInwardKg", "rmLocation", "extraRmReason"],
   machine_master: [
     "machineNo",
     "productionUnit",
@@ -441,6 +441,7 @@ async function rmInwardTemplateResponse(
         rmInwardDate: "",
         rmInwardKg: "",
         rmLocation: "",
+        extraRmReason: "",
       }))
     )
   )
