@@ -57,9 +57,10 @@ export function isBonusPayMonth(userType: SalaryUserType, term: EmploymentTerm |
 /**
  * Bonus for one employee from the slips of one bonus year (up to the month assessed).
  * Workers need 180 present days; staff must have joined by 30 September of the bonus year.
+ * Months already paid (staff who left and rejoined in the same year) keep their present days but earn no second bonus.
  */
-export function assessBonus(input: { userType: SalaryUserType; term: EmploymentTerm | null; month: string; slips: readonly { figures: BonusFigures }[] }) {
-  const base = input.slips.reduce((total, slip) => total + bonusBase(slip.figures), 0)
+export function assessBonus(input: { userType: SalaryUserType; term: EmploymentTerm | null; month: string; slips: readonly { figures: BonusFigures; bonusPaid?: boolean }[] }) {
+  const base = input.slips.reduce((total, slip) => total + (slip.bonusPaid ? 0 : bonusBase(slip.figures)), 0)
   const presentDays = input.slips.reduce((total, slip) => total + slip.figures.presentDays, 0)
   const amount = Math.round(base * BONUS_RATE)
   const result = (eligible: boolean, reason: string) => ({ eligible, reason, base, presentDays, amount: eligible ? amount : 0 })

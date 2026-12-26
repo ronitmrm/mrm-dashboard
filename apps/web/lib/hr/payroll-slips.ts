@@ -45,9 +45,12 @@ export function buildMonthSlips(input: {
       bonusNote: "",
     }
     if (!isBonusPayMonth(row.userType, term, input.month)) return slip
+    const earlier = earlierByCode.get(row.employeeCode) ?? []
+    // A bonus covers every month of the year up to the month it was paid in.
+    const paidThrough = earlier.filter((slip) => slip.bonus > 0).map((slip) => slip.month).sort().at(-1) ?? ""
     const assessed = assessBonus({
       userType: row.userType, term, month: input.month,
-      slips: [...(earlierByCode.get(row.employeeCode) ?? []), row],
+      slips: [...earlier.map((slip) => ({ figures: slip.figures, bonusPaid: slip.month <= paidThrough })), row],
     })
     return { ...slip, bonus: assessed.amount, bonusNote: assessed.eligible ? assessed.reason : `No bonus: ${assessed.reason}` }
   })
