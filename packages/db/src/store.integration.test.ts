@@ -310,30 +310,16 @@ describe("Store requests", () => {
       status: "Pending",
     })
 
-    const wrongType = await store.createItemType({
-      ...(await createClassification("Wrong request type")),
+    // Store decides the type, even when the request asked for the other one.
+    const storeType = await store.createItemType({
+      ...(await createClassification("Store request type")),
       assetType: "CONSUMABLE",
-      organizationId,
-      unit: "Nos",
-    })
-    await expect(
-      store.resolveCodeRequest({
-        codeRequestId: request.id,
-        itemTypeId: wrongType.id,
-        organizationId,
-        resolution: "Code Created",
-      })
-    ).rejects.toThrow("requested type")
-
-    const matchingType = await store.createItemType({
-      ...(await createClassification("Matching request type")),
-      assetType: "NON_CONSUMABLE",
       organizationId,
       unit: "Nos",
     })
     await store.resolveCodeRequest({
       codeRequestId: request.id,
-      itemTypeId: matchingType.id,
+      itemTypeId: storeType.id,
       organizationId,
       resolution: "Code Created",
     })
@@ -342,9 +328,13 @@ describe("Store requests", () => {
         (row) => row.id === request.id
       )
     ).toMatchObject({
-      linkedAssetCode: matchingType.typeCode,
+      linkedAssetCode: storeType.typeCode,
+      linkedAssetType: "Consumable",
       status: "Code Created",
     })
+    await expect(
+      store.cancelCodeRequest({ codeRequestId: request.id, organizationId, reason: "Mistake" })
+    ).rejects.toThrow("no longer pending")
   })
 
   test("creates, edits and receives an item without Identification", async () => {

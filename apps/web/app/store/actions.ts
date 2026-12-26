@@ -909,6 +909,20 @@ export async function resolveMissingStoreCodeAction(formData: FormData) {
   revalidateStore()
 }
 
+export async function cancelNewItemRequestAction(formData: FormData) {
+  await withStore(
+    "store.new_item_requests.resolve",
+    (repository, actorUserId, organizationId) =>
+      repository.cancelCodeRequest({
+        actorUserId,
+        codeRequestId: requiredText(formData, "code_request_id"),
+        organizationId,
+        reason: requiredText(formData, "reason"),
+      })
+  )
+  revalidateStore()
+}
+
 export async function createStoreRequisitionBatchAction(formData: FormData) {
   const itemTypeIds = formData
     .getAll("item_type_id")
