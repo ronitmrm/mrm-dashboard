@@ -16,6 +16,12 @@ it("pays workers with 180 present days and staff who joined by 30 September", ()
   expect(staff("2026-10-01").eligible).toBe(false)
 })
 
+it("does not pay a rejoined staff member again for months paid when they left", () => {
+  const slips = [{ ...month(20), bonusPaid: true }, month(20)]
+  expect(assessBonus({ userType: "Employee", term: { joinedOn: "2026-08-05", endedOn: null }, month: "2027-03", slips }))
+    .toMatchObject({ amount: Math.round(9_400 * 0.0833), presentDays: 40 })
+})
+
 it("pays in March, or in a staff member's leaving month", () => {
   expect(isBonusPayMonth("Worker", null, "2027-03")).toBe(true)
   expect(isBonusPayMonth("Employee", { joinedOn: "2020-01-01", endedOn: "2026-11-15" }, "2026-11")).toBe(true)
