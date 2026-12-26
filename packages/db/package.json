@@ -27,6 +27,7 @@
   },
   "exports": {
     "./shift-idle-reasons": "./src/shift-idle-reasons.ts",
+    "./finished-short": "./src/finished-short.ts",
     "./urgent-delivery": "./src/urgent-delivery.ts",
     "./tooling-requirement": "./src/tooling-requirement.ts",
     "./job-card-progress": "./src/job-card-progress.ts",

@@ -3,6 +3,8 @@ import type { ReactNode } from "react"
 
 import { MachinistTasks } from "@/components/dashboard/machinist-tasks"
 import { ShopFloorTasks } from "@/components/dashboard/operator-flag-review"
+import { FinishedShortTiles } from "@/components/dashboard/finished-short"
+import type { FinishedShortView } from "@/lib/finished-short"
 import type { MachinistFlagsView } from "@/lib/machinist-flags"
 import type { OperatorFlagsView } from "@/lib/operator-efficiency-flags"
 
@@ -322,6 +324,7 @@ export function CncReferenceDashboard({
   units,
   operatorFlags,
   machinistFlags,
+  finishedShort,
   only,
   recordsHref,
 }: {
@@ -330,6 +333,7 @@ export function CncReferenceDashboard({
   recordsHref?: string
   operatorFlags?: OperatorFlagsView | null
   machinistFlags?: MachinistFlagsView | null
+  finishedShort?: FinishedShortView | null
   actions?: ReactNode
   department: Exclude<CncDashboardDepartment, "quality">
   data: CncDashboardData | null
@@ -1154,6 +1158,13 @@ export function CncReferenceDashboard({
                 "Selected plans and completed work"
               )}
             </Panel>
+          ) : null}
+          {department === "planning" && finishedShort ? (
+            <FinishedShortTiles
+              rows={finishedShort.rows}
+              repeats={finishedShort.repeats}
+              className={cncReferenceMetricClass}
+            />
           ) : null}
           {department === "planning" ? idleReasons : null}
           {department === "planning" ? (

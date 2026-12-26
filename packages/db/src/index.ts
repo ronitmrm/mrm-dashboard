@@ -348,6 +348,7 @@ export { createPartCodeRepository, type PartCodeRename } from "./part-codes"
 export { createQualityReportRepository } from "./quality-reports"
 export type { ParallelMachineReview, ParallelWipDecision } from "./parallel-machine-planning"
 export { readFinishedGoods, type FinishedGoodsRow } from "./finished-goods"
+export type { FinishedShortRepeat, FinishedShortRow } from "./finished-short"
 export {
   checkRoom as checkQuartersRoom,
   createStaffQuartersRepository,

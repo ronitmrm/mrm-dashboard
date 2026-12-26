@@ -5,7 +5,7 @@ import { formatCalendarDate, isIsoCalendarDate } from "@workspace/ui/lib/calenda
 import { useState, type FormEvent, type ReactNode } from "react"
 import Link from "next/link"
 import { CheckCircle2, RefreshCw } from "lucide-react"
-import type { createProductionShopFloorRepository } from "@workspace/db"
+import type { createProductionShopFloorRepository, FinishedShortRepeat, FinishedShortRow } from "@workspace/db"
 import { productionSessionEfficiency } from "@workspace/db/production-session-domain"
 import type { ProductionFloorCode } from "@workspace/db/production-floors"
 import { StatusBadge } from "@workspace/ui/components/badge"
@@ -20,6 +20,7 @@ import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRo
 import { Textarea } from "@workspace/ui/components/textarea"
 import { StandardDialogContent } from "@/components/ui/golden-patterns"
 import { ShiftIdleReviewPanel } from "./shift-idle-review"
+import { FinishedShortTable } from "./dashboard/finished-short"
 import { PlanningControlCompleted } from "./planning-control-completed"
 import { PlanningRecordCells, PlanningRecordHeaders } from "./planning-record-columns"
 import { useConditionalRecords } from "@/hooks/use-conditional-records"
@@ -40,6 +41,7 @@ const queues = [
   ["material", "Material"],
   ["dispatch", "Dispatch"],
   ["shift-coverage", "Machine Review"],
+  ["fg-short", "FG Short"],
   ["completed", "Completed"],
 ] as const
 type Queue = (typeof queues)[number][0]
@@ -88,6 +90,8 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
     undefined, undefined, true
   )
   const materialDelivery = useConditionalRecords(`/api/raw-material-review?floor=${encodeURIComponent(floor)}`)
+  const shortDelivery = useConditionalRecords(`/api/finished-short?floor=${encodeURIComponent(floor)}`)
+  const [shortReasons, setShortReasons] = useState<string[]>([])
   const availableQueues = queues.filter(([key]) => key !== "shift-coverage" || floor === "cnc")
   const [queue, setQueue] = useState<Queue>(() => availableQueues.find(([key]) => key === defaultQueue)?.[0] ?? "production")
   const [comments, setComments] = useState<Record<string, string>>({})
@@ -105,6 +109,8 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
   const materials = ((materialDelivery.data?.rows ?? []) as Material[]).filter((row) =>
     !row.shortAccepted && !acceptedMaterialKeys.includes(`${row.id}:${row.rowVersion}`))
   const materialFlowReviews = (materialDelivery.data?.materialFlowReviews ?? []) as MaterialFlowReview[]
+  const finishedShort = ((shortDelivery.data?.rows ?? []) as FinishedShortRow[])
+    .filter(row => !row.reason && !shortReasons.includes(row.jobCard))
   const workflows = workflowRows.filter(row => !resolvedKeys.includes(workflowKey(row)))
   const commitments = dispatchRows.filter(row => typeof row.committedDispatchDate === "string"
     && isIsoCalendarDate(row.committedDispatchDate) && row.status !== "Dispatched")
@@ -115,14 +121,16 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
     material: materials.length + materialFlowReviews.length + reworkRows.length,
     dispatch: commitments.length,
     "shift-coverage": null,
+    "fg-short": finishedShort.length,
     completed: null,
   }
-  const loading = queue === "production" ? delivery.loading : queue === "material" && materialDelivery.loading
-  const loadError = queue === "production" ? delivery.error : queue === "material" ? materialDelivery.error : ""
+  const loading = queue === "production" ? delivery.loading : queue === "material" ? materialDelivery.loading : queue === "fg-short" && shortDelivery.loading
+  const loadError = queue === "production" ? delivery.error : queue === "material" ? materialDelivery.error : queue === "fg-short" ? shortDelivery.error : ""
 
   function refresh() {
     delivery.refresh()
     materialDelivery.refresh()
+    shortDelivery.refresh()
   }
 
   async function closeFlag(event: FormEvent<HTMLFormElement>, session: Session) {
@@ -204,7 +212,13 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
             {!loading && !loadError && counts[queue] === 0 ? (
               <StandardState title="Nothing to review" description="There are no entries in this queue." />
             ) : null}
-            {counts[queue] ? (
+            {queue === "fg-short" && finishedShort.length ? <>
+              <p className="text-sm text-muted-foreground">
+                Last setup marked Item Complete with fewer good pieces than ordered. Write why each Job Card is short.
+              </p>
+              <FinishedShortTable rows={finishedShort} repeats={(shortDelivery.data?.repeats ?? []) as FinishedShortRepeat[]} onSaved={row => setShortReasons(current => [...current, row.jobCard])} />
+            </> : null}
+            {counts[queue] && queue !== "fg-short" ? (
               <OperationalTable key={queue} filterStorageKey={`planning-control-flags-${floor}-${queue}`} containerClassName="max-h-[70vh] rounded-lg border">
                 <TableHeader><TableRow>
                   <PlanningRecordHeaders />

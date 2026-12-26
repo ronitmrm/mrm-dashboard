@@ -1489,6 +1489,16 @@ async function post(request: NextRequest, context: RouteContext) {
         message: path === "setup-release" ? "Machine released. Remaining work waits for more RM or WIP." : "Short RM accepted. Item Complete is allowed for this Job Card." }))
     }
 
+    if (path === "finished-short-reason") {
+      const result = await withProductionRepository(request, "planning.override.write",
+        ({ actorUserId, organizationId, repository }) => repository.saveFinishedShortReason({
+          actorUserId, organizationId, productionFloorCode: requiredProductionFloor(body.productionFloorCode),
+          jobCardNumber: requiredDashboardText(body.jobCardNumber, "Job Card"),
+          reason: requiredDashboardText(body.reason, "Reason"),
+        }))
+      return json({ ...result, rowsUpdated: 1, message: "Reason saved." })
+    }
+
     if (path === "production-session-efficiency-flag-close") {
       const result = await withProductionRepository(request, "operations.shop_floor.write",
         ({ actorUserId, organizationId, repository }) => repository.closeProductionSessionEfficiencyFlag({
@@ -2987,6 +2997,7 @@ const knownDashboardApiPaths = new Set([
   "setup-release",
   "raw-material-review",
   "raw-material-short-accept",
+  "finished-short-reason",
   "production-session-efficiency-flag-close",
   "planner-priority",
   "raw-material-rejection",
