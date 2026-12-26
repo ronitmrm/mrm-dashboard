@@ -113,7 +113,7 @@ export default async function StoreOrdersPage({ searchParams }: {
       : order.status !== "Cancelled" && Number(order.remainingQuantity) > 0
   const pending = data.filter(isPending)
   const completed = data.filter((order) => !isPending(order))
-  const columnCount = 13 + Number(canReadRegister) + Number(canManage || canRepair)
+  const columnCount = 14 + Number(canReadRegister) + Number(canManage || canRepair)
 
   const ordersTable = (rows: Order[], selectable: boolean) => (
     <OperationalTable
@@ -153,6 +153,7 @@ export default async function StoreOrdersPage({ searchParams }: {
           <TableHead>Category</TableHead>
           <TableHead>Subcategory</TableHead>
           <TableHead>Asset Name</TableHead>
+          <TableHead>Make/Model</TableHead>
           <TableHead>Ordered</TableHead>
           <TableHead>Received</TableHead>
           <TableHead>Cancelled</TableHead>
@@ -204,6 +205,7 @@ export default async function StoreOrdersPage({ searchParams }: {
               <TableCell>{order.assetCategory || "—"}</TableCell>
               <TableCell>{order.assetSubcategory || "—"}</TableCell>
               <TableCell>{order.assetName || order.itemName || "—"}</TableCell>
+              <TableCell>{order.makeModel || "—"}</TableCell>
               <TableCell>{order.orderedQuantity} {order.unit}</TableCell>
               <TableCell>{order.receivedQuantity} {order.unit}</TableCell>
               <TableCell>
