@@ -1,6 +1,7 @@
 "use client"
 
 import { useActionState } from "react"
+import { isWholeNumberUnit } from "@workspace/db/store-quantity"
 import { Button } from "@workspace/ui/components/button"
 import { Field, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
@@ -19,6 +20,7 @@ import {
 } from "@workspace/ui/components/table"
 
 import { transferStockResponsibilityAction } from "@/app/department-store/actions"
+import { StoreQuantityInput } from "./store-quantity-input"
 import { FormGrid, FormSection } from "@/components/ui/golden-patterns"
 
 export type StockTransferItem = {
@@ -99,13 +101,11 @@ export function StoreStockTransferForm({
                         type="hidden"
                         value={item.itemTypeId}
                       />
-                      <Input
+                      <StoreQuantityInput
                         aria-label={`Quantity to transfer for ${item.code}`}
                         name={`quantity_${item.itemTypeId}`}
-                        min="0.001"
                         max={item.availableQuantity}
-                        step="0.001"
-                        type="number"
+                        whole={isWholeNumberUnit(item.unit)}
                         required
                       />
                       <span className="text-xs text-muted-foreground">

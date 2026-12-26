@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import type { Pool, PoolClient } from "pg"
 import { storeUnitId } from "./store-item-codes"
+import { assertStoreQuantityForUnit } from "./store-quantity"
 import { warrantyEndDate, warrantyPeriodDays } from "./store-warranty"
 import { queueDashboardRefresh } from "./dashboard-refresh-queue"
 
@@ -168,8 +169,9 @@ export async function recordExistingStock(
       identification_name: string
       tracking_mode: string
       next_asset_number: number
+      unit: string
     }>(
-      "SELECT id, type_code, identification_name, tracking_mode, next_asset_number FROM store.item_types WHERE organization_id = $1 AND id = $2 AND active FOR UPDATE",
+      "SELECT id, type_code, identification_name, tracking_mode, next_asset_number, unit FROM store.item_types WHERE organization_id = $1 AND id = $2 AND active FOR UPDATE",
       [input.organizationId, input.itemTypeId]
     )
   ).rows[0]
@@ -182,6 +184,7 @@ export async function recordExistingStock(
       "Non Consumable quantity must be a whole number, up to 500 units per entry."
     )
   }
+  assertStoreQuantityForUnit(input.quantity, item.unit)
   if (
     serialNumbers.length &&
     (item.tracking_mode !== "SERIALIZED" ||

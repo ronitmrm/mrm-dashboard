@@ -3,6 +3,7 @@ import { listStoreStorageLocations, resolveStoreStorageLocation, saveAssetStorag
 
 import { queueDashboardRefresh } from "./dashboard-refresh-queue"
 import { productionFloorFromDepartment } from "./production-floors"
+import { assertStoreQuantityForUnit } from "./store-quantity"
 import { sampleCheckPendingMessage } from "./store-sample-checks"
 import {
   repositoryPool,
@@ -147,8 +148,8 @@ async function lockConsumable(
   organizationId: string,
   itemTypeId: string
 ) {
-  const item = await client.query<{ id: string; typeCode: string }>(
-    `SELECT id, type_code AS "typeCode" FROM store.item_types
+  const item = await client.query<{ id: string; typeCode: string; unit: string }>(
+    `SELECT id, type_code AS "typeCode", unit FROM store.item_types
      WHERE organization_id = $1 AND id = $2 AND active
        AND tracking_mode = 'CONSUMABLE' FOR UPDATE`,
     [organizationId, itemTypeId]
@@ -1308,7 +1309,8 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
         if (source.kind !== "MAIN" && destination.kind !== "MAIN") {
           throw new Error("Transfer through Main Store before sending stock to another Store.")
         }
-        await lockConsumable(client, input.organizationId, input.itemTypeId)
+        const item = await lockConsumable(client, input.organizationId, input.itemTypeId)
+        assertStoreQuantityForUnit(quantity, item.unit)
         const destinationLocation = await resolveStoreStorageLocation(client, {
           itemTypeId: input.itemTypeId,
           locationId: source.kind === "MAIN" ? input.destinationLocationId : destination.defaultLocationId,
@@ -1361,7 +1363,8 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
         const operationIds: string[] = []
         for (const item of input.items) {
           const quantity = positiveQuantity(item.quantity)
-          await lockConsumable(client, input.organizationId, item.itemTypeId)
+          const { unit } = await lockConsumable(client, input.organizationId, item.itemTypeId)
+          assertStoreQuantityForUnit(quantity, unit, "Quantity used")
           const operationId = await insertOperation(client, {
             ...input,
             itemTypeId: item.itemTypeId,
@@ -2372,6 +2375,12 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
         const values = [input.organizationId, store.id, positiveQuantity(input.quantity),
           input.note?.trim() || null, requiredText(input.requestedBy, "Requested by"),
           input.actorUserId]
+        if ("itemTypeId" in input.item) {
+          const item = await client.query<{ unit: string }>(
+            "SELECT unit FROM store.item_types WHERE organization_id = $1 AND id = $2",
+            [input.organizationId, requiredText(input.item.itemTypeId, "Item")])
+          if (item.rows[0]) assertStoreQuantityForUnit(input.quantity, item.rows[0].unit)
+        }
         const columns = `organization_id, accountable_store_id, quantity, note, requested_by,
           created_by_user_id, updated_by_user_id`
         const result = "itemText" in input.item

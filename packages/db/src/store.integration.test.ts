@@ -3256,6 +3256,10 @@ describe("Store requests", () => {
     expect(received.consumables.find((row) => row.itemTypeId === item.id)).toMatchObject({
       availableQuantity: "10", storageLocations: "",
     })
+    await expect(departmentStore.consumeQuantities({
+      consumedOn: "2026-08-17", items: [{ itemTypeId: item.id, quantity: 5.999 }],
+      organizationId, storeCode: "cnc",
+    })).rejects.toThrow("whole number")
     await departmentStore.consumeQuantities({
       consumedOn: "2026-08-17", items: [{ itemTypeId: item.id, quantity: 10 }],
       movedBy: "OP-0042",

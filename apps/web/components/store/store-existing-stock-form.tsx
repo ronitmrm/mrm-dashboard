@@ -1,6 +1,7 @@
 "use client"
 
 import { useActionState, useState, type ChangeEvent } from "react"
+import { isWholeNumberUnit } from "@workspace/db/store-quantity"
 import { Button } from "@workspace/ui/components/button"
 import { CardContent, SectionCard } from "@workspace/ui/components/card"
 import { Field, FieldLabel } from "@workspace/ui/components/field"
@@ -11,6 +12,7 @@ import {
 } from "@workspace/ui/components/native-select"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { StandardState } from "@workspace/ui/components/standard-state"
+import { StoreQuantityInput } from "./store-quantity-input"
 import { FormGrid, FormSection } from "@/components/ui/golden-patterns"
 import { recordExistingStoreStockAction } from "@/app/store/actions"
 
@@ -42,9 +44,8 @@ export function StoreExistingStockForm({
     { error: null }
   )
   const [values, setValues] = useState<Record<string, string>>({})
-  const serialized =
-    items.find((item) => item.id === values.item_type_id)?.trackingMode ===
-    "SERIALIZED"
+  const selectedItem = items.find((item) => item.id === values.item_type_id)
+  const serialized = selectedItem?.trackingMode === "SERIALIZED"
   function field(name: string, initial = "") {
     return {
       name,
@@ -103,12 +104,10 @@ export function StoreExistingStockForm({
               </Field>
               <Field>
                 <FieldLabel htmlFor="existing-quantity">Quantity</FieldLabel>
-                <Input
+                <StoreQuantityInput
                   id="existing-quantity"
                   {...field("quantity")}
-                  type="number"
-                  min={serialized ? "1" : "0.001"}
-                  step={serialized ? "1" : "0.001"}
+                  whole={serialized || isWholeNumberUnit(selectedItem?.unit ?? "")}
                   max={serialized ? "500" : undefined}
                   required
                 />

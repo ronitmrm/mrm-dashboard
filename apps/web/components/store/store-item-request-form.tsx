@@ -1,12 +1,14 @@
 "use client"
 
 import { useActionState, useState } from "react"
+import { isWholeNumberUnit } from "@workspace/db/store-quantity"
 import { Button } from "@workspace/ui/components/button"
 import { Field, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
 
 import { createStoreItemRequestAction } from "@/app/department-store/actions"
+import { StoreQuantityInput } from "./store-quantity-input"
 import { FormGrid, FormSection } from "@/components/ui/golden-patterns"
 
 export function StoreItemRequestForm({ items, storeCode, storeName }: {
@@ -18,6 +20,7 @@ export function StoreItemRequestForm({ items, storeCode, storeName }: {
   const [itemId, setItemId] = useState("")
   // Same value createStoreItemRequestAction reads as "not in the list".
   const isNewItem = itemId === "new"
+  const unit = items.find((item) => item.id === itemId)?.unit ?? ""
   return <FormSection title="Raise Store Request"
     description={`Ask ${storeName} for an item it does not have. The store person orders it from Main Store.`}>
     <form action={dispatch} className="grid gap-4">
@@ -40,7 +43,8 @@ export function StoreItemRequestForm({ items, storeCode, storeName }: {
         </Field> : null}
         <Field>
           <FieldLabel htmlFor="quantity">Quantity</FieldLabel>
-          <Input id="quantity" name="quantity" min="0.001" step="0.001" type="number" required />
+          {/* A typed new item has no unit yet, so its quantity stays open. */}
+          <StoreQuantityInput id="quantity" name="quantity" required whole={!isNewItem && isWholeNumberUnit(unit)} />
         </Field>
         <Field>
           <FieldLabel htmlFor="note">Note</FieldLabel>

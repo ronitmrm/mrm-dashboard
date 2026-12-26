@@ -1,6 +1,6 @@
 "use client"
 
-import { Input } from "@workspace/ui/components/input"
+import { isWholeNumberUnit } from "@workspace/db/store-quantity"
 import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
 import {
   OperationalTable,
@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@workspace/ui/components/table"
 
+import { StoreQuantityInput } from "./store-quantity-input"
 import { useStoreRequestKind } from "@/components/store/store-request-purpose-fields"
 
 type RequestItem = {
@@ -75,13 +76,11 @@ function RequestItemRow({ item, physicalUnits, transferAvailableCount }: {
         )}
       </TableCell>
       <TableCell>
-        <Input
+        <StoreQuantityInput
           aria-label={`Requested quantity for ${item.typeCode}`}
-          min={item.trackingMode === "SERIALIZED" ? "1" : "0.001"}
           name="quantity"
           required
-          step={item.trackingMode === "SERIALIZED" ? "1" : "0.001"}
-          type="number"
+          whole={item.trackingMode === "SERIALIZED" || isWholeNumberUnit(item.unit)}
         />
       </TableCell>
     </TableRow>

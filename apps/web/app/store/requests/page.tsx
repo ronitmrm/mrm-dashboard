@@ -17,6 +17,7 @@ import {
   CardTitle,
 } from "@workspace/ui/components/card"
 import { Input } from "@workspace/ui/components/input"
+import { isWholeNumberUnit } from "@workspace/db/store-quantity"
 import {
   NativeSelect,
   NativeSelectOption,
@@ -37,6 +38,7 @@ import {
   StoreTransferReviewDialog,
   type StoreTransferReviewGroup,
 } from "@/components/store/store-transfer-review-dialog"
+import { StoreQuantityInput } from "@/components/store/store-quantity-input"
 import { StoreStorageLocationField } from "@/components/store/store-storage-location-field"
 import {
   MetricSummary,
@@ -539,17 +541,15 @@ export default async function StoreRequestsPage({
                                               type="hidden"
                                               value={request.itemTypeId}
                                             />
-                                            <Input
+                                            <StoreQuantityInput
                                               aria-label="Transfer quantity"
                                               defaultValue={
                                                 request.remainingQuantity
                                               }
                                               max={request.remainingQuantity}
-                                              min="0.001"
                                               name="issue_quantity"
                                               required
-                                              step="0.001"
-                                              type="number"
+                                              whole={isWholeNumberUnit(request.unit)}
                                             />
                                           </>
                                         )}
@@ -614,7 +614,7 @@ export default async function StoreRequestsPage({
                                       type="hidden"
                                       value={request.id}
                                     />
-                                    <Input
+                                    <StoreQuantityInput
                                       aria-label={`Allocate quantity for ${request.requestNumber} ${request.typeCode}`}
                                       defaultValue={
                                         issueForm.requiresUnitSelection
@@ -622,11 +622,9 @@ export default async function StoreRequestsPage({
                                           : request.remainingQuantity
                                       }
                                       max={request.remainingQuantity}
-                                      min="0.001"
                                       name="issue_quantity"
                                       readOnly={issueForm.requiresUnitSelection}
-                                      step="0.001"
-                                      type="number"
+                                      whole={isWholeNumberUnit(request.unit)}
                                     />
                                     <label className="grid gap-1 text-xs font-medium">
                                       {request.fulfillmentKind === "PERSON_USE"

@@ -1,3 +1,4 @@
+import { isWholeNumberUnit } from "@workspace/db/store-quantity"
 import { Button } from "@workspace/ui/components/button"
 import {
   Dialog,
@@ -10,11 +11,11 @@ import {
   DialogTrigger,
 } from "@workspace/ui/components/dialog"
 import { Field, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
-import { Input } from "@workspace/ui/components/input"
 import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
 import { Textarea } from "@workspace/ui/components/textarea"
 
 import { cancelPurchaseOrderLineAction } from "@/app/store/actions"
+import { StoreQuantityInput } from "./store-quantity-input"
 
 /** Cancel part or all of a Purchase Order line that is still waiting to be received. */
 export function CancelPurchaseOrderLineDialog({
@@ -50,15 +51,13 @@ export function CancelPurchaseOrderLineDialog({
           <FieldGroup className="grid gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor={`cancel-quantity-${lineId}`}>Quantity to cancel</FieldLabel>
-              <Input
+              <StoreQuantityInput
                 defaultValue={remainingQuantity}
                 id={`cancel-quantity-${lineId}`}
                 max={remainingQuantity}
-                min={serialized ? "1" : "0.001"}
                 name="quantity"
                 required
-                step={serialized ? "1" : "0.001"}
-                type="number"
+                whole={serialized || isWholeNumberUnit(unit)}
               />
             </Field>
             <Field>

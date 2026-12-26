@@ -11,7 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
-import { Input } from "@workspace/ui/components/input"
+import { isWholeNumberUnit } from "@workspace/db/store-quantity"
 import {
   NativeSelect,
   NativeSelectOption,
@@ -29,6 +29,7 @@ import { readAuthEnvironment } from "@/lib/auth/auth"
 import { DataDownloadButton } from "@/components/data-download-button"
 import { MetricSummary, PageHeader } from "@/components/ui/golden-patterns"
 import { StorePurchaseOrderForm } from "@/components/store/store-purchase-order-form"
+import { StoreQuantityInput } from "@/components/store/store-quantity-input"
 import { StoreStockLossForm } from "@/components/store/store-stock-loss-form"
 import { StoreActionMenu } from "@/components/store/store-action-menu"
 import { StoreLocationCsvControls } from "@/components/store/store-location-csv-controls"
@@ -617,16 +618,14 @@ export default async function StoreStockPage({
                     {mode === "order" ? (
                       <TableCell>
                         {item.actionItem ? (
-                          <Input
+                          <StoreQuantityInput
                             aria-label={`Order quantity for ${item.typeCode}`}
                             className="min-w-28"
                             defaultValue={orderQuantities.get(item.id) ?? ""}
                             form={actionFormId}
-                            min="0.001"
                             name={`quantity_${item.id}`}
                             placeholder={item.unit}
-                            step="0.001"
-                            type="number"
+                            whole={isWholeNumberUnit(item.unit)}
                           />
                         ) : null}
                       </TableCell>
