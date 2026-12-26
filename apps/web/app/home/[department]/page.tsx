@@ -18,6 +18,7 @@ import {
 } from "@/lib/cnc-dashboard"
 import { cncDashboardFilters } from "@/lib/cnc-dashboard-data"
 import { loadCncDashboard } from "@/lib/cnc-department-data"
+import { loadFinishedShort } from "@/lib/finished-short"
 import { loadMachinistFlags } from "@/lib/machinist-flags"
 import { loadOperatorFlags } from "@/lib/operator-efficiency-flags"
 import { loadQualityRejectionFlags } from "@/lib/quality-rejection-flags"
@@ -58,7 +59,7 @@ export default async function DepartmentDashboard({
     connectionString: readAuthEnvironment().connectionString,
   })
   try {
-    const [saved, data, operatorFlags, machinistFlags, rejectionFlags] = await Promise.all([
+    const [saved, data, operatorFlags, machinistFlags, rejectionFlags, finishedShort] = await Promise.all([
       repository.load(session.user.id),
       filters.from <= filters.to
         ? loadCncDashboard(
@@ -93,6 +94,13 @@ export default async function DepartmentDashboard({
       cards.includes("cnc-rejection-log")
         ? loadQualityRejectionFlags(flagUnit).catch((error: unknown) => {
             console.error("Quality rejection flags failed to load", error)
+            return null
+          })
+        : null,
+      // Job Cards finished short sit at the top of Planning.
+      department === "planning"
+        ? loadFinishedShort(flagUnit).catch((error: unknown) => {
+            console.error("Finished short Job Cards failed to load", error)
             return null
           })
         : null,
@@ -141,6 +149,7 @@ export default async function DepartmentDashboard({
             department={departmentId}
             operatorFlags={operatorFlags}
             machinistFlags={machinistFlags}
+            finishedShort={finishedShort}
             {...props}
           />
         )}

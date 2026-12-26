@@ -56,6 +56,7 @@ import {
 } from "./job-card-workspace"
 import { calculateCasting } from "./pricing-calculation"
 import { finalSetupJoinSql } from "./finished-goods"
+import { readFinishedShortJobCards } from "./finished-short"
 import { weightBatchCycleTimeSeconds } from "./production-cycle"
 
 const firstReworkReleaseBlockedReason = "The first rework setup cannot wait for fresh RM. Use Move Setup to change machines, or Rework Rejected if the batch cannot be reworked."
@@ -6122,6 +6123,35 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
         [input.organizationId, order.work_order_id, input.actorUserId ?? null, reason, material, acceptance, randomUUID(),
           input.productionFloorCode])
         await queueDashboardRefresh(client, input.organizationId)
+        return { ok: true, jobCardNumber: input.jobCardNumber }
+      })
+    },
+
+    readFinishedShort(input: { organizationId: string; floor: string | null; oldest: string }) {
+      return readFinishedShortJobCards(pool, input)
+    },
+
+    /** Planner's reason for a Job Card that finished with fewer good pieces than ordered. */
+    async saveFinishedShortReason(input: {
+      organizationId: string; actorUserId?: string | null; productionFloorCode: string
+      jobCardNumber: string; reason: string
+    }) {
+      const reason = requiredText(input.reason, "Reason")
+      return transaction(pool, async client => {
+        const order = await workOrderContext(client, input.organizationId, input.jobCardNumber, input.productionFloorCode)
+        const saved = { reason, by: input.actorUserId ?? null, at: new Date().toISOString() }
+        const before = await client.query<{ value: unknown }>(`SELECT source_payload->'finishedShortReason' AS value
+          FROM manufacturing.work_orders WHERE id = $1 FOR UPDATE`, [order.work_order_id])
+        await client.query(`UPDATE manufacturing.work_orders
+          SET source_payload = COALESCE(source_payload, '{}'::jsonb) || jsonb_build_object('finishedShortReason', $1::jsonb),
+            updated_by_user_id = $2, updated_at = now(), row_version = row_version + 1 WHERE id = $3`,
+        [JSON.stringify(saved), input.actorUserId ?? null, order.work_order_id])
+        await client.query(`INSERT INTO audit.events (organization_id, event_type, target_schema, target_table,
+          target_id, actor_user_id, reason, before_state, after_state, metadata, source_system, source_table, source_id)
+          VALUES ($1, 'production.finished_short.reason', 'manufacturing', 'work_orders', $2, $3, $4, $5, $6,
+            jsonb_build_object('productionFloorCode', $8::text), 'mrm-dashboard', 'finished_short_reason', $7)`,
+        [input.organizationId, order.work_order_id, input.actorUserId ?? null, reason,
+          JSON.stringify(before.rows[0]?.value ?? null), JSON.stringify(saved), randomUUID(), input.productionFloorCode])
         return { ok: true, jobCardNumber: input.jobCardNumber }
       })
     },
