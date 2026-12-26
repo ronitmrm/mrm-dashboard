@@ -27,6 +27,7 @@ import { storeItemCodeSeries, storeUnitId } from "./store-item-codes"
 import { listStoreStorageLocations, resolveStoreStorageLocation } from "./store-storage-locations"
 import { createStoreCalibrationRepository } from "./store-calibration"
 import { openSampleChecksForReceipt, sampleCheckPendingMessage } from "./store-sample-checks"
+import { assertStoreQuantityForUnit } from "./store-quantity"
 import { isWarrantyDayCount, warrantyEndDate, warrantyPeriodDays } from "./store-warranty"
 
 export type StoreTrackingMode = "CONSUMABLE" | "SERIALIZED"
@@ -735,6 +736,7 @@ async function receiveStockWithClient(
     supplier_id: string
     tracking_mode: StoreTrackingMode
     type_code: string
+    unit: string
     unit_price: string | null
   }>(
     `
@@ -745,7 +747,7 @@ async function receiveStockWithClient(
         line.unit_price::text,
         purchase_order.status, purchase_order.order_type,
         purchase_order.issuance_state, item.type_code,
-        item.identification_name, item.tracking_mode, item.next_asset_number
+        item.identification_name, item.tracking_mode, item.next_asset_number, item.unit
       FROM store.purchase_order_lines line
       JOIN store.purchase_orders purchase_order
         ON purchase_order.id = line.purchase_order_id
@@ -808,6 +810,7 @@ async function receiveStockWithClient(
     if (row.tracking_mode === "SERIALIZED" && !Number.isInteger(quantity)) {
       throw new Error("Non Consumable quantity must be a whole number.")
     }
+    assertStoreQuantityForUnit(quantity, row.unit, `Receipt quantity for ${row.type_code}`)
     if (lineInput.unitDetails && (row.tracking_mode !== "SERIALIZED" || quantity !== 1)) {
       throw new Error("Individual Unit ID details require a single Non Consumable unit.")
     }
@@ -1076,6 +1079,7 @@ async function issueRequisitionWithClient(
     requested_asset_id: string | null
     status: string
     tracking_mode: StoreTrackingMode
+    unit: string
   }>(
     `
       SELECT request.item_type_id, request.location_id,
@@ -1083,7 +1087,7 @@ async function issueRequisitionWithClient(
         request.requested_asset_id,
         request.requested_quantity::text, request.issued_quantity::text,
         request.status, header.department, header.fulfillment_kind,
-        header.recipient_reference, header.recipient_name, item.tracking_mode,
+        header.recipient_reference, header.recipient_name, item.tracking_mode, item.unit,
         repair_item.reassignment_department_id,
         destination.active AS reassignment_department_active,
         destination.code AS reassignment_department_code,
@@ -1125,6 +1129,7 @@ async function issueRequisitionWithClient(
   if (quantity > remaining) {
     throw new Error(`Only ${remaining} remains to be issued.`)
   }
+  assertStoreQuantityForUnit(quantity, row.unit)
   const holderType = row.fulfillment_kind === "PERSON_USE"
     ? "PERSON" : input.holderType ?? "DEPARTMENT"
   if (row.reassignment_department_id &&
@@ -1716,9 +1721,9 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       if (!location.rows[0]) {
         throw new Error("Select an active Store location.")
       }
-      const itemTypes = await client.query<{ id: string; tracking_mode: StoreTrackingMode }>(
+      const itemTypes = await client.query<{ id: string; tracking_mode: StoreTrackingMode; unit: string }>(
         `
-          SELECT id, tracking_mode FROM store.item_types
+          SELECT id, tracking_mode, unit FROM store.item_types
           WHERE organization_id = $1 AND active AND id = ANY($2::uuid[])
         `,
         [input.organizationId, uniqueItemTypeIds]
@@ -1727,6 +1732,10 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         throw new Error("One or more selected Store items are unavailable.")
       }
       const trackingModeById = new Map(itemTypes.rows.map((item) => [item.id, item.tracking_mode]))
+      const unitById = new Map(itemTypes.rows.map((item) => [item.id, item.unit]))
+      for (const item of input.items) {
+        assertStoreQuantityForUnit(item.quantity, unitById.get(item.itemTypeId)!)
+      }
       const seenItemTypeIds = new Set<string>()
       const duplicateItemTypeIds = itemTypeIds.filter((id) => {
         if (seenItemTypeIds.has(id)) return true
@@ -3770,6 +3779,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         const prices = await client.query<{
           item_type_id: string
           supplier_id: string | null
+          type_code: string | null
+          unit: string | null
           unit_price: string | null
         }>(
           `
@@ -3778,10 +3789,13 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
               FROM unnest($2::uuid[], $4::uuid[])
                 AS selection(item_type_id, supplier_id)
             )
-            SELECT requested.item_type_id,
+            SELECT requested.item_type_id, ordered_item.type_code, ordered_item.unit,
               COALESCE(chosen.supplier_id, supplier.id) AS supplier_id,
               chosen.unit_price
             FROM requested
+            LEFT JOIN store.item_types ordered_item
+              ON ordered_item.id = requested.item_type_id
+              AND ordered_item.organization_id = $1
             LEFT JOIN store.suppliers supplier
               ON supplier.id = requested.supplier_id
               AND supplier.organization_id = $1 AND supplier.active
@@ -3816,6 +3830,12 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         )
         const bySupplier = new Map<string, typeof prices.rows>()
         for (const price of prices.rows) {
+          if (price.unit !== null) {
+            assertStoreQuantityForUnit(
+              selections.get(price.item_type_id)!.quantity, price.unit,
+              `Order quantity for ${price.type_code}`
+            )
+          }
           if (!price.supplier_id) {
             throw new Error(
               "Choose a Supplier for every selected Store item that has no Supplier Price."
@@ -3914,12 +3934,13 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           remaining: string
           status: string
           trackingMode: StoreTrackingMode
+          unit: string
         }>(
           `
             SELECT line.purchase_order_id AS "purchaseOrderId",
               (line.ordered_quantity - line.received_quantity
                 - line.cancelled_quantity)::text AS remaining,
-              purchase_order.status, item.tracking_mode AS "trackingMode"
+              purchase_order.status, item.tracking_mode AS "trackingMode", item.unit
             FROM store.purchase_order_lines line
             JOIN store.purchase_orders purchase_order
               ON purchase_order.id = line.purchase_order_id
@@ -3944,6 +3965,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         if (line.trackingMode === "SERIALIZED" && !Number.isInteger(quantity)) {
           throw new Error("Non Consumable quantity must be a whole number.")
         }
+        assertStoreQuantityForUnit(quantity, line.unit, "Cancel quantity")
         if (input.party !== "SUPPLIER" && input.party !== "COMPANY") {
           throw new Error("Choose who cancelled the line.")
         }

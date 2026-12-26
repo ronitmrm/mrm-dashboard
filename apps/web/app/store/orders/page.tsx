@@ -296,6 +296,7 @@ export default async function StoreOrdersPage({ searchParams }: {
                               orderId={order.id}
                               remainingQuantity={order.remainingQuantity}
                               serialized={order.trackingMode === "SERIALIZED"}
+                              unit={order.unit}
                             />
                             <Field>
                               <FieldLabel htmlFor={`receipt-unit-price-${order.id}`}>

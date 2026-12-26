@@ -55,6 +55,7 @@
     "./operator-efficiency-flags": "./src/operator-efficiency-flags.ts",
     "./production-session-domain": "./src/production-session-domain.ts",
     "./production-cycle": "./src/production-cycle.ts",
+    "./store-quantity": "./src/store-quantity.ts",
     "./store-warranty": "./src/store-warranty.ts",
     "./recruitment-codes": "./src/recruitment-codes.ts",
     "./recruitment-domain": "./src/recruitment-domain.ts",

@@ -2,20 +2,25 @@
 
 import { useState } from "react"
 
+import { isWholeNumberUnit } from "@workspace/db/store-quantity"
 import { Field, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { SearchableSelect } from "@workspace/ui/components/searchable-select"
+
+import { StoreQuantityInput } from "./store-quantity-input"
 
 export function StoreReceiptUnitFields({
   equipmentUnits,
   orderId,
   remainingQuantity,
   serialized,
+  unit,
 }: {
   equipmentUnits: Array<{ assetName: string; status: string; typeCode: string; unitId: string }>
   orderId: string
   remainingQuantity: string
   serialized: boolean
+  unit: string
 }) {
   const [quantity, setQuantity] = useState(Number(remainingQuantity))
 
@@ -25,16 +30,14 @@ export function StoreReceiptUnitFields({
         <FieldLabel htmlFor={`receipt-quantity-${orderId}`}>
           Quantity Received
         </FieldLabel>
-        <Input
+        <StoreQuantityInput
           defaultValue={remainingQuantity}
           id={`receipt-quantity-${orderId}`}
           max={remainingQuantity}
-          min={serialized ? "1" : "0.001"}
           name="quantity"
           onChange={(event) => setQuantity(Number(event.target.value))}
           required
-          step={serialized ? "1" : "0.001"}
-          type="number"
+          whole={serialized || isWholeNumberUnit(unit)}
         />
       </Field>
       {serialized && quantity === 1 ? (

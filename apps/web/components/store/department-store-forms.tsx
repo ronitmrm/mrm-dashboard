@@ -2,6 +2,7 @@
 
 import { useActionState, useState, type ReactNode } from "react"
 import type { createDepartmentStoreRepository } from "@workspace/db"
+import { isWholeNumberUnit } from "@workspace/db/store-quantity"
 import { Button } from "@workspace/ui/components/button"
 import { Field, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
@@ -20,6 +21,7 @@ import {
   type DepartmentStoreActionState,
 } from "@/app/department-store/actions"
 import { FormGrid, FormSection } from "@/components/ui/golden-patterns"
+import { StoreQuantityInput } from "./store-quantity-input"
 import { StoreStorageLocationField } from "./store-storage-location-field"
 
 type Workspace = Awaited<ReturnType<ReturnType<typeof createDepartmentStoreRepository>["listStoreWorkspace"]>>
@@ -54,6 +56,15 @@ function TextField({ label, name, ...props }: React.ComponentProps<typeof Input>
 }) {
   return <Field>
     <FieldLabel htmlFor={name}>{label}</FieldLabel><Input id={name} name={name} {...props} />
+  </Field>
+}
+
+function QuantityField({ label, name, ...props }: React.ComponentProps<typeof StoreQuantityInput> & {
+  label: string
+  name: string
+}) {
+  return <Field>
+    <FieldLabel htmlFor={name}>{label}</FieldLabel><StoreQuantityInput id={name} name={name} {...props} />
   </Field>
 }
 
@@ -146,6 +157,7 @@ export function DepartmentStoreForms({ action, assets, consumables, departments,
   const [transferItemId, setTransferItemId] = useState("")
   const [transferAssetCode, setTransferAssetCode] = useState("")
   const [useItemId, setUseItemId] = useState("")
+  const transferItem = availableConsumables.find((item) => item.itemTypeId === transferItemId)
   const useItem = availableConsumables.find((item) => item.itemTypeId === useItemId)
   const [destinationStoreCode, setDestinationStoreCode] = useState("")
   const ownStorageLocations = storageLocations.locations.filter((location) =>
@@ -198,7 +210,8 @@ export function DepartmentStoreForms({ action, assets, consumables, departments,
               {destination.name}
             </NativeSelectOption>)}
           </SelectField>
-          <TextField label="Quantity" name="quantity" min="0.001" step="0.001" type="number" required />
+          <QuantityField label="Quantity" name="quantity" required
+            whole={isWholeNumberUnit(transferItem?.unit ?? "")} />
           {store.kind === "MAIN" ? <StoreStorageLocationField id="quantity-transfer-location" itemTypeId={transferItemId}
             storage={storageLocations} storeCode={destinationStoreCode} /> : null}
           <TextField label="Remark" name="remark" />
@@ -249,9 +262,9 @@ export function DepartmentStoreForms({ action, assets, consumables, departments,
                 {item.typeCode} · {item.assetName}
               </NativeSelectOption>)}
             </SelectField>
-            <TextField label="Quantity used" name={`quantity_${useItemId}`} min="0.001"
-              max={useItem?.availableQuantity}
-              step="0.001" type="number" required />
+            <QuantityField label="Quantity used" name={`quantity_${useItemId}`}
+              max={useItem?.availableQuantity} required
+              whole={isWholeNumberUnit(useItem?.unit ?? "")} />
             <TextField label="Storage Location" name="use_storage_location" readOnly
               value={useItem?.storageLocations ?? ""}
               placeholder={useItem ? "Not assigned" : "Select Asset Code first"} />
@@ -262,9 +275,9 @@ export function DepartmentStoreForms({ action, assets, consumables, departments,
             <input name="item_type_id" type="hidden" value={item.itemTypeId} />
             <TextField label="Asset Code" name={`use_asset_code_${item.itemTypeId}`} readOnly
               value={`${item.typeCode} · ${item.assetName}`} />
-            <TextField label="Quantity used"
-              name={`quantity_${item.itemTypeId}`} min="0.001" max={item.availableQuantity}
-              step="0.001" type="number" required />
+            <QuantityField label="Quantity used"
+              name={`quantity_${item.itemTypeId}`} max={item.availableQuantity} required
+              whole={isWholeNumberUnit(item.unit)} />
             <TextField label="Storage Location" name={`use_storage_location_${item.itemTypeId}`} readOnly
               value={item.storageLocations} placeholder="Not assigned" />
             <TextField label="Available Units" name={`use_available_units_${item.itemTypeId}`} readOnly

@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react"
 
+import { isWholeNumberUnit } from "@workspace/db/store-quantity"
 import { Button } from "@workspace/ui/components/button"
 import { Field, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
@@ -14,6 +15,7 @@ import {
 } from "@/app/department-store/actions"
 import { FormSection } from "@/components/ui/golden-patterns"
 import { StoreMovementForm } from "./store-movement-form"
+import { StoreQuantityInput } from "./store-quantity-input"
 import { StoreStorageLocationField, type StoreStorageLocations } from "./store-storage-location-field"
 
 type MovementUnit = React.ComponentProps<typeof StoreMovementForm>["units"][number]
@@ -145,7 +147,8 @@ export function StoreMovementWorkspace({
           </Field>
           <Field>
             <FieldLabel htmlFor="quantity-amount">Quantity</FieldLabel>
-            <Input id="quantity-amount" min="0.001" name="quantity" required step="0.001" type="number" />
+            <StoreQuantityInput id="quantity-amount" name="quantity" required
+              whole={isWholeNumberUnit(consumables.find((item) => item.itemTypeId === itemTypeId)?.unit ?? "")} />
           </Field>
           <StoreStorageLocationField id="main-quantity-transfer-location" itemTypeId={itemTypeId}
             storage={storageLocations} storeCode={destinationStoreCode} />

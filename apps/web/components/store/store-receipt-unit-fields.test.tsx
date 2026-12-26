@@ -5,10 +5,10 @@ import { StoreReceiptUnitFields } from "./store-receipt-unit-fields"
 
 test("shows optional physical-unit fields only for a single serialized receipt", () => {
   const single = renderToStaticMarkup(
-    <StoreReceiptUnitFields equipmentUnits={[]} orderId="one" remainingQuantity="1" serialized />
+    <StoreReceiptUnitFields equipmentUnits={[]} orderId="one" remainingQuantity="1" serialized unit="No." />
   )
   const multiple = renderToStaticMarkup(
-    <StoreReceiptUnitFields equipmentUnits={[]} orderId="many" remainingQuantity="2" serialized />
+    <StoreReceiptUnitFields equipmentUnits={[]} orderId="many" remainingQuantity="2" serialized unit="No." />
   )
 
   expect(single).toContain("Manufacturer Serial Number")

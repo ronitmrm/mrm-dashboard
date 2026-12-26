@@ -5,6 +5,7 @@ import {
   prepareExistingStock,
   type ExistingStockInput,
 } from "./store-existing-stock"
+import { isWholeNumberUnit } from "./store-quantity"
 import { storeUnitId } from "./store-item-codes"
 
 export async function recordExistingStockBatch(
@@ -64,8 +65,9 @@ export async function recordExistingStockBatch(
     identification_name: string
     tracking_mode: string
     next_asset_number: number
+    unit: string
   }>(
-    `SELECT id, type_code, identification_name, tracking_mode, next_asset_number FROM store.item_types
+    `SELECT id, type_code, identification_name, tracking_mode, next_asset_number, unit FROM store.item_types
     WHERE organization_id = $1 AND id = ANY($2::uuid[]) AND active ORDER BY id FOR UPDATE`,
     [organizationId, [...new Set(pending.map((row) => row.input.itemTypeId))]]
   )
@@ -118,7 +120,9 @@ export async function recordExistingStockBatch(
       physicalUnits += input.quantity
       if (physicalUnits > 2000)
         fail(index, "Upload at most 2,000 physical units at a time.")
-    } else if (input.condition !== "AVAILABLE")
+    } else if (isWholeNumberUnit(item.unit) && !Number.isInteger(input.quantity))
+      fail(index, `Quantity must be a whole number for items counted in ${item.unit}`)
+    else if (input.condition !== "AVAILABLE")
       fail(
         index,
         "The condition selection applies to Non Consumable units only."
