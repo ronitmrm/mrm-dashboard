@@ -200,6 +200,8 @@ export {
   type EmployeeIncrement,
   type EmployeePersonalDetails,
   type EmployeeTermDetails,
+  type PastEmploymentInput,
+  type PastEmploymentRow,
 } from "./employee-data"
 export { groupEmployeeTerms } from "./employee-terms"
 export {

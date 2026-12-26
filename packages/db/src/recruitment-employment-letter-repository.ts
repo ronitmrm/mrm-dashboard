@@ -733,8 +733,8 @@ export function createRecruitmentEmploymentLetterRepository(
                assignment.exit_type, assignment.joined_on::text AS joining_date,
                coalesce(assignment.ended_on, assignment.planned_end_on)::text AS last_working_date,
                assignment.probation_due_on::text,
-               designation.name AS designation,
-               coalesce(department.name, '') AS department
+               coalesce(designation.name, assignment.past_designation) AS designation,
+               coalesce(department.name, assignment.past_department, '') AS department
              FROM recruitment.employee_post_assignments assignment
              LEFT JOIN recruitment.posts post ON post.id = assignment.post_id
              LEFT JOIN recruitment.designations designation ON designation.id = post.designation_id
@@ -751,7 +751,7 @@ export function createRecruitmentEmploymentLetterRepository(
           }
           if (!row.designation) {
             throw new Error(
-              "This employee's approved post was deleted, so the letter cannot show their designation."
+              "This employment period has no designation on record, so the letter cannot show it."
             )
           }
           postId = row.post_id

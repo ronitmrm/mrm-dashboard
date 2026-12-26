@@ -1,3 +1,4 @@
+import { csvDateValue } from "./csv-date"
 import { csvValue, type MasterCsvRow } from "./master-data-csv"
 
 const employeeEvents = ["Appointed", "Joined"] as const
@@ -8,6 +9,7 @@ export type EmployeeAssignmentCsvInput = {
   employeeCode: string | null
   employeeEvent: EmployeeEvent
   employeeName: string | null
+  joiningDate: string | null
   lastWorkingDate: string | null
   rowNumber: number
   targetCode: string
@@ -77,6 +79,7 @@ export function employeeAssignmentInputFromCsvRow(
     employeeCode: employeeCode || null,
     employeeEvent: employeeEvent as EmployeeEvent,
     employeeName: employeeName || null,
+    joiningDate: csvDateValue(csvValue(row, "joining_date"), rowNumber, "Joining Date") || null,
     lastWorkingDate: null,
     rowNumber,
     targetCode,

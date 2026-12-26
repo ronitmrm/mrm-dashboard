@@ -12,6 +12,7 @@ export type EmployeeAssignmentWorkbookRow = {
   employeeCode: string | null
   employeeEvent: "Appointed" | "Joined" | "Resigned" | "Resigned Without Process" | "Removed"
   employeeName: string | null
+  joiningDate: string | null
   lastWorkingDate: string | null
   rowNumber: number
   targetCode: string
@@ -55,6 +56,7 @@ export function buildEmployeeAssignmentWorkbook(input: {
       "",
       "",
       "",
+      "",
     ]
   })
   const individualRows = input.posts
@@ -68,6 +70,7 @@ export function buildEmployeeAssignmentWorkbook(input: {
       post.designation,
       post.employeeName ?? "",
       post.employeeCode ?? "",
+      "",
       "",
       "",
       "",
@@ -87,11 +90,12 @@ export function buildEmployeeAssignmentWorkbook(input: {
           "Employee Name",
           "Employee Code",
           "Employment Event",
+          "Joining Date",
           "Last Working Date",
         ],
         ...combinedRows,
       ],
-      [20, 34, 54, 24, 20, 24, 20, 20, 20]
+      [20, 34, 54, 24, 20, 24, 20, 20, 20, 20]
     ),
     combinedJobsSheetName
   )
@@ -108,11 +112,12 @@ export function buildEmployeeAssignmentWorkbook(input: {
           "Employee Name",
           "Employee Code",
           "Employment Event",
+          "Joining Date",
           "Last Working Date",
         ],
         ...individualRows,
       ],
-      [20, 24, 28, 24, 20, 24, 20, 20, 20]
+      [20, 24, 28, 24, 20, 24, 20, 20, 20, 20]
     ),
     individualPostsSheetName
   )
@@ -166,7 +171,23 @@ function parseSheet(
   const employeeCodeIndex = headers.indexOf("employee code")
   const employeeEventIndex = headers.indexOf("employment event")
   const lastWorkingDateIndex = headers.indexOf("last working date")
+  // Workbooks downloaded before this column existed still upload.
+  const joiningDateIndex = headers.indexOf("joining date")
   const parsed: EmployeeAssignmentWorkbookRow[] = []
+  const dateCell = (index: number, rowNumber: number, label: string) => {
+    if (index < 0) return ""
+    let dateText = cell(rows[rowNumber - 1] ?? [], index)
+    const rawDate = rawRows[rowNumber - 1]?.[index]
+    if (typeof rawDate === "number") {
+      const decoded = XLSX.SSF.parse_date_code(rawDate, { date1904 })
+      if (!decoded)
+        throw new Error(
+          `${sheetName} row ${rowNumber}: ${label} must be a valid date.`
+        )
+      dateText = `${String(decoded.d).padStart(2, "0")}-${String(decoded.m).padStart(2, "0")}-${String(decoded.y).padStart(4, "0")}`
+    }
+    return csvDateValue(dateText, rowNumber, `${sheetName}: ${label}`)
+  }
 
   rows.slice(1).forEach((row, index) => {
     const rowNumber = index + 2
@@ -174,22 +195,9 @@ function parseSheet(
     const employeeName = cell(row, employeeNameIndex)
     const employeeCode = cell(row, employeeCodeIndex)
     const employeeEvent = cell(row, employeeEventIndex)
-    let dateText = cell(row, lastWorkingDateIndex)
-    const rawDate = rawRows[index + 1]?.[lastWorkingDateIndex]
-    if (typeof rawDate === "number") {
-      const decoded = XLSX.SSF.parse_date_code(rawDate, { date1904 })
-      if (!decoded)
-        throw new Error(
-          `${sheetName} row ${rowNumber}: Last Working Date must be a valid date.`
-        )
-      dateText = `${String(decoded.d).padStart(2, "0")}-${String(decoded.m).padStart(2, "0")}-${String(decoded.y).padStart(4, "0")}`
-    }
-    const lastWorkingDate = csvDateValue(
-      dateText,
-      rowNumber,
-      `${sheetName}: Last Working Date`
-    )
-    if (!employeeName && !employeeCode && !employeeEvent && !lastWorkingDate)
+    const joiningDate = dateCell(joiningDateIndex, rowNumber, "Joining Date")
+    const lastWorkingDate = dateCell(lastWorkingDateIndex, rowNumber, "Last Working Date")
+    if (!employeeName && !employeeCode && !employeeEvent && !joiningDate && !lastWorkingDate)
       return
     if (!targetCode) {
       throw new Error(`${sheetName} row ${rowNumber}: target code is required.`)
@@ -214,6 +222,7 @@ function parseSheet(
       employeeEvent:
         employeeEvent as EmployeeAssignmentWorkbookRow["employeeEvent"],
       employeeName: employeeName || null,
+      joiningDate: joiningDate || null,
       lastWorkingDate: lastWorkingDate || null,
       rowNumber,
       targetCode,

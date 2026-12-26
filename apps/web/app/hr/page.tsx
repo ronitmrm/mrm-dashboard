@@ -20,7 +20,7 @@ import { PinDashboardMetricButton } from "@/components/dashboard/pin-dashboard-m
 import { MetricSummary, PageHeader } from "@/components/ui/golden-patterns"
 import { DataDownloadButton } from "@/components/data-download-button"
 import { MasterDataCsvImportButton } from "@/components/master-data-csv-import-button"
-import { importEmployeeDataCsvAction } from "./employees/actions"
+import { importEmployeeDataCsvAction, importPastEmploymentCsvAction } from "./employees/actions"
 
 import { RecruitmentPanel } from "@/components/hr/recruitment-panel"
 import { readAuthEnvironment } from "@/lib/auth/auth"
@@ -225,6 +225,19 @@ export default async function HrRecruitmentPage({
               />
               {masterControls.import ? (
                 <MasterDataCsvImportButton action={importEmployeeDataCsvAction} />
+              ) : null}
+            </>
+          ) : activeItem.panelId === "employeeAssignmentHistoryPanel" ? (
+            <>
+              <DataDownloadButton
+                href="/hr/employees/past.csv"
+                label="Download Past Employment"
+              />
+              {masterControls.import ? (
+                <MasterDataCsvImportButton
+                  action={importPastEmploymentCsvAction}
+                  label="Upload Past Employment"
+                />
               ) : null}
             </>
           ) : null

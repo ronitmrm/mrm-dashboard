@@ -11,6 +11,7 @@ export const employeeAssignmentCsvColumns = [
   "designation",
   "employee_name",
   "employee_code",
+  "joining_date",
 ] as const
 
 function joined(values: string[]) {
@@ -38,6 +39,7 @@ export function employeeAssignmentCsvRows(input: {
     designation: joined(posts.map((post) => post.designation)),
     employee_code: "",
     employee_name: "",
+    joining_date: "",
     target_code: targetCode,
     target_type: targetType,
   })

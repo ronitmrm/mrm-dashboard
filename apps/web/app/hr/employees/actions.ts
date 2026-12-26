@@ -14,6 +14,7 @@ import { masterCapability } from "@/lib/auth/master-capabilities"
 import { withCsvImportFeedback } from "@/lib/csv-import-action-feedback"
 import { employeeDataInputFromCsvRow } from "@/lib/employee-data-csv"
 import { readMasterCsv } from "@/lib/master-data-csv"
+import { pastEmploymentInputFromCsvRow } from "@/lib/past-employment-csv"
 
 function values<const T extends readonly string[]>(formData: FormData, fields: T): Record<T[number], string> {
   return Object.fromEntries(fields.map((field) => [field, formData.get(field)?.toString() ?? ""])) as Record<T[number], string>
@@ -86,6 +87,26 @@ export async function importEmployeeDataCsvAction(formData: FormData) {
     revalidatePath("/hr/employees/[id]", "page")
     redirect(`${returnPath}&success=${encodeURIComponent(`${inputs.length} employee data row${inputs.length === 1 ? "" : "s"} imported.`)}`)
   }, "Employee Data CSV was not imported.")
+}
+
+export async function importPastEmploymentCsvAction(formData: FormData) {
+  return withCsvImportFeedback(async () => {
+    const returnPath = "/hr?panel=employeeAssignmentHistoryPanel"
+    const session = await requireCapability(masterCapability("employee_assignments", "import"), returnPath)
+    const rows = (await readMasterCsv(formData.get("master_csv_file"), "Past Employment CSV"))
+      .map((row, index) => pastEmploymentInputFromCsvRow(row, index + 2))
+    const connectionString = readAuthEnvironment().connectionString
+    const recruitment = createRecruitmentRepository({ connectionString })
+    const employeeData = createEmployeeDataRepository({ connectionString })
+    try {
+      const organizationId = await recruitment.organizationIdForCode("MRMPL")
+      await employeeData.savePastEmployment({ actorUserId: session.user.id, organizationId, rows })
+    } finally {
+      await Promise.all([recruitment.close(), employeeData.close()])
+    }
+    revalidatePath("/hr")
+    redirect(`${returnPath}&success=${encodeURIComponent(`${rows.length} past employment row${rows.length === 1 ? "" : "s"} saved.`)}`)
+  }, "Past Employment CSV was not imported.")
 }
 
 async function withIncrementFeedback(

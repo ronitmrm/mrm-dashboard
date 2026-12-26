@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from "pg"
 
 import { groupEmployeeTerms } from "./employee-terms"
 import { repositoryPool, withTransaction, type RepositoryPoolOptions } from "./postgres-runtime"
+import { properCaseUserText } from "./user-entry-text"
 
 export const employeePersonalFields = [
   "pfCode", "dateOfBirth", "contactNo", "gender", "emailId",
@@ -41,6 +42,22 @@ export type EmployeeIncrement = {
   recordedBy: string | null
   recordedOn: string
 }
+
+/** An employment period from before this system: history only, with no approved post or login. */
+export type PastEmploymentRow = {
+  assignmentId: string
+  employeeCode: string
+  employeeName: string
+  department: string
+  designation: string
+  joinedOn: string | null
+  endedOn: string
+  exitType: "Resigned" | "Left Without Process" | "Probation Not Confirmed" | "Unspecified"
+  exitNote: string
+}
+
+/** A blank Assignment ID adds a row; a downloaded one corrects that uploaded row. */
+export type PastEmploymentInput = Omit<PastEmploymentRow, "assignmentId"> & { assignmentId: string | null; rowNumber: number }
 
 type EmployeeDataSaveInput = {
   actorUserId: string | null
@@ -117,7 +134,8 @@ async function employeeAssignment(client: Pool | PoolClient, organizationId: str
   }>(
     `SELECT assignment.id, assignment.employee_code, assignment.employee_name,
        assignment.post_code, assignment.joined_on::text, assignment.ended_on::text,
-       department.name AS department, designation.name AS designation,
+       COALESCE(department.name, assignment.past_department) AS department,
+       COALESCE(designation.name, assignment.past_designation) AS designation,
        profile.details AS personal, term.details AS term,
        profile.employee_code IS NOT NULL AS personal_saved,
        term.assignment_id IS NOT NULL AS term_saved
@@ -299,6 +317,80 @@ export function createEmployeeDataRepository(options: RepositoryPoolOptions) {
       })
     },
     saveMany,
+    async listPastEmployment(organizationId: string) {
+      const result = await pool.query<PastEmploymentRow>(
+        `SELECT id AS "assignmentId", btrim(employee_code) AS "employeeCode", employee_name AS "employeeName",
+           coalesce(past_department, '') AS department, coalesce(past_designation, '') AS designation,
+           joined_on::text AS "joinedOn", ended_on::text AS "endedOn",
+           exit_type AS "exitType", coalesce(exit_note, '') AS "exitNote"
+         FROM recruitment.employee_post_assignments
+         WHERE organization_id = $1 AND past_upload
+         ORDER BY nullif(regexp_replace(employee_code, '\\D', '', 'g'), '')::numeric, ended_on`,
+        [organizationId]
+      )
+      return result.rows
+    },
+    async savePastEmployment(input: { actorUserId: string | null; organizationId: string; rows: PastEmploymentInput[] }) {
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())
+      const seen = new Set<string>()
+      for (const row of input.rows) {
+        if (row.endedOn > today) throw new Error(`CSV row ${row.rowNumber}: Left date cannot be in the future.`)
+        if (row.assignmentId && seen.has(row.assignmentId)) throw new Error(`CSV row ${row.rowNumber}: This Assignment ID appears more than once.`)
+        if (row.assignmentId) seen.add(row.assignmentId)
+      }
+      await withTransaction(pool, async (client) => {
+        const savedIds: string[] = []
+        for (const row of input.rows) {
+          const values = [
+            input.organizationId, row.employeeCode, properCaseUserText(row.employeeName),
+            row.department || null, row.designation || null, row.joinedOn, row.endedOn, row.exitType, row.exitNote || null,
+          ]
+          const saved = await client.query<{ id: string }>(
+            row.assignmentId
+              ? `UPDATE recruitment.employee_post_assignments
+                 SET employee_code = $2, employee_name = $3, past_department = $4, past_designation = $5,
+                   joined_on = $6::date, ended_on = $7::date, exit_type = $8, exit_note = $9, updated_at = now()
+                 WHERE organization_id = $1 AND id = $10 AND past_upload RETURNING id`
+              : `INSERT INTO recruitment.employee_post_assignments
+                   (organization_id, employee_code, employee_name, past_department, past_designation,
+                    joined_on, ended_on, exit_type, exit_note, post_code, past_upload)
+                 VALUES ($1, $2, $3, $4, $5, $6::date, $7::date, $8, $9, 'Past Employment', true) RETURNING id`,
+            row.assignmentId ? [...values, row.assignmentId] : values
+          )
+          if (!saved.rows[0]) {
+            throw new Error(`CSV row ${row.rowNumber}: This Assignment ID is not an uploaded past employment row. Leave it blank to add a new row.`)
+          }
+          savedIds.push(saved.rows[0].id)
+        }
+        const overlaps = await client.query<{ employee_code: string }>(
+          `SELECT DISTINCT btrim(past.employee_code) AS employee_code
+           FROM recruitment.employee_post_assignments past
+           JOIN recruitment.employee_post_assignments other
+             ON other.organization_id = past.organization_id AND other.id <> past.id
+             AND btrim(other.employee_code) = btrim(past.employee_code)
+           WHERE past.id = ANY($1::uuid[])
+             AND past.ended_on >= coalesce(other.joined_on, other.ended_on, 'infinity')
+             AND coalesce(past.joined_on, past.ended_on) <= coalesce(other.ended_on, other.planned_end_on, 'infinity')
+           ORDER BY 1`,
+          [savedIds]
+        )
+        if (overlaps.rows.length) {
+          throw new Error(`Dates overlap another period already on record, or in this file, for Employee ID ${
+            overlaps.rows.map((row) => row.employee_code).join(", ")
+          }. No rows were imported. To correct an uploaded row, use Download Past Employment and keep its Assignment ID.`)
+        }
+        await client.query(
+          `INSERT INTO audit.events (
+             organization_id, event_type, target_schema, target_table, target_id,
+             actor_user_id, after_state, source_system, source_table, source_id
+           )
+           SELECT $1, 'recruitment.employee.past_employment_saved', 'recruitment',
+             'employee_post_assignments', id, $2, to_jsonb(assignment), 'mrm-dashboard', 'employee_data', gen_random_uuid()::text
+           FROM recruitment.employee_post_assignments assignment WHERE id = ANY($3::uuid[])`,
+          [input.organizationId, input.actorUserId, savedIds]
+        )
+      })
+    },
     async close() {
       await close()
     },
