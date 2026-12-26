@@ -534,7 +534,7 @@ export function CncReferenceDashboard({
   const banner = {
     production: `${data?.sessionCount ?? 0} sessions · ${value("cnc-pieces-produced")} pieces · ${value("cnc-logged-downtime")} min recorded downtime`,
     machinist: workload
-      ? `${workload.received} received · ${workload.approvals.length} completed · ${workload.pending.length} pending at shift end`
+      ? `${workload.approvals.length + workload.pending.length} setups · ${workload.approvals.length} completed · ${workload.pending.length} pending at shift end`
       : "Setup workload",
     "shop-floor": `${value("cnc-floor-placements")} material placements completed · ${value("cnc-floor-operators")} recorded operators`,
     maintenance: `${value("cnc-open-breakdowns")} open breakdowns · ${value("cnc-maintenance-planned")} planned · ${value("cnc-maintenance-completed")} planned completions`,

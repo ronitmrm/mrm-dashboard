@@ -101,7 +101,7 @@ export const cncDashboardCards = {
   "cnc-setup-workload": [
     "Total setup workload",
     "Machinist",
-    "Carry-in and newly received setup tasks.",
+    "Setups completed plus setups still waiting at the end of the period.",
   ],
   "cnc-setup-recorded-minutes": [
     "Recorded setup time",
