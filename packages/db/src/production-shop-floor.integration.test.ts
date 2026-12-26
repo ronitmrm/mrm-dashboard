@@ -288,7 +288,7 @@ describe("production and shop-floor workflows", () => {
     for (const jcNo of jobCards) {
       await repository.upsertRawMaterialReceipt({
         organizationId,
-        payload: { jcNo, rmPoNo: rmPoNumber, partCode: itemUid },
+        payload: { jcNo, rmPoNo: rmPoNumber, partCode: itemUid, extraRmReason: "Parts rejected" },
         quantityKg: 25,
         receiptNumber: rmPoNumber,
         receivedOn: "2026-08-12",
@@ -533,7 +533,7 @@ describe("production and shop-floor workflows", () => {
     const sourceId = `test:rm-delete:${suffix}`
     const receipt = await repository.upsertRawMaterialReceipt({
       organizationId,
-      payload: { jcNo: cncJobCard, rmPoNo: rmPoNumber, productionFloorCode: "cnc" },
+      payload: { jcNo: cncJobCard, rmPoNo: rmPoNumber, productionFloorCode: "cnc", extraRmReason: "Parts rejected" },
       productionFloorCode: "cnc",
       requiredProductionFloorCode: "cnc",
       quantityKg: 25,
@@ -2516,14 +2516,15 @@ test("RM shortage flag and completion blocker clear at 95% usable receipt", asyn
   await planning.upsertWorkOrder({ itemUid, jobCardNumber, orderedQuantity: 10000, organizationId,
     sourcePayload: { jcNo: jobCardNumber, partCode: itemUid, rmPoNo: rmPoNumber, requiredRmKg: 50.22 }, workOrderNumber: jobCardNumber })
   await planning.selectRoute({ jobCardNumber, organizationId, routeCode: "1" })
-  const receipt = (quantityKg: number) => repository.upsertRawMaterialReceipt({ organizationId,
+  const receipt = (quantityKg: number, flagExtra = false) => repository.upsertRawMaterialReceipt({ organizationId,
     payload: { jcNo: jobCardNumber, rmPoNo: rmPoNumber }, quantityKg, receiptNumber: rmPoNumber,
-    receivedOn: "2026-10-12", sourceId: randomUUID() })
+    receivedOn: "2026-10-12", sourceId: randomUUID(), flagExtra })
   const review = async () => (await repository.readRawMaterialReviews({ organizationId, productionFloorCode: "conventional" }))
     .rows.filter(row => row.jobCardNumber === jobCardNumber)
   const complete = () => repository.recordSetupCompletion({ organizationId, jobCardNumber,
     operationSetupCode: "2", completedBy: "Planner" })
 
+  await expect(receipt(60)).rejects.toThrow("more than 5% above")
   await receipt(47.708)
   expect(await review()).toMatchObject([{ requiredKg: 50.22, usableKg: 47.708, shortAccepted: false }])
   await expect(complete()).rejects.toThrow("RM is pending")
@@ -2534,6 +2535,16 @@ test("RM shortage flag and completion blocker clear at 95% usable receipt", asyn
   const workspace = await repository.readJobCardWorkspace({ organizationId, jobCardNumber })
   expect(workspace.analytics.material).toMatchObject({ requiredKg: 50.22, receiptSufficient: true, shortAccepted: false })
   expect(workspace.analytics.material.receivedKg).toBeCloseTo(47.709, 6)
+
+  const extra = async () => (await repository.readRawMaterialReviews({ organizationId, productionFloorCode: "conventional" }))
+    .extraReceipts.filter(row => row.jobCardNumber === jobCardNumber)
+  await receipt(1, true)
+  expect(await extra()).toEqual([])
+  const flagged = await receipt(10, true)
+  expect(await extra()).toMatchObject([{ id: flagged.id, quantityKg: 10, requiredKg: 50.22 }])
+  await repository.saveExtraRawMaterialReason({ organizationId, productionFloorCode: "conventional",
+    receiptId: flagged.id, reason: "Parts rejected" })
+  expect(await extra()).toEqual([])
   expect(workspace.analytics.material.pendingKg).toBeCloseTo(2.511, 6)
 })
 

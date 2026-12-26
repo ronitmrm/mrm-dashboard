@@ -163,7 +163,7 @@ describe("production entry mutation API authorization", () => {
     dependencies.listAllGrantedCapabilities.mockResolvedValue([])
     dependencies.organizationIdForCode.mockResolvedValue("organization-1")
     dependencies.upsertRawMaterialReceipt.mockResolvedValue({ ok: true })
-    dependencies.upsertRawMaterialReceipts.mockResolvedValue({ ok: true })
+    dependencies.upsertRawMaterialReceipts.mockResolvedValue([{ id: "receipt-1", extraRmFlagged: true }])
     dependencies.reverseRawMaterialReceipt.mockResolvedValue({ id: "receipt-1" })
     dependencies.isPostgresOperationalEntryType.mockReturnValue(false)
     dependencies.signedInEmployee.mockResolvedValue({ code: "42", name: "CNC Programmer" })
@@ -588,7 +588,7 @@ describe("production entry mutation API authorization", () => {
     ])
     const imported = await post("data-import", importBody('Rm Po No.,Rm Inward Kg,Rm Inward Date,RM Location\nRM-1,"1,015.90",09-09-2026,001\n'))
     expect(imported.status).toBe(200)
-    expect(await imported.json()).toMatchObject({ ok: true, inserted: 1 })
+    expect(await imported.json()).toMatchObject({ ok: true, inserted: 1, message: expect.stringContaining("flagged in Planning Control") })
     expect(dependencies.upsertRawMaterialReceipts).toHaveBeenCalledWith([
       expect.objectContaining({
         payload: expect.objectContaining({ rmLocation: "001" }),

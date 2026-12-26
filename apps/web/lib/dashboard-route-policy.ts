@@ -33,6 +33,7 @@ const mutationCapabilitiesByPath: Record<string, readonly string[]> = {
   "setup-release": ["planning.override.write"],
   "raw-material-short-accept": ["planning.override.write"],
   "finished-short-reason": ["planning.override.write"],
+  "raw-material-extra-reason": ["planning.override.write"],
   "production-session-efficiency-flag-close": ["operations.shop_floor.write"],
   "planner-priority": ["planning.priority.write"],
   "raw-material-rejection": ["planning.raw_material_rejection.write"],

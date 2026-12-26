@@ -1475,6 +1475,15 @@ async function post(request: NextRequest, context: RouteContext) {
       )
     }
 
+    if (path === "raw-material-extra-reason") {
+      const result = await withProductionRepository(request, "planning.override.write",
+        ({ actorUserId, organizationId, repository }) => repository.saveExtraRawMaterialReason({ actorUserId, organizationId,
+          productionFloorCode: requiredProductionFloor(body.productionFloorCode),
+          receiptId: requiredDashboardText(body.receiptId, "RM Inward entry"),
+          reason: requiredDashboardText(body.reason, "Extra RM Reason") }))
+      return json({ ...result, rowsUpdated: 1, message: "Extra RM reason saved." })
+    }
+
     if (path === "raw-material-short-accept" || path === "setup-release") {
       const result = await withProductionRepository(request, "planning.override.write",
         async ({ actorUserId, organizationId, repository }) => path === "setup-release"
@@ -2469,12 +2478,13 @@ async function post(request: NextRequest, context: RouteContext) {
         ))
         return json({ ok: true, rowsUpdated: result.updated, message: `Updated ${result.updated} receipt locations. Received quantities unchanged.` })
       }
+      let extraRmFlagged = 0
       const inserted = await withCsvImportTransaction(() => withProductionRepository(
         request,
         scope.capability,
         async ({ actorUserId, organizationId, repository }) => {
           if (entryType === "rm_inward") {
-            await repository.upsertRawMaterialReceipts(
+            const receipts = await repository.upsertRawMaterialReceipts(
               importedRows.map((payload) => ({
                 actorUserId,
                 organizationId,
@@ -2485,8 +2495,10 @@ async function post(request: NextRequest, context: RouteContext) {
                 receiptNumber: text(payload.rmPoNo) || text(payload.jcNo),
                 receivedOn: text(payload.rmInwardDate) || istDateValue(),
                 sourceId: csvImportRowSourceId(entryType, payload),
+                flagExtra: true,
               }))
             )
+            extraRmFlagged = receipts.filter((receipt) => receipt.extraRmFlagged).length
             return importedRows.length
           }
           let count = 0
@@ -2520,7 +2532,9 @@ async function post(request: NextRequest, context: RouteContext) {
             entryType,
             inserted,
             importBatch.duplicateCount
-          ),
+          ) + (extraRmFlagged
+            ? ` ${extraRmFlagged} above Required RM by more than 5%: flagged in Planning Control for a reason.`
+            : ""),
           ok: true,
           rowsUpdated: inserted,
         })
@@ -2999,6 +3013,7 @@ const knownDashboardApiPaths = new Set([
   "raw-material-review",
   "raw-material-short-accept",
   "finished-short-reason",
+  "raw-material-extra-reason",
   "production-session-efficiency-flag-close",
   "planner-priority",
   "raw-material-rejection",

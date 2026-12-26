@@ -162,6 +162,7 @@ const directMutationTasks = {
   "setup-release": "plan_override",
   "raw-material-short-accept": "plan_override",
   "finished-short-reason": "plan_override",
+  "raw-material-extra-reason": "plan_override",
   "production-session-efficiency-flag-close": "planner_workflow_resolution",
   "planner-priority": "planner_priority",
   "raw-material-rejection": "raw_material_rejection",
