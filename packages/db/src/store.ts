@@ -3985,6 +3985,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         id: string
         itemName: string
         itemTypeId: string | null
+        makeModel: string | null
         orderDate: string
         orderType: "GOODS" | "REPAIR"
         orderedQuantity: string
@@ -4051,6 +4052,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             COALESCE(item.asset_category, repair_type.asset_category) AS "assetCategory",
             COALESCE(item.asset_subcategory, repair_type.asset_subcategory) AS "assetSubcategory",
             COALESCE(item.asset_name, repair_type.asset_name) AS "assetName",
+            make_model.name AS "makeModel",
             CASE WHEN purchase_order.order_type = 'REPAIR'
                 THEN repair_item.status
               WHEN purchase_order.status = 'Cancelled'
@@ -4104,6 +4106,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             ON repair_asset.id = repair_item.asset_id
           LEFT JOIN store.item_types repair_type
             ON repair_type.id = repair_asset.item_type_id
+          LEFT JOIN store.make_models make_model
+            ON make_model.id = COALESCE(item.make_model_id, repair_type.make_model_id)
           WHERE purchase_order.organization_id = $1
             AND purchase_order.issuance_state = 'issued'
             AND ($2::boolean = false OR
