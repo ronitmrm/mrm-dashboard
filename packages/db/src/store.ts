@@ -5146,12 +5146,14 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         assetName: string
         assetSubcategory: string
         assetType: string
+        cancellationReason: string | null
         createdAt: Date
         department: string
         id: string
         identificationName: string
         linkedAssetCode: string | null
         linkedAssetName: string | null
+        linkedAssetType: string | null
         photoId: string | null
         requestNumber: string
         requestedBy: string
@@ -5176,7 +5178,10 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             request.requested_by AS "requestedBy", request.department,
             request.status, request.created_at AS "createdAt",
             item.type_code AS "linkedAssetCode",
-            item.asset_name AS "linkedAssetName"
+            item.asset_name AS "linkedAssetName",
+            CASE item.tracking_mode WHEN 'SERIALIZED' THEN 'Non Consumable'
+              WHEN 'CONSUMABLE' THEN 'Consumable' END AS "linkedAssetType",
+            request.cancellation_reason AS "cancellationReason"
           FROM store.code_requests request
           LEFT JOIN store.item_types item ON item.id = request.resolved_item_type_id
           WHERE request.organization_id = $1
@@ -5204,12 +5209,6 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           WHERE request.id = $3 AND request.organization_id = $4
             AND request.status = 'Pending'
             AND item.id = $5 AND item.organization_id = request.organization_id
-            AND (
-              (request.requested_asset_type = 'Non Consumable'
-                AND item.tracking_mode = 'SERIALIZED')
-              OR (request.requested_asset_type = 'Consumable'
-                AND item.tracking_mode = 'CONSUMABLE')
-            )
           RETURNING request.id
         `,
         [
@@ -5221,9 +5220,33 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         ]
       )
       if (!result.rows[0])
-        throw new Error(
-          "Choose an Asset Code of the requested type for a pending request."
-        )
+        throw new Error("Choose an Asset Code for a pending request.")
+      return result.rows[0]
+    },
+
+    async cancelCodeRequest(input: {
+      actorUserId?: string | null
+      codeRequestId: string
+      organizationId: string
+      reason: string
+    }) {
+      const result = await pool.query<{ id: string }>(
+        `
+          UPDATE store.code_requests
+          SET status = 'Cancelled', cancellation_reason = $1,
+            resolved_at = now(), resolved_by_user_id = $2
+          WHERE id = $3 AND organization_id = $4 AND status = 'Pending'
+          RETURNING id
+        `,
+        [
+          requiredText(input.reason, "Reason"),
+          input.actorUserId ?? null,
+          input.codeRequestId,
+          input.organizationId,
+        ]
+      )
+      if (!result.rows[0])
+        throw new Error("This New Item Request is no longer pending.")
       return result.rows[0]
     },
 

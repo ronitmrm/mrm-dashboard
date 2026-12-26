@@ -18,6 +18,7 @@ import {
 import { Input } from "@workspace/ui/components/input"
 import {
   NativeSelect,
+  NativeSelectOptGroup,
   NativeSelectOption,
 } from "@workspace/ui/components/native-select"
 import {
@@ -30,6 +31,7 @@ import {
 } from "@workspace/ui/components/table"
 
 import { PendingRetainedUploadForm } from "@/components/pending-retained-upload-form"
+import { CancelNewItemRequestDialog } from "@/components/store/cancel-new-item-request-dialog"
 import { StoreRequestIdentityFields } from "@/components/store/store-request-identity-fields"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { MetricSummary, PageHeader, ViewTabs } from "@/components/ui/golden-patterns"
@@ -77,6 +79,20 @@ export default async function NewItemRequestsPage({ searchParams }: {
   const pendingRequests = data.requests.filter((row) => row.status === "Pending")
   const completedRequests = data.requests.filter((row) => row.status !== "Pending")
   const visibleRequests = view === "pending" ? pendingRequests : completedRequests
+  const assetCodeGroup = (label: string, assetType: string) => (
+    <NativeSelectOptGroup key={assetType} label={label}>
+      {data.items
+        .filter((item) => item.assetType === assetType)
+        .map((item) => (
+          <NativeSelectOption key={item.id} value={item.id}>
+            {item.typeCode} — {item.assetName} · {item.makeModel} ·{" "}
+            {item.assetCategory} / {item.assetSubcategory}
+          </NativeSelectOption>
+        ))}
+    </NativeSelectOptGroup>
+  )
+  const nonConsumableCodes = assetCodeGroup("Non Consumable", "NON_CONSUMABLE")
+  const consumableCodes = assetCodeGroup("Consumable", "CONSUMABLE")
 
   return (
     <div className="flex flex-col gap-6">
@@ -253,18 +269,29 @@ export default async function NewItemRequestsPage({ searchParams }: {
                   <TableCell>{request.requestedBy}</TableCell>
                   <TableCell>
                     <Badge variant="outline">{request.status}</Badge>
+                    {request.cancellationReason ? (
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        {request.cancellationReason}
+                      </span>
+                    ) : null}
                   </TableCell>
                   <TableCell>
                     {request.linkedAssetCode
                       ? `${request.linkedAssetCode} — ${request.linkedAssetName}`
                       : "—"}
+                    {request.linkedAssetType && request.linkedAssetType !== request.assetType ? (
+                      <span className="block text-xs text-muted-foreground">
+                        {request.linkedAssetType} as per Store
+                      </span>
+                    ) : null}
                   </TableCell>
                   {canResolveRequests ? (
                     <TableCell>
                       {request.status === "Pending" ? (
+                        <div className="grid min-w-64 justify-items-start gap-2">
                         <form
                           action={resolveMissingStoreCodeAction}
-                          className="grid min-w-64 gap-2"
+                          className="grid w-full gap-2"
                         >
                           <input
                             name="code_request_id"
@@ -280,23 +307,10 @@ export default async function NewItemRequestsPage({ searchParams }: {
                             <NativeSelectOption disabled value="">
                               Select Asset Code
                             </NativeSelectOption>
-                            {data.items
-                              .filter(
-                                (item) =>
-                                  item.assetType ===
-                                  (request.assetType === "Non Consumable"
-                                    ? "NON_CONSUMABLE"
-                                    : "CONSUMABLE")
-                              )
-                              .map((item) => (
-                                <NativeSelectOption
-                                  key={item.id}
-                                  value={item.id}
-                                >
-                                  {item.typeCode} — {item.assetName} · {item.makeModel} ·{" "}
-                                  {item.assetCategory} / {item.assetSubcategory}
-                                </NativeSelectOption>
-                              ))}
+                            {/* Every code is offered: the requester may have picked the wrong type. */}
+                            {request.assetType === "Non Consumable"
+                              ? [nonConsumableCodes, consumableCodes]
+                              : [consumableCodes, nonConsumableCodes]}
                           </NativeSelect>
                           <NativeSelect
                             aria-label="Resolution"
@@ -322,6 +336,12 @@ export default async function NewItemRequestsPage({ searchParams }: {
                             Resolve
                           </Button>
                         </form>
+                        <CancelNewItemRequestDialog
+                          assetName={request.assetName}
+                          requestId={request.id}
+                          requestNumber={request.requestNumber}
+                        />
+                        </div>
                       ) : (
                         "—"
                       )}
