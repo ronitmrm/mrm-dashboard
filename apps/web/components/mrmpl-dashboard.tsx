@@ -15265,7 +15265,7 @@ function MaintenanceChecklistPreview({ rows }: { rows: DashboardPayload[] }) {
   )
 }
 // RM arrives with an Item Code and RM PO No.; together they identify the Job Card.
-// Job Cards that already have their RM are offered only when Extra RM is chosen.
+// POs that already have their RM are offered only in the Completed RM PO list.
 function rmInwardFields(
   fields: LegacyField[],
   jobCards: DashboardPayload[],
@@ -15279,8 +15279,10 @@ function rmInwardFields(
   )
   const itemCodeRows = open.filter((row) => same(row.partCode, values.partCode))
   const fullRows = itemCodeRows.filter((row) => row.rmFull === true)
-  const isExtra = fullRows.length > 0 && values.extraRm === "yes"
-  const itemRows = isExtra ? fullRows : itemCodeRows.filter((row) => row.rmFull !== true)
+  const fullPoNumbers = uniqueValues(fullRows.map((row) => str(row.rmPoNo)))
+  const extraRows = fullRows.filter((row) => str(row.rmPoNo) && row.rmPoNo === values.extraRm)
+  const isExtra = extraRows.length > 0
+  const itemRows = isExtra ? extraRows : itemCodeRows.filter((row) => row.rmFull !== true)
   const poNumbers = uniqueValues(itemRows.map((row) => str(row.rmPoNo)))
   const poNo = poNumbers.length === 1
     ? poNumbers[0]
@@ -15306,7 +15308,7 @@ function rmInwardFields(
       required: true,
       placeholder: !itemCodeRows.length
         ? "Select Item Code first"
-        : !itemRows.length ? "RM already full"
+        : !itemRows.length ? "All POs completed"
         : poNumbers.length ? "Select RM PO No." : "No RM PO No. in Work Order",
       options: choices(poNumbers),
       dependsOn: ["partCode", "extraRm"],
@@ -15321,12 +15323,17 @@ function rmInwardFields(
             [str(row.jcNo), `${str(row.jcNo)} - ${formatNumber(Number(row.orderPcs) || 0)} pcs`]))
         : undefined,
     } : field),
-    ...(fullRows.length ? [{
+    ...(fullPoNumbers.length ? [{
       name: "extraRm",
-      label: `${fullRows.map((row) => `${str(row.rmPoNo)} Full (${formatNumber(Number(row.rmUsableKg) || 0)} Of ${formatNumber(Number(row.requiredRmKg) || 0)} Kg)`).join(", ")}. Receive Extra?`,
-      placeholder: "No",
-      options: ["", "yes"],
-      optionLabels: { yes: "Yes, with a reason" },
+      label: "Completed RM PO (Extra RM Only)",
+      placeholder: "Not extra RM",
+      options: ["", ...fullPoNumbers],
+      optionLabels: Object.fromEntries(fullPoNumbers.map((number) => {
+        const rows = fullRows.filter((row) => row.rmPoNo === number)
+        const total = (key: string) =>
+          formatNumber(rows.reduce((sum, row) => sum + (Number(row[key]) || 0), 0))
+        return [number, `${number} - ${total("rmUsableKg")} of ${total("requiredRmKg")} kg received`]
+      })),
       dependsOn: ["partCode"],
     }] : []),
     ...(isExtra || isOver ? fields.filter((field) => field.name === "extraRmReason").map((field) => ({
