@@ -33,9 +33,9 @@ BEGIN
       -- Joining date
       ('357', 'PC0SF-WO-129', '2026-11-28', NULL, '2026-11-25', NULL, NULL),
       ('595', 'PC0SF-WO-58', '2026-10-15', NULL, '2026-10-14', NULL, NULL),
+      ('447', 'PC0SF-WO-71', '2026-05-17', NULL, '2026-10-11', NULL, NULL),
       -- Moved to another department, not left
       ('309', 'PC0SF-WO-79', '2026-10-05', '2026-12-01', NULL, NULL, 'Role Changed'),
-      ('604', 'PC0IQ-AS-6', '2026-10-22', '2026-12-08', NULL, NULL, 'Role Changed'),
       ('626', 'PC0SF-WO-32', '2026-11-14', '2026-12-01', NULL, NULL, 'Role Changed'),
       ('627', 'PC0SF-WO-33', '2026-11-15', '2026-12-01', NULL, NULL, 'Role Changed')
     ) AS entry(employee_code, post_code, old_joined, old_ended, new_joined, new_ended, new_exit)
@@ -85,7 +85,7 @@ BEGIN
       AND btrim(post.employee_code) = entry.employee_code AND post.status = 'Occupied'
   LOOP
     PERFORM set_config('mrm.employee_end_on', correction.left_on::text, true),
-      set_config('mrm.employee_exit_type', 'Unspecified', true);
+      set_config('mrm.employee_exit_type', 'Left Without Process', true);
     UPDATE recruitment.posts
     SET status = 'Vacant', employee_name = NULL, employee_code = NULL, joining_date = NULL,
       last_working_date = NULL, appointed_application_id = NULL,
@@ -101,4 +101,56 @@ BEGIN
     );
   END LOOP;
   PERFORM set_config('mrm.employee_end_on', '', true), set_config('mrm.employee_exit_type', '', true);
+
+  -- 604 was marked left by mistake: reopen the same period on the same post.
+  FOR before_row IN
+    SELECT assignment.* FROM recruitment.employee_post_assignments assignment
+    JOIN recruitment.posts post ON post.id = assignment.post_id AND post.status = 'Vacant'
+      AND post.combined_role_id IS NULL AND post.employee_code IS NULL AND post.employee_name IS NULL
+    WHERE btrim(assignment.employee_code) = '604' AND assignment.post_code = 'PC0IQ-AS-6'
+      AND assignment.joined_on = DATE '2026-10-22' AND assignment.ended_on = DATE '2026-12-08'
+      AND NOT EXISTS (
+        SELECT 1 FROM recruitment.employee_post_assignments open_row
+        WHERE open_row.organization_id = assignment.organization_id
+          AND btrim(open_row.employee_code) = '604' AND open_row.ended_on IS NULL
+      )
+    FOR UPDATE OF assignment, post
+  LOOP
+    UPDATE recruitment.employee_post_assignments
+    SET ended_on = NULL, planned_end_on = NULL, exit_type = NULL, exit_note = NULL, updated_at = now()
+    WHERE id = before_row.id;
+    UPDATE recruitment.posts
+    SET status = 'Occupied', employee_name = before_row.employee_name, employee_code = before_row.employee_code,
+      joining_date = before_row.joined_on, last_working_date = NULL,
+      appointed_application_id = before_row.application_id, updated_at = now(), row_version = row_version + 1
+    WHERE id = before_row.post_id;
+    INSERT INTO audit.events (
+      organization_id, event_type, target_schema, target_table, target_id, reason,
+      before_state, after_state, source_system, source_table, source_id
+    )
+    SELECT organization_id, 'recruitment.employee.reinstated', 'recruitment',
+      'employee_post_assignments', id, 'HR employee list check 2026-12-26: marked left by mistake',
+      to_jsonb(before_row), to_jsonb(assignment), 'mrm-dashboard', 'migration_0301', id::text
+    FROM recruitment.employee_post_assignments assignment WHERE id = before_row.id;
+  END LOOP;
 END $$;
+
+-- People added by the employee list upload whose one-month probation was already over:
+-- the same rule as the first load, so they do not all appear as probation due.
+WITH completed AS (
+  UPDATE recruitment.employee_post_assignments
+  SET legacy_probation_completed = true, updated_at = now()
+  WHERE created_at >= TIMESTAMPTZ '2026-12-26 19:00+05:30' AND ended_on IS NULL
+    AND application_id IS NULL AND probation_started_on IS NULL
+    AND joined_on <= DATE '2026-11-26' AND NOT legacy_probation_completed
+  RETURNING id, organization_id, employee_code, joined_on
+)
+INSERT INTO audit.events (
+  organization_id, event_type, target_schema, target_table, target_id, reason,
+  metadata, source_system, source_table, source_id
+)
+SELECT organization_id, 'recruitment.employee.legacy_probation_imported', 'recruitment',
+  'employee_post_assignments', id, 'HR confirmed completed, employee list upload 2026-12-26',
+  jsonb_build_object('employeeCode', employee_code, 'joinedOn', joined_on),
+  'mrm-dashboard', 'migration_0301_probation', id::text
+FROM completed;
