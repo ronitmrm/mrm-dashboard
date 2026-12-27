@@ -254,7 +254,7 @@ export const cncDashboardCards = {
     "Recorded setting start to completion on the same setup.",
   ],
   "cnc-settings-by-user": [
-    "Settings completed by user",
+    "Setups completed by user",
     "Machinist",
     "Setting completions credited to each recorded user.",
   ],
