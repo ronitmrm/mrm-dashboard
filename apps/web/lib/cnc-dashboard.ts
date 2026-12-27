@@ -576,6 +576,16 @@ export type CncDashboardData = {
   }[]
   /** Per machine category: what ran (machine, part, job card, operator). */
   categoryRuns?: Record<string, CncCategoryRun[]>
+  /** Per production date (YYYY-MM-DD): each approved dispatch, for the Dispatch trend pop-ups. */
+  dispatchByDay?: Record<string, CncDispatchRow[]>
+}
+
+export type CncDispatchRow = {
+  at: string
+  part: string
+  job: string
+  pieces: number | null
+  by: string
 }
 
 export type CncCategoryRun = {

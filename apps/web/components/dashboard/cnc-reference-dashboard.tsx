@@ -47,6 +47,7 @@ import {
 import {
   CncCapacityChart,
   CncCategoryRuns,
+  CncDispatchDay,
   CncColumns as Columns,
   CncCounts as Counts,
 } from "./cnc-columns"
@@ -1130,6 +1131,24 @@ export function CncReferenceDashboard({
                             label: formatIstDate(row.label),
                             actual: row.value,
                           }))}
+                          details={Object.fromEntries(
+                            chart("cnc-dispatch-trend").flatMap(({ label }) => {
+                              const rows = data.dispatchByDay?.[label]
+                              const day = formatIstDate(label)
+                              return rows?.length
+                                ? [
+                                    [
+                                      day,
+                                      <CncDispatchDay
+                                        key={day}
+                                        label={day}
+                                        rows={rows}
+                                      />,
+                                    ],
+                                  ]
+                                : []
+                            })
+                          )}
                         />
                       </div>
                     </Panel>
