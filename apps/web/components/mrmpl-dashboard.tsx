@@ -9560,20 +9560,32 @@ function shopFloorToolingLabel(row: DashboardPayload) {
   return labels.join(", ") || "None"
 }
 
-// One line per tool; each piece shows its old marking (if any) and its rack.
+// One line per tool: old code, new number and rack. Several pieces are alternatives.
+// Tools without an old marking keep their size/type instead.
 function shopFloorToolingLines(row: DashboardPayload) {
   const items = asArray(row.toolingItems)
   if (!items.length) return [shopFloorToolingLabel(row)]
   return items.map((item) => {
-    const pieces = asArray(item.pieces).map((piece) =>
-      [
-        str(piece.oldCode) ? `Old code ${str(piece.oldCode)}` : "",
-        str(piece.rack) ? `Rack ${str(piece.rack)}` : "Rack not entered",
-      ]
-        .filter(Boolean)
-        .join(", ")
-    )
-    return [str(item.assetCode), str(item.makeModel), pieces.join(" / ")]
+    const pieces = asArray(item.pieces)
+    const rack = (piece: DashboardPayload) =>
+      str(piece.rack) ? `Rack ${str(piece.rack)}` : "Rack not entered"
+    if (pieces.some((piece) => str(piece.oldCode)))
+      return pieces
+        .map((piece) =>
+          [
+            str(piece.oldCode) ? `Old code ${str(piece.oldCode)}` : "",
+            str(item.assetCode),
+            rack(piece),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        )
+        .join(" or ")
+    return [
+      str(item.assetCode),
+      str(item.makeModel),
+      pieces.map(rack).join(" or "),
+    ]
       .filter(Boolean)
       .join(" · ")
   })
@@ -9614,6 +9626,7 @@ function ShopFloorItemSummary({
     <div className="grid gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{itemCode(row)}</span>
+        {str(row.setupName) ? <span>{str(row.setupName)}</span> : null}
         <StatusBadge value={statusLabel} />
       </div>
       <div className="text-xs text-muted-foreground">
