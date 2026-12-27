@@ -37,6 +37,8 @@ import {
 import {
   assertProductionSessionCanClose,
   calculateProductionSessionOutput,
+  productionWeighingTotals,
+  type ProductionWeighing,
   formatProductionSessionReference,
   productionDowntimeEndOutcome,
   productionFloorUsesMachineCounter,
@@ -2949,7 +2951,17 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
       organizationId: string
       productionFloorCode?: string
       sessionId: string
+      weighings?: ProductionWeighing[]
     }) {
+      const weighed = input.weighings?.length ? productionWeighingTotals(input.weighings) : null
+      if (weighed) {
+        input = {
+          ...input,
+          crateCount: weighed.crateCount,
+          crateWeightKg: weighed.crateWeightKg,
+          grossWeightKg: weighed.grossWeightKg,
+        }
+      }
       return transaction(pool, async (client) => {
         const endedAt = requiredTimestamp(input.endedAt, "Session end")
         if (endedAt > new Date()) throw new Error("Session end cannot be in the future.")
@@ -3159,8 +3171,8 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
                 totalPieces: 0,
               }
             : calculateProductionSessionOutput({
-              crateCount: nonNegativeWholeNumber(input.crateCount, "Crates used"),
-              crateWeightKg: input.crateWeightKg ?? -1,
+              crateCount: weighed ? 1 : nonNegativeWholeNumber(input.crateCount, "Crates used"),
+              crateWeightKg: weighed?.crateTareKg ?? input.crateWeightKg ?? -1,
               grossWeightKg: input.grossWeightKg ?? -1,
               measurementMethod: "weight",
               pieceWeightGrams: Number(current.piece_weight_grams),
@@ -3192,6 +3204,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           runtimeMinutes: timing.runtimeMinutes,
           targetQty: timing.targetPieces,
           totalPieces: output.totalPieces,
+          weighings: input.weighings,
         }
         await client.query(
           `
@@ -3484,7 +3497,17 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
       grossWeightKg?: number
       organizationId: string
       sessionId: string
+      weighings?: ProductionWeighing[]
     }) {
+      const weighed = input.weighings?.length ? productionWeighingTotals(input.weighings) : null
+      if (weighed) {
+        input = {
+          ...input,
+          crateCount: weighed.crateCount,
+          crateWeightKg: weighed.crateWeightKg,
+          grossWeightKg: weighed.grossWeightKg,
+        }
+      }
       return transaction(pool, async (client) => {
         const correctionReason = requiredText(
           input.correctionReason,
@@ -3721,8 +3744,8 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           : outputPending
             ? { goodPieces: 0, netWeightKg: null, rejectedPieces, totalPieces: 0 }
             : calculateProductionSessionOutput({
-              crateCount: nonNegativeWholeNumber(input.crateCount, "Crates used"),
-              crateWeightKg: input.crateWeightKg ??
+              crateCount: weighed ? 1 : nonNegativeWholeNumber(input.crateCount, "Crates used"),
+              crateWeightKg: weighed?.crateTareKg ?? input.crateWeightKg ??
                 Number(current.crate_weight_kg ?? -1),
               grossWeightKg: input.grossWeightKg ?? -1,
               measurementMethod: "weight",
@@ -3761,6 +3784,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           runtimeMinutes: timing.runtimeMinutes,
           targetQty: timing.targetPieces,
           totalPieces: output.totalPieces,
+          weighings: input.weighings,
         }
         await client.query(
           `
@@ -5190,6 +5214,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
             mapped[key] = row[key] === null ? null : Number(row[key] ?? 0)
           }
           const payload = objectRecord(sessionPayload)
+          if (payload.weighings) mapped.weighings = payload.weighings
           if (payload.cycleBasis === "weight_batch") {
             mapped.cycleBasis = "weight_batch"
             mapped.batchWeightKg = Number(payload.batchWeightKg)

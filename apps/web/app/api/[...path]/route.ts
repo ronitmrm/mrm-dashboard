@@ -12,6 +12,7 @@ import {
   ProductionUnitAccessError,
 } from "@workspace/db/production-floors"
 import { validConfirmedPrioritySetupNumbers } from "@workspace/db/planning-rules"
+import { productionWeighingTotals } from "@workspace/db/production-session-domain"
 import { validateProductionBreaks } from "@workspace/db/production-breaks"
 import { isIsoCalendarDate } from "@workspace/ui/lib/calendar-date"
 import { NextResponse, type NextRequest } from "next/server"
@@ -1982,6 +1983,7 @@ async function post(request: NextRequest, context: RouteContext) {
               grossWeightKg: optionalNumeric(
                 payload.grossWeightKg ?? payload.grossWeight
               ),
+              weighings: productionWeighings(payload.weighings),
               organizationId,
               productionFloorCode: requiredProductionFloor(payload.productionFloorCode),
               sessionId: text(payload.sessionId),
@@ -2062,6 +2064,7 @@ async function post(request: NextRequest, context: RouteContext) {
               grossWeightKg: optionalNumeric(
                 payload.grossWeightKg ?? payload.grossWeight
               ),
+              weighings: productionWeighings(payload.weighings),
               organizationId,
               sessionId: text(payload.sessionId),
             })
@@ -2306,6 +2309,10 @@ async function post(request: NextRequest, context: RouteContext) {
           body.productionFloorCode,
           payload
         )
+        const weighings = productionWeighings(payload.weighings)
+        const quantityKg = weighings
+          ? productionWeighingTotals(weighings).netWeightKg
+          : firstNumeric(payload.rmInwardKg)
         const result = await withProductionRepository(
           request,
           scope.capability,
@@ -2313,10 +2320,10 @@ async function post(request: NextRequest, context: RouteContext) {
             repository.upsertRawMaterialReceipt({
               actorUserId,
               organizationId,
-              payload,
+              payload: weighings ? { ...payload, rmInwardKg: quantityKg, weighings } : payload,
               productionFloorCode: text(payload.productionFloorCode),
               requiredProductionFloorCode: scope.floor,
-              quantityKg: firstNumeric(payload.rmInwardKg),
+              quantityKg,
               receiptNumber: text(payload.rmPoNo) || text(payload.jcNo),
               receivedOn: text(payload.rmInwardDate) || istDateValue(),
             })
@@ -2981,6 +2988,20 @@ function firstNumeric(...values: unknown[]) {
     if (Number.isFinite(parsed)) return parsed
   }
   return 0
+}
+
+function productionWeighings(value: unknown) {
+  if (!Array.isArray(value) || !value.length) return undefined
+  return value.map((item) => {
+    const weighing = plainRecord(item)
+    return {
+      grossWeightKg: Number(weighing.grossWeightKg ?? NaN),
+      crates: (Array.isArray(weighing.crates) ? weighing.crates : []).map((entry) => {
+        const crate = plainRecord(entry)
+        return { count: Number(crate.count ?? NaN), weightKg: Number(crate.weightKg ?? NaN) }
+      }),
+    }
+  })
 }
 
 function optionalNumeric(value: unknown) {

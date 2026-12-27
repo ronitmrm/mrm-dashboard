@@ -5,11 +5,11 @@ import { productionCrateWeightOptions } from "./production-session-entry"
 
 describe("production session weight entry", () => {
   test("uses the selected supported crate tare when calculating pieces", () => {
-    expect(productionCrateWeightOptions).toEqual([1.1, 0.9])
+    expect(productionCrateWeightOptions).toEqual([1.45, 1.1, 0.9])
 
     const output = calculateProductionSessionOutput({
       crateCount: 1,
-      crateWeightKg: productionCrateWeightOptions[0],
+      crateWeightKg: productionCrateWeightOptions[1],
       grossWeightKg: 2,
       measurementMethod: "weight",
       pieceWeightGrams: 8,

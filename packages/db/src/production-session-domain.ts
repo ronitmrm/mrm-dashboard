@@ -243,6 +243,41 @@ export function formatProductionSessionReference(input: {
   return `${machineNumber}-${input.productionDate.replaceAll("-", "")}-${String(input.dailySequence).padStart(2, "0")}`
 }
 
+// One load on the scale. A session may need several, each with mixed crate sizes.
+export type ProductionWeighing = {
+  crates: Array<{ count: number; weightKg: number }>
+  grossWeightKg: number
+}
+
+export function productionWeighingTotals(weighings: ProductionWeighing[]) {
+  let crateCount = 0
+  let crateGrams = 0
+  let grossGrams = 0
+  for (const weighing of weighings) {
+    if (!(weighing.grossWeightKg >= 0)) {
+      throw new Error("Gross produced weight cannot be negative.")
+    }
+    const gross = Math.round(weighing.grossWeightKg * 1000)
+    let tare = 0
+    for (const crate of weighing.crates) {
+      if (!(crate.weightKg >= 0)) throw new Error("Crate weight cannot be negative.")
+      const count = nonNegativeInteger(crate.count, "Crates used")
+      crateCount += count
+      tare += count * Math.round(crate.weightKg * 1000)
+    }
+    crateGrams += tare
+    grossGrams += gross
+  }
+  return {
+    crateCount,
+    crateTareKg: crateGrams / 1000,
+    // Mixed sizes store the average; the exact split stays in the weighings.
+    crateWeightKg: crateCount ? Math.round(crateGrams / crateCount) / 1000 : 0,
+    grossWeightKg: grossGrams / 1000,
+    netWeightKg: Math.max(grossGrams - crateGrams, 0) / 1000,
+  }
+}
+
 export function calculateProductionSessionOutput(
   input: ProductionSessionOutputInput
 ): ProductionSessionOutput {
