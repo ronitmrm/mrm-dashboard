@@ -187,6 +187,9 @@ import {
 } from "@/lib/operational-entry-navigation"
 import { operationalEntrySelectionFromContext } from "@/lib/operational-entry-module"
 import { formatRmInwardDate } from "@/lib/rm-inward-date"
+import { productionWeighingTotals } from "@workspace/db/production-session-domain"
+import { WeighingsField } from "@/components/weighings-field"
+import { emptyWeighingsDraft, weighingsFromDraft, type WeighingsDraft } from "@/lib/production-session-entry"
 import { formatCsvDate, isCsvDateColumn } from "@/lib/csv-date"
 import { formatCalendarDate, parseCalendarDateInput } from "@workspace/ui/lib/calendar-date"
 import { FormGrid, StandardDialogContent } from "@/components/ui/golden-patterns"
@@ -15542,6 +15545,15 @@ function DataEntryForm({
   const [locallyGeneratedCodes, setLocallyGeneratedCodes] = useState<string[]>(
     []
   )
+  // Forged parts reach these units in crates; bar and other RM is still typed as net kg.
+  const canWeighCrates = spec.entryType === "rm_inward" &&
+    (productionFloorCode === "cnc" || productionFloorCode === "conventional-02")
+  const [inCrates, setInCrates] = useState(false)
+  const [crateDraft, setCrateDraft] = useState<WeighingsDraft>(emptyWeighingsDraft)
+  const crateWeighed = weighingsFromDraft(crateDraft)
+  const crateValues: Record<string, string> = canWeighCrates && inCrates
+    ? { rmInwardKg: crateWeighed.weighings.length ? String(productionWeighingTotals(crateWeighed.weighings).netWeightKg) : "" }
+    : {}
   const generatedCode = nextAutomaticMasterCode(spec.entryType, [
     ...masterRows,
     ...locallyGeneratedCodes.map((code) => ({ code })),
@@ -15696,15 +15708,17 @@ function DataEntryForm({
           resolveFields={
             spec.entryType === "rm_inward"
               ? (values) => rmInwardFields(
-                  resolvedFields,
+                  resolvedFields.map((field) => field.name in crateValues ? { ...field, readOnly: true } : field),
                   asArray(productionControl.jobCardActivityOptions ?? productionControl.workOrders),
-                  values
+                  { ...values, ...crateValues }
                 )
               : undefined
           }
           defaults={resolvedDefaults}
           deriveValues={
-            spec.entryType === "route"
+            canWeighCrates && inCrates
+              ? () => crateValues
+              : spec.entryType === "route"
               ? (values) => ({
                   machineType: machineTypeForFamily(
                     asArray(productionControl.machinePlanningRows),
@@ -15717,6 +15731,9 @@ function DataEntryForm({
           }
           buttonLabel={`Save ${spec.title}`}
           onSubmit={async (body) => {
+            if (canWeighCrates && inCrates && (crateWeighed.error || !crateWeighed.weighings.length)) {
+              throw new Error(crateWeighed.error || "Enter the gross weight and the crates used.")
+            }
             await submitAction("data-entry", {
               entryType: spec.entryType,
               id: defaults.__entryId,
@@ -15725,13 +15742,26 @@ function DataEntryForm({
               payload: {
                 ...body,
                 extraRm: undefined,
+                ...(canWeighCrates && inCrates ? { weighings: crateWeighed.weighings } : {}),
                 ...(productionFloorCode ? { productionFloorCode } : {}),
               },
             }, { throwOnError: true })
             if (generatedCode)
               setLocallyGeneratedCodes((current) => [...current, generatedCode])
+            setCrateDraft(emptyWeighingsDraft)
+            setInCrates(false)
           }}
-        />
+        >
+          {canWeighCrates ? <div className="grid gap-3">
+            <div className="text-sm font-medium">How did the RM come?</div>
+            <div className="flex flex-wrap gap-2">
+              {([[false, "Without crates"], [true, "In crates"]] as const).map(([value, label]) => (
+                <Button key={label} type="button" className="h-11" variant={inCrates === value ? "default" : "outline"} aria-pressed={inCrates === value} onClick={() => setInCrates(value)}>{label}</Button>
+              ))}
+            </div>
+            {inCrates ? <WeighingsField draft={crateDraft} onChange={setCrateDraft} /> : null}
+          </div> : null}
+        </LegacyActionForm>
       </CardContent>
     </SectionCard>
   )
@@ -18053,6 +18083,7 @@ function LegacyActionForm({
   onSubmit,
   deriveValues,
   resolveFields,
+  children,
 }: {
   title: string
   fields: LegacyField[]
@@ -18061,6 +18092,7 @@ function LegacyActionForm({
   onSubmit: (body: Record<string, unknown>) => void | Promise<void>
   deriveValues?: (values: Record<string, unknown>) => Record<string, string>
   resolveFields?: (values: Record<string, unknown>) => LegacyField[]
+  children?: ReactNode
 }) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [values, setValues] = useState(defaults)
@@ -18161,6 +18193,7 @@ function LegacyActionForm({
                 </SearchableSelect>
               ) : (
                 <Input
+                  key={field.name in derivedValues ? "derived" : "typed"}
                   name={field.name}
                   type={field.type ?? "text"}
                   placeholder={field.placeholder}
@@ -18182,6 +18215,7 @@ function LegacyActionForm({
             </Field>
           ))}
         </div>
+        {children}
         <Button className="w-fit" type="submit" disabled={isSubmitting}>
           <Wrench className="size-4" />
           {isSubmitting ? "Processing..." : buttonLabel}

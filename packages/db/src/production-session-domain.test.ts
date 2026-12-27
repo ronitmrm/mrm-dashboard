@@ -10,6 +10,7 @@ import {
   productionSessionShiftTarget,
   productionShiftAt,
   productionShiftEndInstant,
+  productionWeighingTotals,
   suggestedCounterStart,
 } from "./production-session-domain"
 
@@ -237,4 +238,11 @@ test("formats a stable machine/date/daily-sequence session reference", () => {
       productionDate: "2026-08-15",
     })
   ).toBe("C501-20260815-03")
+})
+
+test("adds several weighings with mixed crate sizes", () => {
+  expect(productionWeighingTotals([
+    { grossWeightKg: 300, crates: [{ count: 3, weightKg: 1.1 }, { count: 2, weightKg: 0.9 }] },
+    { grossWeightKg: 120.5, crates: [{ count: 1, weightKg: 0.9 }] },
+  ])).toEqual({ crateCount: 6, crateTareKg: 6, crateWeightKg: 1, grossWeightKg: 420.5, netWeightKg: 414.5 })
 })

@@ -41,6 +41,7 @@ import {
   ProductionSessionDetailActions,
   type ProductionSessionDetailAction,
 } from "@/components/production-session-detail-actions"
+import { WeighingsField } from "@/components/weighings-field"
 import { PageHeader, StandardDialogContent, StandardDrawerContent, StandardState } from "@/components/ui/golden-patterns"
 import { dashboardPayloadFromState, dashboardPayloadForProductionFloor } from "@/lib/dashboard-view-model"
 import {
@@ -53,8 +54,14 @@ import {
   istDateValue,
 } from "@/lib/date-time"
 import {
-  productionCrateWeightOptions,
+  crateSummary,
+  emptyWeighingEntry,
   productionPieceWeightGrams,
+  readWeighingsDraft,
+  savedWeighings,
+  weighingsFromDraft,
+  writeWeighingsDraft,
+  type WeighingsDraft,
 } from "@/lib/production-session-entry"
 import {
   carriedDowntimeRows,
@@ -400,6 +407,7 @@ export function ProductionSessionsWorkspace({
     try {
       const body = await api("/api/data-entry", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ entryType, key: crypto.randomUUID(), payload: { ...payload, productionFloorCode: floor } }) })
       setMessage(text(body.savedText) || "Saved.")
+      if (payload.weighings) writeWeighingsDraft(text(payload.sessionId), null)
       setAction(null)
       await load()
     } catch (reason) {
@@ -777,14 +785,15 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
   )
   const [startCount, setStartCount] = useState(action === "correctStartCount" ? text(target?.startCount) : "")
   const [endCount, setEndCount] = useState(action === "correctClose" ? text(target?.endCount) : "")
-  const [grossKg, setGrossKg] = useState(action === "correctClose" ? text(target?.grossWeightKg) : "")
-  const [crates, setCrates] = useState(action === "correctClose" ? text(target?.crateCount) : "")
-  const storedCrateWeight = text(target?.crateWeightKg)
-  const [crateWeightKg, setCrateWeightKg] = useState(
-    action === "correctClose" && productionCrateWeightOptions.some((weight) => String(weight) === storedCrateWeight)
-      ? storedCrateWeight
-      : ""
+  const weighingsPending = action === "end" || (action === "correctClose" && outputPending(target ?? {}))
+  const [weighingsDraft, setWeighingsDraft] = useState<WeighingsDraft>(() =>
+    (weighingsPending ? readWeighingsDraft(text(target?.id)) : null) ??
+    { added: action === "correctClose" ? savedWeighings(target ?? {}) : [], entry: emptyWeighingEntry }
   )
+  const changeWeighings = (draft: WeighingsDraft) => {
+    setWeighingsDraft(draft)
+    if (weighingsPending) writeWeighingsDraft(text(target?.id), draft)
+  }
   const [endReason, setEndReason] = useState<string>(action === "correctClose" ? text(target?.endReason) || defaults.endReason : defaults.endReason)
   // Release awaiting material only when RM is received less (or an earlier setup is unfinished).
   const materialReleaseAllowed = !text(target?.materialReleaseBlockedReason)
@@ -910,13 +919,13 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
         ...previewShift, productionFloorCode: floor, startedAt: new Date(startAtIso),
         cycleTimeSeconds, breaks: breakSchedule, downtime: [],
       }) : null
-  const hasGrossWeight = grossKg !== ""
-  const hasCrateCount = crates !== ""
-  const hasCrateWeight = crateWeightKg !== ""
+  const weighed = weighingsFromDraft(weighingsDraft)
+  const hasWeight = !weighed.error && weighed.weighings.length > 0
+  const weightBlank = !weighed.error && !weighed.weighings.length
   const submit = () => {
     if (action === "start") onSave("production_session_start", { machine: machine(plan), jobCard: job(plan), setupNo: setup(plan), operatorCode: operator?.code, measurementMethod: method, startCount: method === "counter" && !text(plan.carriedStartCount) ? number(startCount) : undefined, startedAt: startAtIso, cycleTime: cycleTimeSeconds, pieceWeightGrams: pieceWeight })
-    if (action === "end") onSave("production_session_close", { sessionId, enteredRole: role, endedAt: endAtIso, endReason, endCount: method === "counter" ? number(endCount) : undefined, grossWeightKg: method === "weight" && hasGrossWeight ? number(grossKg) : undefined, crateCount: method === "weight" && hasCrateCount ? number(crates) : undefined, crateWeightKg: method === "weight" && hasCrateWeight ? number(crateWeightKg) : undefined })
-    if (action === "correctClose") onSave("production_session_correct", { sessionId, correctionReason, enteredRole: role, expectedRowVersion: number(target.rowVersion), endedAt: endAtIso, endReason, endCount: method === "counter" ? number(endCount) : undefined, grossWeightKg: method === "weight" && hasGrossWeight ? number(grossKg) : undefined, crateCount: method === "weight" && hasCrateCount ? number(crates) : undefined, crateWeightKg: method === "weight" && hasCrateWeight ? number(crateWeightKg) : undefined, downtimeCorrection })
+    if (action === "end") onSave("production_session_close", { sessionId, enteredRole: role, endedAt: endAtIso, endReason, endCount: method === "counter" ? number(endCount) : undefined, weighings: method === "weight" && weighed.weighings.length ? weighed.weighings : undefined })
+    if (action === "correctClose") onSave("production_session_correct", { sessionId, correctionReason, enteredRole: role, expectedRowVersion: number(target.rowVersion), endedAt: endAtIso, endReason, endCount: method === "counter" ? number(endCount) : undefined, weighings: method === "weight" && weighed.weighings.length ? weighed.weighings : undefined, downtimeCorrection })
     if (action === "correctStart") onSave("production_session_correct", { sessionId, correctionType: "start", correctionReason, enteredRole: role, expectedRowVersion: number(target.rowVersion), startedAt: startAtIso })
     if (action === "correctStartCount") onSave("production_session_correct", { sessionId, correctionType: "start_count", correctionReason, enteredRole: role, expectedRowVersion: number(target.rowVersion), startCount: Number(startCount) })
     if (action === "downtime") onSave("production_session_downtime_start", { sessionId, enteredRole: role, startedAt: startAtIso, reasonCode: reason, reasonName: selectedDowntimeReason?.label || text(target.carriedReasonName) })
@@ -927,7 +936,7 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
     if (action === "rejection") onSave("production_session_rejection", { sessionId, quantity: number(quantity), typeCode, typeName: selectedType?.label, reasonCode: reason, reasonName: selectedReason?.label, remarkCode: remark, remarkName: selectedRemark?.label })
     if (action === "lateRejection") onSave("production_session_rejection", { sessionId, correctionReason, quantity: number(quantity), typeCode, typeName: selectedType?.label, reasonCode: reason, reasonName: selectedReason?.label, remarkCode: remark, remarkName: selectedRemark?.label })
   }
-  const weightCloseIsValid = (endReason !== "awaiting_material" && !hasGrossWeight && !hasCrateCount && !hasCrateWeight) || (hasGrossWeight && hasCrateCount && hasCrateWeight)
+  const weightCloseIsValid = hasWeight || (endReason !== "awaiting_material" && weightBlank)
   const correctedStartCount = Number(startCount)
   const correctedTotal = number(target.endCount) - correctedStartCount
   const countError = startCount.trim() === "" || !Number.isSafeInteger(correctedStartCount) || correctedStartCount < 0
@@ -939,7 +948,7 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
     : action === "correctStart" ? Boolean(role && correctionReason.trim() && startAtIso)
     : action === "correctStartCount" ? Boolean(role && correctionReason.trim() && method === "counter" && !countError && correctedStartCount !== number(target.startCount))
     : action === "end" ? Boolean(role && endAtIso && endReason && (method === "counter" ? endCount : weightCloseIsValid))
-    : action === "correctClose" ? Boolean(role && correctionReason && endAtIso && endReason && (method === "counter" ? endCount : ((hasGrossWeight && hasCrateCount && hasCrateWeight) || (endReason !== "awaiting_material" && outputPending(target) && downtimeCorrection && !hasGrossWeight && !hasCrateCount && !hasCrateWeight))) && (downtimeChange === "none" || (selectedDowntime && (downtimeChange === "reverse" || (istDateTimeInputToIso(downtimeStart) && istDateTimeInputToIso(downtimeEnd) && correctedDowntimeReason)))))
+    : action === "correctClose" ? Boolean(role && correctionReason && endAtIso && endReason && (method === "counter" ? endCount : (hasWeight || (endReason !== "awaiting_material" && outputPending(target) && downtimeCorrection && weightBlank))) && (downtimeChange === "none" || (selectedDowntime && (downtimeChange === "reverse" || (istDateTimeInputToIso(downtimeStart) && istDateTimeInputToIso(downtimeEnd) && correctedDowntimeReason)))))
     : action === "downtime" ? Boolean(reason && startAtIso && role)
     : action === "accident" ? Boolean(reason && startAtIso && role && accidentDescription.trim())
     : action === "lateDowntime" ? Boolean(correctionReason && reason && startAtIso && endAtIso && role && settingFixReady)
@@ -964,7 +973,7 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
     : action === "downtimeEnd" ? "Close downtime"
     : action === "carryResolve" ? "Mark resolved"
     : action === "lateRejection" ? "Add rejection"
-    : action === "correctClose" ? releasesMachineOnCorrection ? "Save correction and release machine" : outputPending(target) && !hasGrossWeight ? "Save downtime correction" : "Save correction"
+    : action === "correctClose" ? releasesMachineOnCorrection ? "Save correction and release machine" : outputPending(target) && weightBlank ? "Save downtime correction" : "Save correction"
     : action === "end" && endReason === "awaiting_material" ? "End session and release machine"
     : `Save ${titleCase(action)}`
   return <Sheet open={Boolean(action)} onOpenChange={onOpenChange}><StandardDrawerContent side="right" title={sheetTitle} description={`${machine(target)} · ${job(target)} · ${part(target)} · Setup ${setup(target)}`} className="!w-full overflow-y-auto sm:!max-w-2xl"><div className="grid min-w-0 gap-4 px-6 [&_[data-slot=searchable-select]]:w-full">
@@ -1018,8 +1027,8 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
       {method === "counter" ? text(plan.carriedStartCount) ? <div className="rounded-md bg-muted p-3 text-sm">Start count carried from the previous matching session: <b>{text(plan.carriedStartCount)}</b></div> : <Field label="Machine start count"><Input inputMode="numeric" type="number" min="0" value={startCount} onChange={(event) => setStartCount(event.target.value)} /></Field> : null}
       <div className="rounded-md bg-muted p-3 text-sm">Shift and production date are automatic: <b>{previewShift?.shift ?? "Outside shift"} · {formatCalendarDate(previewShift?.productionDate) || "-"}</b></div>
     </> : null}
-    {action === "end" ? <><IstDateTimeField label="End time (IST)" value={endAt} onChange={setEndAt} /><Field label="End reason"><NativeSelect value={endReason} onChange={(event) => setEndReason(event.target.value)} aria-describedby={endReason === "awaiting_material" ? "session-material-release-help" : undefined}>{endReasons.map(({ label, value }) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}</NativeSelect></Field>{endReason === "awaiting_material" ? <p id="session-material-release-help" role="status" className="text-sm text-muted-foreground">Save actual output and release the machine assigned to this setup. Remaining work waits for more RM or upstream good output. The setup stays unfinished and the RM shortage stays recorded.</p> : null}<EntryRoleField label="Entry role" roles={allowedRoles} value={role} onChange={setSelectedRole} /><div className="rounded-md bg-muted p-3 text-sm">Production method: <b>{method === "counter" ? "Machine counter" : "Weight"}</b></div>{method === "counter" ? <Field label="Machine end count"><Input inputMode="numeric" type="number" min="0" value={endCount} onChange={(event) => setEndCount(event.target.value)} /></Field> : <><div className="grid gap-3 sm:grid-cols-3"><Field label="Gross weight incl. crates (kg)"><Input inputMode="decimal" type="number" min="0" step="0.001" value={grossKg} onChange={(event) => setGrossKg(event.target.value)} /></Field><Field label="Crates used"><Input inputMode="numeric" type="number" min="0" step="1" value={crates} onChange={(event) => setCrates(event.target.value)} /></Field><CrateWeightField value={crateWeightKg} onChange={setCrateWeightKg} /></div><p className="text-sm text-muted-foreground">{endReason === "awaiting_material" ? "Enter all three weight fields before releasing the machine." : "Weighing not ready? Leave all three weight fields blank and close now; add the weight later with Complete session weight."} Net produced weight = gross weight − crates × selected crate weight.</p></>}</> : null}
-    {action === "correctClose" ? <><IstDateTimeField label="End time (IST)" value={endAt} onChange={setEndAt} /><Field label="End reason"><NativeSelect value={endReason} onChange={(event) => setEndReason(event.target.value)} aria-describedby={releasesMachineOnCorrection ? "session-correction-material-release-help" : undefined}>{correctionEndReasons.map(({ label, value }) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}</NativeSelect></Field>{text(target?.endReason) === "awaiting_material" && endReason === "item_complete" ? <p role="status" className="text-sm text-muted-foreground">Saving marks this released setup Item Complete. Use this only when Awaiting material was chosen by mistake and the item is finished.</p> : null}{releasesMachineOnCorrection ? <p id="session-correction-material-release-help" role="status" className="text-sm text-muted-foreground">Saving releases this setup&apos;s machine; recorded output and remaining work stay saved. More RM or upstream good output is required to restart. A later session or changed assignment blocks the release.</p> : null}<EntryRoleField label="Entry role" roles={allowedRoles} value={role} onChange={setSelectedRole} /><div className="rounded-md bg-muted p-3 text-sm">Production method: <b>{method === "counter" ? "Machine counter" : "Weight"}</b></div>{method === "counter" ? <Field label="Machine end count"><Input inputMode="numeric" type="number" min="0" value={endCount} onChange={(event) => setEndCount(event.target.value)} /></Field> : <><div className="grid gap-3 sm:grid-cols-3"><Field label="Gross weight incl. crates (kg)"><Input inputMode="decimal" type="number" min="0" step="0.001" value={grossKg} onChange={(event) => setGrossKg(event.target.value)} /></Field><Field label="Crates used"><Input inputMode="numeric" type="number" min="0" step="1" value={crates} onChange={(event) => setCrates(event.target.value)} /></Field><CrateWeightField value={crateWeightKg} onChange={setCrateWeightKg} /></div><p className="text-sm text-muted-foreground">Net produced weight = gross weight − crates × selected crate weight.</p></>}<Field label="Correction remark"><Input value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} placeholder="Explain the session or downtime correction" /></Field></> : null}
+    {action === "end" ? <><IstDateTimeField label="End time (IST)" value={endAt} onChange={setEndAt} /><Field label="End reason"><NativeSelect value={endReason} onChange={(event) => setEndReason(event.target.value)} aria-describedby={endReason === "awaiting_material" ? "session-material-release-help" : undefined}>{endReasons.map(({ label, value }) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}</NativeSelect></Field>{endReason === "awaiting_material" ? <p id="session-material-release-help" role="status" className="text-sm text-muted-foreground">Save actual output and release the machine assigned to this setup. Remaining work waits for more RM or upstream good output. The setup stays unfinished and the RM shortage stays recorded.</p> : null}<EntryRoleField label="Entry role" roles={allowedRoles} value={role} onChange={setSelectedRole} /><div className="rounded-md bg-muted p-3 text-sm">Production method: <b>{method === "counter" ? "Machine counter" : "Weight"}</b></div>{method === "counter" ? <Field label="Machine end count"><Input inputMode="numeric" type="number" min="0" value={endCount} onChange={(event) => setEndCount(event.target.value)} /></Field> : <><WeighingsField draft={weighingsDraft} pieceWeightGrams={number(target?.pieceWeightGrams)} onChange={changeWeighings} /><p className="text-sm text-muted-foreground">{endReason === "awaiting_material" ? "Enter the weight before releasing the machine." : "Weighing not ready? Leave the weight blank and close now; add it later with Complete session weight."} More than one load on the scale? Enter each load and press Add.</p></>}</> : null}
+    {action === "correctClose" ? <><IstDateTimeField label="End time (IST)" value={endAt} onChange={setEndAt} /><Field label="End reason"><NativeSelect value={endReason} onChange={(event) => setEndReason(event.target.value)} aria-describedby={releasesMachineOnCorrection ? "session-correction-material-release-help" : undefined}>{correctionEndReasons.map(({ label, value }) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}</NativeSelect></Field>{text(target?.endReason) === "awaiting_material" && endReason === "item_complete" ? <p role="status" className="text-sm text-muted-foreground">Saving marks this released setup Item Complete. Use this only when Awaiting material was chosen by mistake and the item is finished.</p> : null}{releasesMachineOnCorrection ? <p id="session-correction-material-release-help" role="status" className="text-sm text-muted-foreground">Saving releases this setup&apos;s machine; recorded output and remaining work stay saved. More RM or upstream good output is required to restart. A later session or changed assignment blocks the release.</p> : null}<EntryRoleField label="Entry role" roles={allowedRoles} value={role} onChange={setSelectedRole} /><div className="rounded-md bg-muted p-3 text-sm">Production method: <b>{method === "counter" ? "Machine counter" : "Weight"}</b></div>{method === "counter" ? <Field label="Machine end count"><Input inputMode="numeric" type="number" min="0" value={endCount} onChange={(event) => setEndCount(event.target.value)} /></Field> : <><WeighingsField draft={weighingsDraft} pieceWeightGrams={number(target?.pieceWeightGrams)} onChange={changeWeighings} /><p className="text-sm text-muted-foreground">More than one load on the scale? Enter each load and press Add.</p></>}<Field label="Correction remark"><Input value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} placeholder="Explain the session or downtime correction" /></Field></> : null}
  {action === "downtime" ? <><EntryRoleField label="Department / role" roles={allowedRoles} value={role} onChange={setSelectedRole} />{text(target.carriedReasonName) ? <div className="rounded-md bg-[var(--color-warning-bg)] p-3 text-sm "><div className="text-xs text-muted-foreground">Continuing carried problem</div><div className="font-medium">{reason} · {text(target.carriedReasonName)}</div></div> : <Field label="Downtime reason"><MasterSelect value={reason} options={downtimeReasonOptions} onChange={setReason} placeholder="Select downtime reason" /></Field>}<IstDateTimeField label="Downtime starts (IST)" value={startAt} onChange={setStartAt} /><p className="text-sm text-muted-foreground">Close this downtime with an actual end time before resuming production or ending the session.</p></> : null}
     {action === "accident" ? <>
       <EntryRoleField label="Department / role" roles={allowedRoles} value={role} onChange={setSelectedRole} />
@@ -1081,9 +1090,6 @@ function EntryRoleField({ label, roles, value, onChange }: {
       </NativeSelect>}
   </Field>
 }
-function CrateWeightField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return <Field label="Crate weight (kg)"><NativeSelect value={value} onChange={(event) => onChange(event.target.value)}><NativeSelectOption value="">Select crate weight</NativeSelectOption>{productionCrateWeightOptions.map((weight) => <NativeSelectOption key={weight} value={String(weight)}>{weight} kg</NativeSelectOption>)}</NativeSelect></Field>
-}
 function IstDateTimeField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   const parts = istDateTimeInputParts(value)
   return <fieldset className="grid gap-1.5 text-sm font-medium"><legend>{label}</legend><div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2"><Input aria-label={`${label} date`} type="date" value={parts.date} onChange={(event) => onChange(`${event.target.value}T${parts.time}`)} /><TimeInput aria-label={`${label} in 24-hour format`} value={parts.time} onValueChange={(time) => onChange(`${parts.date}T${time}`)} /></div></fieldset>
@@ -1094,6 +1100,7 @@ function DetailSheet({ session, events, floor, breakSchedule, now, onOpenChange,
   if (!session) return null
   const status = sessionOperationalStatus(session, floor, now)
   const pending = outputPending(session)
+  const weighings = savedWeighings(session)
   const endedAt = text(session.endedAt)
   const sessionPayload = session.sessionPayload && typeof session.sessionPayload === "object" && !Array.isArray(session.sessionPayload)
     ? session.sessionPayload as Row
@@ -1138,8 +1145,8 @@ function DetailSheet({ session, events, floor, breakSchedule, now, onOpenChange,
         ] as Array<[string, string | number]>
       : [
           ["Weight produced", pending ? "Pending" : session.netWeightKg === null ? "-" : `${number(session.netWeightKg)} kg`],
-          ["Crates", session.crateCount === null ? "-" : number(session.crateCount)],
-          ["Crate weight", session.crateWeightKg === null ? "-" : `${number(session.crateWeightKg)} kg`],
+          ["Gross weight", weighings.length ? weighings.map(({ grossWeightKg }) => `${grossWeightKg} kg`).join(" + ") : "-"],
+          ["Crates", weighings.length ? crateSummary(weighings.flatMap(({ crates }) => crates)) : "-"],
         ] as Array<[string, string | number]>),
   ]
   const chooseAction = (action: Action) => {
