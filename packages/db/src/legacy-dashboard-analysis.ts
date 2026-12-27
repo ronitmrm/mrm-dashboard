@@ -4160,6 +4160,7 @@ function initializeMachinePlanDetails(
         shopFloorStageLabel: effectiveStageLabel,
         shopFloorDoneBy,
         shopFloorWorker: shopFloorStatus ? rowText(shopFloorStatus, "worker") : "",
+        shopFloorToolPieces: asRecord(shopFloorStatus?.toolPieces),
         shopFloorRemark: shopFloorStatus ? rowText(shopFloorStatus, "remark") : "",
         shopFloorUpdatedAt: shopFloorStatus ? rowText(shopFloorStatus, "completedAt", "createdAt") : "",
         rawProductionWithoutWorkflow,
@@ -4369,22 +4370,29 @@ function toolingReadyDate(row: Record<string, unknown>, slots: Map<string, strin
   return maxDateValue(...requiredToolingCodesFromPlan(row).map(code => slots.get(code)?.[0] ?? ""));
 }
 
-// The one piece each task should pick up. Running setups take theirs first; every task
-// prefers a free piece made for its own item. No piece left means all are in use.
+// The one piece each task should pick up. Running setups take theirs first, starting with
+// the piece the machinist named at Setting done; every other task prefers a free piece
+// made for its own item. No piece left means all are in use.
 function toolingPieceByTask(rows: Array<Record<string, unknown>>, code: string, pieces: ToolingPiece[]) {
   const made = (piece: ToolingPiece, row: Record<string, unknown>) =>
     piece.itemCodes.split(",").some(item => canonicalKey(item) === canonicalKey(row.partCode));
-  const rank = (row: Record<string, unknown>) => toolingHeld(row) ? pieces.some(piece => made(piece, row)) ? 0 : 1 : 2;
+  const named = (row: Record<string, unknown>) => ["raw_material_at_machine", "setting", "quality_approval", "operator_started"]
+    .includes(rowText(row, "shopFloorStage")) ? pieces.find(piece => piece.unitId === asRecord(row.shopFloorToolPieces)[code]) : undefined;
+  const rank = (row: Record<string, unknown>) => !toolingHeld(row) ? 3 : named(row) ? 0 : pieces.some(piece => made(piece, row)) ? 1 : 2;
   const free = new Set(pieces);
   const chosen = new Map<Record<string, unknown>, ToolingPiece>();
   const tasks = rows.filter(row => !shopFloorRowIsComplete(row) && requiredToolingCodesFromPlan(row).includes(code));
   for (const row of tasks.sort((a, b) => rank(a) - rank(b))) {
-    const piece = [...free].find(item => made(item, row)) ?? [...free][0];
+    const piece = named(row) ?? [...free].find(item => made(item, row)) ?? [...free][0];
     if (!piece) continue;
     chosen.set(row, piece);
     if (toolingHeld(row)) free.delete(piece);
   }
   return chosen;
+}
+
+function toolingPieceLabel({ unitId, oldCode, rack }: ToolingPiece) {
+  return { unitId, oldCode, rack };
 }
 
 function applyToolingTaskReadiness(rows: Array<Record<string, unknown>>, availability: Record<string, unknown>[]) {
@@ -4416,8 +4424,12 @@ function applyToolingTaskReadiness(rows: Array<Record<string, unknown>>, availab
     row.toolingItems = codes.map(assetCode => {
       const stock = availability.find(item => canonicalKey(item.assetCode) === canonicalKey(assetCode)) ?? {};
       const piece = pieceByCode.get(assetCode)?.get(row);
+      const all: ToolingPiece[] = Array.isArray(stock.pieces) ? stock.pieces : [];
       return { assetCode, makeModel: rowText(stock, "makeModel"),
-        pieces: piece ? [{ oldCode: piece.oldCode, rack: piece.rack }] : [],
+        pieces: piece ? [toolingPieceLabel(piece)] : [],
+        // Old-marked tools with several pieces: the machinist can name another one at Setting done.
+        ...(!toolingHeld(row) && !shopFloorRowIsComplete(row) && all.length > 1 && all.some(item => item.oldCode)
+          ? { options: all.map(toolingPieceLabel) } : {}),
         allInUse: !piece && !shopFloorRowIsComplete(row) && safeNumber(stock.allocatedQuantity) > 0 };
     });
     row.toolingPlanStatus = blocked ? (shortages.length ? `Awaiting Store allocation: ${shortages.join(", ")}` : unavailable.length ? `Waiting for active tooling release: ${unavailable.join(", ")}` : "Previous setup awaiting tooling allocation")

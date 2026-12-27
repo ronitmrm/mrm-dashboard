@@ -73,6 +73,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog"
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@workspace/ui/components/native-select"
 import { SearchableSelect } from "@workspace/ui/components/searchable-select"
 import { Separator } from "@workspace/ui/components/separator"
 import {
@@ -9750,6 +9754,8 @@ function ShopFloorRowAction({
   const [workerCode, setWorkerCode] = useState("")
   const [remark, setRemark] = useState("")
   const [sendBackNote, setSendBackNote] = useState("")
+  // Tool pieces the machinist changed, by setup and tool; the shown piece is used otherwise.
+  const [toolChoices, setToolChoices] = useState<Record<string, string>>({})
   // Set when the save was refused because RM or the setup is late and needs a reason.
   const [reasonNeeded, setReasonNeeded] = useState<ShopFloorStageId | null>(
     null
@@ -9831,6 +9837,21 @@ function ShopFloorRowAction({
   const needsSetupChecklist = Boolean(
     nextStage?.id === "setting" && onSaveSetupChecklistSession
   )
+  const toolsToName = (
+    next && nextStage?.id === "setting" ? asArray(next.toolingItems) : []
+  )
+    .filter((item) => asArray(item.options).length > 1)
+    .map((item) => {
+      const code = str(item.assetCode)
+      const key = `${checklistSessionId}|${code}`
+      return {
+        code,
+        key,
+        options: asArray(item.options),
+        unitId: toolChoices[key] ?? str(asArray(item.pieces)[0]?.unitId),
+      }
+    })
+  const toolsNamed = toolsToName.every(({ unitId }) => unitId)
   const needsWorkerSelection = nextStage?.id === "operator_started"
   const performer =
     nextStage?.id === "raw_material_at_machine"
@@ -9930,6 +9951,7 @@ function ShopFloorRowAction({
       return
     if (nextStage.id === "quality_approval" && !canSubmitInspection) return
     if (needsSetupChecklist && !setupChecklistReady) return
+    if (!toolsNamed) return
     setIsSubmitting(true)
     try {
       const taskCompletedAt = new Date().toISOString()
@@ -9983,6 +10005,13 @@ function ShopFloorRowAction({
         remark,
         firstPieceInspection,
         setupChecklist,
+        ...(toolsToName.length
+          ? {
+              toolPieces: Object.fromEntries(
+                toolsToName.map(({ code, unitId }) => [code, unitId])
+              ),
+            }
+          : {}),
       })
       if (firstPieceDraftKey)
         removeStoredFirstPieceInspectionDraft(firstPieceDraftKey)
@@ -10189,6 +10218,49 @@ function ShopFloorRowAction({
               </div>
             </div>
           ) : null}
+          {toolsToName.length ? (
+            <div className="grid gap-2 rounded-md border bg-background p-2.5 sm:max-w-md">
+              <div className="text-sm">
+                Took a different piece? Change it here before Setting done.
+              </div>
+              {toolsToName.map(({ code, key, options, unitId }) => (
+                <label className="grid gap-1 text-sm font-medium" key={key}>
+                  Piece used for {code}
+                  <NativeSelect
+                    value={unitId}
+                    onChange={(event) =>
+                      setToolChoices((current) => ({
+                        ...current,
+                        [key]: event.target.value,
+                      }))
+                    }
+                  >
+                    {unitId ? null : (
+                      <NativeSelectOption value="">Select piece</NativeSelectOption>
+                    )}
+                    {options.map((piece) => (
+                      <NativeSelectOption
+                        key={str(piece.unitId)}
+                        value={str(piece.unitId)}
+                      >
+                        {[
+                          str(piece.oldCode)
+                            ? `Old code ${str(piece.oldCode)}`
+                            : "",
+                          str(piece.unitId),
+                          str(piece.rack)
+                            ? `Rack ${str(piece.rack)}`
+                            : "Rack not entered",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </label>
+              ))}
+            </div>
+          ) : null}
           {needsFirstPieceInspection ? (
             <FirstPieceInspectionForm
               row={next}
@@ -10213,6 +10285,7 @@ function ShopFloorRowAction({
               disabled={
                 !canSubmitInspection ||
                 !setupChecklistReady ||
+                !toolsNamed ||
                 !hasEligibleDoneBy ||
                 (needsWorkerSelection && !hasEligibleWorker) ||
                 isSubmitting

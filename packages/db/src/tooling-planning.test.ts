@@ -6,8 +6,8 @@ test("department tooling capacity sequences shared resources and refreshes after
   vi.setSystemTime(new Date("2026-09-21T06:00:00Z"))
   const entry = (entryType: string, payload: Record<string, unknown>) => ({ entryType, payload, createdAt: "2026-09-21T05:00:00Z" })
   const allocation = { assetCode: "F1", totalQuantity: 5, storeQuantity: 4, allocatedQuantity: 1,
-    pieces: [{ oldCode: "C1", rack: "A1", itemCodes: "OTHER" }, { oldCode: "C2", rack: "A2", itemCodes: "X, PART" }] }
-  const state = { jcNo: "A", partCode: "PART", optionNumber: "1", setupNo: "1", machine: "CNC-01", stage: "operator_started" }
+    pieces: [{ unitId: "F1-1", oldCode: "C1", rack: "A1", itemCodes: "OTHER" }, { unitId: "F1-2", oldCode: "C2", rack: "A2", itemCodes: "X, PART" }] }
+  const state = { jcNo: "A", partCode: "PART", optionNumber: "1", setupNo: "1", machine: "CNC-01", stage: "operator_started", toolPieces: {} as Record<string, string> }
   const input: Parameters<typeof buildLegacyDashboardSnapshot>[0] = {
     workbookName: "PostgreSQL", productionEntries: [],
     dataEntries: [
@@ -40,8 +40,12 @@ test("department tooling capacity sequences shared resources and refreshes after
     allocation.allocatedQuantity = 2
     allocation.storeQuantity = 3
     // One piece per task: the running job holds the piece made for its item, the next gets a free one.
-    expect(plans().map(row => [row.jcNo, row.toolingItems])).toEqual(["A", "B"].map((jcNo, index) => [jcNo, [
-      expect.objectContaining({ pieces: [{ oldCode: `C${2 - index}`, rack: `A${2 - index}` }] })]]))
+    const oldCodes = () => plans().map(row => [row.jcNo, (row.toolingItems as Array<{ pieces: Array<{ oldCode: string }> }>)[0]!.pieces.map(piece => piece.oldCode)])
+    expect(oldCodes()).toEqual([["A", ["C2"]], ["B", ["C1"]]])
+    // The machinist named another piece at Setting done: that one is in use instead.
+    state.toolPieces = { F1: "F1-1" }
+    expect(oldCodes()).toEqual([["A", ["C1"]], ["B", ["C2"]]])
+    state.toolPieces = {}
     expect(plans().find(row => row.jcNo === "B")?.machine).toBe("CNC-02")
     expect(plans().every(row => !String(row.toolingPlanStatus).includes("Waiting for tooling release"))).toBe(true)
     state.stage = "planned"
