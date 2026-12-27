@@ -19,7 +19,6 @@ import { deleteRoleAction } from "./actions"
 
 type RoleDeleteControlProps = {
   roleId: string
-  roleKey: string
   roleName: string
   section: "roles" | "staff"
 }
@@ -48,7 +47,6 @@ export function RoleDeleteControl(props: RoleDeleteControlProps) {
 
 function RoleDeleteConfirmation({
   roleId,
-  roleKey,
   roleName,
   section,
   onCancel,
@@ -59,7 +57,7 @@ function RoleDeleteConfirmation({
   return (
     <StandardDialogContent
       title={`Delete ${roleName}?`}
-      description="This permanently deletes the role everywhere, including all staff and approved-post assignments. It does not just remove one staff member's assignment."
+      description="This removes the role from every staff member and post. It cannot be undone."
       showCloseButton={!pending}
       onEscapeKeyDown={(event) => {
         if (pending) event.preventDefault()
@@ -71,12 +69,8 @@ function RoleDeleteConfirmation({
       <form action={action} className="grid gap-4">
         <input name="roleId" type="hidden" value={roleId} />
         <input name="section" type="hidden" value={section} />
-        <p className="text-sm text-muted-foreground">
-          Staff accounts, Employee Master, approved posts, other roles and audit
-          history remain unchanged.
-        </p>
         <Field>
-          <FieldLabel htmlFor={confirmationId}>Confirm role key</FieldLabel>
+          <FieldLabel htmlFor={confirmationId}>Role Name</FieldLabel>
           <Input
             id={confirmationId}
             name="confirmation"
@@ -87,7 +81,7 @@ function RoleDeleteConfirmation({
             onChange={(event) => setConfirmation(event.target.value)}
           />
           <FieldDescription>
-            Type <span className="font-medium break-all">{roleKey}</span>{" "}
+            Type <span className="font-medium break-all">{roleName}</span>{" "}
             exactly.
           </FieldDescription>
         </Field>
@@ -108,7 +102,7 @@ function RoleDeleteConfirmation({
           <Button
             type="submit"
             variant="destructive"
-            disabled={pending || confirmation !== roleKey}
+            disabled={pending || confirmation.trim() !== roleName.trim()}
           >
             {pending ? "Deleting…" : "Delete Role Everywhere"}
           </Button>

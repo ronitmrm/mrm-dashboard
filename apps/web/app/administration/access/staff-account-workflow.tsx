@@ -2,7 +2,8 @@
 
 import { useActionState, useState } from "react"
 import Link from "next/link"
-import { UserRoundPlus } from "lucide-react"
+import type { ReactNode } from "react"
+import { ChevronDown, UserRoundPlus } from "lucide-react"
 
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
@@ -20,7 +21,6 @@ import {
   FieldDescription,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
   FieldSet,
 } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
@@ -63,23 +63,23 @@ export type ScreenProtectionState = {
 
 const screenProtectionOptions = [
   {
-    description: "Name, employee ID and time across every page, so any capture is traceable.",
+    description: "Shows their name, employee ID and time on every page.",
     key: "watermark",
     label: "Watermark",
   },
   {
-    description: "Covers pages when the window loses focus, e.g. to a snipping tool.",
+    description: "Covers the page when they switch to another window.",
     key: "hideUnfocused",
     label: "Hide When Unfocused",
   },
   {
-    description: "Prints a blank page and clears the Print Screen copy on Windows.",
+    description: "Prints a blank page.",
     key: "blockPrint",
     label: "Block Print & Print Screen",
   },
 ] as const satisfies readonly { key: keyof ScreenProtectionState; description: string; label: string }[]
 
-type StaffWorkflowProps = {
+type StaffAccountEditorProps = {
   /** Every key each role grants, for showing what a person gets from roles. */
   rolePermissionKeys: Record<string, string[]>
   permissions: readonly PermissionOption[]
@@ -87,97 +87,17 @@ type StaffWorkflowProps = {
   canProvision: boolean
   canAssignRoles: boolean
   created: boolean
-  selectedUserId?: string
-  users: StaffAccount[]
+  roleNames: Record<string, string>
   roles: { key: string; name: string }[]
-  employees: {
-    departments: string[]
-    designations: string[]
-    employeeCode: string
-    employeeName: string
-    organizationId: string
-    organizationName: string
-  }[]
+  user: StaffAccount
 }
 
-const searchFields = [
-  { key: "employeeCode", label: "Employee ID" },
-  { key: "name", label: "Employee Name" },
-  { key: "designations", label: "Designation" },
-  { key: "departments", label: "Department" },
-] as const
-
-type StaffSearch = Record<(typeof searchFields)[number]["key"], string>
-
-const emptySearch: StaffSearch = {
-  employeeCode: "",
-  name: "",
-  designations: "",
-  departments: "",
-}
-
-function matchesStaffSearch(
-  person: {
-    employeeCode: string | null
-    name: string
-    designations: string[]
-    departments: string[]
-  },
-  search: StaffSearch
-) {
-  return searchFields.every(({ key }) => {
-    if (!search[key]) return true
-    const value = person[key]
-    return Array.isArray(value) ? value.includes(search[key]) : value === search[key]
-  })
-}
-
-function StaffSearchFields({
-  prefix,
-  value,
-  onChange,
-  disabled,
-  people,
-}: {
-  prefix: string
-  value: StaffSearch
-  onChange: (value: StaffSearch) => void
-  disabled?: boolean
-  people: Pick<StaffAccount, "employeeCode" | "name" | "designations" | "departments">[]
-}) {
-  return (
-    <FieldGroup className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {searchFields.map(({ key, label }) => {
-        // Like Excel, each column's options respect every other active filter.
-        const matchingPeople = people.filter((person) =>
-          matchesStaffSearch(person, { ...value, [key]: "" })
-        )
-        const options = [...new Set(matchingPeople.flatMap((person) => {
-          const field = person[key]
-          return Array.isArray(field) ? field : field ? [field] : []
-        }))].sort((left, right) => left.localeCompare(right, undefined, { numeric: true }))
-        return (
-        <Field key={key}>
-          <FieldLabel htmlFor={`${prefix}-${key}`}>{label}</FieldLabel>
-          <NativeSelect
-            id={`${prefix}-${key}`}
-            aria-label={label}
-            className="w-full"
-            searchPlaceholder={`Search ${label.toLowerCase()}`}
-            value={value[key] || (options.length === 1 ? options[0] : "")}
-            disabled={disabled}
-            onChange={(event) => onChange({ ...value, [key]: event.target.value })}
-          >
-            <NativeSelectOption value="">All {label.toLowerCase()}</NativeSelectOption>
-            {options.map((option) => (
-              <NativeSelectOption key={option} value={option}>{option}</NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
-        )
-      })}
-    </FieldGroup>
-  )
+type UnlinkedEmployee = {
+  departments: string[]
+  designations: string[]
+  employeeCode: string
+  employeeName: string
+  organizationId: string
 }
 
 function StaffFeedback({ state }: { state: StaffActionState }) {
@@ -192,47 +112,62 @@ function StaffFeedback({ state }: { state: StaffActionState }) {
   )
 }
 
-function CreateStaffAccountForm({
+export function CreateStaffAccountForm({
   employees,
 }: {
-  employees: StaffWorkflowProps["employees"]
+  employees: UnlinkedEmployee[]
 }) {
   const [state, action, pending] = useActionState(provisionStaffAction, {})
-  const [search, setSearch] = useState(emptySearch)
-  const matchingEmployees = employees.filter((employee) =>
-    matchesStaffSearch({ ...employee, name: employee.employeeName }, search)
-  )
+  const [employee, setEmployee] = useState("")
   const unavailable = !employees.length
-  const employee = matchingEmployees.length === 1 ? matchingEmployees[0] : undefined
   return (
     <SectionCard width="wide" size="sm">
       <CardHeader className="border-b">
-        <CardTitle>1. Select Employee &amp; Create Account</CardTitle>
+        <CardTitle>Create Account</CardTitle>
         <CardAction>
-          <Button type="button" variant="ghost" disabled={pending || unavailable}
-            onClick={() => setSearch(emptySearch)}>
-            Clear selection
-          </Button>
+          <BackToStaff />
         </CardAction>
-        <CardDescription>
-          Select an employee already assigned in Employee Master, including
-          appointed employees. The login is linked automatically.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <form action={action}>
           <FieldGroup className="gap-4">
-            <StaffSearchFields
-              prefix="employee-search"
-              people={employees.map((employee) => ({ ...employee, name: employee.employeeName }))}
-              value={search}
-              disabled={pending || unavailable}
-              onChange={setSearch}
-            />
-            <input type="hidden" name="employee" value={employee ? JSON.stringify({
-              employeeCode: employee.employeeCode,
-              organizationId: employee.organizationId,
-            }) : ""} />
+            <Field>
+              <FieldLabel htmlFor="staff-employee">Employee</FieldLabel>
+              <NativeSelect
+                aria-label="Employee"
+                className="w-full"
+                disabled={pending || unavailable}
+                id="staff-employee"
+                onChange={(event) => setEmployee(event.target.value)}
+                searchPlaceholder="Search by code, name or department"
+                value={employee}
+              >
+                <NativeSelectOption value="">
+                  {unavailable
+                    ? "Every employee already has an account"
+                    : "Choose employee"}
+                </NativeSelectOption>
+                {employees.map((option) => {
+                  const value = JSON.stringify({
+                    employeeCode: option.employeeCode,
+                    organizationId: option.organizationId,
+                  })
+                  return (
+                    <NativeSelectOption key={value} value={value}>
+                      {[
+                        option.employeeCode,
+                        option.employeeName,
+                        option.designations.join(", "),
+                        option.departments.join(", "),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </NativeSelectOption>
+                  )
+                })}
+              </NativeSelect>
+              <input name="employee" type="hidden" value={employee} />
+            </Field>
             <FieldGroup className="grid gap-4 md:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="staff-email">Email / Login ID</FieldLabel>
@@ -258,9 +193,7 @@ function CreateStaffAccountForm({
                   required
                   disabled={pending || unavailable}
                 />
-                <FieldDescription>
-                  At least 6 characters. Share securely with the staff member.
-                </FieldDescription>
+                <FieldDescription>At least 6 characters.</FieldDescription>
               </Field>
             </FieldGroup>
             <StaffFeedback state={state} />
@@ -270,7 +203,7 @@ function CreateStaffAccountForm({
               disabled={pending || !employee}
             >
               <UserRoundPlus data-icon="inline-start" />
-              {pending ? "Creating account…" : "Create Account & Continue"}
+              {pending ? "Creating…" : "Create Account"}
             </Button>
           </FieldGroup>
         </form>
@@ -281,22 +214,15 @@ function CreateStaffAccountForm({
 
 function StaffRoleForm({
   user,
+  roleNames,
   roles,
-}: {
-  user: StaffAccount
-  roles: StaffWorkflowProps["roles"]
-}) {
+}: Pick<StaffAccountEditorProps, "roleNames" | "roles" | "user">) {
   const [state, action, pending] = useActionState(assignStaffRolesAction, {})
   return (
     <form action={action}>
       <input type="hidden" name="userId" value={user.id} />
       <FieldGroup className="gap-4">
         <FieldSet className="min-w-0" disabled={pending}>
-          <FieldLegend variant="label">Application Roles</FieldLegend>
-          <FieldDescription>
-            Select the complete set of direct roles. Changes apply only to this
-            staff account; post-inherited roles stay unchanged.
-          </FieldDescription>
           <FieldGroup className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {roles.map((role) => {
               const assigned = user.roleKeys.includes(role.key)
@@ -325,15 +251,17 @@ function StaffRoleForm({
           </FieldGroup>
           {!roles.length ? (
             <FieldDescription>
-              No application roles yet. Create a role in the Create Role tab
-              first.
+              No roles yet. Create one in the Roles tab first.
             </FieldDescription>
           ) : null}
         </FieldSet>
         {user.inheritedRoleKeys.length ? (
           <FieldDescription>
-            Inherited from current post (not editable here):{" "}
-            {user.inheritedRoleKeys.join(", ")}.
+            Also given by their post:{" "}
+            {user.inheritedRoleKeys
+              .map((key) => roleNames[key] ?? key)
+              .join(", ")}
+            .
           </FieldDescription>
         ) : null}
         <StaffFeedback state={state} />
@@ -342,7 +270,7 @@ function StaffRoleForm({
           type="submit"
           disabled={pending || !roles.length}
         >
-          {pending ? "Saving…" : "Save Direct Roles"}
+          {pending ? "Saving…" : "Save Roles"}
         </Button>
       </FieldGroup>
     </form>
@@ -354,7 +282,7 @@ function StaffLoginIdForm({ user }: { user: StaffAccount }) {
   return (
     <form action={action}>
       <input type="hidden" name="userId" value={user.id} />
-      <FieldGroup className="gap-3 border-b pb-4">
+      <FieldGroup className="gap-3">
         <Field>
           <FieldLabel htmlFor="staff-login-id">Email / Login ID</FieldLabel>
           <Input
@@ -368,8 +296,7 @@ function StaffLoginIdForm({ user }: { user: StaffAccount }) {
             disabled={pending}
           />
           <FieldDescription>
-            The password and roles stay the same. The staff member will sign in
-            again with the new ID.
+            They sign in again with the new ID. The password stays the same.
           </FieldDescription>
         </Field>
         <StaffFeedback state={state} />
@@ -388,12 +315,6 @@ function StaffScreenProtectionForm({ user }: { user: StaffAccount }) {
       <input type="hidden" name="userId" value={user.id} />
       <FieldGroup className="gap-4">
         <FieldSet className="min-w-0" disabled={pending}>
-          <FieldLegend variant="label">Screen Protection</FieldLegend>
-          <FieldDescription>
-            Checked protections apply to this person on every device and
-            override their roles. Phone cameras and OS screenshots cannot be
-            fully blocked; the watermark makes them traceable.
-          </FieldDescription>
           <FieldGroup className="grid gap-3">
             {screenProtectionOptions.map((option) => (
               <Field
@@ -427,90 +348,99 @@ function StaffScreenProtectionForm({ user }: { user: StaffAccount }) {
 }
 
 // Mirrors authorization: Administrative holds every registered permission.
-function roleGrantedKeys(props: StaffWorkflowProps, user: StaffAccount) {
+function roleGrantedKeys({
+  permissions,
+  rolePermissionKeys,
+  user,
+}: StaffAccountEditorProps) {
   const roleKeys = [...user.roleKeys, ...user.inheritedRoleKeys]
   if (roleKeys.includes("administrative")) {
-    return new Set(props.permissions.map(({ key }) => key))
+    return new Set(permissions.map(({ key }) => key))
   }
   return new Set(
-    roleKeys.flatMap((roleKey) => props.rolePermissionKeys[roleKey] ?? [])
+    roleKeys.flatMap((roleKey) => rolePermissionKeys[roleKey] ?? [])
   )
 }
 
-export function StaffAccountWorkflow(props: StaffWorkflowProps) {
-  const [search, setSearch] = useState(() => {
-    const selected = props.users.find((user) => user.id === props.selectedUserId)
-    return selected ? { ...emptySearch, employeeCode: selected.employeeCode ?? "", name: selected.name } : emptySearch
-  })
-  const matchingUsers = props.users.filter((user) => matchesStaffSearch(user, search))
-  const user = matchingUsers.length === 1 ? matchingUsers[0] : undefined
+function BackToStaff() {
   return (
-    <>
-      {props.canProvision ? (
-        <CreateStaffAccountForm employees={props.employees} />
-      ) : null}
-      {props.canAssignRoles || props.canProvision || props.canManageOverrides ? (
-        <SectionCard
-          size="sm"
-          id="staff-role-assignment"
-          className="scroll-mt-20"
-        >
-          <CardHeader className="border-b">
-            <CardTitle>2. Edit Staff Account</CardTitle>
-            <CardAction>
-              <Button type="button" variant="ghost" onClick={() => setSearch(emptySearch)}>
-                Clear selection
-              </Button>
-            </CardAction>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            <StaffSearchFields
-              prefix="staff-search"
-              people={props.users}
-              value={search}
-              onChange={setSearch}
+    <Button asChild size="sm" variant="outline">
+      <Link href="/administration/access?section=staff">Back to Staff</Link>
+    </Button>
+  )
+}
+
+function EditorSection({
+  children,
+  defaultOpen = false,
+  title,
+}: {
+  children: ReactNode
+  defaultOpen?: boolean
+  title: string
+}) {
+  return (
+    <details className="group rounded-lg border" open={defaultOpen}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-medium [&::-webkit-details-marker]:hidden">
+        {title}
+        <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="border-t p-4">{children}</div>
+    </details>
+  )
+}
+
+export function StaffAccountEditor(props: StaffAccountEditorProps) {
+  const { user } = props
+  return (
+    <SectionCard size="sm">
+      <CardHeader className="border-b">
+        <CardTitle>{user.name}</CardTitle>
+        <CardDescription>
+          {[user.employeeCode, ...user.designations, ...user.departments]
+            .filter(Boolean)
+            .join(" · ")}
+        </CardDescription>
+        <CardAction>
+          <BackToStaff />
+        </CardAction>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        {props.created ? (
+          <StaffFeedback
+            state={{ success: "Account created. Now choose the roles." }}
+          />
+        ) : null}
+        {props.canAssignRoles ? (
+          <EditorSection defaultOpen title="Roles">
+            <StaffRoleForm
+              roleNames={props.roleNames}
+              roles={props.roles}
+              user={user}
             />
-            {props.created && user?.id === props.selectedUserId ? (
-              <StaffFeedback
-                state={{
-                  success:
-                    "Account created and linked. Choose its direct roles below.",
-                }}
-              />
-            ) : null}
-            {user?.employeeCode && props.canProvision ? (
-              <StaffLoginIdForm key={`login:${user.id}`} user={user} />
-            ) : null}
-            {user && props.canAssignRoles ? (
-              <StaffRoleForm key={`roles:${user.id}`} user={user} roles={props.roles} />
-            ) : null}
-            {user && props.canManageOverrides ? (
-              <StaffScreenProtectionForm key={`screen:${user.id}`} user={user} />
-            ) : null}
-            {user && props.canManageOverrides ? (
+          </EditorSection>
+        ) : null}
+        {user.employeeCode && props.canProvision ? (
+          <EditorSection title="Login ID">
+            <StaffLoginIdForm user={user} />
+          </EditorSection>
+        ) : null}
+        {props.canManageOverrides ? (
+          <>
+            <EditorSection title="Screen Protection">
+              <StaffScreenProtectionForm user={user} />
+            </EditorSection>
+            <EditorSection title="Individual Permissions">
               <StaffPermissionOverridesForm
-                key={`overrides:${user.id}`}
                 overrides={user.overrides}
                 permissions={props.permissions}
-                roleGrantedKeys={roleGrantedKeys(props, user)}
+                roleGrantedKeys={roleGrantedKeys(props)}
                 userId={user.id}
               />
-            ) : null}
-            {user && !props.canAssignRoles ? (
-              <FieldDescription>
-                Your account does not have Save Direct Roles access.
-              </FieldDescription>
-            ) : null}
-            {user ? (
-              <Button variant="link" className="w-fit p-0" asChild>
-                <Link href="#staff-access-register">
-                  View assigned roles and rights
-                </Link>
-              </Button>
-            ) : null}
-          </CardContent>
-        </SectionCard>
-      ) : null}
-    </>
+            </EditorSection>
+          </>
+        ) : null}
+      </CardContent>
+    </SectionCard>
   )
 }

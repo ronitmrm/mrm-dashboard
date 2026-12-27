@@ -11,7 +11,6 @@ import {
   Field,
   FieldDescription,
   FieldLabel,
-  FieldLegend,
   FieldSet,
 } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
@@ -128,14 +127,9 @@ export function StaffPermissionOverridesForm({
       ))}
       <FieldSet className="min-w-0 gap-3" disabled={pending}>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <FieldLegend variant="label">Individual Permissions</FieldLegend>
-            <FieldDescription>
-              Everything follows this person&apos;s roles unless you set Allow
-              or Block here. Allow gives one action to this person only. Block
-              takes it away even if a role gives it.
-            </FieldDescription>
-          </div>
+          <FieldDescription>
+            Allow or block something for this person only.
+          </FieldDescription>
           <Badge variant="secondary">{effects.size} exceptions</Badge>
         </div>
 

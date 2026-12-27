@@ -203,7 +203,7 @@ describe("access administration", () => {
       await access.deleteRole({
         actorUserId,
         roleId: role.id,
-        confirmation: role.key,
+        confirmation: before.roles.find((item) => item.id === role.id)!.name,
       })
       const after = await access.getSnapshot({ actorUserId })
       expect(after.roles).not.toContainEqual(

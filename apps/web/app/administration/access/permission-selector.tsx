@@ -2,14 +2,13 @@
 
 import { ChevronDown, ImageIcon, Info, Search, X } from "lucide-react"
 import Image from "next/image"
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Checkbox } from "@workspace/ui/components/checkbox"
 import {
   Field,
-  FieldDescription,
   FieldLabel,
   FieldLegend,
   FieldSet,
@@ -60,11 +59,14 @@ import {
   nonVisualPermissionKeys,
 } from "../../../lib/auth/page-access-catalog"
 
-const bulkLevels = [
-  ["none", "No Access"],
-  ["view", "View Only"],
-  ["full", "Full Access"],
-] as const satisfies readonly (readonly [PermissionAccessLevel, string])[]
+const accessLevelLabels = {
+  none: "No Access",
+  view: "View Only",
+  full: "Full Access",
+  custom: "Custom",
+} as const satisfies Record<PermissionAccessLevel, string>
+const bulkLevels = ["none", "view", "full"] as const
+const presets = [...bulkLevels, "custom"] as const
 
 export function PermissionSelector({
   copyFromRoles = [],
@@ -81,8 +83,14 @@ export function PermissionSelector({
   permissions: readonly PermissionOption[]
 }) {
   const [query, setQuery] = useState("")
-  const [moduleFilter, setModuleFilter] = useState("")
   const [onlyGranted, setOnlyGranted] = useState(false)
+  const [columnFiltered, setColumnFiltered] = useState(false)
+  // Filters use the access a row had when its menu opened, so the row does not
+  // disappear while its access is still being chosen.
+  const [openRow, setOpenRow] = useState<{
+    id: string
+    level: PermissionAccessLevel
+  } | null>(null)
   const rows = useMemo(
     () =>
       permissionAccessRows(permissions).map((row) => ({
@@ -99,11 +107,6 @@ export function PermissionSelector({
       ]),
     [rows]
   )
-  const modules = useMemo(
-    () =>
-      [...new Set(rows.flatMap((row) => row.module.split(" / ")))].sort(),
-    [rows]
-  )
   const [permissionKeys, setPermissionKeys] = useState<string[]>(() =>
     initialPermissionKeys.filter((key) => editableOrHiddenKeys.has(key)).sort()
   )
@@ -111,11 +114,13 @@ export function PermissionSelector({
   const retainedPermissionKeys = initialPermissionKeys.filter((key) =>
     nonVisualPermissionKeys.has(key)
   )
+  const filterLevel = (row: PermissionAccessRow) =>
+    openRow?.id === row.id
+      ? openRow.level
+      : permissionAccessLevelForKeys(row, permissionKeys)
   const visibleRows = rows.filter(
     (row) =>
-      (!moduleFilter || row.module.split(" / ").includes(moduleFilter)) &&
-      (!onlyGranted ||
-        permissionAccessLevelForKeys(row, permissionKeys) !== "none") &&
+      (!onlyGranted || filterLevel(row) !== "none") &&
       (!normalizedQuery ||
       row.module.toLowerCase().includes(normalizedQuery) ||
       row.submodule.toLowerCase().includes(normalizedQuery) ||
@@ -128,7 +133,7 @@ export function PermissionSelector({
         key.toLowerCase().includes(normalizedQuery)
       ))
   )
-  const narrowed = Boolean(normalizedQuery || moduleFilter)
+  const narrowed = Boolean(normalizedQuery) || columnFiltered
   const registeredKeys = new Set(permissions.map(({ key }) => key))
   // Normalizing adds legacy companion keys; submit only ones that exist.
   const selectedPermissionKeys = normalizePermissionKeys([
@@ -136,6 +141,11 @@ export function PermissionSelector({
     ...retainedPermissionKeys,
   ]).filter((key) => registeredKeys.has(key))
   const configuredCount = configuredPermissionCount(rows, permissionKeys)
+
+  const onFilteredRowCountChange = useCallback(
+    (shown: number, total: number) => setColumnFiltered(shown < total),
+    []
+  )
 
   function setAccess(id: string, level: PermissionAccessLevel) {
     const row = rows.find((candidate) => candidate.id === id)
@@ -178,15 +188,8 @@ export function PermissionSelector({
     <TooltipProvider delayDuration={500} skipDelayDuration={0}>
       <FieldSet className="min-w-0 gap-3 rounded-lg border p-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <FieldLegend>Capabilities</FieldLegend>
-            <FieldDescription>
-              Module and Sub Module match the side menu. Click Preview to see
-              the screen, then pick No Access, View Only, Full Access or Custom
-              (choose single buttons) under Access.
-            </FieldDescription>
-          </div>
-          <Badge variant="secondary">{configuredCount} configured</Badge>
+          <FieldLegend className="mb-0">Access</FieldLegend>
+          <Badge variant="secondary">{configuredCount} given</Badge>
         </div>
 
         {selectedPermissionKeys.map((key) => (
@@ -225,25 +228,13 @@ export function PermissionSelector({
         ) : null}
 
         <div className="flex flex-wrap items-center gap-2">
-          <NativeSelect
-            aria-label="Show one module"
-            onChange={(event) => setModuleFilter(event.target.value)}
-            value={moduleFilter}
-          >
-            <NativeSelectOption value="">All modules</NativeSelectOption>
-            {modules.map((module) => (
-              <NativeSelectOption key={module} value={module}>
-                {module}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              aria-label="Search capabilities"
+              aria-label="Search access"
               className="pl-9"
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search capabilities, for example Design or Store"
+              placeholder="Search, for example Design or Store"
               value={query}
             />
           </div>
@@ -273,7 +264,7 @@ export function PermissionSelector({
             <span className="text-muted-foreground">
               Set every row shown below to:
             </span>
-            {bulkLevels.map(([level, label]) => (
+            {bulkLevels.map((level) => (
               <Button
                 key={level}
                 onClick={() => setAccessForVisibleRows(level)}
@@ -281,7 +272,7 @@ export function PermissionSelector({
                 type="button"
                 variant="outline"
               >
-                {label}
+                {accessLevelLabels[level]}
               </Button>
             ))}
           </div>
@@ -292,6 +283,7 @@ export function PermissionSelector({
             className="min-w-[60rem] table-fixed"
             containerClassName="max-h-[min(34rem,calc(100svh-16rem))]"
             filterStorageKey="access-administration-permissions"
+            onFilteredRowCountChange={onFilteredRowCountChange}
           >
             <TableHeader className="sticky top-0 z-10 bg-background">
               <TableRow>
@@ -309,7 +301,12 @@ export function PermissionSelector({
               {visibleRows.length ? (
                 visibleRows.map((row) => (
                   <TableRow data-permission-row={row.id} key={row.id}>
-                    <TableCell className="wrap-anywhere whitespace-normal text-muted-foreground capitalize">
+                    <TableCell
+                      className="wrap-anywhere whitespace-normal text-muted-foreground capitalize"
+                      data-filter-values={JSON.stringify(
+                        row.module.split(" / ")
+                      )}
+                    >
                       {row.module}
                     </TableCell>
                     <TableCell className="wrap-anywhere whitespace-normal">
@@ -331,9 +328,17 @@ export function PermissionSelector({
                         preview={permissionRowPreview(row)}
                       />
                     </TableCell>
-                    <TableCell className="sticky right-0 bg-card">
+                    <TableCell
+                      className="sticky right-0 bg-card"
+                      data-filter-value={accessLevelLabels[filterLevel(row)]}
+                    >
                       <AccessChip
                         onActionToggle={(action) => toggleAction(row, action)}
+                        onOpenChange={(open) =>
+                          setOpenRow(
+                            open ? { id: row.id, level: filterLevel(row) } : null
+                          )
+                        }
                         onPresetChange={(level) => setAccess(row.id, level)}
                         permissionKeys={permissionKeys}
                         row={row}
@@ -522,11 +527,13 @@ function PermissionPreviewLabel({
 
 function AccessChip({
   onActionToggle,
+  onOpenChange,
   onPresetChange,
   permissionKeys,
   row,
 }: {
   onActionToggle: (action: PermissionAccessAction) => void
+  onOpenChange: (open: boolean) => void
   onPresetChange: (level: PermissionAccessLevel) => void
   permissionKeys: readonly string[]
   row: PermissionAccessRow
@@ -534,15 +541,9 @@ function AccessChip({
   const level = permissionAccessLevelForKeys(row, permissionKeys)
   const summary = permissionAccessSummary(row, permissionKeys)
   const granted = new Set(permissionKeys)
-  const presets = [
-    ["none", "No Access"],
-    ["view", "View Only"],
-    ["full", "Full Access"],
-    ["custom", "Custom"],
-  ] as const satisfies readonly (readonly [PermissionAccessLevel, string])[]
 
   return (
-    <Popover>
+    <Popover onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <Button
           aria-label={`${row.label} access: ${summary}`}
@@ -557,15 +558,8 @@ function AccessChip({
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 gap-3 p-3">
         <p className="font-semibold">{row.label}</p>
-        <p className="text-xs text-muted-foreground">
-          {row.actions.length === 1
-            ? row.readPermissionKeys.length > 0
-              ? "This entry has View access only. Save, Delete and other actions are controlled by their task permissions."
-              : "This task has one action. Use No Access to deny it or Full Access to allow it. View Only does not apply."
-            : "View Only allows reading where available. Full Access allows every listed action. Custom lets you choose individual actions below."}
-        </p>
         <div className="grid grid-cols-2 gap-1.5">
-          {presets.map(([preset, label]) => (
+          {presets.map((preset) => (
             <Button
               aria-pressed={level === preset}
               className="justify-start"
@@ -578,13 +572,13 @@ function AccessChip({
               type="button"
               variant={level === preset ? "secondary" : "ghost"}
             >
-              {label}
+              {accessLevelLabels[preset]}
             </Button>
           ))}
         </div>
         <div className="border-t pt-3">
           <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            Applicable actions
+            Or choose single buttons
           </p>
           <div className="grid gap-2.5">
             {row.actions.map((action) => {

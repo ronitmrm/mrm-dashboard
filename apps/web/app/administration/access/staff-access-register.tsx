@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Pencil, UsersRound } from "lucide-react"
+import { ChevronDown, Pencil, UsersRound } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -14,6 +14,7 @@ import {
 } from "@workspace/ui/components/table"
 
 type StaffAccessUser = {
+  canEdit: boolean
   departments: string[]
   designations: string[]
   email: string
@@ -29,19 +30,67 @@ type StaffAccessUser = {
   roleKeys: string[]
 }
 
+function overrideText({ effect, label }: StaffAccessUser["overrides"][number]) {
+  return `${effect === "deny" ? "Block" : "Allow"}: ${label}`
+}
+
+function RolesCell({
+  roleNames,
+  user,
+}: {
+  roleNames: Record<string, string>
+  user: StaffAccessUser
+}) {
+  // A role can come both directly and from the post; show it once.
+  const roles = [...new Set([...user.roleKeys, ...user.inheritedRoleKeys])].map(
+    (key) => ({ key, name: roleNames[key] ?? key })
+  )
+  return (
+    <TableCell
+      className="align-top whitespace-normal"
+      data-filter-values={JSON.stringify(
+        roles.length ? roles.map(({ name }) => name) : ["No role"]
+      )}
+    >
+      <div className="flex flex-wrap gap-1.5">
+        {roles.length ? (
+          roles.map(({ key, name }) => (
+            <Badge
+              asChild
+              className="h-auto min-h-7 min-w-0 shrink text-left whitespace-normal"
+              key={key}
+              variant="secondary"
+            >
+              <Link
+                aria-label={`Open role ${name}`}
+                href={{
+                  pathname: "/administration/access",
+                  query: { section: "roles", role: key, from: "staff" },
+                }}
+              >
+                <span className="wrap-anywhere">{name}</span>
+              </Link>
+            </Badge>
+          ))
+        ) : (
+          <span className="text-muted-foreground">No role</span>
+        )}
+      </div>
+    </TableCell>
+  )
+}
+
 export function StaffAccessRegister({
-  canAssignRoles,
-  canEditLoginId,
+  roleNames,
   users,
 }: {
-  canAssignRoles: boolean
-  canEditLoginId: boolean
+  roleNames: Record<string, string>
   users: StaffAccessUser[]
 }) {
   if (!users.length) {
     return (
       <StandardState
-        description="Provision The First Administrator With The Explicit Cli Command, Then Create Staff Accounts Here."
+        description="Create the first staff account to start."
         icon={UsersRound}
         title="No Staff Accounts"
       />
@@ -50,17 +99,19 @@ export function StaffAccessRegister({
 
   return (
     <OperationalTable
-      className="min-w-[72rem] table-fixed"
+      className="min-w-[54rem] table-fixed"
       filterStorageKey="access-administration-staff"
     >
       <TableHeader>
         <TableRow>
-          <TableHead className="w-[10%]">Employee ID</TableHead>
-          <TableHead className="w-[18%]">Employee Name</TableHead>
-          <TableHead className="w-[15%]">Designation</TableHead>
+          <TableHead className="w-[11%]">ID</TableHead>
+          <TableHead className="w-[17%]">Name</TableHead>
+          <TableHead className="w-[12%]">Designation</TableHead>
           <TableHead className="w-[15%]">Department</TableHead>
           <TableHead className="w-[18%]">Roles</TableHead>
-          <TableHead className="w-[14%]">Individual Permissions</TableHead>
+          <TableHead className="w-[17%] whitespace-normal">
+            Individual Permissions
+          </TableHead>
           <TableHead className="w-[10%]">
             <span className="sr-only">Actions</span>
           </TableHead>
@@ -86,80 +137,53 @@ export function StaffAccessRegister({
             <TableCell className="align-top whitespace-normal">
               {user.departments.join(", ") || "—"}
             </TableCell>
-            <TableCell className="align-top whitespace-normal">
-              <div className="flex flex-wrap gap-1.5">
-                {user.roleKeys.length || user.inheritedRoleKeys.length ? (
-                  [
-                    ...user.roleKeys.map((roleKey) => ({
-                      roleKey,
-                      source: "direct" as const,
-                    })),
-                    ...user.inheritedRoleKeys.map((roleKey) => ({
-                      roleKey,
-                      source: "post" as const,
-                    })),
-                  ].map(({ roleKey, source }) => (
-                    <Badge
-                      asChild
-                      className="h-auto min-h-7 min-w-0 shrink text-left whitespace-normal"
-                      key={`${source}:${roleKey}`}
-                      variant="secondary"
-                    >
-                      <Link
-                        aria-label={`View ${roleKey} rights (${source})`}
-                        href={{
-                          pathname: "/administration/access",
-                          query: {
-                            section: "roles",
-                            role: roleKey,
-                            from: "staff",
-                          },
-                        }}
+            <RolesCell roleNames={roleNames} user={user} />
+            <TableCell
+              className="align-top whitespace-normal"
+              data-filter-values={JSON.stringify(
+                user.overrides.length
+                  ? user.overrides.map(overrideText)
+                  : ["None"]
+              )}
+            >
+              {user.overrides.length ? (
+                <details className="group">
+                  <summary className="flex cursor-pointer list-none items-center gap-1 font-medium whitespace-nowrap text-primary [&::-webkit-details-marker]:hidden">
+                    {user.overrides.length}{" "}
+                    {user.overrides.length === 1 ? "permission" : "permissions"}
+                    <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <ul className="mt-2 grid gap-1.5 text-xs">
+                    {user.overrides.map((override) => (
+                      <li
+                        className={
+                          override.effect === "deny"
+                            ? "wrap-anywhere text-destructive"
+                            : "wrap-anywhere"
+                        }
+                        key={override.permissionKey}
                       >
-                        <span className="wrap-anywhere">
-                          {roleKey} · {source}
-                        </span>
-                      </Link>
-                    </Badge>
-                  ))
-                ) : (
-                  <span className="text-sm text-muted-foreground">
-                    No Application Roles
-                  </span>
-                )}
-              </div>
+                        {overrideText(override)}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : (
+                <span className="text-muted-foreground">—</span>
+              )}
             </TableCell>
-            <TableCell className="align-top whitespace-normal">
-              <div className="flex flex-wrap gap-1.5">
-                {user.overrides.length ? (
-                  user.overrides.map((override) => (
-                    <Badge
-                      className="h-auto max-w-full wrap-anywhere whitespace-normal"
-                      key={override.permissionKey}
-                      variant={
-                        override.effect === "deny" ? "destructive" : "outline"
-                      }
-                    >
-                      {override.effect === "deny" ? "Block" : "Allow"}:{" "}
-                      {override.label}
-                    </Badge>
-                  ))
-                ) : (
-                  <span className="text-sm text-muted-foreground">
-                    Follows Roles
-                  </span>
-                )}
-              </div>
-            </TableCell>
-            <TableCell className="align-top text-right whitespace-normal">
-              {canAssignRoles || (canEditLoginId && user.employeeCode) ? (
+            <TableCell
+              className="align-top text-right whitespace-normal"
+              data-filter-value=""
+            >
+              {user.canEdit ? (
                 <Button asChild size="sm" variant="outline">
                   <Link
-                    href={`/administration/access?section=staff&staff=${encodeURIComponent(user.id)}#staff-role-assignment`}
+                    href={`/administration/access?section=staff&staff=${encodeURIComponent(user.id)}`}
                   >
                     <Pencil data-icon="inline-start" />
-                    {canEditLoginId && user.employeeCode ? "Edit Account" : "Edit Roles"}
-                    <span className="sr-only"> for {user.name}</span>
+                    Edit
+                    <span className="sr-only"> {user.name}</span>
                   </Link>
                 </Button>
               ) : null}

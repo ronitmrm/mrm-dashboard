@@ -353,8 +353,8 @@ export function createAccessAdministrationRepository(
         const role = result.rows[0]
         if (!role) throw new Error("The selected role no longer exists")
         if (role.is_system) throw new Error("System roles cannot be deleted")
-        if (confirmation !== role.key)
-          throw new Error("Role key confirmation does not match")
+        if (confirmation !== role.name.trim())
+          throw new Error("Role name does not match")
 
         const grants = await client.query<{
           permission_keys: string[]
