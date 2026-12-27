@@ -1,14 +1,14 @@
-import type { QuartersRoom, QuartersStay } from "@workspace/db"
+import type { QuartersRoom, QuartersStay, QuartersStayInput } from "@workspace/db"
 
-/** Each Emp Code's name and department from its current assignment, else its latest one. leftOn is set once they no longer work here. */
-export function employeeDirectory(rows: readonly { employeeCode: string | null; employeeName: string; department: string | null; joinedOn: string | null; endedOn: string | null }[]) {
-  const directory = new Map<string, { name: string; department: string | null; leftOn: string | null; latest: string }>()
+/** Each Emp Code's name, department and designation from its current assignment, else its latest one. leftOn is set once they no longer work here. */
+export function employeeDirectory(rows: readonly { employeeCode: string | null; employeeName: string; department: string | null; designation: string | null; joinedOn: string | null; endedOn: string | null }[]) {
+  const directory = new Map<string, { name: string; department: string | null; designation: string | null; leftOn: string | null; latest: string }>()
   for (const row of rows) {
     const code = row.employeeCode?.trim()
     if (!code) continue
     const latest = `${row.endedOn ? 0 : 1}${row.joinedOn ?? ""}`
     const known = directory.get(code)
-    if (!known || latest >= known.latest) directory.set(code, { name: row.employeeName, department: row.department, leftOn: row.endedOn, latest })
+    if (!known || latest >= known.latest) directory.set(code, { name: row.employeeName, department: row.department, designation: row.designation, leftOn: row.endedOn, latest })
   }
   return directory
 }
@@ -19,6 +19,20 @@ export function withEmployeeRecord(stays: readonly QuartersStay[], directory: Re
     const employee = stay.employeeCode ? directory.get(stay.employeeCode) : undefined
     return employee ? { ...stay, personName: employee.name, workLocation: employee.department ?? stay.workLocation } : stay
   })
+}
+
+/** What HR must check in an uploaded register: codes not in the employee list, and one person inside twice. */
+export function uploadedCodeProblems(stays: readonly QuartersStayInput[], directory: ReturnType<typeof employeeDirectory>) {
+  const problems: string[] = []
+  const missing = (codes: (string | null)[]) => [...new Set(codes.filter((code) => code !== null && !directory.has(code)))].join(", ")
+  const unknown = missing(stays.map((stay) => stay.employeeCode))
+  if (unknown) problems.push(`Emp Codes not in the employee list: ${unknown}.`)
+  const unknownFamily = missing(stays.map((stay) => stay.familyOfCode))
+  if (unknownFamily) problems.push(`Family Of codes not in the employee list: ${unknownFamily}.`)
+  const inside = stays.flatMap((stay) => stay.employeeCode && !stay.outDate ? [stay.employeeCode] : [])
+  const twice = [...new Set(inside.filter((code, index) => inside.indexOf(code) !== index))].join(", ")
+  if (twice) problems.push(`Emp Codes inside more than once: ${twice}.`)
+  return problems
 }
 
 /** When the employee, or the employee this family member belongs to, left the company. */

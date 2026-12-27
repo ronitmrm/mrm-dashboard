@@ -50,7 +50,7 @@ function findTable(workbook: XLSX.WorkBook, headings: string[]) {
 
 /**
  * Reads the in/out register of HR's Staff Quarters workbook (Emp Code, Emp Name, Room No., Joining Date, Leaving Date,
- * and optionally Date of Birth …).
+ * and optionally Date of Birth, Family Of …).
  * Rooms come from Masters, not the sheet.
  * Returns notes for rows it skipped or corrected so HR can check them.
  */
@@ -79,6 +79,8 @@ export function readQuartersWorkbook(data: Buffer) {
     const birthDate = isoDate(birthValue)
     const dateOfBirth = birthDate && birthDate >= "1900-01-01" && birthDate <= inDate ? birthDate : null
     if (text(birthValue) && !notAvailable(text(birthValue)) && !dateOfBirth) notes.push(`${where}: Date of Birth "${text(birthValue)}" is not a valid birth date; left blank.`)
+    const familyOf = text(register.at(row, "Family Of", "Family Of (Emp Code)", "Family Of Emp Code"))
+    if (!notAvailable(code) && !notAvailable(familyOf)) notes.push(`${where}: has both an Emp Code and Family Of; kept as an employee.`)
     const stay: QuartersStayInput = {
       roomNo,
       employeeCode: notAvailable(code) ? null : code,
@@ -89,7 +91,7 @@ export function readQuartersWorkbook(data: Buffer) {
       workLocation: notAvailable(text(register.at(row, "Location"))) ? "" : text(register.at(row, "Location")),
       mobile: text(register.at(row, "Mobile No.", "Mobile")),
       aadhaar: text(register.at(row, "Aadhaar Card No", "Aadhaar No", "Aadhaar")),
-      familyOfCode: null,
+      familyOfCode: notAvailable(code) && !notAvailable(familyOf) ? familyOf : null,
       inDate,
       inRemark: text(register.at(row, "Joining Remark")),
       outDate,
@@ -110,7 +112,7 @@ export function readQuartersWorkbook(data: Buffer) {
   }
   if (!stays.length) throw new Error("No people were found in the register.")
 
-  // Family without an Emp Code: link to the one employee in the same room with the same mobile number.
+  // Family without an Emp Code or Family Of: link to the one employee in the same room with the same mobile number.
   const codesByRoomMobile = new Map<string, Set<string>>()
   for (const stay of stays) {
     if (!stay.employeeCode || !stay.mobile) continue
@@ -118,7 +120,7 @@ export function readQuartersWorkbook(data: Buffer) {
     codesByRoomMobile.set(key, (codesByRoomMobile.get(key) ?? new Set()).add(stay.employeeCode))
   }
   for (const stay of stays) {
-    if (stay.employeeCode || !stay.mobile) continue
+    if (stay.employeeCode || stay.familyOfCode || !stay.mobile) continue
     const codes = codesByRoomMobile.get(`${stay.roomNo}|${stay.mobile}`)
     if (codes?.size === 1) stay.familyOfCode = [...codes][0]!
   }

@@ -8,7 +8,7 @@ import { readAuthEnvironment } from "@/lib/auth/auth"
 import { requireCapability } from "@/lib/auth/require-capability"
 import { istDateValue } from "@/lib/date-time"
 import { withCsvImportFeedback } from "@/lib/csv-import-action-feedback"
-import { employeeDirectory } from "@/lib/hr/quarters"
+import { employeeDirectory, uploadedCodeProblems } from "@/lib/hr/quarters"
 import { readQuartersWorkbook } from "@/lib/hr/quarters-sheet"
 import { quartersSlipNumber } from "@/lib/hr/quarters-slip-pdf"
 
@@ -167,8 +167,10 @@ export async function uploadQuartersRegisterAction(formData: FormData) {
     if (!/\.xlsx?$/i.test(file.name)) throw new Error("Only Excel files (.xlsx) are accepted.")
     const { stays, notes } = readQuartersWorkbook(Buffer.from(await file.arrayBuffer()))
     const { recruitment, quarters } = repositories()
+    let problems: string[] = []
     try {
       const organizationId = await recruitment.organizationIdForCode("MRMPL")
+      problems = uploadedCodeProblems(stays, employeeDirectory(await recruitment.listEmployeeAssignments(organizationId)))
       await quarters.replaceStays({ organizationId, stays, actorUserId: session.user.id })
     } finally {
       await Promise.all([recruitment.close(), quarters.close()])
@@ -178,6 +180,7 @@ export async function uploadQuartersRegisterAction(formData: FormData) {
     const shown = notes.slice(0, 8).join(" ")
     return {
       message: `${stays.length} in/out entries loaded; ${inside} people are inside now.` +
+        (problems.length ? ` Please check: ${problems.join(" ")}` : "") +
         (notes.length ? ` ${notes.length} rows were skipped or corrected: ${shown}${notes.length > 8 ? ` …and ${notes.length - 8} more.` : ""}` : ""),
     }
   }, "Staff Quarters Excel was not uploaded.")
