@@ -80,12 +80,15 @@ function Panel({
   subtitle,
   action,
   openOnPhone,
+  collapsed,
   children,
 }: {
   title?: string
   subtitle?: string
   action?: ReactNode
   openOnPhone?: boolean
+  /** Closed until the heading is tapped, on every screen. */
+  collapsed?: boolean
   children: ReactNode
 }) {
   return (
@@ -100,6 +103,7 @@ function Panel({
             </div>
           }
           openOnPhone={openOnPhone}
+          collapsed={collapsed}
         >
           {children}
         </PanelBody>
@@ -893,7 +897,8 @@ export function CncReferenceDashboard({
                 ? keep(
                     "cnc-settings-by-user",
                     <Panel
-                      title="Settings completed by user"
+                      collapsed
+                      title="Setups completed by user"
                       subtitle={`${shift} · completed settings and recorded setup time`}
                       action={pin("cnc-settings-by-user")}
                     >
@@ -915,6 +920,7 @@ export function CncReferenceDashboard({
                   ? keep(
                       "cnc-setup-queue",
                       <Panel
+                        collapsed
                         title="Pending setups"
                         subtitle="Requests awaiting setting completion at shift end"
                         action={pin("cnc-setup-queue")}
@@ -945,14 +951,23 @@ export function CncReferenceDashboard({
                     )
                   : null}
               </div>
-              {allowed("cnc-setup-log") ? (
-                <Panel>
-                  {tableDetails(
+              {allowed("cnc-setup-log")
+                ? keep(
                     "cnc-setup-log",
-                    "Setup receipts and completions · supporting job logs"
-                  )}
-                </Panel>
-              ) : null}
+                    <Panel
+                      collapsed
+                      title="Setup receipts and completions"
+                      subtitle={`${shift} · supporting job logs`}
+                      action={pin("cnc-setup-log")}
+                    >
+                      <ReferenceTable
+                        data={table("cnc-setup-log")}
+                        label="Setup receipts and completions"
+                        storageKey="cnc-setup-log"
+                      />
+                    </Panel>
+                  )
+                : null}
               {machinistFlags ? <MachinistTasks view={machinistFlags} /> : null}
             </>
           ) : null}
