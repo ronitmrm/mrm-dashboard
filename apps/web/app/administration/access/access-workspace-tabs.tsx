@@ -1,6 +1,6 @@
 "use client"
 
-import { BriefcaseBusiness, MonitorSmartphone, Plus, UsersRound } from "lucide-react"
+import { BriefcaseBusiness, MonitorSmartphone, UsersRound } from "lucide-react"
 import { useRouter } from "next/navigation"
 import type { ReactNode } from "react"
 
@@ -13,12 +13,10 @@ import {
 
 export function AccessWorkspaceTabs({
   activeSection,
-  canCreateRole,
   canManageDevices,
   children,
 }: {
-  activeSection: "create" | "devices" | "roles" | "staff"
-  canCreateRole: boolean
+  activeSection: "devices" | "roles" | "staff"
   canManageDevices: boolean
   children: ReactNode
 }) {
@@ -37,16 +35,11 @@ export function AccessWorkspaceTabs({
     >
       <div className="overflow-x-auto border-b pb-1">
         <TabsList aria-label="Access administration sections" variant="line">
-          {canCreateRole ? (
-            <TabsTrigger value="create">
-              <Plus data-icon="inline-start" /> Create Role
-            </TabsTrigger>
-          ) : null}
           <TabsTrigger value="roles">
-            <BriefcaseBusiness data-icon="inline-start" /> Application Roles
+            <BriefcaseBusiness data-icon="inline-start" /> Roles
           </TabsTrigger>
           <TabsTrigger value="staff">
-            <UsersRound data-icon="inline-start" /> Staff Accounts
+            <UsersRound data-icon="inline-start" /> Staff
           </TabsTrigger>
           {canManageDevices ? (
             <TabsTrigger value="devices">

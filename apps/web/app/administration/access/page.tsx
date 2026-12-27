@@ -1,19 +1,18 @@
+import { Plus } from "lucide-react"
 import Link from "next/link"
 import { cookies } from "next/headers"
 
 import { createDeviceApprovalRepository } from "@workspace/db"
 
-import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   SectionCard,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
-import { Field, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
-import { Input } from "@workspace/ui/components/input"
 import {
   OperationalTable,
   TableBody,
@@ -32,12 +31,10 @@ import {
   requireCapability,
 } from "@/lib/auth/require-capability"
 import { administrationTaskCapabilities } from "@/lib/auth/task-capabilities"
-import { MetricSummary } from "@/components/ui/golden-patterns"
 import { describeDevice } from "@/lib/device-description"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
 
 import {
-  createRoleAction,
   setDeviceEnforcementAction,
   updateRolePermissionsAction,
 } from "./actions"
@@ -45,9 +42,13 @@ import { DeviceApprovalRegister } from "./device-approval-register"
 import { PermissionSelector } from "./permission-selector"
 import { configuredPermissionCount, permissionAccessRows } from "./permission-access"
 import { AccessWorkspaceTabs } from "./access-workspace-tabs"
+import { CreateRoleForm } from "./create-role-form"
 import { RoleDeleteControl } from "./role-delete-control"
 import { StaffAccessRegister } from "./staff-access-register"
-import { StaffAccountWorkflow } from "./staff-account-workflow"
+import {
+  CreateStaffAccountForm,
+  StaffAccountEditor,
+} from "./staff-account-workflow"
 
 export const dynamic = "force-dynamic"
 
@@ -64,6 +65,7 @@ export default async function AccessAdministrationPage({
     from?: string | string[]
     staff?: string | string[]
     created?: string | string[]
+    new?: string | string[]
   }>
 }) {
   const query = await searchParams
@@ -94,12 +96,16 @@ export default async function AccessAdministrationPage({
   const requestedSection = firstQueryValue(query.section)
   const activeSection =
     requestedSection === "staff" ||
-    requestedSection === "roles" ||
     (requestedSection === "devices" && canManageDevices)
       ? requestedSection
-      : canCreateRole
-        ? "create"
-        : "roles"
+      : "roles"
+  const creating = firstQueryValue(query.new) === "1"
+  const canAssignRoles = grantedTasks.has(
+    administrationTaskCapabilities.assignStaffRole
+  )
+  const canManageOverrides = grantedTasks.has(
+    administrationTaskCapabilities.managePermissionOverrides
+  )
   const canProvisionStaff = grantedTasks.has(
     administrationTaskCapabilities.provisionStaff
   )
@@ -120,7 +126,7 @@ export default async function AccessAdministrationPage({
     permissionRows.flatMap((row) =>
       row.actions.flatMap((action) =>
         action.permissionKeys.map(
-          (key) => [key, `${action.label} · ${row.module} / ${row.submodule}`] as const
+          (key) => [key, `${action.label} · ${[...new Set([row.module, row.submodule])].join(" / ")}`] as const
         )
       )
     )
@@ -128,20 +134,17 @@ export default async function AccessAdministrationPage({
   const unlinkedEmployees = snapshot.employees.filter(
     (employee) => !employee.linkedUserId
   )
-  const usersWithRoles = new Set(
-    snapshot.users
-      .filter((user) => user.roleKeys.length || user.employee?.inheritedRoleKeys.length)
-      .map((user) => user.id)
-  )
   const employeesWithoutLogin = snapshot.employeeMaster.filter(
     (employee) => !employee.linkedUserId
   ).length
-  const employeesWithRoles = snapshot.employeeMaster.filter(
-    (employee) => employee.linkedUserId && usersWithRoles.has(employee.linkedUserId)
-  ).length
-  const employeesWithoutRoles = snapshot.employeeMaster.length - employeesWithRoles
   const selectedRole = snapshot.roles.find(
     (role) => role.key === firstQueryValue(query.role)
+  )
+  const roleNames = Object.fromEntries(
+    snapshot.roles.map(({ key, name }) => [key, name])
+  )
+  const selectedUser = snapshot.users.find(
+    (user) => user.id === firstQueryValue(query.staff)
   )
   const returnToStaff = firstQueryValue(query.from) === "staff"
   // Mirrors authorization: an override wins, then any direct or post role.
@@ -181,39 +184,8 @@ export default async function AccessAdministrationPage({
 
   return (
     <>
-      <MetricSummary
-        scope="Full Employee Master · Includes appointed and departed employees · Unaffected by filters · Non-employee accounts excluded"
-        items={[
-          {
-            label: "Employees With Login",
-            description: "Linked login accounts",
-            value: snapshot.employeeMaster.length - employeesWithoutLogin,
-            tone: "information",
-          },
-          {
-            label: "Employees Without Login",
-            description: "Login account not created",
-            value: employeesWithoutLogin,
-            tone: employeesWithoutLogin ? "warning" : "positive",
-          },
-          {
-            label: "Employees With Roles",
-            description: "At least one assigned role",
-            value: employeesWithRoles,
-            tone: "brand",
-          },
-          {
-            label: "Employees Without Roles",
-            description: "Includes employees without login",
-            value: employeesWithoutRoles,
-            tone: employeesWithoutRoles ? "warning" : "positive",
-          },
-        ]}
-      />
-
       <AccessWorkspaceTabs
         activeSection={activeSection}
-        canCreateRole={canCreateRole}
         canManageDevices={canManageDevices}
       >
         {deviceSnapshot ? (
@@ -296,38 +268,34 @@ export default async function AccessAdministrationPage({
             </SectionCard>
           </>
         ) : null}
-        {activeSection === "staff" ? (
-          <StaffAccountWorkflow
-            key={firstQueryValue(query.staff) ?? "staff-workflow"}
-            canManageOverrides={grantedTasks.has(
-              administrationTaskCapabilities.managePermissionOverrides
+        {activeSection === "staff" && creating && canProvisionStaff ? (
+          <CreateStaffAccountForm
+            employees={unlinkedEmployees.map(
+              ({
+                departments,
+                designations,
+                employeeCode,
+                employeeName,
+                organizationId,
+              }) => ({
+                departments,
+                designations,
+                employeeCode,
+                employeeName,
+                organizationId,
+              })
             )}
+          />
+        ) : null}
+        {activeSection === "staff" && selectedUser ? (
+          <StaffAccountEditor
+            key={selectedUser.id}
+            canAssignRoles={canAssignRoles}
+            canManageOverrides={canManageOverrides}
             canProvision={canProvisionStaff}
-            canAssignRoles={grantedTasks.has(
-              administrationTaskCapabilities.assignStaffRole
-            )}
             created={firstQueryValue(query.created) === "1"}
-            selectedUserId={firstQueryValue(query.staff)}
-            users={snapshot.users.map((user) => ({
-              departments: user.employee?.departments ?? [],
-              designations: user.employee?.designations ?? [],
-              employeeCode: user.employee?.employeeCode ?? null,
-              id: user.id,
-              name: snapshot.employees.find((employee) => employee.linkedUserId === user.id)
-                ?.employeeName ?? user.name,
-              email: user.email,
-              roleKeys: user.roleKeys,
-              inheritedRoleKeys: user.employee?.inheritedRoleKeys ?? [],
-              overrides: user.overrides.map(
-                ({ effect, expiresAt, permissionKey }) => ({
-                  effect,
-                  expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
-                  permissionKey,
-                })
-              ),
-              screenProtection: screenProtectionFor(user),
-            }))}
             permissions={snapshot.permissions}
+            roleNames={roleNames}
             rolePermissionKeys={Object.fromEntries(
               snapshot.roles.map(({ key, permissionKeys }) => [
                 key,
@@ -337,93 +305,59 @@ export default async function AccessAdministrationPage({
             roles={snapshot.roles
               .filter((role) => !role.isSystem)
               .map(({ key, name }) => ({ key, name }))}
-            employees={unlinkedEmployees.map(
-              ({
-                departments,
-                designations,
-                employeeCode,
-                employeeName,
-                organizationId,
-                organizationName,
-              }) => ({
-                departments,
-                designations,
-                employeeCode,
-                employeeName,
-                organizationId,
-                organizationName,
-              })
-            )}
+            user={{
+              departments: selectedUser.employee?.departments ?? [],
+              designations: selectedUser.employee?.designations ?? [],
+              email: selectedUser.email,
+              employeeCode: selectedUser.employee?.employeeCode ?? null,
+              id: selectedUser.id,
+              inheritedRoleKeys: selectedUser.employee?.inheritedRoleKeys ?? [],
+              name:
+                snapshot.employees.find(
+                  (employee) => employee.linkedUserId === selectedUser.id
+                )?.employeeName ?? selectedUser.name,
+              overrides: selectedUser.overrides.map(
+                ({ effect, expiresAt, permissionKey }) => ({
+                  effect,
+                  expiresAt: expiresAt
+                    ? new Date(expiresAt).toISOString()
+                    : null,
+                  permissionKey,
+                })
+              ),
+              roleKeys: selectedUser.roleKeys,
+              screenProtection: screenProtectionFor(selectedUser),
+            }}
           />
         ) : null}
-
-        {activeSection === "create" && canCreateRole ? (
+        {activeSection === "staff" &&
+        !selectedUser &&
+        !(creating && canProvisionStaff) ? (
           <SectionCard size="sm">
             <CardHeader className="border-b">
-              <CardTitle>Create Application Role</CardTitle>
+              <CardTitle>Staff</CardTitle>
               <CardDescription>
-                Name the role and select its pages and tasks. Saved roles appear
-                in Application Roles.
+                {snapshot.employeeMaster.length - employeesWithoutLogin}{" "}
+                employees have a login, {employeesWithoutLogin} do not.
               </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form action={createRoleAction}>
-                <FieldGroup className="gap-4">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Field>
-                      <FieldLabel htmlFor="role-name">Role Name</FieldLabel>
-                      <Input id="role-name" name="name" required />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="role-key">Role Key</FieldLabel>
-                      <Input
-                        id="role-key"
-                        name="key"
-                        placeholder="production-planner"
-                        required
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="role-description">
-                        Description
-                      </FieldLabel>
-                      <Input id="role-description" name="description" />
-                    </Field>
-                  </div>
-                  <PermissionSelector
-                    copyFromRoles={snapshot.roles
-                      .filter((role) => !role.isSystem)
-                      .map(({ key, name, permissionKeys }) => ({
-                        key,
-                        name,
-                        permissionKeys,
-                      }))}
-                    permissions={snapshot.permissions}
-                  />
-                  <Button className="w-fit" type="submit">
-                    Create Role
+              {canProvisionStaff ? (
+                <CardAction>
+                  <Button asChild size="sm">
+                    <Link href="/administration/access?section=staff&new=1">
+                      <Plus data-icon="inline-start" /> Create Account
+                    </Link>
                   </Button>
-                </FieldGroup>
-              </form>
-            </CardContent>
-          </SectionCard>
-        ) : null}
-        {activeSection === "staff" ? (
-          <SectionCard
-            size="sm"
-            id="staff-access-register"
-            className="scroll-mt-20"
-          >
-            <CardHeader className="border-b">
-              <CardTitle>Staff Access</CardTitle>
+                </CardAction>
+              ) : null}
             </CardHeader>
             <CardContent>
               <StaffAccessRegister
-                canAssignRoles={grantedTasks.has(
-                  administrationTaskCapabilities.assignStaffRole
-                )}
-                canEditLoginId={canProvisionStaff}
+                roleNames={roleNames}
                 users={snapshot.users.map((user) => ({
+                  canEdit:
+                    canAssignRoles ||
+                    canManageOverrides ||
+                    (canProvisionStaff && Boolean(user.employee?.employeeCode)),
                   departments: user.employee?.departments ?? [],
                   designations: user.employee?.designations ?? [],
                   email: user.email,
@@ -431,10 +365,12 @@ export default async function AccessAdministrationPage({
                   id: user.id,
                   inheritedRoleKeys: user.employee?.inheritedRoleKeys ?? [],
                   name: user.name,
-                  overrides: user.overrides.flatMap(({ effect, permissionKey }) => {
-                    const label = permissionActionLabels.get(permissionKey)
-                    return label ? [{ effect, label, permissionKey }] : []
-                  }),
+                  overrides: user.overrides.flatMap(
+                    ({ effect, permissionKey }) => {
+                      const label = permissionActionLabels.get(permissionKey)
+                      return label ? [{ effect, label, permissionKey }] : []
+                    }
+                  ),
                   roleKeys: user.roleKeys,
                 }))}
               />
@@ -442,22 +378,55 @@ export default async function AccessAdministrationPage({
           </SectionCard>
         ) : null}
 
-        {activeSection === "roles" && !selectedRole ? (
+        {activeSection === "roles" && creating && canCreateRole ? (
           <SectionCard size="sm">
             <CardHeader className="border-b">
-              <CardTitle>Application Roles</CardTitle>
-              <CardDescription>
-                Open a role to review or edit its responsibilities.
-              </CardDescription>
+              <CardTitle>Create Role</CardTitle>
+              <CardAction>
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/administration/access?section=roles">
+                    Back to Roles
+                  </Link>
+                </Button>
+              </CardAction>
+            </CardHeader>
+            <CardContent>
+              <CreateRoleForm
+                permissions={snapshot.permissions}
+                roles={snapshot.roles
+                  .filter((role) => !role.isSystem)
+                  .map(({ key, name, permissionKeys }) => ({
+                    key,
+                    name,
+                    permissionKeys,
+                  }))}
+              />
+            </CardContent>
+          </SectionCard>
+        ) : null}
+
+        {activeSection === "roles" &&
+        !selectedRole &&
+        !(creating && canCreateRole) ? (
+          <SectionCard size="sm">
+            <CardHeader className="border-b">
+              <CardTitle>Roles</CardTitle>
+              {canCreateRole ? (
+                <CardAction>
+                  <Button asChild size="sm">
+                    <Link href="/administration/access?section=roles&new=1">
+                      <Plus data-icon="inline-start" /> Create Role
+                    </Link>
+                  </Button>
+                </CardAction>
+              ) : null}
             </CardHeader>
             <CardContent>
               <OperationalTable filterStorageKey="access-administration-roles">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Role</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead>Capabilities</TableHead>
-                    <TableHead>Type</TableHead>
+                    <TableHead>Permissions</TableHead>
                     <TableHead>
                       <span className="sr-only">Actions</span>
                     </TableHead>
@@ -467,20 +436,10 @@ export default async function AccessAdministrationPage({
                   {snapshot.roles.map((role) => (
                     <TableRow key={role.id}>
                       <TableCell className="font-medium">{role.name}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {role.description || "—"}
-                      </TableCell>
                       <TableCell>
                         {configuredPermissionCount(permissionRows, role.permissionKeys)}
                       </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={role.isSystem ? "secondary" : "outline"}
-                        >
-                          {role.isSystem ? "System" : "Custom"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right" data-filter-value="">
                         <div className="flex justify-end gap-2">
                           <Button asChild size="sm" variant="outline">
                             <Link
@@ -491,14 +450,13 @@ export default async function AccessAdministrationPage({
                             >
                               {role.isSystem || !canUpdateRolePermissions
                                 ? "View"
-                                : "Edit Access"}
+                                : "Edit"}
                               <span className="sr-only"> for {role.name}</span>
                             </Link>
                           </Button>
                           {canDeleteRole && !role.isSystem ? (
                             <RoleDeleteControl
                               roleId={role.id}
-                              roleKey={role.key}
                               roleName={role.name}
                               section="roles"
                             />
@@ -517,12 +475,7 @@ export default async function AccessAdministrationPage({
           <SectionCard size="sm">
             <CardHeader className="border-b">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="grid gap-1">
-                  <CardTitle>{selectedRole.name}</CardTitle>
-                  <CardDescription>
-                    {selectedRole.description || selectedRole.key}
-                  </CardDescription>
-                </div>
+                <CardTitle>{selectedRole.name}</CardTitle>
                 <Button asChild size="sm" variant="outline">
                   <Link
                     href={
@@ -532,8 +485,8 @@ export default async function AccessAdministrationPage({
                     }
                   >
                     {returnToStaff
-                      ? "Back to Staff Access"
-                      : "Back to Application Roles"}
+                      ? "Back to Staff"
+                      : "Back to Roles"}
                   </Link>
                 </Button>
               </div>
@@ -555,15 +508,15 @@ export default async function AccessAdministrationPage({
                     permissions={snapshot.permissions}
                   />
                   <Button className="w-fit" type="submit">
-                    Save {selectedRole.name} Access
+                    Save
                   </Button>
                 </form>
               ) : (
                 <div className="grid gap-3">
                   <p className="text-sm text-muted-foreground">
                     {selectedRole.isSystem
-                      ? "System Administrator access is managed by the software. Assigned rights are listed below."
-                      : "You can review this role but cannot change its capabilities."}
+                      ? "This role is managed by the software and cannot be changed."
+                      : "You can see this role but not change it."}
                   </p>
                   <ul className="grid list-inside list-disc gap-1 text-sm">
                     {snapshot.permissions
@@ -576,7 +529,7 @@ export default async function AccessAdministrationPage({
                   </ul>
                   {!selectedRole.permissionKeys.length ? (
                     <p className="text-sm text-muted-foreground">
-                      No capabilities assigned.
+                      No access given.
                     </p>
                   ) : null}
                 </div>

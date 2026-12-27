@@ -110,7 +110,7 @@ export type TaskCapability =
 export const taskCapabilityLabels = {
   [administrationTaskCapabilities.accessPage]: "Access Administration",
   [administrationTaskCapabilities.assignPostAccess]: "Assign Role To A Post",
-  [administrationTaskCapabilities.assignStaffRole]: "Save Direct Roles",
+  [administrationTaskCapabilities.assignStaffRole]: "Save Roles",
   [administrationTaskCapabilities.createRole]: "Create Role",
   [administrationTaskCapabilities.deleteRole]: "Delete Role Everywhere",
   [administrationTaskCapabilities.linkStaffAccount]: "Link Login To Employee",
@@ -119,7 +119,7 @@ export const taskCapabilityLabels = {
     "Save Individual Permissions",
   [administrationTaskCapabilities.printScreen]: "Allow Printing And Print Screen",
   [administrationTaskCapabilities.provisionStaff]:
-    "Create Account & Continue / Save Login ID",
+    "Create Account / Save Login ID",
   [administrationTaskCapabilities.screenWithoutWatermark]: "Hide Screen Watermark",
   [administrationTaskCapabilities.unfocusedScreenView]:
     "Keep Content Visible When Unfocused",

@@ -116,11 +116,11 @@ export function permissionAccessPageLabels(row: PermissionAccessRow): string[] {
     ["operations.training.", ["Training"]],
     ["pricing.corrections.", ["Corrections"]],
     // Access Administration tasks live on its tabs.
-    ["administration.roles.create", ["Create Role"]],
-    ["administration.roles.delete", ["Application Roles"]],
-    ["administration.role_permissions.", ["Application Roles"]],
-    ["administration.staff", ["Staff Accounts"]],
-    ["administration.permission_overrides.", ["Staff Accounts"]],
+    ["administration.roles.create", ["Roles"]],
+    ["administration.roles.delete", ["Roles"]],
+    ["administration.role_permissions.", ["Roles"]],
+    ["administration.staff", ["Staff"]],
+    ["administration.permission_overrides.", ["Staff"]],
     ["administration.devices.manage", ["Devices"]],
     ["administration.devices.bypass", ["Sign In"]],
     ["administration.screen.", ["Every Screen"]],
@@ -765,7 +765,7 @@ export function permissionKeysForActionToggle(
   return [...next].sort()
 }
 
-// Screen protection has its own per-person form in Staff Accounts.
+// Screen protection has its own per-person form in the Staff tab.
 const screenProtectionKeys: ReadonlySet<string> = new Set([
   administrationTaskCapabilities.printScreen,
   administrationTaskCapabilities.screenWithoutWatermark,

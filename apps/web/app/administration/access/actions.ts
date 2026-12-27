@@ -120,7 +120,7 @@ export async function provisionStaffAction(
   if (!("userId" in result)) return result
   revalidatePath(accessPath)
   redirect(
-    `${accessPath}?section=staff&staff=${encodeURIComponent(result.userId)}&created=1#staff-role-assignment`
+    `${accessPath}?section=staff&staff=${encodeURIComponent(result.userId)}&created=1`
   )
 }
 
@@ -140,7 +140,7 @@ export async function assignStaffRolesAction(
             .filter((key): key is string => typeof key === "string"),
         })
         return {
-          success: "Direct roles updated for this staff account only.",
+          success: "Roles saved.",
         }
       } catch (error) {
         return staffActionError(error)
@@ -174,22 +174,36 @@ export async function updateStaffLoginIdAction(
   return result
 }
 
-export async function createRoleAction(formData: FormData) {
+export async function createRoleAction(
+  _previousState: StaffActionState,
+  formData: FormData
+): Promise<StaffActionState> {
   const permissionKeys = formData
     .getAll("permissionKeys")
     .filter((value): value is string => typeof value === "string")
 
-  await withAccessService(
+  const state = await withAccessService(
     administrationTaskCapabilities.createRole,
-    (access, actorUserId) =>
-      access.createRole({
-        actorUserId,
-        description: optionalText(formData, "description"),
-        key: requiredText(formData, "key"),
-        name: requiredText(formData, "name"),
-        permissionKeys,
-      })
+    async (access, actorUserId): Promise<StaffActionState> => {
+      try {
+        const name = requiredText(formData, "name")
+        // The key is only an internal ID, made from the name.
+        await access.createRole({ actorUserId, key: name, name, permissionKeys })
+        return {}
+      } catch (error) {
+        if ((error as { code?: string }).code === "23505") {
+          return { error: "A role with this name already exists." }
+        }
+        const message = error instanceof Error ? error.message : ""
+        return {
+          error: message.startsWith("Role keys must start with a letter")
+            ? "Role name must start with a letter."
+            : "Could not create the role. Refresh and try again.",
+        }
+      }
+    }
   )
+  if (state.error) return state
   revalidatePath(accessPath)
   redirect(`${accessPath}?section=roles`)
 }
@@ -215,7 +229,7 @@ export async function deleteRoleAction(
         const expectedErrors = [
           "The selected role no longer exists",
           "System roles cannot be deleted",
-          "Role key confirmation does not match",
+          "Role name does not match",
         ]
         return {
           error: expectedErrors.includes(message)
