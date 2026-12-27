@@ -23,6 +23,7 @@ import {
   cncDashboardCardSource,
   type CncDashboardCardId,
   type CncDashboardData,
+  type CncDispatchRow,
   type CncDashboardFilters,
   type DashboardFloorScope,
 } from "./cnc-dashboard"
@@ -43,7 +44,10 @@ import {
 import { dateSortValue } from "./dashboard-view-model"
 import { shiftWindows, unitShiftAt } from "./dashboard-units"
 
-type CardData = Pick<CncDashboardData, "charts" | "values" | "tables">
+type CardData = Pick<
+  CncDashboardData,
+  "charts" | "values" | "tables" | "dispatchByDay"
+>
 type Filter = CncDashboardFilters
 const workflowStages = ["raw_material_at_machine", "operator_started"] as const
 type Stage = (typeof workflowStages)[number]
@@ -246,17 +250,19 @@ async function loadWorkflow(
         ? pool.query<{
             at: Date
             job: string
+            part: string | null
             quantity: string | null
             actor: string | null
             floor: unknown
             workFloor: unknown
           }>(
             `
-        SELECT event.occurred_at AS at, work.job_card_number AS job, event.quantity::text,
+        SELECT event.occurred_at AS at, work.job_card_number AS job, item.uid AS part, event.quantity::text,
           COALESCE(NULLIF(event.legacy_actor, ''), actor.name) AS actor,
           event.source_payload AS floor, work.source_payload AS "workFloor"
         FROM manufacturing.dispatch_approval_events event
         JOIN manufacturing.work_orders work ON work.id = event.work_order_id
+        LEFT JOIN catalog.items item ON item.id = work.item_id
         LEFT JOIN identity.users actor ON actor.id = event.actor_user_id
         WHERE event.organization_id = $1 AND event.decision = 'approved' AND event.reversed_at IS NULL
           AND event.occurred_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Kolkata')
@@ -394,6 +400,18 @@ async function loadWorkflow(
     const dispatchDays = [...dailyDispatch].sort(([a], [b]) =>
       a.localeCompare(b)
     )
+    const dispatchByDay: Record<string, CncDispatchRow[]> = {}
+    // Rows come newest first; list each day oldest first.
+    for (const { date, at, part, job, quantity, actor } of [
+      ...trendRows,
+    ].reverse())
+      (dispatchByDay[date] ??= []).push({
+        at: at.toISOString(),
+        part: part ?? "—",
+        job,
+        pieces: quantity === null ? null : Number(quantity),
+        by: actor ?? "—",
+      })
     const priorities = (decisions?.rows ?? []).flatMap((row) => {
       const eventFloor =
         row.eventFloor && typeof row.eventFloor === "object"
@@ -533,6 +551,7 @@ async function loadWorkflow(
           total.complete ? [{ label, value: total.pieces }] : []
         ),
       },
+      dispatchByDay,
       tables: {
         "cnc-dispatch-daily": {
           columns: ["Production date", "Approval events", "Dispatched pieces"],
@@ -1058,6 +1077,9 @@ export async function loadCncDashboard(
       : [],
     categoryRuns: selected.has("cnc-category-efficiency")
       ? session?.categoryRuns
+      : undefined,
+    dispatchByDay: selected.has("cnc-dispatch-trend")
+      ? workflow?.dispatchByDay
       : undefined,
     values: picked({
       ...session?.values,

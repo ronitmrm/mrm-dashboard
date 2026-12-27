@@ -2,6 +2,8 @@ import type { ReactNode } from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
+import { formatIstDateTime } from "@/lib/date-time"
+
 import { ReferenceTable } from "./cnc-reference-controls"
 
 const number = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 })
@@ -254,6 +256,61 @@ export function CncCategoryRuns({
         }}
         label={`${label} · what ran`}
         storageKey={`cnc-category-runs-${label}`}
+      />
+    </div>
+  )
+}
+
+/** Pop-up for one Dispatch trend day: every approved dispatch, part by part. */
+export function CncDispatchDay({
+  label,
+  rows,
+}: {
+  label: string
+  rows: {
+    at: string
+    part: string
+    job: string
+    pieces: number | null
+    by: string
+  }[]
+}) {
+  const pieces = rows.reduce((sum, row) => sum + (row.pieces ?? 0), 0)
+  const parts = new Set(rows.map((row) => row.part)).size
+  return (
+    <div className="grid gap-4">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-lg font-semibold">
+            {label} · {number(pieces)} pcs dispatched
+          </p>
+          <p className={subheading}>
+            {parts} {parts === 1 ? "part" : "parts"} · {rows.length} dispatch
+            approvals
+          </p>
+        </div>
+        <button
+          type="button"
+          popoverTarget={popupId(label)}
+          popoverTargetAction="hide"
+          className="rounded-md border px-3 py-1 text-sm hover:bg-muted"
+        >
+          Close
+        </button>
+      </div>
+      <ReferenceTable
+        data={{
+          columns: ["Part code", "Job card", "Pieces", "Approved at", "By"],
+          rows: rows.map((row) => [
+            row.part,
+            row.job,
+            row.pieces ?? "—",
+            formatIstDateTime(row.at),
+            row.by,
+          ]),
+        }}
+        label={`${label} · dispatched parts`}
+        storageKey={`cnc-dispatch-day-${label}`}
       />
     </div>
   )
