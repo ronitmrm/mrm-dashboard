@@ -9630,9 +9630,9 @@ function ShopFloorItemSummary({
       </div>
       <div className="text-xs text-muted-foreground">
         {jobCardNumber(row)} | RM PO: {displayValue(row.rmPoNo)} | FG PO:{" "}
-        {displayValue(row.fgPoNo)} | Setup{" "}
-        {[displayValue(row.setupNo), str(row.setupName)].filter(Boolean).join(" · ")}{" "}
-        | Option {displayValue(row.optionNumber)}
+        {displayValue(row.fgPoNo)} | Option {displayValue(row.optionNumber)} |
+        Setup{" "}
+        {[displayValue(row.setupNo), str(row.setupName)].filter(Boolean).join(" · ")}
       </div>
       <div className="text-xs text-muted-foreground">
         Setup: {displayValue(row.setupPlannedDate || row.plannedDate)} |
