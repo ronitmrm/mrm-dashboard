@@ -1723,7 +1723,9 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
     }) {
       return withTransaction(pool, async (client) => {
         const store = await findStore(client, input.organizationId, input.storeCode)
-        return assignAssetStorageLocation(client, { ...input, store })
+        const result = await assignAssetStorageLocation(client, { ...input, store })
+        await queueDashboardRefresh(client, input.organizationId)
+        return result
       })
     },
 
