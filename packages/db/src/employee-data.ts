@@ -52,7 +52,7 @@ export type PastEmploymentRow = {
   designation: string
   joinedOn: string | null
   endedOn: string
-  exitType: "Resigned" | "Left Without Process" | "Probation Not Confirmed" | "Unspecified"
+  exitType: "Resigned" | "Left Without Process" | "Probation Not Confirmed" | "Role Changed" | "Unspecified"
   exitNote: string
 }
 
