@@ -266,7 +266,7 @@ export const cncDashboardCards = {
   "cnc-qc-requests": [
     "Approval requests received",
     "Quality",
-    "Setting completions that entered the quality queue in the selection.",
+    "Setups sent to Quality in the selection; one sent back and set again counts once.",
   ],
   "cnc-qc-average-wait": [
     "Avg approval wait",

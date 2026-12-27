@@ -165,6 +165,8 @@ async function readWorkload(
     let carryIn = 0
     let received = 0
     let moved = 0
+    // Quality: a setup sent back and set again is the same request, counted once (user 2026-12-27).
+    const sentBack = new Set<string>()
     for (const {
       at,
       stage,
@@ -191,16 +193,21 @@ async function readWorkload(
             break
           }
           if (!request) pending.set(details.id, event)
-        } else pending.delete(details.id)
+        } else {
+          pending.delete(details.id)
+          sentBack.add(details.id)
+        }
         continue
       }
       if (requestStages.includes(stage)) {
         if (!request) {
           pending.set(details.id, event)
-          if (at < start) carryIn++
-          if (selected) {
-            received++
-            receipts.push(event)
+          if (!sentBack.delete(details.id)) {
+            if (at < start) carryIn++
+            if (selected) {
+              received++
+              receipts.push(event)
+            }
           }
         }
       } else {
