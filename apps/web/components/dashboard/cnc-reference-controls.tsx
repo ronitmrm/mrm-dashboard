@@ -86,20 +86,24 @@ export function PanelBody({
   heading,
   action,
   openOnPhone = false,
+  collapsed = false,
   children,
 }: {
   heading: ReactNode
   action?: ReactNode
   openOnPhone?: boolean
+  /** Closed on every screen until the heading is tapped. */
+  collapsed?: boolean
   children: ReactNode
 }) {
   const phone = useIsPhone()
-  const [open, setOpen] = useState(openOnPhone)
-  const shown = !phone || open
+  const [open, setOpen] = useState(openOnPhone && !collapsed)
+  const toggle = phone || collapsed
+  const shown = !toggle || open
   return (
     <>
       <CardHeader className="flex flex-row items-start justify-between gap-2">
-        {phone ? (
+        {toggle ? (
           <button
             type="button"
             aria-expanded={open}

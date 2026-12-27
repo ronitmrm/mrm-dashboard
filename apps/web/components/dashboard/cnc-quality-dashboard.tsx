@@ -37,7 +37,7 @@ import {
   cncReferenceFeaturedMetricClass,
   cncReferenceMetricClass,
 } from "./cnc-dashboard-cards"
-import { PanelBody } from "./cnc-reference-controls"
+import { PanelBody, ReferenceDetails } from "./cnc-reference-controls"
 import { CncRejectionBreakdown } from "./cnc-rejection-breakdown"
 import { PinDashboardMetricButton } from "./pin-dashboard-metric-button"
 import { QualityRejectionTasks } from "./quality-rejection-tasks"
@@ -374,6 +374,7 @@ export function CncQualityDashboard({
                 "cnc-qc-by-user",
                 <SectionCard className={section}>
                   <PanelBody
+                    collapsed
                     action={
                       <div className="flex shrink-0 items-center gap-1.5">
                         <span
@@ -618,8 +619,10 @@ export function CncQualityDashboard({
                           )}
                         </div>
                       ) : null}
+                      <ReferenceDetails
+                        title={`Rejection details · ${rejectionRows.length} ${rejectionRows.length === 1 ? "entry" : "entries"}`}
+                      >
                       <OperationalTable
-                        className="mt-3"
                         containerClassName="max-h-96"
                         aria-label="Rejection stages, machines and parts"
                         filterStorageKey="cnc-quality-rejection-details"
@@ -665,6 +668,7 @@ export function CncQualityDashboard({
                           ))}
                         </TableBody>
                       </OperationalTable>
+                      </ReferenceDetails>
                     </div>
                     {pin("cnc-rejection-log")}
                   </CardContent>
