@@ -9548,26 +9548,35 @@ function FirstPieceInspectionReport({
   )
 }
 
-function shopFloorToolingLabel(row: DashboardPayload, withRack = false) {
+function shopFloorToolingLabel(row: DashboardPayload) {
   const items = asArray(row.toolingItems)
   const labels = items.length
     ? items.map((item) =>
-        [
-          str(item.assetCode),
-          str(item.makeModel),
-          withRack && item.inUnitStore
-            ? str(item.rackLocation)
-              ? `Rack ${str(item.rackLocation)}`
-              : "Rack not entered"
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" · ")
+        [str(item.assetCode), str(item.makeModel)].filter(Boolean).join(" · ")
       )
     : Array.isArray(row.requiredToolingCodes)
       ? row.requiredToolingCodes.map(str)
       : []
   return labels.join(", ") || "None"
+}
+
+// One line per tool; each piece shows its old marking (if any) and its rack.
+function shopFloorToolingLines(row: DashboardPayload) {
+  const items = asArray(row.toolingItems)
+  if (!items.length) return [shopFloorToolingLabel(row)]
+  return items.map((item) => {
+    const pieces = asArray(item.pieces).map((piece) =>
+      [
+        str(piece.oldCode) ? `Old code ${str(piece.oldCode)}` : "",
+        str(piece.rack) ? `Rack ${str(piece.rack)}` : "Rack not entered",
+      ]
+        .filter(Boolean)
+        .join(", ")
+    )
+    return [str(item.assetCode), str(item.makeModel), pieces.join(" / ")]
+      .filter(Boolean)
+      .join(" · ")
+  })
 }
 
 function ShopFloorItemSummary({
@@ -9625,8 +9634,11 @@ function ShopFloorItemSummary({
         Rm: {displayValue(row.rmStatus)}
       </div>
       <div className="text-xs text-muted-foreground">
-        Tooling: {shopFloorToolingLabel(row, true)} | Weight per piece after this
-        setup: {Number(row.stageWeight) > 0 ? `${row.stageWeight} g` : "Not set"}
+        {shopFloorToolingLines(row).map((line) => (
+          <div key={line}>Tooling: {line}</div>
+        ))}
+        Weight per piece after this setup:{" "}
+        {Number(row.stageWeight) > 0 ? `${row.stageWeight} g` : "Not set"}
       </div>
       {tone === "next" && nextShopFloorStage(row)?.id === "raw_material_at_machine" ? (
         <div className="text-sm">

@@ -4393,8 +4393,7 @@ function applyToolingTaskReadiness(rows: Array<Record<string, unknown>>, availab
     }).join("; ");
     row.toolingItems = codes.map(assetCode => {
       const stock = availability.find(item => canonicalKey(item.assetCode) === canonicalKey(assetCode)) ?? {};
-      return { assetCode, makeModel: rowText(stock, "makeModel"), rackLocation: rowText(stock, "rackLocation"),
-        inUnitStore: safeNumber(stock.allocatedQuantity) > 0 };
+      return { assetCode, makeModel: rowText(stock, "makeModel"), pieces: Array.isArray(stock.pieces) ? stock.pieces : [] };
     });
     row.toolingPlanStatus = blocked ? (shortages.length ? `Awaiting Store allocation: ${shortages.join(", ")}` : unavailable.length ? `Waiting for active tooling release: ${unavailable.join(", ")}` : "Previous setup awaiting tooling allocation")
       : unavailable.length && !shopFloorRowIsComplete(row) ? `Waiting for tooling release: ${unavailable.join(", ")}`

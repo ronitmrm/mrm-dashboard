@@ -981,7 +981,7 @@ export async function readCanonicalPlanningInputs(
         entryType: "tooling_availability", createdAt: "",
         payload: { assetCode: asset.assetCode, makeModel: asset.makeModel, totalQuantity: asset.totalQuantity,
           storeQuantity: asset.storeQuantity, allocatedQuantity: asset.floors.get(floorCode) ?? 0,
-          rackLocation: (asset.racks.get(floorCode) ?? []).join(" / "),
+          pieces: asset.pieces.get(floorCode) ?? [],
           occupiedQuantity: toolingOccupancy.find(row => row.assetCode === asset.assetCode && row.floorCode === floorCode)?.occupiedQuantity ?? 0 },
       }))],
       dispatchApprovals: floorRows(
