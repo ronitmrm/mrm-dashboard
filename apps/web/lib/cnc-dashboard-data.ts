@@ -344,11 +344,15 @@ export async function loadCncSessionDashboard(
             machines: new Set<string>(),
             shifts: new Set<string>(),
           }
-          if (row.status === "closed") totals.closed++
-          totals.output += output
-          totals.rejected += number(row.rejectedPieces)
-          totals.downtime += number(row.downtimeMinutes)
-          totals.shifts.add(rowShift)
+          // An operator's row counts closed sessions only: machines, pieces and stops.
+          const closedSession = row.status === "closed"
+          if (closedSession) {
+            totals.closed++
+            totals.output += output
+            totals.rejected += number(row.rejectedPieces)
+            totals.downtime += number(row.downtimeMinutes)
+            totals.shifts.add(rowShift)
+          }
           const cycleSeconds = number(row.cycleTimeSeconds)
           const netSeconds = number(row.runtimeMinutes) * 60
           const machine =
@@ -418,7 +422,7 @@ export async function loadCncSessionDashboard(
           }
           operators.set(operator, totals)
           if (row.status === "open") open++
-          totals.machines.add(machine)
+          if (closedSession) totals.machines.add(machine)
           const shiftKey = String(row.shift)
           const shiftCapacity = capacityByShift.get(shiftKey) ?? {
             capacity: 0,
