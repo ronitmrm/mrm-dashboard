@@ -146,11 +146,11 @@ export async function buildQuartersSlipPdf(input: {
   // 4 · People: one card, rules only between rows.
   const columns: Array<{ title: Label | string; width: number }> = [
     { title: "#", width: 18 },
-    { title: labels.name, width: 118 },
+    { title: labels.name, width: 110 },
     { title: labels.empCode, width: 50 },
-    { title: labels.department, width: 84 },
+    { title: labels.department, width: 92 },
     { title: labels.familyOf, width: 50 },
-    { title: labels.sign, width: BODY - 18 - 118 - 50 - 84 - 50 },
+    { title: labels.sign, width: BODY - 18 - 110 - 50 - 92 - 50 },
   ]
   const tableHeight = tableHeadHeight + members.length * rowHeight
   card(MARGIN, y, BODY, tableHeight)
@@ -168,6 +168,14 @@ export async function buildQuartersSlipPdf(input: {
     let cellX = MARGIN
     cells.forEach((cell, cellIndex) => {
       const width = columns[cellIndex]!.width
+      // A long department name takes two smaller lines instead of being cut.
+      if (cellIndex === 3 && doc.font("Outfit-400").fontSize(8).widthOfString(cell) > width - 10) {
+        const size = Math.min(7, rowHeight / 2.7)
+        const height = Math.min(2 * doc.fontSize(size).currentLineHeight(), doc.heightOfString(cell, { width: width - 8 }))
+        write(cell, "Outfit-400", size, BLACK, cellX + 7, rowY + (rowHeight - height) / 2, { width: width - 8, height, ellipsis: true, lineBreak: true })
+        cellX += width
+        return
+      }
       write(cell, cellIndex === 1 ? "Outfit-500" : "Outfit-400", 8, BLACK, cellX + (cellIndex === 0 ? 5 : 7), rowY + (rowHeight - 8) / 2 - 1,
         cellIndex === 0 ? {} : { width: width - 10, height: 10, ellipsis: true })
       cellX += width
