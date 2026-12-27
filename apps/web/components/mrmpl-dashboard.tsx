@@ -9626,13 +9626,13 @@ function ShopFloorItemSummary({
     <div className="grid gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{itemCode(row)}</span>
-        {str(row.setupName) ? <span>{str(row.setupName)}</span> : null}
         <StatusBadge value={statusLabel} />
       </div>
       <div className="text-xs text-muted-foreground">
         {jobCardNumber(row)} | RM PO: {displayValue(row.rmPoNo)} | FG PO:{" "}
         {displayValue(row.fgPoNo)} | Setup{" "}
-        {displayValue(row.setupNo)} | Option {displayValue(row.optionNumber)}
+        {[displayValue(row.setupNo), str(row.setupName)].filter(Boolean).join(" · ")}{" "}
+        | Option {displayValue(row.optionNumber)}
       </div>
       <div className="text-xs text-muted-foreground">
         Setup: {displayValue(row.setupPlannedDate || row.plannedDate)} |
