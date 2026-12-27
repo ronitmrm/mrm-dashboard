@@ -48,11 +48,12 @@ export async function readToolingAllocations(client: Pick<PoolClient, "query">, 
   const result = await client.query<{
     assetCode: string; makeModel: string; holderType: string; holderReference: string | null;
     holderName: string | null; floorCode: ProductionFloorCode | null;
-    storeFloorCode: ProductionFloorCode | null;
+    storeFloorCode: ProductionFloorCode | null; racks: Partial<Record<ProductionFloorCode, string>> | null;
   }>(`
     SELECT item.type_code AS "assetCode", make_model.name AS "makeModel", asset.current_holder_type AS "holderType",
       asset.current_holder_reference AS "holderReference", asset.current_holder_name AS "holderName",
-      floor.code AS "floorCode", accountable.production_floor_code AS "storeFloorCode"
+      floor.code AS "floorCode", accountable.production_floor_code AS "storeFloorCode",
+      saved.racks
     FROM store.assets asset
     JOIN store.item_types item ON item.id = asset.item_type_id AND item.active
     JOIN store.make_models make_model ON make_model.id = item.make_model_id
@@ -60,13 +61,21 @@ export async function readToolingAllocations(client: Pick<PoolClient, "query">, 
     LEFT JOIN manufacturing.production_floors floor ON floor.id = machine.production_floor_id
     LEFT JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
       AND accountable.kind = 'PRODUCTION'
+    LEFT JOIN LATERAL (
+      SELECT jsonb_object_agg(rack_store.production_floor_code, rack.code) AS racks
+      FROM store.asset_storage_locations storage
+      JOIN store.accountable_stores rack_store ON rack_store.id = storage.accountable_store_id
+        AND rack_store.kind = 'PRODUCTION'
+      JOIN store.locations rack ON rack.id = storage.location_id
+      WHERE storage.asset_id = asset.id
+    ) saved ON true
     WHERE asset.organization_id = $1 AND asset.status IN ('AVAILABLE', 'ASSIGNED')
       AND item.tracking_mode = 'SERIALIZED'
   `, [organizationId])
-  const totals = new Map<string, { assetCode: string; makeModel: string; totalQuantity: number; storeQuantity: number; floors: Map<ProductionFloorCode, number> }>()
+  const totals = new Map<string, { assetCode: string; makeModel: string; totalQuantity: number; storeQuantity: number; floors: Map<ProductionFloorCode, number>; racks: Map<ProductionFloorCode, string[]> }>()
   for (const asset of result.rows) {
     const assetCode = asset.assetCode.trim().toUpperCase()
-    const total = totals.get(assetCode) ?? { assetCode, makeModel: asset.makeModel, totalQuantity: 0, storeQuantity: 0, floors: new Map() }
+    const total = totals.get(assetCode) ?? { assetCode, makeModel: asset.makeModel, totalQuantity: 0, storeQuantity: 0, floors: new Map(), racks: new Map() }
     total.totalQuantity++
     if (asset.holderType === "STORE" && !asset.storeFloorCode) total.storeQuantity++
     const floor = asset.holderType === "MACHINE" ? asset.floorCode
@@ -76,6 +85,8 @@ export async function readToolingAllocations(client: Pick<PoolClient, "query">, 
           ?? productionFloorFromDepartment(asset.holderReference, asset.holderReference)
         : null
     if (floor) total.floors.set(floor, (total.floors.get(floor) ?? 0) + 1)
+    const rack = floor && asset.racks?.[floor]
+    if (rack) total.racks.set(floor, [...new Set([...(total.racks.get(floor) ?? []), rack])].sort())
     totals.set(assetCode, total)
   }
   return totals
