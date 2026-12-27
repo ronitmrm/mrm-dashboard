@@ -3,6 +3,7 @@ import { createRecruitmentRepository, createStaffQuartersRepository } from "@wor
 import { attachmentContentDisposition } from "@/lib/attachment-viewer"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { requireCapability } from "@/lib/auth/require-capability"
+import { employeeDirectory, withEmployeeRecord } from "@/lib/hr/quarters"
 import { buildQuartersSlipPdf, quartersSlipNumber } from "@/lib/hr/quarters-slip-pdf"
 
 /** Entry or exit slip for everyone who came into or left one room on one day. */
@@ -18,7 +19,11 @@ export async function GET(request: Request) {
   const quarters = createStaffQuartersRepository({ connectionString })
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
-    const roomStays = (await quarters.listStays(organizationId, { withWaiting: true })).filter((stay) => stay.roomNo === roomNo)
+    const [stays, directory] = await Promise.all([
+      quarters.listStays(organizationId, { withWaiting: true }),
+      recruitment.listEmployeeAssignments(organizationId).then(employeeDirectory),
+    ])
+    const roomStays = withEmployeeRecord(stays.filter((stay) => stay.roomNo === roomNo), directory)
     const members = roomStays
       .filter((stay) => direction === "in" ? stay.inDate === date : stay.outDate === date)
       .sort((left, right) => Number(!left.employeeCode) - Number(!right.employeeCode) || left.personName.localeCompare(right.personName))
