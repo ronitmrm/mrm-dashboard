@@ -629,7 +629,7 @@ async function writeRawMaterialReceipt(
       throw new ShopFloorConflictError(
         `RM receipt rejected: ${material.receiptSufficient
           ? `${workOrder.rm_po_number} is already full for Job Card "${workOrder.job_card_number}" (${material.usableKg} kg of ${material.requiredKg} kg)`
-          : `this makes ${Number(totalKg.toFixed(3))} kg for Job Card "${workOrder.job_card_number}", more than 5% above the required ${material.requiredKg} kg`}. To receive more, enter an Extra RM Reason.`
+          : `this makes ${Number(totalKg.toFixed(3))} kg for Job Card "${workOrder.job_card_number}", more than 10% above the required ${material.requiredKg} kg`}. To receive more, enter an Extra RM Reason.`
       )
     }
   }
@@ -6155,7 +6155,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
            ORDER BY received_on, created_at`, [input.organizationId]),
       ])
       const balances = new Map(rows.map(row => [row.jobCardNumber.toLowerCase(), row]))
-      // The flag clears on its own once the total is back within 5% of Required RM.
+      // The flag clears on its own once the total is back within 10% of Required RM.
       const extraReceipts = flagged.rows.flatMap(receipt => {
         const balance = balances.get(receipt.jobCardNumber.toLowerCase())
         return balance && rmReceiptExcess(balance.usableKg, balance.maxKg)

@@ -2524,7 +2524,7 @@ test("RM shortage flag and completion blocker clear at 95% usable receipt", asyn
   const complete = () => repository.recordSetupCompletion({ organizationId, jobCardNumber,
     operationSetupCode: "2", completedBy: "Planner" })
 
-  await expect(receipt(60)).rejects.toThrow("more than 5% above")
+  await expect(receipt(60)).rejects.toThrow("more than 10% above")
   await receipt(47.708)
   expect(await review()).toMatchObject([{ requiredKg: 50.22, usableKg: 47.708, shortAccepted: false }])
   await expect(complete()).rejects.toThrow("RM is pending")

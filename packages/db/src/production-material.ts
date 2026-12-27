@@ -43,7 +43,7 @@ export async function readJobCardMaterialBalances(
       && Number(accepted.requiredKg) === requiredKg && usableKg >= Number(accepted.usableKg)
     return { id: row.id, jobCardNumber: row.jobCardNumber, partCode: row.partCode, isRework: row.sourcePayload?.isRework === true,
       rowVersion: Number(row.rowVersion), requiredKg, receivedKg, rejectedKg, usableKg,
-      pendingKg, maxKg: requiredKg === null ? null : requiredKg * 1.05, receiptSufficient, shortAccepted, acceptance: shortAccepted ? accepted : null }
+      pendingKg, maxKg: requiredKg === null ? null : requiredKg * 1.1, receiptSufficient, shortAccepted, acceptance: shortAccepted ? accepted : null }
   })
 }
 
@@ -51,7 +51,7 @@ export function rmReceiptSufficient(usableKg: number, requiredKg: number | null)
   return requiredKg !== null && usableKg + 0.000001 >= requiredKg * 0.95
 }
 
-// More than 5% above Required RM needs a reason.
+// More than 10% above Required RM needs a reason.
 export function rmReceiptExcess(usableKg: number, maxKg: number | null) {
   return maxKg !== null && usableKg > maxKg + 0.000001
 }
