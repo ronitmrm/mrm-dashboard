@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import type { PoolClient } from "pg"
 import {
   dashboardLiveFactEntryTypes,
   dashboardPlannerActionSourceGroups,
@@ -125,6 +126,39 @@ function withLiveSetupStages(
     ...dashboard,
     productionControl: { ...control, machinePlanDetailRows: rows },
   }
+}
+
+// Quality saves this per setup without a plan refresh, so it is added on every read.
+// Setups nobody has recorded yet keep no value.
+async function withMeasuringPrograms(
+  client: Pick<PoolClient, "query">,
+  organizationId: string,
+  floor: ProductionFloorCode,
+  dashboard: JsonRecord
+) {
+  const control = payloadRecord(dashboard.productionControl)
+  if (!Array.isArray(control.machinePlanDetailRows)) return dashboard
+  const recorded = await client.query<{ part: string; option: string; setup: string; available: boolean }>(
+    `SELECT item.uid AS part, route.route_code AS option, setup.setup_number::text AS setup,
+       program.available = 'true' AS available
+     FROM manufacturing.operation_setups setup
+     JOIN manufacturing.route_options route ON route.id = setup.route_option_id
+     JOIN manufacturing.production_floors floor ON floor.id = route.production_floor_id
+     JOIN catalog.items item ON item.id = route.item_id
+     CROSS JOIN LATERAL (SELECT COALESCE(setup.source_payload->'payload'->>'measuringProgramAvailable',
+       setup.source_payload->>'measuringProgramAvailable') AS available) program
+     WHERE setup.organization_id = $1 AND floor.code = $2 AND setup.active
+       AND program.available IS NOT NULL`,
+    [organizationId, floor]
+  )
+  const key = (...values: unknown[]) => values.map((value) => text(value).toLowerCase()).join("|")
+  const bySetup = new Map(recorded.rows.map((row) => [key(row.part, row.option, row.setup), row.available]))
+  return { ...dashboard, productionControl: { ...control,
+    machinePlanDetailRows: control.machinePlanDetailRows.map((value) => {
+      const row = payloadRecord(value)
+      const available = bySetup.get(key(row.partCode, row.optionNumber, row.routeSetupNo ?? row.setupNo))
+      return available === undefined ? value : { ...row, measuringProgramAvailable: available }
+    }) } }
 }
 
 function withLiveRawMaterialLocations(dashboard: JsonRecord, liveControl: JsonRecord) {
@@ -454,7 +488,7 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
         `,
         [organizationId, productionFloorCode, knownVersion ?? null,
           knownLiveVersion ?? null,
-          ["setup_state", "corrections", "shop_floor_status", "rm_inward", ...dashboardLiveFactEntryTypes,
+          ["setup_state", "corrections", "shop_floor_status", "rm_inward", "route", ...dashboardLiveFactEntryTypes,
             ...dashboardPlannerActionSourceGroups],
           loadPayload !== undefined]
       )
@@ -486,9 +520,10 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
         liveControlKeys.map(key => [key, payloadRecord(liveFacts.productionControl)[key]])
       ) : {}
       const liveDashboard = modelPayload
-        ? withLiveRawMaterialLocations(withLiveSetupStages({ ...modelPayload, productionControl: {
+        ? await withMeasuringPrograms(pool, organizationId, productionFloorCode,
+          withLiveRawMaterialLocations(withLiveSetupStages({ ...modelPayload, productionControl: {
             ...payloadRecord(modelPayload.productionControl), ...liveControl,
-          } }, row.live_setup_stages), payloadRecord(liveFacts?.productionControl))
+          } }, row.live_setup_stages), payloadRecord(liveFacts?.productionControl)))
         : null
       const patch = sameVersion && liveDashboard
         ? { productionControl: liveDashboard.productionControl } : null
