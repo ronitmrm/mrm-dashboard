@@ -165,7 +165,10 @@ export function annualCtc(
   }
 }
 
-/** One CTC per April–March year, from that year's first slip (April after the increment, or the joining month). Latest year first. */
+/** CTC starts with the 2027-28 year: HR's records for 2026-27 are not complete enough for a correct CTC. */
+export const FIRST_CTC_MONTH = "2027-04"
+
+/** One CTC per April–March year (2027-28 onwards), from that year's first slip (April after the increment, or the joining month). Latest year first. */
 export function yearlyCtcs<T extends { month: string } & Parameters<typeof annualCtc>[0]>(
   slips: readonly T[],
   cover: CtcSwitches,
@@ -174,6 +177,7 @@ export function yearlyCtcs<T extends { month: string } & Parameters<typeof annua
 ) {
   const firstSlipByYear = new Map<string, T>()
   for (const slip of [...slips].sort((left, right) => left.month.localeCompare(right.month))) {
+    if (slip.month < FIRST_CTC_MONTH) continue
     const { fromMonth } = bonusYear(slip.month)
     if (!firstSlipByYear.has(fromMonth)) firstSlipByYear.set(fromMonth, slip)
   }

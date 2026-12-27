@@ -18,7 +18,7 @@ import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
 import { formatIstDateTime, istDateValue } from "@/lib/date-time"
 import {
-  bonusYear, DEFAULT_CTC_INPUTS, FIRST_SALARY_MONTH, monthLabel, NO_CTC_SETTINGS,
+  bonusYear, DEFAULT_CTC_INPUTS, FIRST_CTC_MONTH, monthLabel, NO_CTC_SETTINGS,
   salaryMonthsUntil, savedCtcInputs, savedForYear, yearStartOf,
 } from "@/lib/hr/payroll-rules"
 
@@ -172,8 +172,8 @@ function YearSettingsView<T extends Record<string, number>>({ action, canManage,
 }) {
   const currentYear = yearStartOf(istDateValue().slice(0, 7))
   const years: number[] = []
-  for (let value = currentYear + 1; value >= yearStartOf(FIRST_SALARY_MONTH); value -= 1) years.push(value)
-  const editing = years.find((value) => String(value) === year) ?? currentYear
+  for (let value = currentYear + 1; value >= yearStartOf(FIRST_CTC_MONTH); value -= 1) years.push(value)
+  const editing = years.find((value) => String(value) === year) ?? years.find((value) => value === currentYear) ?? yearStartOf(FIRST_CTC_MONTH)
   const label = (value: number) => bonusYear(`${value}-04`).label
   const ratesFor = (value: number): T => savedForYear(saved, value) ?? defaults
   const editingRates = ratesFor(editing)
