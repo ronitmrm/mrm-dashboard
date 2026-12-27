@@ -9756,6 +9756,7 @@ function ShopFloorRowAction({
   const [sendBackNote, setSendBackNote] = useState("")
   // Tool pieces the machinist changed, by setup and tool; the shown piece is used otherwise.
   const [toolChoices, setToolChoices] = useState<Record<string, string>>({})
+  const [toolFormFor, setToolFormFor] = useState("")
   // Set when the save was refused because RM or the setup is late and needs a reason.
   const [reasonNeeded, setReasonNeeded] = useState<ShopFloorStageId | null>(
     null
@@ -9844,14 +9845,20 @@ function ShopFloorRowAction({
     .map((item) => {
       const code = str(item.assetCode)
       const key = `${checklistSessionId}|${code}`
+      const suggested = str(asArray(item.pieces)[0]?.unitId)
       return {
         code,
         key,
         options: asArray(item.options),
-        unitId: toolChoices[key] ?? str(asArray(item.pieces)[0]?.unitId),
+        suggested,
+        unitId: toolChoices[key] ?? suggested,
       }
     })
   const toolsNamed = toolsToName.every(({ unitId }) => unitId)
+  // Opened by the button, or by itself when there is no free piece to suggest.
+  const noSuggestedPiece = toolsToName.some(({ suggested }) => !suggested)
+  const toolFormOpen =
+    noSuggestedPiece || (toolFormFor !== "" && toolFormFor === checklistSessionId)
   const needsWorkerSelection = nextStage?.id === "operator_started"
   const performer =
     nextStage?.id === "raw_material_at_machine"
@@ -10218,10 +10225,34 @@ function ShopFloorRowAction({
               </div>
             </div>
           ) : null}
-          {toolsToName.length ? (
+          {toolsToName.length && !toolFormOpen ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="w-fit"
+              onClick={() => setToolFormFor(checklistSessionId)}
+            >
+              Took a different piece
+            </Button>
+          ) : null}
+          {toolsToName.length && toolFormOpen ? (
             <div className="grid gap-2 rounded-md border bg-background p-2.5 sm:max-w-md">
-              <div className="text-sm">
-                Took a different piece? Change it here before Setting done.
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                Select the piece you took, then press Setting done.
+                {noSuggestedPiece ? null : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setToolChoices({})
+                      setToolFormFor("")
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                )}
               </div>
               {toolsToName.map(({ code, key, options, unitId }) => (
                 <label className="grid gap-1 text-sm font-medium" key={key}>
