@@ -70,6 +70,7 @@ export function CncRejectionBreakdown({
       {show === "causes" ? null : (
         <SectionCard className={section}>
           <PanelBody
+            collapsed
             action={
               <div className="flex shrink-0 items-center gap-1.5">
                 <span className="rounded-full bg-[var(--color-warning-bg)] px-2.5 py-1 text-xs font-medium text-[var(--color-warning-text)]">
@@ -94,6 +95,7 @@ export function CncRejectionBreakdown({
       {show === "reasons" ? null : (
         <SectionCard className={section}>
           <PanelBody
+            collapsed
             action={causesPin}
             heading={
               <div>
