@@ -256,6 +256,7 @@ export async function loadCncSessionDashboard(
         downtime: number
         earned: number
         measured: number
+        closed: number
         machines: Set<string>
         shifts: Set<string>
       }
@@ -339,9 +340,11 @@ export async function loadCncSessionDashboard(
             downtime: 0,
             earned: 0,
             measured: 0,
+            closed: 0,
             machines: new Set<string>(),
             shifts: new Set<string>(),
           }
+          if (row.status === "closed") totals.closed++
           totals.output += output
           totals.rejected += number(row.rejectedPieces)
           totals.downtime += number(row.downtimeMinutes)
@@ -935,7 +938,10 @@ export async function loadCncSessionDashboard(
             "Efficiency",
           ],
           rows: [...operators]
-            .filter(([id]) => id && id !== "Unrecorded")
+            // Only operators with a closed session; open ones show once closed (user 2026-12-27).
+            .filter(
+              ([id, totals]) => id && id !== "Unrecorded" && totals.closed > 0
+            )
             .sort(([a, left], [b, right]) =>
               (left.name || a).localeCompare(right.name || b)
             )
