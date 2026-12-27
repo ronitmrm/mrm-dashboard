@@ -2544,7 +2544,7 @@ async function post(request: NextRequest, context: RouteContext) {
             inserted,
             entryType === "rm_inward" ? 0 : importBatch.duplicateCount
           ) + duplicateRmMessage(importBatch.duplicateRmRows, earlierRmRows) + (extraRmFlagged
-            ? ` ${extraRmFlagged} above Required RM by more than 5%: flagged in Planning Control for a reason.`
+            ? ` ${extraRmFlagged} above Required RM by more than 10%: flagged in Planning Control for a reason.`
             : ""),
           ok: true,
           rowsUpdated: inserted,
