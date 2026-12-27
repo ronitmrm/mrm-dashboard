@@ -3146,7 +3146,7 @@ function DashboardShell({
                 variant={
                   actionStatus.tone === "destructive" ? "destructive" : "outline"
                 }
-                className="w-fit"
+                className="h-auto w-fit max-w-full shrink justify-start rounded-md py-1 text-left whitespace-normal"
               >
                 {actionStatus.message}
               </Badge>
@@ -20327,7 +20327,7 @@ function AlertMessage({
   return (
     <Badge
       variant={tone === "destructive" ? "destructive" : "outline"}
-      className="w-fit"
+      className="h-auto w-fit max-w-full shrink justify-start rounded-md py-1 text-left whitespace-normal"
     >
       {children}
     </Badge>
