@@ -449,6 +449,14 @@ function ExperienceLetterCell({ assignment, canManageEmployees, letters }: {
   return <EmployeeLetterDialog assignment={assignment} returnPanel="employeeAssignmentHistoryPanel" type="experience" />
 }
 
+/** The on-screen entries that led to this exit: shown inside the exit's own row, not as rows of their own. */
+function exitEntries(assignment: RecruitmentEmployeeAssignmentRow) {
+  const history = assignment.resignationHistory ?? []
+  const type = assignment.exitType === "Left Without Process" ? "Resigned" : assignment.exitType
+  return history.slice(history.map((event) => event.type).lastIndexOf("Resignation Withdrawn") + 1)
+    .filter((event) => event.type === type)
+}
+
 export function EmployeeAssignmentHistory({
   assignments,
   canManageEmployees,
@@ -468,29 +476,29 @@ export function EmployeeAssignmentHistory({
         : assignment.exitType === "Left Without Process" ? "Resigned Without Process" : assignment.exitType === "Resigned" ? "Resignation Planned"
           : assignment.exitType === relievedExit ? relievedExit : "Current",
       plannedEndOn: assignment.plannedEndOn, endedOn: assignment.endedOn,
-      recordedAt: null, note: assignment.exitNote,
+      recordedAt: null, note: assignment.exitNote, entries: exitEntries(assignment),
       probationChange: null,
       designationChange: null,
     },
-    ...(assignment.resignationHistory ?? []).map((event, index) => ({
+    ...(assignment.resignationHistory ?? []).filter((event) => !exitEntries(assignment).includes(event)).map((event, index) => ({
       id: `${assignment.id}:resignation:${index}`, assignment,
       status: event.type === "Resignation Withdrawn" ? "Resignation Cancelled" : event.type,
       plannedEndOn: event.lastWorkingDate, endedOn: null,
-      recordedAt: event.recordedAt, note: event.note,
+      recordedAt: event.recordedAt, note: event.note, entries: [],
       probationChange: null,
       designationChange: null,
     })),
     ...(assignment.probationHistory ?? []).map((event, index) => ({
       id: `${assignment.id}:probation:${index}`, assignment,
       status: "Probation Extended", plannedEndOn: null, endedOn: null,
-      recordedAt: event.recordedAt, note: event.note,
+      recordedAt: event.recordedAt, note: event.note, entries: [],
       probationChange: event,
       designationChange: null,
     })),
     ...(assignment.designationHistory ?? []).map((event, index) => ({
       id: `${assignment.id}:designation:${index}`, assignment,
       status: event.type ?? "Designation Corrected", plannedEndOn: null, endedOn: null,
-      recordedAt: event.recordedAt, note: event.note,
+      recordedAt: event.recordedAt, note: event.note, entries: [],
       probationChange: null, designationChange: event,
     })),
   ])
@@ -510,7 +518,7 @@ export function EmployeeAssignmentHistory({
       <SectionCard>
         <CardHeader>
           <CardTitle>Employee Assignment History</CardTitle>
-          <CardDescription>Assignments, resignations, cancelled resignations, probation extensions, transfers and designation corrections appear as separate rows. Summary counts reflect assignments.</CardDescription>
+          <CardDescription>Each assignment is one row, with its resignation inside it. Cancelled resignations, probation extensions, transfers and designation corrections appear as separate rows. Summary counts reflect assignments.</CardDescription>
         </CardHeader>
         <CardContent className="min-w-0">
           <OperationalTable fitViewport filterStorageKey="hr-employee-assignment-history" containerClassName="rounded-md border [--table-viewport-bottom:3.5rem]">
@@ -538,6 +546,11 @@ export function EmployeeAssignmentHistory({
                     {row.designationChange ? <span className="block text-xs text-muted-foreground">{row.designationChange.previousDesignation} ({row.designationChange.previousPostCode}) → {row.designationChange.designation} ({row.designationChange.postCode})</span> : null}
                     {row.recordedAt ? <span className="block text-xs text-muted-foreground">{formatIstDateTime(row.recordedAt)} IST</span> : null}
                     {row.note ? <span className="block text-xs text-muted-foreground">{row.note}</span> : null}
+                    {row.entries.map((entry) => <span key={entry.recordedAt} className="block text-xs text-muted-foreground">
+                      Entered {formatIstDateTime(entry.recordedAt)} IST
+                      {entry.lastWorkingDate && entry.lastWorkingDate !== (row.endedOn ?? row.plannedEndOn) ? `, last working date then ${formatCalendarDate(entry.lastWorkingDate)}` : null}
+                      {entry.note && entry.note !== row.note ? `. ${entry.note}` : null}
+                    </span>)}
                   </TableCell>
                   <TableCell>{row.id === assignment.id
                     ? <ExperienceLetterCell assignment={assignment} canManageEmployees={canManageEmployees} letters={employmentLetters} />
