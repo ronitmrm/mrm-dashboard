@@ -110,6 +110,7 @@ export default async function EmployeeDataPage({ params, searchParams }: {
   }
   if (!record) notFound()
   const cover = ctcSwitches(record.term, record.designation)
+  const ctcs = yearlyCtcs(slips, cover, ctcSettings, quartersStays)
   return <main className="grid min-w-0 gap-6">
     <Link className="inline-flex w-fit items-center gap-2 text-sm font-medium" href="/hr?panel=employeeDataPanel">
       <ArrowLeft className="size-4" /> Back to Employee Data
@@ -143,9 +144,9 @@ export default async function EmployeeDataPage({ params, searchParams }: {
       <Button className="w-fit" type="submit">Save Employee Data</Button>
     </form>
     <IncrementsSection assignmentId={record.assignmentId} increments={increments} />
-    {canViewSalary ? <FormSection title="CTC" description="One CTC for each April–March year, worked out from the Final April salary after the increment (or the first month for someone who joined later). Accommodation is added for a year when the employee stayed in the Staff Quarters in that CTC month. Open the letter to print and give it to the employee.">
-      {slips.length ? <CtcTable ctcs={yearlyCtcs(slips, cover, ctcSettings, quartersStays)} storageKey="hr-employee-ctc" />
-        : <StandardState title="No CTC Yet" description="CTC appears once this employee's April salary month is uploaded and Final." />}
+    {canViewSalary ? <FormSection title="CTC" description="One CTC for each April–March year from 2027-28, worked out from the Final April salary after the increment (or the first month for someone who joined later). Accommodation is added for a year when the employee stayed in the Staff Quarters in that CTC month. Open the letter to print and give it to the employee.">
+      {ctcs.length ? <CtcTable ctcs={ctcs} storageKey="hr-employee-ctc" />
+        : <StandardState title="No CTC Yet" description="CTC starts from April 2027. It appears once this employee's April salary month is uploaded and Final." />}
     </FormSection> : null}
   </main>
 }
