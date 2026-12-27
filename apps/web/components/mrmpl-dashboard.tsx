@@ -9609,7 +9609,7 @@ function ShopFloorItemSummary({
   row: DashboardPayload
   tone: "current" | "next"
   compact?: boolean
-  // Quality needs only the job line and whether the measuring program is ready.
+  // Quality needs only the job line, the measuring program and the weight per piece.
   forQuality?: boolean
   productionCardRows?: DashboardPayload[]
 }) {
@@ -9683,11 +9683,13 @@ function ShopFloorItemSummary({
             {shopFloorToolingLines(row).map((line) => (
               <div key={line}>Tooling: {line}</div>
             ))}
-            Weight per piece after this setup:{" "}
-            {Number(row.stageWeight) > 0 ? `${row.stageWeight} g` : "Not set"}
           </div>
         </>
       )}
+      <div className="text-xs text-muted-foreground">
+        Weight per piece after this setup:{" "}
+        {Number(row.stageWeight) > 0 ? `${row.stageWeight} g` : "Not set"}
+      </div>
       {tone === "next" && nextShopFloorStage(row)?.id === "raw_material_at_machine" ? (
         <div className="text-sm">
           RM Location: {optionalText(row.rmLocation) ?? "Not recorded"}
