@@ -5666,9 +5666,11 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           stage: string
           active: boolean
           updated_at: string
+          tool_pieces: Record<string, string> | null
         }>(
           `
-            SELECT id, machine_id, stage, active, updated_at::text AS updated_at
+            SELECT id, machine_id, stage, active, updated_at::text AS updated_at,
+              source_payload->'toolPieces' AS tool_pieces
             FROM manufacturing.shop_floor_setup_state
             WHERE work_order_id = $1 AND route_option_id = $2
               AND operation_setup_id = $3
@@ -5864,6 +5866,9 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
         }
         const sourcePayload = {
           ...input.payload,
+          // The tool pieces named at Setting done stay with the setup through its later stages.
+          toolPieces: input.payload.toolPieces
+            ?? (existingOnMachine?.active ? existingOnMachine.tool_pieces : null) ?? undefined,
           jobCardNumber: input.jobCardNumber,
           machineNumber: input.machineNumber,
           operationSetupCode: input.operationSetupCode,

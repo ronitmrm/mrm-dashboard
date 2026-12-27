@@ -44,16 +44,16 @@ export async function assertToolingTransferAvailable(client: PoolClient, organiz
 // belongs to that machine's production department, not to every department.
 // A unit in a production unit's own store (e.g. PPAC Forging Store) is
 // allocated to that unit.
-export type ToolingPiece = { oldCode: string; rack: string; itemCodes: string }
+export type ToolingPiece = { unitId: string; oldCode: string; rack: string; itemCodes: string }
 
 export async function readToolingAllocations(client: Pick<PoolClient, "query">, organizationId: string) {
   const result = await client.query<{
-    assetCode: string; makeModel: string; holderType: string; holderReference: string | null;
+    assetCode: string; unitId: string; makeModel: string; holderType: string; holderReference: string | null;
     holderName: string | null; floorCode: ProductionFloorCode | null;
     storeFloorCode: ProductionFloorCode | null; racks: Partial<Record<ProductionFloorCode, string>> | null;
     oldCode: string | null; itemCodes: string | null;
   }>(`
-    SELECT item.type_code AS "assetCode", make_model.name AS "makeModel", asset.current_holder_type AS "holderType",
+    SELECT item.type_code AS "assetCode", asset.asset_code AS "unitId", make_model.name AS "makeModel", asset.current_holder_type AS "holderType",
       asset.current_holder_reference AS "holderReference", asset.current_holder_name AS "holderName",
       floor.code AS "floorCode", accountable.production_floor_code AS "storeFloorCode",
       saved.racks,
@@ -96,7 +96,7 @@ export async function readToolingAllocations(client: Pick<PoolClient, "query">, 
     if (floor) {
       total.floors.set(floor, (total.floors.get(floor) ?? 0) + 1)
       total.pieces.set(floor, [...(total.pieces.get(floor) ?? []),
-        { oldCode: asset.oldCode ?? "", rack: asset.racks?.[floor] ?? "", itemCodes: asset.itemCodes ?? "" }])
+        { unitId: asset.unitId, oldCode: asset.oldCode ?? "", rack: asset.racks?.[floor] ?? "", itemCodes: asset.itemCodes ?? "" }])
     }
     totals.set(assetCode, total)
   }
