@@ -9560,7 +9560,7 @@ function shopFloorToolingLabel(row: DashboardPayload) {
   return labels.join(", ") || "None"
 }
 
-// One line per tool: old code, new number and rack. Several pieces are alternatives.
+// One line per tool: old code, new number and rack of the one piece to pick up.
 // Tools without an old marking keep their size/type instead.
 function shopFloorToolingLines(row: DashboardPayload) {
   const items = asArray(row.toolingItems)
@@ -9584,7 +9584,7 @@ function shopFloorToolingLines(row: DashboardPayload) {
     return [
       str(item.assetCode),
       str(item.makeModel),
-      pieces.map(rack).join(" or "),
+      item.allInUse ? "All pieces in use" : pieces.map(rack).join(" or "),
     ]
       .filter(Boolean)
       .join(" · ")
