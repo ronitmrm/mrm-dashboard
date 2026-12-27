@@ -154,7 +154,7 @@ function StaysTable({ stays, directory, title, storageKey, history = false, show
     <TableHeader><TableRow>
       {showRoom ? <TableHead>Room</TableHead> : null}
       <TableHead>Name</TableHead><TableHead>In Date</TableHead>{history ? <><TableHead>Out Date</TableHead><TableHead>Reason</TableHead></> : null}
-      <TableHead>Slips</TableHead><TableHead>Emp Code</TableHead><TableHead>Family Of</TableHead><TableHead>Department</TableHead>
+      <TableHead>Slips</TableHead><TableHead>Emp Code</TableHead><TableHead>Family Of</TableHead><TableHead>Department</TableHead><TableHead>Designation</TableHead>
       <TableHead>Gender</TableHead><TableHead>Birth Date</TableHead><TableHead>Age</TableHead><TableHead>Mobile</TableHead>
     </TableRow></TableHeader>
     <TableBody>{stays.map((stay) => <TableRow key={stay.id}>
@@ -178,6 +178,7 @@ function StaysTable({ stays, directory, title, storageKey, history = false, show
       <TableCell>{stay.employeeCode ?? "—"}</TableCell>
       <TableCell>{familyOf(stay, directory)}</TableCell>
       <TableCell>{stay.workLocation}</TableCell>
+      <TableCell>{(stay.employeeCode && directory.get(stay.employeeCode)?.designation) || "—"}</TableCell>
       <TableCell>{stay.gender}</TableCell>
       <TableCell>{stay.dateOfBirth ? formatCalendarDate(stay.dateOfBirth) : "—"}</TableCell>
       <TableCell>{ageFromBirthDate(stay.dateOfBirth, today) || stay.age}</TableCell>
@@ -235,7 +236,7 @@ function StayingNowTable({ people, directory, roomNo }: { people: QuartersStay[]
     filterStorageKey="hr-quarters-staying-now" key={version}>
     <TableHeader><TableRow>
       <TableHead>Select</TableHead><TableHead>Name</TableHead><TableHead>Joined</TableHead><TableHead>Type</TableHead><TableHead>Emp Code</TableHead>
-      <TableHead>Family Of</TableHead><TableHead>Department</TableHead><TableHead>Gender</TableHead><TableHead>Birth Date</TableHead><TableHead>Age</TableHead>
+      <TableHead>Family Of</TableHead><TableHead>Department</TableHead><TableHead>Designation</TableHead><TableHead>Gender</TableHead><TableHead>Birth Date</TableHead><TableHead>Age</TableHead>
       <TableHead>Mobile</TableHead><TableHead>In Date</TableHead><TableHead>In Slip</TableHead><TableHead className="text-right">Actions</TableHead>
     </TableRow></TableHeader>
     <TableBody>{people.map((stay) => <TableRow key={stay.id}>
@@ -248,6 +249,7 @@ function StayingNowTable({ people, directory, roomNo }: { people: QuartersStay[]
       <TableCell>{stay.employeeCode ?? "—"}</TableCell>
       <TableCell>{familyOf(stay, directory) || "—"}</TableCell>
       <TableCell>{stay.workLocation}</TableCell>
+      <TableCell>{(stay.employeeCode && directory.get(stay.employeeCode)?.designation) || "—"}</TableCell>
       <TableCell>{stay.gender}</TableCell>
       <TableCell>{stay.dateOfBirth ? formatCalendarDate(stay.dateOfBirth) : "—"}</TableCell>
       <TableCell>{ageFromBirthDate(stay.dateOfBirth, today) || stay.age}</TableCell>
