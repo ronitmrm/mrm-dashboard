@@ -8704,7 +8704,11 @@ function RoleTaskPanel({
                         {row.location}
                       </TableCell>
                       <TableCell className="align-middle">
-                        <ShopFloorItemSummary row={row.next} tone="next" />
+                        <ShopFloorItemSummary
+                          row={row.next}
+                          tone="next"
+                          forQuality={role === "quality"}
+                        />
                       </TableCell>
                       <TableCell className="align-middle">
                         <StatusBadge value={pendingTaskLabel(row.next)} />
@@ -9599,11 +9603,14 @@ function ShopFloorItemSummary({
   row,
   tone,
   compact = false,
+  forQuality = false,
   productionCardRows = [],
 }: {
   row: DashboardPayload
   tone: "current" | "next"
   compact?: boolean
+  // Quality needs only the job line and whether the measuring program is ready.
+  forQuality?: boolean
   productionCardRows?: DashboardPayload[]
 }) {
   const statusLabel =
@@ -9638,25 +9645,49 @@ function ShopFloorItemSummary({
         Setup{" "}
         {[displayValue(row.setupNo), str(row.setupName)].filter(Boolean).join(" · ")}
       </div>
-      <div className="text-xs text-muted-foreground">
-        Setup: {displayValue(row.setupPlannedDate || row.plannedDate)} |
-        Production: {displayValue(row.plannedProductionStartDate)} | Estimated
-        setup finish:{" "}
-        {formatPlanningFinish(
-          row.plannedProductionEndDate,
-          row.plannedProductionEndWorkingHours
-        )}
-      </div>
-      <div className="text-xs text-muted-foreground">
-        Rm: {displayValue(row.rmStatus)}
-      </div>
-      <div className="text-xs text-muted-foreground">
-        {shopFloorToolingLines(row).map((line) => (
-          <div key={line}>Tooling: {line}</div>
-        ))}
-        Weight per piece after this setup:{" "}
-        {Number(row.stageWeight) > 0 ? `${row.stageWeight} g` : "Not set"}
-      </div>
+      {forQuality ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          Measuring machine program:
+          <StatusBadge
+            tone={
+              row.measuringProgramAvailable === true
+                ? "positive"
+                : row.measuringProgramAvailable === false
+                  ? "warning"
+                  : "inactive"
+            }
+            value={
+              row.measuringProgramAvailable === true
+                ? "Available"
+                : row.measuringProgramAvailable === false
+                  ? "Not available"
+                  : "Not recorded"
+            }
+          />
+        </div>
+      ) : (
+        <>
+          <div className="text-xs text-muted-foreground">
+            Setup: {displayValue(row.setupPlannedDate || row.plannedDate)} |
+            Production: {displayValue(row.plannedProductionStartDate)} | Estimated
+            setup finish:{" "}
+            {formatPlanningFinish(
+              row.plannedProductionEndDate,
+              row.plannedProductionEndWorkingHours
+            )}
+          </div>
+          <div className="text-xs text-muted-foreground">
+            Rm: {displayValue(row.rmStatus)}
+          </div>
+          <div className="text-xs text-muted-foreground">
+            {shopFloorToolingLines(row).map((line) => (
+              <div key={line}>Tooling: {line}</div>
+            ))}
+            Weight per piece after this setup:{" "}
+            {Number(row.stageWeight) > 0 ? `${row.stageWeight} g` : "Not set"}
+          </div>
+        </>
+      )}
       {tone === "next" && nextShopFloorStage(row)?.id === "raw_material_at_machine" ? (
         <div className="text-sm">
           RM Location: {optionalText(row.rmLocation) ?? "Not recorded"}
