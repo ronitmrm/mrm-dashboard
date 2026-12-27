@@ -27,6 +27,7 @@ import {
 } from "./postgres-runtime"
 import {
   isShopFloorDepartment,
+  workerFloorCodes,
   normalizeProductionFloorCode,
   productionFloorFromDepartment,
   productionFloorCodeForRecord,
@@ -866,8 +867,8 @@ async function requiredActiveEmployeeIdFor(
     [organizationId]
   )
   const departmentIds = departments.rows
-    .filter((department) => isShopFloorDepartment(
-      department.name, department.code, productionFloorCode
+    .filter((department) => workerFloorCodes(productionFloorCode).some((floor) =>
+      isShopFloorDepartment(department.name, department.code, floor)
     ))
     .map((department) => department.id)
   const forgingDepartmentIds = productionFloorCode === "forging"

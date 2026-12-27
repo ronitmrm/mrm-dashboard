@@ -2,6 +2,8 @@ import type { RecruitmentPostRow } from "@workspace/db"
 import {
   isShopFloorDepartment,
   productionFloorFromDepartment,
+  productionFloors,
+  workerFloorCodes,
   type ProductionFloorCode,
 } from "@workspace/db/production-floors"
 
@@ -261,7 +263,32 @@ export function recruitmentInterviewerOptions(
   })
 }
 
+/** `unit` is set only on a Worker who belongs to another unit. */
+export type WorkerOption = EmployeeOption & { unit?: string }
+
+export function workerOptionLabel({ code, name, unit }: WorkerOption) {
+  return `${code} · ${name}${unit ? ` (${unit})` : ""}`
+}
+
+/** Workers who can run this unit's machines: its own first, then those shared from other units. */
 export function productionWorkerOptions(
+  rows: readonly EmployeeOptionSource[],
+  productionFloorCode: ProductionFloorCode
+): WorkerOption[] {
+  const own = unitWorkerOptions(rows, productionFloorCode)
+  const ownCodes = new Set(own.map(({ code }) => code.toLowerCase()))
+  const shared = workerFloorCodes(productionFloorCode)
+    .filter((floor) => floor !== productionFloorCode)
+    .flatMap((floor) => {
+      const unit = productionFloors.find(({ code }) => code === floor)?.shortLabel
+      return unitWorkerOptions(rows, floor)
+        .filter(({ code }) => !ownCodes.has(code.toLowerCase()))
+        .map((worker) => ({ ...worker, unit }))
+    })
+  return [...own, ...shared]
+}
+
+function unitWorkerOptions(
   rows: readonly EmployeeOptionSource[],
   productionFloorCode: ProductionFloorCode
 ) {

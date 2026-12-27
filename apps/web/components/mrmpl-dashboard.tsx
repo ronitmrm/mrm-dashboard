@@ -258,6 +258,8 @@ import {
 import {
   activeEmployeeForCode,
   productionWorkerOptions,
+  workerOptionLabel,
+  type WorkerOption,
   type EmployeeOption,
 } from "@/lib/shared-employee-master"
 import {
@@ -8537,7 +8539,7 @@ function RoleTaskPanel({
             <ShiftIdleOperatorsQueue
               data={idleOperators}
               view={taskQueue === "idle" ? "pending" : "completed"}
-              workerOptions={workerOptions}
+              workerOptions={workerOptions.filter(({ unit }) => !unit)}
             />
           ) : null}
           {taskQueue === "material" && role === "quality" ? (
@@ -9704,13 +9706,13 @@ function ShopFloorRowAction({
   signedInMachinist?: { code: string; name: string }
   signedInQuality?: { code: string; name: string }
   signedInShopFloor?: { code: string; name: string }
-  workerOptions?: Array<{ code: string; name: string }>
+  workerOptions?: WorkerOption[]
   openDataEntry?: (
     entryType: string,
     defaults?: Record<string, unknown>
   ) => void
 }) {
-  const [worker, setWorker] = useState("")
+  const [workerCode, setWorkerCode] = useState("")
   const [remark, setRemark] = useState("")
   const [sendBackNote, setSendBackNote] = useState("")
   // Set when the save was refused because RM or the setup is late and needs a reason.
@@ -9803,9 +9805,8 @@ function ShopFloorRowAction({
         : signedInMachinist
   const effectiveDoneBy = performer?.name ?? ""
   const hasEligibleDoneBy = Boolean(performer)
-  const hasEligibleWorker = workerOptions.some(
-    (employee) => employee.name === worker
-  )
+  const selectedWorker = workerOptions.find(({ code }) => code === workerCode)
+  const hasEligibleWorker = Boolean(selectedWorker)
   const setupChecklistReady =
     !needsSetupChecklist ||
     (Boolean(currentChecklistSession) &&
@@ -9943,14 +9944,14 @@ function ShopFloorRowAction({
         : undefined
       await onSaveStage(next, nextStage.id, {
         doneBy: effectiveDoneBy,
-        worker: nextStage.id === "operator_started" ? worker : "",
+        worker: nextStage.id === "operator_started" ? (selectedWorker?.name ?? "") : "",
         remark,
         firstPieceInspection,
         setupChecklist,
       })
       if (firstPieceDraftKey)
         removeStoredFirstPieceInspectionDraft(firstPieceDraftKey)
-      setWorker("")
+      setWorkerCode("")
       setRemark("")
       setReasonNeeded(null)
       savedReport.current = null
@@ -10087,8 +10088,8 @@ function ShopFloorRowAction({
               <SearchableSelect
                 aria-label="Operator (Worker)"
                 className="h-8 rounded-md border bg-background px-2 text-sm"
-                value={worker}
-                onChange={(event) => setWorker(event.target.value)}
+                value={workerCode}
+                onChange={(event) => setWorkerCode(event.target.value)}
               >
                 <option value="">
                   {workerOptions.length
@@ -10096,8 +10097,8 @@ function ShopFloorRowAction({
                     : "No Workers In This Production Unit's Shop Floor"}
                 </option>
                 {workerOptions.map((workerOption) => (
-                  <option key={workerOption.code} value={workerOption.name}>
-                    {workerOption.code} - {workerOption.name}
+                  <option key={workerOption.code} value={workerOption.code}>
+                    {workerOptionLabel(workerOption)}
                   </option>
                 ))}
               </SearchableSelect>
