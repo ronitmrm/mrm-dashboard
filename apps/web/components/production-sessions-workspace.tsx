@@ -72,6 +72,8 @@ import {
   productionQualityOptions,
   productionShopFloorOptions,
   productionWorkerOptions,
+  workerOptionLabel,
+  type WorkerOption,
 } from "@/lib/shared-employee-master"
 
 type View = "start" | "register" | "events"
@@ -186,7 +188,7 @@ export function ProductionSessionsWorkspace({
   const [signedInPerson, setSignedInPerson] = useState<{ code: string; name: string } | null>(null)
   const [signedInStarter, setSignedInStarter] = useState<{ code: string; name: string } | null>(null)
   const [signedInRoles, setSignedInRoles] = useState<EntryRole[]>([])
-  const [workerOptions, setWorkerOptions] = useState<Array<{ code: string; name: string }>>([])
+  const [workerOptions, setWorkerOptions] = useState<WorkerOption[]>([])
   const [machinistOptions, setMachinistOptions] = useState<Array<{ code: string; name: string }>>([])
   const [query, setQuery] = useState("")
   const [fromDate, setFromDate] = useState(() => daysAgo(defaultRegisterDays - 1))
@@ -742,7 +744,7 @@ function ScrollableTable({ headers, children }: { headers: string[]; children: R
  return <div className="rounded-md border min-w-0"><OperationalTable containerClassName="max-h-[65vh]"><TableHeader className="sticky top-0 z-10 bg-background"><TableRow>{headers.map((header) => <TableHead key={header}>{header}</TableHead>)}</TableRow></TableHeader><TableBody>{children}</TableBody></OperationalTable></div>
 }
 
-function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, signedInStarter, signedInRoles, workerOptions, machinistOptions, control, saving, message, onOpenChange, onSave }: { action: Action | null; target: Row | null; floor: ProductionFloorCode; breakSchedule: ProductionBreak[] | null; signedInPerson: { code: string; name: string } | null; signedInStarter: { code: string; name: string } | null; signedInRoles: EntryRole[]; workerOptions: Array<{ code: string; name: string }>; machinistOptions: Array<{ code: string; name: string }>; control: Row; saving: boolean; message: string; onOpenChange: (open: boolean) => void; onSave: (entryType: string, payload: Row) => void }) {
+function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, signedInStarter, signedInRoles, workerOptions, machinistOptions, control, saving, message, onOpenChange, onSave }: { action: Action | null; target: Row | null; floor: ProductionFloorCode; breakSchedule: ProductionBreak[] | null; signedInPerson: { code: string; name: string } | null; signedInStarter: { code: string; name: string } | null; signedInRoles: EntryRole[]; workerOptions: WorkerOption[]; machinistOptions: Array<{ code: string; name: string }>; control: Row; saving: boolean; message: string; onOpenChange: (open: boolean) => void; onSave: (entryType: string, payload: Row) => void }) {
   const defaults = productionSessionActionDefaults(floor, new Date(), {
     action: action === "downtime" || action === "accident" ? "downtime" : undefined,
     productionDate: text(target?.productionDate),
@@ -994,7 +996,7 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
       <Field label="Operator (Worker)">
         <SearchableSelect value={operatorCode} onChange={(event) => setOperatorCode(event.target.value)}>
           <option value="">{workerOptions.length ? "Select Worker" : "No active Workers in this production unit"}</option>
-          {workerOptions.map((worker) => <option key={worker.code} value={worker.code}>{worker.code} · {worker.name}</option>)}
+          {workerOptions.map((worker) => <option key={worker.code} value={worker.code}>{workerOptionLabel(worker)}</option>)}
         </SearchableSelect>
       </Field>
       <IstDateTimeField label="Start time (IST)" value={startAt} onChange={setStartAt} />

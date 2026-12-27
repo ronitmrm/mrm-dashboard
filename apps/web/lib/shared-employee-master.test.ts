@@ -225,6 +225,23 @@ describe("shared Employee Master", () => {
     ])
   })
 
+  it("shares Workers between the two Conventional units only", () => {
+    const rows = sharedEmployeeMasterRows([
+      post({ id: "1", status: "Occupied", departmentCode: "PPC-CVSF", designation: "Worker", employeeCode: "W-1", employeeName: "Zubin" }),
+      post({ id: "2", status: "Occupied", departmentCode: "PPC-CV02SF", designation: "Worker", employeeCode: "W-2", employeeName: "Amit" }),
+      post({ id: "3", status: "Occupied", departmentCode: "PPC-CNCSF", designation: "Worker", employeeCode: "W-3", employeeName: "Farhan" }),
+    ])
+    expect(productionWorkerOptions(rows, "conventional")).toEqual([
+      { code: "W-1", name: "Zubin" },
+      { code: "W-2", name: "Amit", unit: "Conventional-02" },
+    ])
+    expect(productionWorkerOptions(rows, "conventional-02")).toEqual([
+      { code: "W-2", name: "Amit" },
+      { code: "W-1", name: "Zubin", unit: "Conventional-01" },
+    ])
+    expect(productionWorkerOptions(rows, "cnc")).toEqual([{ code: "W-3", name: "Farhan" }])
+  })
+
   it("also offers active forging machinists as workers only in forging", () => {
     const rows = sharedEmployeeMasterRows([
       post({ id: "1", status: "Occupied", departmentCode: "PPC-FGSF", designation: "Worker", employeeCode: "W-1", employeeName: "Worker" }),

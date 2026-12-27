@@ -110,6 +110,15 @@ export function isShopFloorDepartment(
   )
 }
 
+/** Units whose Workers can run this unit's machines. Workers move between the two Conventional units. */
+export function workerFloorCodes(
+  productionFloorCode: ProductionFloorCode
+): readonly ProductionFloorCode[] {
+  if (productionFloorCode === "conventional") return ["conventional", "conventional-02"]
+  if (productionFloorCode === "conventional-02") return ["conventional-02", "conventional"]
+  return [productionFloorCode]
+}
+
 export function productionFloorCodeForRecord(
   value: unknown
 ): ProductionFloorCode {
