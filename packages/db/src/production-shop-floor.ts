@@ -633,7 +633,7 @@ async function writeRawMaterialReceipt(
       )
     }
   }
-  if (existing.rows[0]) return { ...existing.rows[0], extraRmFlagged: false }
+  if (existing.rows[0]) return { ...existing.rows[0], alreadySaved: true, extraRmFlagged: false }
   const created = (
     await client.query<{ id: string }>(
       `
@@ -660,7 +660,7 @@ async function writeRawMaterialReceipt(
       ]
     )
   ).rows[0]!
-  return { ...created, extraRmFlagged: sourcePayload.extraRmFlag === true }
+  return { ...created, alreadySaved: false, extraRmFlagged: sourcePayload.extraRmFlag === true }
 }
 
 async function workOrderContext(

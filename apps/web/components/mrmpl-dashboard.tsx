@@ -11374,6 +11374,9 @@ function DataEntryPanel({
           {" "}For existing receipts, fill RM Location in the View Records download
           and use Update locations CSV. This updates all receipts for each Job Card
           and date; received kg and planning stay unchanged.
+          {canWeighRmInCrates(productionFloorCode)
+            ? " RM in crates: fill Gross Kg incl crates and the crate counts, and leave Rm Inward Kg blank. Use one row per load. A repeated weight is skipped and shown in the message."
+            : null}
         </p>
       ) : null}
       {operationalTabs && bulkEntryType === "work_order" ? (
@@ -15523,6 +15526,9 @@ function rmInwardFields(
   ]
 }
 
+// Forged parts reach these units in crates; bar and other RM is still typed as net kg.
+const canWeighRmInCrates = (floor?: string) => floor === "cnc" || floor === "conventional-02"
+
 function DataEntryForm({
   spec,
   submitAction,
@@ -15545,9 +15551,8 @@ function DataEntryForm({
   const [locallyGeneratedCodes, setLocallyGeneratedCodes] = useState<string[]>(
     []
   )
-  // Forged parts reach these units in crates; bar and other RM is still typed as net kg.
   const canWeighCrates = spec.entryType === "rm_inward" &&
-    (productionFloorCode === "cnc" || productionFloorCode === "conventional-02")
+    canWeighRmInCrates(productionFloorCode)
   const [inCrates, setInCrates] = useState(false)
   const [crateDraft, setCrateDraft] = useState<WeighingsDraft>(emptyWeighingsDraft)
   const crateWeighed = weighingsFromDraft(crateDraft)
