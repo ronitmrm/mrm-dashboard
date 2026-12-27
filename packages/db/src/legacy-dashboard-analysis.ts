@@ -4,7 +4,7 @@ import { readRequiredRawMaterialKg } from "./job-card-workspace";
 import { serialize, deserialize } from "node:v8";
 import { brotliCompressSync, brotliDecompressSync, constants as compression } from "node:zlib";
 import { createBoundedMemo, createPlanningComputationCache } from "./planning-computation-cache";
-import { requiredToolingCodes } from "./tooling-availability";
+import { requiredToolingCodes, type ToolingPiece } from "./tooling-availability";
 import { hasToolingToMake } from "./tooling-requirement";
 export { requiredToolingCodes } from "./tooling-availability";
 import { qualityParameterCode } from "./quality-parameter-code";
@@ -4369,6 +4369,24 @@ function toolingReadyDate(row: Record<string, unknown>, slots: Map<string, strin
   return maxDateValue(...requiredToolingCodesFromPlan(row).map(code => slots.get(code)?.[0] ?? ""));
 }
 
+// The one piece each task should pick up. Running setups take theirs first; every task
+// prefers a free piece made for its own item. No piece left means all are in use.
+function toolingPieceByTask(rows: Array<Record<string, unknown>>, code: string, pieces: ToolingPiece[]) {
+  const made = (piece: ToolingPiece, row: Record<string, unknown>) =>
+    piece.itemCodes.split(",").some(item => canonicalKey(item) === canonicalKey(row.partCode));
+  const rank = (row: Record<string, unknown>) => toolingHeld(row) ? pieces.some(piece => made(piece, row)) ? 0 : 1 : 2;
+  const free = new Set(pieces);
+  const chosen = new Map<Record<string, unknown>, ToolingPiece>();
+  const tasks = rows.filter(row => !shopFloorRowIsComplete(row) && requiredToolingCodesFromPlan(row).includes(code));
+  for (const row of tasks.sort((a, b) => rank(a) - rank(b))) {
+    const piece = [...free].find(item => made(item, row)) ?? [...free][0];
+    if (!piece) continue;
+    chosen.set(row, piece);
+    if (toolingHeld(row)) free.delete(piece);
+  }
+  return chosen;
+}
+
 function applyToolingTaskReadiness(rows: Array<Record<string, unknown>>, availability: Record<string, unknown>[]) {
   const busy = new Map<string, number>();
   for (const row of rows) if (toolingHeld(row)) {
@@ -4378,6 +4396,10 @@ function applyToolingTaskReadiness(rows: Array<Record<string, unknown>>, availab
     const code = rowText(stock,"assetCode").toUpperCase();
     busy.set(code, Math.max(busy.get(code) ?? 0, safeNumber(stock.occupiedQuantity)));
   }
+  const pieceByCode = new Map([...new Set(rows.flatMap(requiredToolingCodesFromPlan))].map(code => {
+    const pieces = availability.find(item => canonicalKey(item.assetCode) === canonicalKey(code))?.pieces;
+    return [code, toolingPieceByTask(rows, code, Array.isArray(pieces) ? pieces : [])];
+  }));
   const blockedSetups = new Set<string>();
   for (const row of [...rows].sort((a,b) => numericSort(rowText(a,"setupNo"), rowText(b,"setupNo")))) {
     if (planningMeta(row).simulationReservation) continue;
@@ -4393,7 +4415,10 @@ function applyToolingTaskReadiness(rows: Array<Record<string, unknown>>, availab
     }).join("; ");
     row.toolingItems = codes.map(assetCode => {
       const stock = availability.find(item => canonicalKey(item.assetCode) === canonicalKey(assetCode)) ?? {};
-      return { assetCode, makeModel: rowText(stock, "makeModel"), pieces: Array.isArray(stock.pieces) ? stock.pieces : [] };
+      const piece = pieceByCode.get(assetCode)?.get(row);
+      return { assetCode, makeModel: rowText(stock, "makeModel"),
+        pieces: piece ? [{ oldCode: piece.oldCode, rack: piece.rack }] : [],
+        allInUse: !piece && !shopFloorRowIsComplete(row) && safeNumber(stock.allocatedQuantity) > 0 };
     });
     row.toolingPlanStatus = blocked ? (shortages.length ? `Awaiting Store allocation: ${shortages.join(", ")}` : unavailable.length ? `Waiting for active tooling release: ${unavailable.join(", ")}` : "Previous setup awaiting tooling allocation")
       : unavailable.length && !shopFloorRowIsComplete(row) ? `Waiting for tooling release: ${unavailable.join(", ")}`

@@ -44,19 +44,23 @@ export async function assertToolingTransferAvailable(client: PoolClient, organiz
 // belongs to that machine's production department, not to every department.
 // A unit in a production unit's own store (e.g. PPAC Forging Store) is
 // allocated to that unit.
+export type ToolingPiece = { oldCode: string; rack: string; itemCodes: string }
+
 export async function readToolingAllocations(client: Pick<PoolClient, "query">, organizationId: string) {
   const result = await client.query<{
     assetCode: string; makeModel: string; holderType: string; holderReference: string | null;
     holderName: string | null; floorCode: ProductionFloorCode | null;
     storeFloorCode: ProductionFloorCode | null; racks: Partial<Record<ProductionFloorCode, string>> | null;
-    oldCode: string | null;
+    oldCode: string | null; itemCodes: string | null;
   }>(`
     SELECT item.type_code AS "assetCode", make_model.name AS "makeModel", asset.current_holder_type AS "holderType",
       asset.current_holder_reference AS "holderReference", asset.current_holder_name AS "holderName",
       floor.code AS "floorCode", accountable.production_floor_code AS "storeFloorCode",
       saved.racks,
-      -- Conventional-02 tools still carry their old marking; their stock entry keeps it.
-      trim(substring(entry.remark from '^Old number ([^;]+)')) AS "oldCode"
+      -- Conventional-02 tools still carry their old marking; their stock entry keeps it,
+      -- with the item codes each piece was made for.
+      trim(substring(entry.remark from '^Old number ([^;]+)')) AS "oldCode",
+      trim(substring(entry.remark from '^Old number .*; item code ([^;]+)')) AS "itemCodes"
     FROM store.assets asset
     JOIN store.item_types item ON item.id = asset.item_type_id AND item.active
     JOIN store.make_models make_model ON make_model.id = item.make_model_id
@@ -75,9 +79,9 @@ export async function readToolingAllocations(client: Pick<PoolClient, "query">, 
     ) saved ON true
     WHERE asset.organization_id = $1 AND asset.status IN ('AVAILABLE', 'ASSIGNED')
       AND item.tracking_mode = 'SERIALIZED'
-    ORDER BY asset.asset_code
+    ORDER BY (asset.current_holder_type = 'STORE') DESC, asset.asset_code
   `, [organizationId])
-  const totals = new Map<string, { assetCode: string; makeModel: string; totalQuantity: number; storeQuantity: number; floors: Map<ProductionFloorCode, number>; pieces: Map<ProductionFloorCode, Array<{ oldCode: string; rack: string }>> }>()
+  const totals = new Map<string, { assetCode: string; makeModel: string; totalQuantity: number; storeQuantity: number; floors: Map<ProductionFloorCode, number>; pieces: Map<ProductionFloorCode, ToolingPiece[]> }>()
   for (const asset of result.rows) {
     const assetCode = asset.assetCode.trim().toUpperCase()
     const total = totals.get(assetCode) ?? { assetCode, makeModel: asset.makeModel, totalQuantity: 0, storeQuantity: 0, floors: new Map(), pieces: new Map() }
@@ -91,10 +95,8 @@ export async function readToolingAllocations(client: Pick<PoolClient, "query">, 
         : null
     if (floor) {
       total.floors.set(floor, (total.floors.get(floor) ?? 0) + 1)
-      const piece = { oldCode: asset.oldCode ?? "", rack: asset.racks?.[floor] ?? "" }
-      const pieces: Array<typeof piece> = total.pieces.get(floor) ?? []
-      if (!pieces.some(({ oldCode, rack }) => oldCode === piece.oldCode && rack === piece.rack)) pieces.push(piece)
-      total.pieces.set(floor, pieces)
+      total.pieces.set(floor, [...(total.pieces.get(floor) ?? []),
+        { oldCode: asset.oldCode ?? "", rack: asset.racks?.[floor] ?? "", itemCodes: asset.itemCodes ?? "" }])
     }
     totals.set(assetCode, total)
   }

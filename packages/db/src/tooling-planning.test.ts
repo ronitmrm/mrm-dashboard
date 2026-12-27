@@ -5,7 +5,8 @@ test("department tooling capacity sequences shared resources and refreshes after
   vi.useFakeTimers()
   vi.setSystemTime(new Date("2026-09-21T06:00:00Z"))
   const entry = (entryType: string, payload: Record<string, unknown>) => ({ entryType, payload, createdAt: "2026-09-21T05:00:00Z" })
-  const allocation = { assetCode: "F1", totalQuantity: 5, storeQuantity: 4, allocatedQuantity: 1 }
+  const allocation = { assetCode: "F1", totalQuantity: 5, storeQuantity: 4, allocatedQuantity: 1,
+    pieces: [{ oldCode: "C1", rack: "A1", itemCodes: "OTHER" }, { oldCode: "C2", rack: "A2", itemCodes: "X, PART" }] }
   const state = { jcNo: "A", partCode: "PART", optionNumber: "1", setupNo: "1", machine: "CNC-01", stage: "operator_started" }
   const input: Parameters<typeof buildLegacyDashboardSnapshot>[0] = {
     workbookName: "PostgreSQL", productionEntries: [],
@@ -38,6 +39,9 @@ test("department tooling capacity sequences shared resources and refreshes after
     expect(waiting.every(row => row.shopFloorTaskReady === false)).toBe(true)
     allocation.allocatedQuantity = 2
     allocation.storeQuantity = 3
+    // One piece per task: the running job holds the piece made for its item, the next gets a free one.
+    expect(plans().map(row => [row.jcNo, row.toolingItems])).toEqual(["A", "B"].map((jcNo, index) => [jcNo, [
+      expect.objectContaining({ pieces: [{ oldCode: `C${2 - index}`, rack: `A${2 - index}` }] })]]))
     expect(plans().find(row => row.jcNo === "B")?.machine).toBe("CNC-02")
     expect(plans().every(row => !String(row.toolingPlanStatus).includes("Waiting for tooling release"))).toBe(true)
     state.stage = "planned"
