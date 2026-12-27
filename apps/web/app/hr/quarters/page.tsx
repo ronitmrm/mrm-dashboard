@@ -21,7 +21,7 @@ import { FormGrid, FormSection, MetricSummary, PageHeader, StandardState, ViewTa
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { requireCapability } from "@/lib/auth/require-capability"
 import { istDateValue } from "@/lib/date-time"
-import { ageFromBirthDate, employeeDirectory, quartersRoomsMasterHref, roomOccupancy } from "@/lib/hr/quarters"
+import { ageFromBirthDate, employeeDirectory, leftCompanyOn, quartersRoomsMasterHref, roomOccupancy, withEmployeeRecord } from "@/lib/hr/quarters"
 import { quartersSlipNumber } from "@/lib/hr/quarters-slip-pdf"
 
 import { addPersonInAction, cancelStaysAction, confirmJoinedAction, markOutAction, updateStayAction, uploadQuartersRegisterAction } from "./actions"
@@ -61,6 +61,7 @@ export default async function StaffQuartersPage({ searchParams }: {
   } finally {
     await Promise.all([recruitment.close(), quarters.close()])
   }
+  stays = withEmployeeRecord(stays, directory)
   const inside = stays.filter((stay) => !stay.outDate && !stay.cancelledOn)
   const occupancy = roomOccupancy(rooms, inside)
   const room = occupancy.find((entry) => entry.room.roomNo === params.room)
@@ -69,6 +70,7 @@ export default async function StaffQuartersPage({ searchParams }: {
   const waiting = inside.filter((stay) => !stay.joinedOn).length
   const withSpace = occupancy.filter((entry) => entry.space > 0)
   const over = occupancy.filter((entry) => entry.status === "Over")
+  const leftCompany = inside.filter((stay) => leftCompanyOn(stay, directory))
 
   return <main className="grid min-w-0 gap-4">
     <PageHeader
@@ -78,6 +80,13 @@ export default async function StaffQuartersPage({ searchParams }: {
     />
     {params.error ? <Alert variant="destructive"><AlertDescription>{params.error}</AlertDescription></Alert> : null}
     {params.success ? <Alert><AlertDescription>{params.success}</AlertDescription></Alert> : null}
+    {leftCompany.length ? <Alert variant="destructive"><AlertDescription>
+      <p className="font-medium">Left the company but still in a room. Open the room and mark them out, or move the family.</p>
+      <ul>{leftCompany.map((stay) => <li key={stay.id}>
+        <Link className="font-medium underline underline-offset-4" href={roomHref(stay.roomNo)}>Room {stay.roomNo}</Link>
+        {": "}{stay.personName}{stay.employeeCode ? ` (${stay.employeeCode})` : ` (family of ${familyOf(stay, directory)})`}, left on {formatCalendarDate(leftCompanyOn(stay, directory)!)}
+      </li>)}</ul>
+    </AlertDescription></Alert> : null}
     {!rooms.length ? <StandardState title="No Rooms Yet"
       description="Add the rooms in Masters → HR → Quarters Rooms. Then add people here, or upload the old records once with Upload Quarters Excel."
       action={<Button asChild variant="outline"><Link href={quartersRoomsMasterHref()}><DoorOpen data-icon="inline-start" /> Add Rooms</Link></Button>} />
@@ -152,7 +161,8 @@ function StaysTable({ stays, directory, title, storageKey, history = false, show
       {showRoom ? <TableCell>
         <Link className="font-medium text-primary underline underline-offset-4" href={roomHref(stay.roomNo)}>{stay.roomNo}</Link>
       </TableCell> : null}
-      <TableCell className="font-medium">{stay.personName}{stay.joinedOn || stay.cancelledOn ? null : <div><WaitingBadge /></div>}</TableCell>
+      <TableCell className="font-medium">{stay.personName}{stay.joinedOn || stay.cancelledOn ? null : <div><WaitingBadge /></div>}
+        {!stay.outDate && !stay.cancelledOn && leftCompanyOn(stay, directory) ? <div><LeftCompanyBadge /></div> : null}</TableCell>
       <TableCell>{formatCalendarDate(stay.inDate)}{stay.inRemark ? <div className="text-xs text-muted-foreground">{stay.inRemark}</div> : null}</TableCell>
       {history ? <>
         <TableCell>{stay.cancelledOn ? <StatusBadge tone="warning">Did Not Come</StatusBadge>
@@ -177,6 +187,7 @@ function StaysTable({ stays, directory, title, storageKey, history = false, show
 }
 
 const WaitingBadge = () => <StatusBadge tone="warning">Waiting to Join</StatusBadge>
+const LeftCompanyBadge = () => <StatusBadge tone="danger">Left Company</StatusBadge>
 
 function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<QuartersStay>; withOut?: boolean; idPrefix: string }) {
   const id = (name: string) => `${idPrefix}-${name}`
@@ -229,7 +240,7 @@ function StayingNowTable({ people, directory, roomNo }: { people: QuartersStay[]
     </TableRow></TableHeader>
     <TableBody>{people.map((stay) => <TableRow key={stay.id}>
       <TableCell><input aria-label={`Select ${stay.personName}`} className="size-4 accent-primary" name="stayId" type="checkbox" value={stay.id} /></TableCell>
-      <TableCell className="font-medium">{stay.personName}</TableCell>
+      <TableCell className="font-medium">{stay.personName}{leftCompanyOn(stay, directory) ? <div><LeftCompanyBadge /></div> : null}</TableCell>
       <TableCell>{stay.joinedOn ? formatCalendarDate(stay.joinedOn) : <WaitingBadge />}</TableCell>
       <TableCell>{stay.employeeCode ? <StatusBadge tone="information">Employee</StatusBadge>
         : stay.familyOfCode ? <StatusBadge tone="accent">Family</StatusBadge>

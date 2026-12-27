@@ -1,17 +1,29 @@
 import type { QuartersRoom, QuartersStay } from "@workspace/db"
 
-/** Each Emp Code's name and department from its current assignment, else its latest one. */
+/** Each Emp Code's name and department from its current assignment, else its latest one. leftOn is set once they no longer work here. */
 export function employeeDirectory(rows: readonly { employeeCode: string | null; employeeName: string; department: string | null; joinedOn: string | null; endedOn: string | null }[]) {
-  const directory = new Map<string, { name: string; department: string | null; latest: string }>()
+  const directory = new Map<string, { name: string; department: string | null; leftOn: string | null; latest: string }>()
   for (const row of rows) {
     const code = row.employeeCode?.trim()
     if (!code) continue
     const latest = `${row.endedOn ? 0 : 1}${row.joinedOn ?? ""}`
     const known = directory.get(code)
-    if (!known || latest >= known.latest) directory.set(code, { name: row.employeeName, department: row.department, latest })
+    if (!known || latest >= known.latest) directory.set(code, { name: row.employeeName, department: row.department, leftOn: row.endedOn, latest })
   }
   return directory
 }
+
+/** Name and department always follow the employee record; a stay only keeps what was typed when the person came in. */
+export function withEmployeeRecord(stays: readonly QuartersStay[], directory: ReturnType<typeof employeeDirectory>) {
+  return stays.map((stay) => {
+    const employee = stay.employeeCode ? directory.get(stay.employeeCode) : undefined
+    return employee ? { ...stay, personName: employee.name, workLocation: employee.department ?? stay.workLocation } : stay
+  })
+}
+
+/** When the employee, or the employee this family member belongs to, left the company. */
+export const leftCompanyOn = (stay: QuartersStay, directory: ReturnType<typeof employeeDirectory>) =>
+  directory.get(stay.employeeCode ?? stay.familyOfCode ?? "")?.leftOn ?? null
 
 /** Age today from a yyyy-mm-dd birth date: whole years, or months under one year. Blank when unknown or in the future. */
 export function ageFromBirthDate(dateOfBirth: string | null, today: string) {
