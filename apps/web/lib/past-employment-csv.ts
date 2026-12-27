@@ -14,6 +14,7 @@ const exitTypes = {
   resigned: "Resigned",
   "resigned without process": "Left Without Process",
   "probation not confirmed": "Probation Not Confirmed",
+  "role changed": "Role Changed",
 } as const
 
 export function pastEmploymentCsvRow(row: PastEmploymentRow) {
@@ -38,7 +39,7 @@ export function pastEmploymentInputFromCsvRow(row: MasterCsvRow, rowNumber: numb
   if (!employeeName) throw problem("Employee Name is required.")
   if (!endedOn) throw problem("Left date is required. Without it the person would show as working now.")
   if (joinedOn && joinedOn > endedOn) throw problem("Joined date is after the Left date.")
-  if (!(exitType in exitTypes)) throw problem("Exit Type must be Resigned, Resigned Without Process, Probation Not Confirmed or blank.")
+  if (!(exitType in exitTypes)) throw problem("Exit Type must be Resigned, Resigned Without Process, Probation Not Confirmed, Role Changed or blank.")
   return {
     assignmentId: assignmentId.toLowerCase() || null, rowNumber, employeeCode, employeeName, joinedOn, endedOn,
     department: csvValue(row, "Department"), designation: csvValue(row, "Designation"),
