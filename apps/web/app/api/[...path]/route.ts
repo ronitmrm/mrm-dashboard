@@ -111,6 +111,8 @@ import {
 } from "../../../lib/master-data-navigation"
 import {
   parseTemplateUpload,
+  rmCrateColumns,
+  rmInwardRowLabel,
   TemplateUploadError,
 } from "../../../lib/template-upload"
 
@@ -434,7 +436,7 @@ async function rmInwardTemplateResponse(
   return csvResponse(
     "rm_inward_template.csv",
     csvRows(
-      fields,
+      floor === "cnc" || floor === "conventional-02" ? [...fields, ...rmCrateColumns] : fields,
       pendingRows.map((row) => ({
         jcNo: row.jcNo,
         rmPoNo: row.rmPoNo,
@@ -2486,6 +2488,7 @@ async function post(request: NextRequest, context: RouteContext) {
         return json({ ok: true, rowsUpdated: result.updated, message: `Updated ${result.updated} receipt locations. Received quantities unchanged.` })
       }
       let extraRmFlagged = 0
+      let earlierRmRows: string[] = []
       const inserted = await withCsvImportTransaction(() => withProductionRepository(
         request,
         scope.capability,
@@ -2506,7 +2509,8 @@ async function post(request: NextRequest, context: RouteContext) {
               }))
             )
             extraRmFlagged = receipts.filter((receipt) => receipt.extraRmFlagged).length
-            return importedRows.length
+            earlierRmRows = importedRows.filter((_, index) => receipts[index]?.alreadySaved).map(rmInwardRowLabel)
+            return importedRows.length - earlierRmRows.length
           }
           let count = 0
           for (const payload of importedRows) {
@@ -2538,8 +2542,8 @@ async function post(request: NextRequest, context: RouteContext) {
           message: importMessage(
             entryType,
             inserted,
-            importBatch.duplicateCount
-          ) + (extraRmFlagged
+            entryType === "rm_inward" ? 0 : importBatch.duplicateCount
+          ) + duplicateRmMessage(importBatch.duplicateRmRows, earlierRmRows) + (extraRmFlagged
             ? ` ${extraRmFlagged} above Required RM by more than 5%: flagged in Planning Control for a reason.`
             : ""),
           ok: true,
@@ -2915,6 +2919,16 @@ async function withMasterDataLifecycleRepository<T>(
   } finally {
     await repository.close()
   }
+}
+
+function duplicateRmMessage(repeated: string[], earlier: string[]) {
+  if (!repeated.length && !earlier.length) return ""
+  const list = (rows: string[]) =>
+    rows.slice(0, 10).join("; ") + (rows.length > 10 ? ` and ${rows.length - 10} more` : "")
+  return " Duplicate weight found." +
+    (repeated.length ? ` Skipped, repeated in this file: ${list(repeated)}.` : "") +
+    (earlier.length ? ` Skipped, already uploaded earlier: ${list(earlier)}.` : "") +
+    " If it is really a second load, enter it in the RM Inward form."
 }
 
 function importMessage(

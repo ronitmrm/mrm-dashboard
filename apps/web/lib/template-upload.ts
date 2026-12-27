@@ -1,11 +1,48 @@
+import { productionWeighingTotals } from "@workspace/db/production-session-domain"
 import { normalizeUserEnteredPayload } from "@workspace/db/user-entry-text"
 
 import { dedupeCsvImportRows } from "./auto-coded-master-import"
 import { csvDateValue, isCsvDateColumn } from "./csv-date"
 import { toolingFields } from "./planning-master-contract"
+import { productionCrateWeightOptions, weighingsFromDraft } from "./production-session-entry"
 
 export class TemplateUploadError extends Error {
   readonly status = 400
+}
+
+const crateColumn = (size: number) => `${size} kg crates`
+const grossColumn = "Gross Kg incl crates"
+export const rmCrateColumns = [grossColumn, ...productionCrateWeightOptions.map(crateColumn)]
+
+// Gross weight and crate counts become the net RM Inward Kg. The columns are always
+// removed, so a sheet without crates keeps the same identity as before.
+function rmRowFromCrates(row: Record<string, unknown>) {
+  const entered = { ...row }
+  for (const column of rmCrateColumns) delete entered[column]
+  const grossKg = text(row[grossColumn])
+  const crates = Object.fromEntries(
+    productionCrateWeightOptions.map((size) => [size, text(row[crateColumn(size)])])
+  )
+  if (!grossKg && Object.values(crates).every((count) => !count)) return { error: "", row: entered }
+  if (text(row.rmInwardKg)) {
+    return { error: `Fill either "${grossColumn}" with the crates, or RM Inward Kg. Not both.`, row: entered }
+  }
+  const { error, weighings } = weighingsFromDraft({ added: [], entry: { crates, grossKg } })
+  if (error) return { error, row: entered }
+  return {
+    error: "",
+    row: {
+      ...entered,
+      rmInwardKg: productionWeighingTotals(weighings).netWeightKg,
+      weighings: weighings.map((weighing) => ({
+        ...weighing, crates: weighing.crates.filter(({ count }) => count > 0),
+      })),
+    },
+  }
+}
+
+export function rmInwardRowLabel(row: Record<string, unknown>) {
+  return `Job Card ${text(row.jcNo) || "-"}, ${text(row.rmInwardKg)} kg`
 }
 
 export function parseTemplateUpload(
@@ -23,7 +60,7 @@ export function parseTemplateUpload(
     )
   }
   const csvText = decodeDataUrl(fileBase64)
-  const rows = parseCsv(csvText, entryType)
+  let rows: Array<Record<string, unknown>> = parseCsv(csvText, entryType)
     .map((row) => normalizeImportedPayload(row, entryType))
     .map((payload) => normalizeUserEnteredPayload(payload))
     .filter((row) => Object.values(row).some((value) => text(value)))
@@ -33,7 +70,10 @@ export function parseTemplateUpload(
     )
   }
   if (entryType === "rm_inward") {
+    const converted = rows.map(rmRowFromCrates)
+    rows = converted.map(({ row }) => row)
     const failures = rows.flatMap((row, index) => {
+      if (converted[index]!.error) return [`Row ${index + 2}: ${converted[index]!.error}`]
       const errors = text(row.rmInwardDate) ? [] : [`CSV row ${index + 2}: RM Inward Date is required in DD-MM-YYYY format (e.g. 21-09-2026).`]
       const quantity = Number(row.rmInwardKg)
       if (!Number.isFinite(quantity) || quantity <= 0) {
@@ -47,7 +87,14 @@ export function parseTemplateUpload(
       )
     }
   }
-  return dedupeCsvImportRows(entryType, rows)
+  const batch = dedupeCsvImportRows(entryType, rows)
+  const kept = new Set(batch.rows)
+  return {
+    ...batch,
+    duplicateRmRows: entryType === "rm_inward"
+      ? rows.flatMap((row, index) => kept.has(row) ? [] : [`row ${index + 2} (${rmInwardRowLabel(row)})`])
+      : [],
+  }
 }
 
 function normalizeDateCells(row: Record<string, unknown>, rowNumber: number) {
@@ -114,6 +161,10 @@ function csvHeader(entryType: string, header: string) {
   }
   // Downloads label RM Inward's Job Card column with its form label.
   if (entryType === "rm_inward" && normalized === "jobcardrevisionactivity") return "jcNo"
+  if (entryType === "rm_inward") {
+    const column = rmCrateColumns.find((name) => name.toLowerCase().replace(/[^a-z0-9]/g, "") === normalized)
+    if (column) return column
+  }
   return csvFieldsByEntryType.get(entryType)
     ?.find((field) => field.toLowerCase() === normalized) ?? trimmed
 }
@@ -201,7 +252,7 @@ function normalizeImportedPayload(
         ? text(value)
         : normalizeImportedValue(
             value,
-            (entryType === "rm_inward" && key === "rmInwardKg") ||
+            (entryType === "rm_inward" && (key === "rmInwardKg" || key === grossColumn)) ||
               (entryType === "work_order" && workOrderQuantityFields.has(key))
           ),
     ])
