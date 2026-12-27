@@ -114,6 +114,14 @@ function Panel({
   )
 }
 
+/** "All 28 · Below 70% 2 · 70–85% 4 · 85% and above 4" from operator rows ending in "85.3%" or "—". */
+function efficiencySummary(rows: readonly (readonly unknown[])[]) {
+  const rates = rows.map((row) => Number.parseFloat(String(row.at(-1))))
+  const count = (test: (rate: number) => boolean) =>
+    rates.filter((rate) => Number.isFinite(rate) && test(rate)).length
+  return `All ${rows.length} · Below 70% ${count((rate) => rate < 70)} · 70–85% ${count((rate) => rate >= 70 && rate < 85)} · 85% and above ${count((rate) => rate >= 85)}`
+}
+
 type UserWork = {
   machine: string
   job: string
@@ -976,30 +984,30 @@ export function CncReferenceDashboard({
               {allowed("cnc-shift-comparison")
                 ? keep(
                     "cnc-shift-detail",
-                    <Panel>
-                      <ReferenceDetails
-                        title="Compare shifts"
-                        pin={pin("cnc-shift-detail")}
-                      >
-                        <div className="grid gap-3 sm:grid-cols-3">
-                          {table("cnc-shift-detail")?.rows.map(
-                            ([label, pieces, rejected, downtime, sessions]) => (
-                              <div key={label} className={cn(tint, "p-4")}>
-                                <p className="text-xs text-muted-foreground">
-                                  {label}
-                                </p>
-                                <p className="text-2xl font-semibold text-primary">
-                                  {number(Number(pieces))} pcs
-                                </p>
-                                <p className={subheading}>
-                                  {sessions} sessions · {rejected} rejected ·{" "}
-                                  {downtime} min downtime
-                                </p>
-                              </div>
-                            )
-                          )}
-                        </div>
-                      </ReferenceDetails>
+                    <Panel
+                      collapsed
+                      title="Compare shifts"
+                      subtitle={`${shift} · pieces, rejections, downtime and sessions per shift`}
+                      action={pin("cnc-shift-detail")}
+                    >
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        {table("cnc-shift-detail")?.rows.map(
+                          ([label, pieces, rejected, downtime, sessions]) => (
+                            <div key={label} className={cn(tint, "p-4")}>
+                              <p className="text-xs text-muted-foreground">
+                                {label}
+                              </p>
+                              <p className="text-2xl font-semibold text-primary">
+                                {number(Number(pieces))} pcs
+                              </p>
+                              <p className={subheading}>
+                                {sessions} sessions · {rejected} rejected ·{" "}
+                                {downtime} min downtime
+                              </p>
+                            </div>
+                          )
+                        )}
+                      </div>
                     </Panel>
                   )
                 : null}
@@ -1007,8 +1015,13 @@ export function CncReferenceDashboard({
                 ? keep(
                     "cnc-shift-attendance",
                     <Panel
+                      collapsed
                       title="Shift-wise attendance"
-                      subtitle={`${shift} · operators from filled session cards, machines by Machine Master type`}
+                      subtitle={`${
+                        (table("cnc-shift-attendance")?.rows ?? [])
+                          .map(([label, operators]) => `${label}: ${operators}`)
+                          .join(" · ") || shift
+                      } operators`}
                       action={pin("cnc-shift-attendance")}
                     >
                       <div className="grid gap-4">
@@ -1071,6 +1084,7 @@ export function CncReferenceDashboard({
                 ? keep(
                     "cnc-floor-by-user",
                     <Panel
+                      collapsed
                       title="Shop-floor tasks by user"
                       subtitle={`${shift} · recorded material-placement completions`}
                       action={pin("cnc-floor-by-user")}
@@ -1094,21 +1108,30 @@ export function CncReferenceDashboard({
                     </Panel>
                   )
                 : null}
-              {allowed("cnc-floor-log") ? (
-                <Panel
-                  title="Completed material placements"
-                  subtitle={`${shift} · recorded completions`}
-                >
-                  {tableDetails(
+              {allowed("cnc-floor-log")
+                ? keep(
                     "cnc-floor-log",
-                    "Material-placement completion log · machines and users"
-                  )}
-                </Panel>
-              ) : null}
+                    <Panel
+                      collapsed
+                      title="Completed material placements"
+                      subtitle={`${shift} · recorded completions, machines and users`}
+                      action={pin("cnc-floor-log")}
+                    >
+                      <ReferenceTable
+                        data={table("cnc-floor-log")}
+                        label="Completed material placements"
+                        storageKey="cnc-floor-log"
+                      />
+                    </Panel>
+                  )
+                : null}
               {allowed("cnc-floor-operator-detail") ? (
                 <Panel
+                  collapsed
                   title="Operator-wise efficiency"
-                  subtitle="Session output, ERP cycle standard and recorded net runtime"
+                  subtitle={efficiencySummary(
+                    table("cnc-floor-operator-detail")?.rows ?? []
+                  )}
                 >
                   <OperatorEfficiency
                     records={table("cnc-floor-operator-detail")}
@@ -1124,8 +1147,9 @@ export function CncReferenceDashboard({
                 ? keep(
                     "cnc-dispatch-trend",
                     <Panel
+                      collapsed
                       title="Dispatch trend"
-                      subtitle={`Recorded dispatch approvals · ${shift}`}
+                      subtitle={`${value("cnc-dispatch-pieces")} pcs dispatched · ${value("cnc-dispatch-approvals")} approvals · ${shift}`}
                       action={pin("cnc-dispatch-trend")}
                     >
                       <Counts
