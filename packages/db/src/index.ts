@@ -174,7 +174,9 @@ export {
   createStoreRepository,
   storePurchaseOrderPdfArtifactPurpose,
   type StoreAssetType,
+  renewalFirstPrice,
   type StoreHolderType,
+  type StorePriceType,
   type StoreTrackingMode,
 } from "./store"
 export { storeUnitId } from "./store-item-codes"

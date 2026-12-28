@@ -486,6 +486,10 @@ export async function moveOwnedAsset(
        ON purchase_order.id = repair.purchase_order_id
      WHERE repair.organization_id = $1 AND repair.asset_id = $2
        AND repair.status = 'Open' AND purchase_order.status = 'Open'
+       AND NOT EXISTS (
+         SELECT 1 FROM store.renewal_requests renewal
+         WHERE renewal.purchase_order_id = purchase_order.id AND renewal.id = $3::uuid
+       )
      UNION ALL
      SELECT 1 FROM store.calibration_visits visit
      WHERE visit.organization_id = $1 AND visit.asset_id = $2
@@ -499,10 +503,10 @@ export async function moveOwnedAsset(
                (visit.created_at, visit.id)
          )))
      LIMIT 1`,
-    [input.organizationId, asset.id]
+    [input.organizationId, asset.id, input.renewalRequestId ?? null]
   )
   if (hold.rows[0]) {
-    throw new Error("Complete the open service visit before moving this Unit ID.")
+    throw new Error("Complete the open service visit or renewal before moving this Unit ID.")
   }
   if (!input.renewalRequestId) {
     const renewal = await client.query(

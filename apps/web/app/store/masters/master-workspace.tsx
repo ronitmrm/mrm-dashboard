@@ -145,6 +145,7 @@ export type StoreMasterData = {
     id: string
     itemName: string
     itemTypeId: string
+    priceType: "PURCHASE" | "RENEWAL"
     quoteReference: string | null
     supplierId: string
     supplierName: string
@@ -617,7 +618,7 @@ function masterRows(
     case "SUPPLIER_PRICE":
       return data.supplierPrices.map((price) => ({
         code: price.typeCode,
-        details: `${price.supplierName} · ₹ ${price.unitPrice} · Effective ${price.validFrom} · ${price.active ? "Active" : "History"}${price.quoteReference ? ` · ${price.quoteReference}` : ""}`,
+        details: `${price.supplierName} · ${price.priceType === "RENEWAL" ? "Renewal price" : "Purchase price"} ₹ ${price.unitPrice} · Effective ${price.validFrom} · ${price.active ? "Active" : "History"}${price.quoteReference ? ` · ${price.quoteReference}` : ""}`,
         key: price.id,
         kind: "store_supplier_price",
         name: price.itemName,
@@ -1099,6 +1100,15 @@ function StoreSupplierPriceForm({ data }: { data: StoreMasterData }) {
             label: `${supplier.code} — ${supplier.name}`,
             value: supplier.id,
           }))}
+        />
+        <SelectField
+          defaultValue="PURCHASE"
+          label="Price For"
+          name="price_type"
+          options={[
+            { label: "New purchase", value: "PURCHASE" },
+            { label: "Renewal", value: "RENEWAL" },
+          ]}
         />
         <TextField
           label="Unit Price"

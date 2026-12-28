@@ -344,6 +344,7 @@ export async function createStoreSupplierPriceAction(formData: FormData) {
           actorUserId,
           itemTypeId: requiredText(formData, "item_type_id"),
           organizationId,
+          priceType: formData.get("price_type") === "RENEWAL" ? "RENEWAL" : "PURCHASE",
           quoteReference: optionalText(formData, "quote_reference"),
           supplierId: requiredText(formData, "supplier_id"),
           unitPrice: requiredText(formData, "unit_price"),

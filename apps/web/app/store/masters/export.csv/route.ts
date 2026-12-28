@@ -93,6 +93,7 @@ export async function GET(request: Request) {
         rows.map((row) => ({
           "Asset Code": row.typeCode,
           Supplier: row.supplierName,
+          "Price For": row.priceType === "RENEWAL" ? "Renewal" : "New purchase",
           "Unit Price": row.unitPrice,
           "Valid From": row.validFrom,
           "Quote Reference": row.quoteReference,
