@@ -10,13 +10,13 @@ export const DEFAULT_CTC_RATES: CtcRates = {
 export const DEFAULT_PF_BASIC_CAP: PfBasicCap = { basicCap: 25000 }
 /** Company PF 12% (EPS 8.33% + EPF 3.67%), EDLI 0.5%, admin 0.5%. Used until HR saves a year on Salary → PF Percentages. */
 export const DEFAULT_PF_PERCENTAGES: PfPercentages = { employerPfPercent: 12, edliPercent: 0.5, adminPercent: 0.5 }
-export const NO_CTC_SETTINGS: CtcSettings = { rates: [], basicCaps: [], pfPercentages: [] }
+export const NO_CTC_SETTINGS: CtcSettings = { rates: [], basicCaps: [], pfPercentages: [], salarySplits: [] }
 
-/** From the company's own payslip format. Shown on Drafts until HR saves its percentages on Salary → Salary Split. */
+/** From the company's own payslip format. Shown on Drafts until HR saves its percentages on Salary → CTC Rates. */
 export const DEFAULT_SALARY_SPLIT: SalarySplit = { basic: 65, hra: 20, conveyance: 5, medical: 5, misc: 5 }
 
 export type { CtcInputs }
-export const DEFAULT_CTC_INPUTS: CtcInputs = { ...DEFAULT_CTC_RATES, ...DEFAULT_PF_BASIC_CAP, ...DEFAULT_PF_PERCENTAGES }
+export const DEFAULT_CTC_INPUTS: CtcInputs = { ...DEFAULT_CTC_RATES, ...DEFAULT_PF_BASIC_CAP, ...DEFAULT_PF_PERCENTAGES, ...DEFAULT_SALARY_SPLIT }
 /** Months before April 2026 are not loaded. */
 export const FIRST_SALARY_MONTH = "2026-04"
 
@@ -101,7 +101,7 @@ export const savedForYear = <T extends { yearStart: number }>(saved: readonly T[
 
 /** One row per year that has anything saved, with every figure resolved for that year; latest year first. */
 export function savedCtcInputs(settings: CtcSettings) {
-  const rows = [...settings.rates, ...settings.basicCaps, ...settings.pfPercentages]
+  const rows = [...settings.rates, ...settings.basicCaps, ...settings.pfPercentages, ...settings.salarySplits]
   const years = [...new Set(rows.map((row) => row.yearStart))].sort((left, right) => right - left)
   return years.map((yearStart) => {
     const latest = rows.filter((row) => row.yearStart === yearStart).sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0]
@@ -114,12 +114,14 @@ export function ctcInputsForYear(settings: CtcSettings, yearStart: number): CtcI
   const rates = savedForYear(settings.rates, yearStart) ?? DEFAULT_CTC_RATES
   const cap = savedForYear(settings.basicCaps, yearStart) ?? DEFAULT_PF_BASIC_CAP
   const percentages = savedForYear(settings.pfPercentages, yearStart) ?? DEFAULT_PF_PERCENTAGES
+  const split = savedForYear(settings.salarySplits, yearStart) ?? DEFAULT_SALARY_SPLIT
   return {
     mealPricePerPlate: rates.mealPricePerPlate, mealCostPerPlate: rates.mealCostPerPlate,
     uniformYearly: rates.uniformYearly, accommodationMonthly: rates.accommodationMonthly,
     leaveEncashmentDays: rates.leaveEncashmentDays, tripYearly: rates.tripYearly,
     basicCap: cap.basicCap,
     employerPfPercent: percentages.employerPfPercent, edliPercent: percentages.edliPercent, adminPercent: percentages.adminPercent,
+    basic: split.basic, hra: split.hra, conveyance: split.conveyance, medical: split.medical, misc: split.misc,
   }
 }
 
