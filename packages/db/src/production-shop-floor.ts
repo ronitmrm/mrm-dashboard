@@ -577,7 +577,7 @@ async function writeRawMaterialReceipt(
 
   const receiptNumber = workOrder.rm_po_number
   const sourceId = input.sourceId?.trim() || randomUUID()
-  const sourcePayload = {
+  const sourcePayload: Record<string, unknown> = {
     ...input.payload,
     jcNo: workOrder.job_card_number,
     rmPoNo: workOrder.rm_po_number,
