@@ -690,7 +690,7 @@ export default async function StoreAssetWorkspacePage({
                 >
                   <TableCell>{price.validFrom}</TableCell>
                   <TableCell>{price.supplierName}</TableCell>
-                  <TableCell>₹ {price.unitPrice}</TableCell>
+                  <TableCell>₹ {price.unitPrice}{price.priceType === "RENEWAL" ? " (Renewal)" : ""}</TableCell>
                   <TableCell>
                     <Badge variant={price.active ? "secondary" : "outline"}>
                       {price.active ? "Active" : "History"}
@@ -993,7 +993,7 @@ function StoreItemWorkspace({
                       {price.supplierCode}
                     </span>
                   </TableCell>
-                  <TableCell>₹ {price.unitPrice}</TableCell>
+                  <TableCell>₹ {price.unitPrice}{price.priceType === "RENEWAL" ? " (Renewal)" : ""}</TableCell>
                   <TableCell>
                     <Badge variant={price.active ? "secondary" : "outline"}>
                       {price.active ? "Available" : "History"}

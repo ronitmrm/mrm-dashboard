@@ -100,7 +100,7 @@ export default async function StoreOrdersPage({ searchParams }: {
   const data = canReadRegister
     ? allOrders
     : allOrders.filter(
-        (order) => order.orderType === "REPAIR" && !order.calibrationVisitId
+        (order) => order.orderType === "REPAIR" && !order.calibrationVisitId && !order.renewalRequestId
       )
   const receivedBy = requestContext
     ? storeRequestFormPolicy(requestContext).requestedBy
@@ -198,6 +198,7 @@ export default async function StoreOrdersPage({ searchParams }: {
               <TableCell>
                 {order.calibrationVisitId
                   ? "Calibration"
+                  : order.renewalRequestId ? "Renewal"
                   : order.orderType === "REPAIR" ? "Repair" : "Goods"}
               </TableCell>
               <TableCell>{order.supplierName}</TableCell>
@@ -221,7 +222,9 @@ export default async function StoreOrdersPage({ searchParams }: {
               <TableCell>{order.unitPrice ? `₹ ${order.unitPrice}` : "Not set"}</TableCell>
               <TableCell>
                 <div className="grid justify-items-start gap-1">
-                  <Badge variant="outline">{order.status}</Badge>
+                  <Badge variant="outline">
+                    {order.renewalRequestId && order.status === "Completed" ? "Accepted" : order.status}
+                  </Badge>
                   {order.sampleChecksPending ? (
                     <StatusBadge tone="warning" value={`Sample Check Pending (${order.sampleChecksPending})`} />
                   ) : null}
@@ -413,7 +416,7 @@ export default async function StoreOrdersPage({ searchParams }: {
                     </div>
                   ) : canRepair &&
                     order.orderType === "REPAIR" &&
-                    !order.calibrationVisitId &&
+                    !order.calibrationVisitId && !order.renewalRequestId &&
                     order.originStoreCode === "MAIN" &&
                     order.status === "Open" ? (
                     <DepartmentRepairCompletion
@@ -422,7 +425,10 @@ export default async function StoreOrdersPage({ searchParams }: {
                       storeCode="MAIN"
                     />
                   ) : order.orderType === "REPAIR" ? (
-                    order.calibrationVisitId
+                    order.renewalRequestId
+                      ? order.status === "Open" ? "Accepted when the die is approved"
+                        : order.status === "Cancelled" ? "Cancelled" : "Die approved"
+                      : order.calibrationVisitId
                       ? "Use Calibration Visit"
                       : order.status === "Completed"
                         ? "Returned to Store"

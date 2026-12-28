@@ -91,6 +91,13 @@ const deviationSql = `(request.kind = 'NEW' AND request.status = 'COMPLETED' AND
   WHERE passed.request_id = request.id AND passed.result = 'OK'
     AND passed.readings @> '[{"withinLimits": false}]'::jsonb))`
 
+const purchaseOrderSql = `purchase_order.order_number AS "purchaseOrderNumber",
+  purchase_order_item.service_price::text AS "purchaseOrderPrice"`
+const purchaseOrderJoin = `LEFT JOIN store.purchase_orders purchase_order
+    ON purchase_order.id = request.purchase_order_id AND purchase_order.issuance_state = 'issued'
+  LEFT JOIN store.repair_purchase_order_items purchase_order_item
+    ON purchase_order_item.purchase_order_id = purchase_order.id`
+
 type Actor = { organizationId: string; actorUserId: string | null }
 
 function text(value: string | null | undefined, label: string) {
@@ -226,6 +233,8 @@ async function completeRenewalRequest(
     completedOn: string | null
   }
 ) {
+  // The die is approved, so its PO is accepted by itself at the PO price.
+  const cost = await closeRenewalPurchaseOrder(client, input, "Completed")
   await client.query(
     `UPDATE store.assets SET
        status = CASE WHEN current_holder_type = 'STORE' THEN 'AVAILABLE' ELSE 'ASSIGNED' END,
@@ -236,24 +245,47 @@ async function completeRenewalRequest(
   const record = await client.query<{ id: string; completedOn: string }>(
     `INSERT INTO store.asset_maintenance_records (organization_id, asset_id,
        maintenance_type, completed_on, completed_by, supplier_name, work_done, remark,
-       created_by_user_id)
+       created_by_user_id, cost)
      SELECT $1, $2, 'RENEWAL', COALESCE($3::date, (now() AT TIME ZONE 'Asia/Kolkata')::date),
-       $4, $5, request.reason, format('Renewal request, %s supplier trip(s)', request.trips), $6
+       $4, $5, request.reason, format('Renewal request, %s supplier trip(s)', request.trips), $6,
+       $8::numeric
      FROM store.renewal_requests request WHERE request.id = $7
      RETURNING id, completed_on::text AS "completedOn"`,
     [input.organizationId, input.request.assetId, input.completedOn,
       text(input.completedBy, "Completed by"), input.request.supplierName,
-      input.actorUserId, input.requestId]
+      input.actorUserId, input.requestId, cost]
   )
   await returnToOriginalHolder(client, input)
   await client.query(
     `UPDATE store.renewal_requests
      SET status = 'COMPLETED', completed_on = $3::date, maintenance_record_id = $4,
-       updated_at = now(), updated_by_user_id = $5
+       cost = $6::numeric, updated_at = now(), updated_by_user_id = $5
      WHERE organization_id = $1 AND id = $2`,
     [input.organizationId, input.requestId, record.rows[0]!.completedOn, record.rows[0]!.id,
-      input.actorUserId]
+      input.actorUserId, cost]
   )
+}
+
+/** Closes the renewal's PO, if it has one, and returns the PO price. */
+async function closeRenewalPurchaseOrder(
+  client: PoolClient,
+  input: Actor & { requestId: string },
+  status: "Completed" | "Cancelled"
+) {
+  const closed = await client.query<{ price: string }>(
+    `WITH item AS (
+       UPDATE store.repair_purchase_order_items repair_item SET status = $2
+       FROM store.renewal_requests request
+       WHERE request.id = $1 AND repair_item.purchase_order_id = request.purchase_order_id
+       RETURNING repair_item.purchase_order_id, repair_item.service_price
+     )
+     UPDATE store.purchase_orders purchase_order
+     SET status = $2, updated_at = now(), updated_by_user_id = $3
+     FROM item WHERE purchase_order.id = item.purchase_order_id
+     RETURNING item.service_price::text AS price`,
+    [input.requestId, status, input.actorUserId]
+  )
+  return closed.rows[0]?.price ?? null
 }
 
 async function lockRequest(
@@ -268,6 +300,9 @@ async function lockRequest(
     assetStatus: string
     itemTypeId: string
     kind: RenewalKind
+    /** Issued PO only, and its price. */
+    purchaseOrderNumber: string | null
+    purchaseOrderPrice: string | null
     status: RenewalStatus
     storeCode: string
     trips: number
@@ -277,10 +312,12 @@ async function lockRequest(
     `SELECT request.status, request.trips, request.kind, request.supplier_id AS "supplierId",
        asset.status AS "assetStatus", asset.id AS "assetId",
        asset.asset_code AS "assetCode", asset.item_type_id AS "itemTypeId",
-       accountable.code AS "storeCode", COALESCE(supplier.name, vendor.name) AS "supplierName"
+       accountable.code AS "storeCode", COALESCE(supplier.name, vendor.name) AS "supplierName",
+       ${purchaseOrderSql}
      FROM store.renewal_requests request
      JOIN store.assets asset ON asset.id = request.asset_id
      JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
+     ${purchaseOrderJoin}
      LEFT JOIN store.suppliers supplier ON supplier.id = request.supplier_id
      LEFT JOIN store.vendors vendor ON vendor.id = request.vendor_id
      WHERE request.organization_id = $1 AND request.id = $2
@@ -382,6 +419,18 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         `SELECT id, code, name FROM store.suppliers
          WHERE organization_id = $1 AND active ORDER BY name`,
         [organizationId]
+      )
+      return result.rows
+    },
+
+    /** Renewal prices of one Asset Code in the price master, by supplier. */
+    async listRenewalPrices(organizationId: string, itemTypeId: string) {
+      const result = await pool.query<{ supplierId: string; unitPrice: string }>(
+        `SELECT supplier_id AS "supplierId", unit_price::text AS "unitPrice"
+         FROM store.supplier_prices
+         WHERE organization_id = $1 AND item_type_id = $2
+           AND price_type = 'RENEWAL' AND active`,
+        [organizationId, itemTypeId]
       )
       return result.rows
     },
@@ -498,6 +547,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         assetCode: string
         assetName: string
         assetSubcategory: string
+        billNumber: string | null
         completedOn: string | null
         cost: string | null
         createdAt: Date
@@ -506,6 +556,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         id: string
         kind: RenewalKind
         makeModel: string
+        purchaseOrderNumber: string | null
         reason: string
         requestedBy: string
         status: RenewalStatus
@@ -519,6 +570,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
            ${deviationSql} AS deviation,
            request.requested_by AS "requestedBy", request.created_at AS "createdAt",
            request.trips, request.cost::text, request.completed_on::text AS "completedOn",
+           request.bill_number AS "billNumber", ${purchaseOrderSql},
            asset.asset_code AS "assetCode", item.type_code AS "typeCode",
            item.asset_name AS "assetName", accountable.code AS "storeCode",
            item.asset_category AS "assetCategory", item.asset_subcategory AS "assetSubcategory",
@@ -531,6 +583,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
          JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
          LEFT JOIN store.suppliers supplier ON supplier.id = request.supplier_id
          LEFT JOIN store.vendors vendor ON vendor.id = request.vendor_id
+         ${purchaseOrderJoin}
          WHERE request.organization_id = $1
          ORDER BY request.created_at DESC
          LIMIT 1000`,
@@ -548,6 +601,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         assetSubcategory: string
         billDate: string | null
         billNumber: string | null
+        billRemark: string | null
         completedOn: string | null
         cost: string | null
         createdAt: Date
@@ -558,6 +612,8 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         kind: RenewalKind
         makeModel: string
         originalHolderName: string | null
+        purchaseOrderNumber: string | null
+        purchaseOrderPrice: string | null
         reason: string
         requestedBy: string
         status: RenewalStatus
@@ -573,6 +629,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
            request.requested_by AS "requestedBy", request.created_at AS "createdAt",
            request.trips, request.cost::text, request.bill_number AS "billNumber",
            request.bill_date::text AS "billDate", request.completed_on::text AS "completedOn",
+           request.bill_remark AS "billRemark", ${purchaseOrderSql},
            request.supplier_id AS "supplierId", COALESCE(supplier.name, vendor.name) AS "supplierName",
            asset.asset_code AS "assetCode", asset.status AS "assetStatus",
            COALESCE(asset.current_holder_name, asset.current_holder_reference) AS "holderName",
@@ -590,6 +647,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
          JOIN store.accountable_stores accountable ON accountable.id = asset.accountable_store_id
          LEFT JOIN store.suppliers supplier ON supplier.id = request.supplier_id
          LEFT JOIN store.vendors vendor ON vendor.id = request.vendor_id
+         ${purchaseOrderJoin}
          WHERE request.organization_id = $1 AND request.id = $2`,
         [organizationId, requestId]
       )
@@ -896,7 +954,10 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         await lockToolingAllocation(client, input.organizationId)
         const request = await lockRequest(client, input.organizationId, input.requestId, ["APPROVED", "SAMPLE_FAILED"])
         const isNew = request.kind === "NEW"
-        const supplierId = text(isNew ? request.supplierId : input.supplierId, "Supplier")
+        // Renewals sent before POs existed finish their trips without one.
+        if (!isNew && !request.trips && !request.purchaseOrderNumber)
+          throw new Error("Design & Engineering must make the renewal PO before the die is sent.")
+        const supplierId = text(isNew || request.purchaseOrderNumber ? request.supplierId : input.supplierId, "Supplier")
         const store = await findStore(client, input.organizationId, request.storeCode)
         // Remember who was using it on the first trip, so completion can hand it back.
         if (!isNew) await client.query(
@@ -923,7 +984,8 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
           holderType: "SUPPLIER",
           movedBy: input.movedBy,
           organizationId: input.organizationId,
-          remark: isNew ? "Sample not OK, sent to supplier for correction" : "Sent for renewal",
+          remark: isNew ? "Sample not OK, sent to supplier for correction"
+            : ["Sent for renewal", request.purchaseOrderNumber].filter(Boolean).join(" · "),
           renewalRequestId: input.requestId,
           store,
           supplierId,
@@ -977,7 +1039,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
 
     /** Cost and supplier bill, entered any time after the renewal is completed. */
     async saveRenewalBill(
-      input: Actor & { requestId: string; cost: string; billNumber: string; billDate: string | null }
+      input: Actor & { requestId: string; cost: string; billNumber: string; billDate: string | null; remark: string | null }
     ) {
       const cost = decimal(input.cost, "Cost")
       if (cost < 0) throw new Error("Cost cannot be negative.")
@@ -985,14 +1047,17 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
       return withTransaction(pool, async (client) => {
         const request = await lockRequest(client, input.organizationId, input.requestId, ["COMPLETED"])
         if (request.kind === "NEW") throw new Error("A new unit's bill is entered with its Purchase Order receipt.")
+        const remark = input.remark?.trim() || null
+        if (request.purchaseOrderPrice !== null && cost > Number(request.purchaseOrderPrice) && !remark)
+          throw new Error(`The bill is more than the PO price of ₹ ${request.purchaseOrderPrice}. Add the reason.`)
         const updated = await client.query<{ recordId: string }>(
           `UPDATE store.renewal_requests
-           SET cost = $3, bill_number = $4, bill_date = $5::date,
+           SET cost = $3, bill_number = $4, bill_date = $5::date, bill_remark = $7,
              updated_at = now(), updated_by_user_id = $6
            WHERE organization_id = $1 AND id = $2
            RETURNING maintenance_record_id AS "recordId"`,
           [input.organizationId, input.requestId, cost, billNumber, input.billDate || null,
-            input.actorUserId]
+            input.actorUserId, remark]
         )
         await client.query(
           `UPDATE store.asset_maintenance_records SET cost = $2, bill_number = $3 WHERE id = $1`,
@@ -1011,6 +1076,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
           throw new Error("A new Unit ID must be checked. Only a scrapped or lost one can be closed.")
         if (request.kind === "RENEWAL" && request.status === "AT_VENDOR")
           throw new Error("This renewal request has moved on. Refresh the page.")
+        await closeRenewalPurchaseOrder(client, input, "Cancelled")
         await setStatus(client, { ...input, status: "CANCELLED" })
       })
     },

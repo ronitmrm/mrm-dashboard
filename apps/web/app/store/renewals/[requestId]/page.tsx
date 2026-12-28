@@ -34,16 +34,18 @@ import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 
 import { AttachmentViewerLink } from "@/components/attachment-viewer-link"
 import { PendingRetainedUploadForm } from "@/components/pending-retained-upload-form"
+import { RenewalPoFields } from "@/components/store/renewal-po-fields"
 import { RenewalReadingsTable } from "@/components/store/renewal-readings-table"
 import { FormGrid, PageHeader, RecordDetails, StandardDialogContent } from "@/components/ui/golden-patterns"
 import { requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { formatIstDate, formatIstDateTime, istDateValue } from "@/lib/date-time"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
 import { readRenewalAccess } from "@/lib/store/renewal-access"
-import { renewalHref, renewalNextStep, renewalStep } from "@/lib/store/renewal-labels"
+import { renewalHref, renewalNextStep, renewalPoPending, renewalStep } from "@/lib/store/renewal-labels"
 import {
   cancelRenewalAction,
   completeRenewalAction,
+  makeRenewalPurchaseOrderAction,
   receiveRenewalFromSupplierAction,
   recordRenewalCheckAction,
   saveRenewalBillAction,
@@ -69,15 +71,19 @@ export default async function RenewalRequestPage({
   const awaitingCheck = renewalAwaitsCheck(request)
   const toSendForSamples = isNew && request.status === "REQUESTED" && access.canHandle
   const store = createStoreRepository({ pool: getWebPostgresPool() })
-  const [points, suppliers, departments, vendors] = await Promise.all([
+  const poPending = renewalPoPending(request)
+  const choosesPo = access.canInspect && (firstCheck || poPending)
+  const [points, suppliers, departments, vendors, prices, billToCompanies] = await Promise.all([
     awaitingCheck && access.canInspect
       ? renewals.listRenewalPoints(organizationId, request.itemTypeId)
       : Promise.resolve([]),
-    request.status === "APPROVED" && access.canHandle
+    choosesPo || (request.status === "APPROVED" && access.canHandle)
       ? renewals.listSuppliers(organizationId)
       : Promise.resolve([]),
     toSendForSamples ? store.listMovementDepartments(organizationId) : Promise.resolve([]),
     toSendForSamples ? store.listVendors(organizationId) : Promise.resolve([]),
+    choosesPo ? renewals.listRenewalPrices(organizationId, request.itemTypeId) : Promise.resolve([]),
+    choosesPo ? store.listBillToCompanies(organizationId) : Promise.resolve([]),
   ])
   const step = renewalStep(request)
   const unitGone = ["SCRAPPED", "LOST"].includes(request.assetStatus)
@@ -85,6 +91,15 @@ export default async function RenewalRequestPage({
     request.supplierId ??
     suppliers.find((supplier) => /patel/i.test(supplier.name))?.id ??
     ""
+  // The supplier already used for this Asset Code comes first.
+  const poFields = (
+    <RenewalPoFields
+      billToCompanies={billToCompanies}
+      defaultSupplierId={suppliers.find((supplier) => prices.some((price) => price.supplierId === supplier.id))?.id ?? defaultSupplier}
+      prices={prices}
+      suppliers={suppliers}
+    />
+  )
   const hidden = <input name="request_id" type="hidden" value={request.id} />
 
   return (
@@ -118,6 +133,9 @@ export default async function RenewalRequestPage({
                 : []),
               { label: "Supplier", value: request.supplierName || "—" },
               { label: "Supplier trips", value: String(request.trips) },
+              ...(request.purchaseOrderNumber
+                ? [{ label: "Purchase Order", value: `${request.purchaseOrderNumber} · ₹ ${request.purchaseOrderPrice}` }]
+                : []),
               ...(isNew && request.completedOn
                 ? [{ label: "Approved on", value: formatCalendarDate(request.completedOn) }]
                 : []),
@@ -130,6 +148,7 @@ export default async function RenewalRequestPage({
                         .filter(Boolean)
                         .join(" · ") || "Not entered yet",
                     },
+                    ...(request.billRemark ? [{ label: "Bill remark", value: request.billRemark }] : []),
                     { label: "Completed on", value: request.completedOn ? formatCalendarDate(request.completedOn) : "—" },
                   ]
                 : []),
@@ -176,8 +195,8 @@ export default async function RenewalRequestPage({
               {isNew
                 ? `Record the readings of the 2 samples. Approve makes the unit ready to use with ${request.holderName || "its holder"}. If a reading is outside its limits you can still approve it, with the reason in the remark. Not OK sends the unit back to ${request.supplierName} for correction.`
                 : firstCheck
-                ? "Record the readings, then approve the renewal (die goes to the supplier) or reject it (die is used as it is). Readings outside limits do not block approval."
-                : "OK completes the renewal: it goes to Service History and the unit goes back to its holder. The store adds the bill later. Not OK sends the die back for renewal."}
+                ? "Record the readings, then approve the renewal or reject it (die is used as it is). Approving makes the Purchase Order for the supplier below. Readings outside limits do not block approval."
+                : "OK completes the renewal: its Purchase Order is accepted, it goes to Service History and the unit goes back to its holder. The store adds the bill later. Not OK sends the die back for renewal."}
               {" "}Not ready to decide? Save Progress keeps the readings and remark; attach the report and photos when you decide.
             </CardDescription>
             {request.draft ? (
@@ -233,10 +252,11 @@ export default async function RenewalRequestPage({
                 <Textarea defaultValue={request.draft?.remark ?? ""} id="renewal-remark" name="remark"
                   placeholder={isNew ? "Needed when Not OK, or when approving a reading outside limits" : firstCheck ? "Needed when rejecting" : "Needed when the result is Not OK"} />
               </Field>
+              {firstCheck ? poFields : null}
               <div className="flex flex-wrap gap-2">
                 {isNew || firstCheck ? (
                   <>
-                    <Button name="result" type="submit" value="OK">{isNew ? "Approve" : "Approve Renewal"}</Button>
+                    <Button name="result" type="submit" value="OK">{isNew ? "Approve" : "Approve Renewal & Make PO"}</Button>
                     <Button name="result" type="submit" value="NOT_OK" variant="destructive">{isNew ? "Not OK" : "Reject Renewal"}</Button>
                   </>
                 ) : (
@@ -249,7 +269,23 @@ export default async function RenewalRequestPage({
         </SectionCard>
       ) : null}
 
-      {access.canHandle && request.status === "APPROVED" ? (
+      {poPending && access.canInspect ? (
+        <SectionCard>
+          <CardHeader>
+            <CardTitle>Make Purchase Order</CardTitle>
+            <CardDescription>This renewal is approved but has no Purchase Order yet. The die cannot be sent without it.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <PendingRetainedUploadForm action={makeRenewalPurchaseOrderAction} className="grid gap-4" uploads={[]}>
+              {hidden}
+              {poFields}
+              <Button className="w-fit" type="submit">Make PO</Button>
+            </PendingRetainedUploadForm>
+          </CardContent>
+        </SectionCard>
+      ) : null}
+
+      {access.canHandle && request.status === "APPROVED" && !poPending ? (
         <SectionCard>
           <CardHeader>
             <CardTitle>Send to supplier</CardTitle>
@@ -258,7 +294,7 @@ export default async function RenewalRequestPage({
           <CardContent>
             <form action={sendRenewalToSupplierAction} className="grid max-w-xl gap-4">
               {hidden}
-              <Field>
+              {request.purchaseOrderNumber ? null : <Field>
                 <FieldLabel htmlFor="renewal-supplier">Supplier</FieldLabel>
                 <NativeSelect defaultValue={defaultSupplier} id="renewal-supplier" name="supplier_id" required>
                   <NativeSelectOption value="">Select supplier</NativeSelectOption>
@@ -267,8 +303,10 @@ export default async function RenewalRequestPage({
                   ))}
                 </NativeSelect>
                 {!suppliers.length ? <FieldDescription>Add the supplier in Store Masters first.</FieldDescription> : null}
-              </Field>
-              <Button className="w-fit" disabled={!suppliers.length} type="submit">Send to Supplier</Button>
+              </Field>}
+              <Button className="w-fit" disabled={!request.purchaseOrderNumber && !suppliers.length} type="submit">
+                Send to {request.purchaseOrderNumber ? request.supplierName : "Supplier"}
+              </Button>
             </form>
           </CardContent>
         </SectionCard>
@@ -335,12 +373,14 @@ export default async function RenewalRequestPage({
           <CardHeader>
             <CardTitle>Supplier bill</CardTitle>
             <CardDescription>
-              One cost and one bill for the whole renewal. Enter it when the bill arrives, or correct it later;
-              the Service History entry is updated too.
+              One bill for the whole renewal. Enter it when it arrives, or correct it later.
+              {request.purchaseOrderPrice === null
+                ? ""
+                : ` The cost is already filled from the Purchase Order (₹ ${request.purchaseOrderPrice}); a higher bill needs a reason.`}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={saveRenewalBillAction} className="grid gap-4">
+            <PendingRetainedUploadForm action={saveRenewalBillAction} className="grid gap-4" key={request.billNumber} uploads={[]}>
               {hidden}
               <FormGrid>
                 <Field>
@@ -355,9 +395,15 @@ export default async function RenewalRequestPage({
                   <FieldLabel htmlFor="renewal-bill-date">Bill date</FieldLabel>
                   <Input defaultValue={request.billDate ?? ""} id="renewal-bill-date" name="bill_date" type="date" />
                 </Field>
+                {request.purchaseOrderPrice === null ? null : (
+                  <Field>
+                    <FieldLabel htmlFor="renewal-bill-remark">Reason if bill is more than PO</FieldLabel>
+                    <Input defaultValue={request.billRemark ?? ""} id="renewal-bill-remark" name="bill_remark" />
+                  </Field>
+                )}
               </FormGrid>
               <Button className="w-fit" type="submit">Save Bill</Button>
-            </form>
+            </PendingRetainedUploadForm>
           </CardContent>
         </SectionCard>
       ) : null}

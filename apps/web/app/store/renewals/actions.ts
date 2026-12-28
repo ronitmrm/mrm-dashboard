@@ -1,7 +1,13 @@
 "use server"
 
 import { createHash } from "node:crypto"
-import { createArtifactService, createStoreRenewalRepository, type RenewalPointInput } from "@workspace/db"
+import {
+  createArtifactService,
+  createStoreRenewalRepository,
+  createStoreRepository,
+  renewalFirstPrice,
+  type RenewalPointInput,
+} from "@workspace/db"
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import * as XLSX from "xlsx"
@@ -19,6 +25,7 @@ import {
 } from "@/lib/pending-artifact-upload-server"
 import type { PendingUploadIntent } from "@/lib/artifact-upload-contract"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
+import { storeIssuedPurchaseOrderPdf } from "@/lib/store/issued-purchase-order-pdf"
 import { readRenewalAccess } from "@/lib/store/renewal-access"
 import { renewalPointColumns } from "@/lib/store/renewal-labels"
 
@@ -54,6 +61,7 @@ async function withRequest(
     actorName: string
     organizationId: string
     renewals: ReturnType<typeof repository>
+    request: NonNullable<Awaited<ReturnType<ReturnType<typeof repository>["getRenewalRequest"]>>>
     requestId: string
   }) => Promise<unknown>
 ) {
@@ -70,9 +78,42 @@ async function withRequest(
     actorName: session.user.name || session.user.email,
     organizationId,
     renewals,
+    request,
     requestId,
   })
   refresh(requestId, request.assetCode)
+}
+
+type RenewalPoInput = { actorUserId: string; data: FormData; organizationId: string; requestId: string }
+
+async function issueRenewalPurchaseOrder({ actorUserId, data, organizationId, requestId }: RenewalPoInput) {
+  const artifacts = createArtifactService({
+    connectionString: readAuthEnvironment().connectionString,
+    provider: createArtifactStorage(),
+  })
+  try {
+    await createStoreRepository({ pool: getWebPostgresPool() }).createRenewalPurchaseOrder({
+      actorUserId,
+      billToCompanyId: optional(data, "bill_to_company_id"),
+      firstPrice: optional(data, "renewal_price"),
+      organizationId,
+      requestId,
+      storeIssuedPdf: storeIssuedPurchaseOrderPdf(artifacts, actorUserId),
+      supplierId: required(data, "supplier_id"),
+    })
+  } finally {
+    await artifacts.close()
+  }
+  revalidatePath("/store/orders")
+}
+
+/** For renewals approved before POs existed, or when the PO could not be made at approval. */
+export async function makeRenewalPurchaseOrderAction(data: FormData) {
+  return withCsvImportFeedback(
+    () => withRequest(data, "canInspect", ({ actorUserId, organizationId, requestId }) =>
+      issueRenewalPurchaseOrder({ actorUserId, data, organizationId, requestId })),
+    "PO was not made."
+  )
 }
 
 export async function createRenewalRequestAction(data: FormData) {
@@ -97,7 +138,7 @@ export async function createRenewalRequestAction(data: FormData) {
 }
 
 export async function recordRenewalCheckAction(data: FormData) {
-  return withCsvImportFeedback(() => withRequest(data, "canInspect", async ({ actorName, actorUserId, organizationId, renewals, requestId }) => {
+  return withCsvImportFeedback(() => withRequest(data, "canInspect", async ({ actorName, actorUserId, organizationId, renewals, request, requestId }) => {
     // Fields are named reading_<sample>_<pointId>.
     const readings = [...data.entries()].flatMap(([key, value]) => {
       const [, sample, pointId] = /^reading_(\d+)_(.+)$/.exec(key) ?? []
@@ -113,6 +154,13 @@ export async function recordRenewalCheckAction(data: FormData) {
         savedBy: actorName,
       })
       return
+    }
+    // Approving a renewal also makes its PO, so check those fields before saving the approval.
+    const makesPo = request.kind === "RENEWAL" && request.status === "REQUESTED" && data.get("result") === "OK"
+    if (makesPo) {
+      const supplierId = required(data, "supplier_id")
+      const prices = await renewals.listRenewalPrices(organizationId, request.itemTypeId)
+      if (!prices.some((price) => price.supplierId === supplierId)) renewalFirstPrice(optional(data, "renewal_price"))
     }
     const reportId = pendingUploadId(data, "renewal_report")
     const photoIds = pendingUploadIds(data, "renewal_photos")
@@ -150,6 +198,14 @@ export async function recordRenewalCheckAction(data: FormData) {
       requestId,
       result,
     })
+    if (makesPo) {
+      try {
+        await issueRenewalPurchaseOrder({ actorUserId, data, organizationId, requestId })
+      } catch (error) {
+        // The approval is saved; the page then shows "PO Pending" with a Make PO form.
+        console.error("Renewal PO was not made at approval.", error)
+      }
+    }
     if (!authorization) return
     const target = { id: checkId, schema: "store", table: "renewal_checks" }
     const artifacts = createArtifactService({
@@ -245,16 +301,17 @@ export async function completeRenewalAction(data: FormData) {
 }
 
 export async function saveRenewalBillAction(data: FormData) {
-  await withRequest(data, "canHandle", ({ actorUserId, organizationId, renewals, requestId }) =>
+  return withCsvImportFeedback(() => withRequest(data, "canHandle", ({ actorUserId, organizationId, renewals, requestId }) =>
     renewals.saveRenewalBill({
       actorUserId,
       billDate: optional(data, "bill_date"),
       billNumber: required(data, "bill_number"),
       cost: required(data, "cost"),
       organizationId,
+      remark: optional(data, "bill_remark"),
       requestId,
     })
-  )
+  ), "Bill was not saved.")
 }
 
 export async function cancelRenewalAction(data: FormData) {

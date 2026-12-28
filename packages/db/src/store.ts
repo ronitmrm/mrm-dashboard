@@ -1364,6 +1364,17 @@ async function issueRequisitionWithClient(
   return { issuedQuantity: String(issuedQuantity), status }
 }
 
+/** PURCHASE = buying the item; RENEWAL = the supplier's charge for renewing one. */
+export type StorePriceType = "PURCHASE" | "RENEWAL"
+
+/** A renewal price typed because the price master has none for this supplier yet. */
+export function renewalFirstPrice(value: string | null | undefined) {
+  const price = value?.trim() ?? ""
+  if (!/^\d+(?:\.\d{1,2})?$/.test(price))
+    throw new Error("Enter the renewal price (up to two decimals). It is saved in the price master for next time.")
+  return price
+}
+
 export function createStoreRepository(options: RepositoryPoolOptions) {
   const { close, pool } = repositoryPool(options)
   const calibration = createStoreCalibrationRepository(pool)
@@ -1403,6 +1414,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         order_type: "GOODS" | "REPAIR"
         origin_store_id: string | null
         remark: string | null
+        renewal: boolean
         supplier_code: string
         supplier_id: string
         supplier_name: string
@@ -1412,6 +1424,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             purchase_order.order_type, purchase_order.origin_store_id,
             purchase_order.remark,
             purchase_order.created_by_user_id,
+            EXISTS (SELECT 1 FROM store.renewal_requests renewal
+              WHERE renewal.purchase_order_id = purchase_order.id) AS renewal,
             supplier.id AS supplier_id, supplier.code AS supplier_code,
             supplier.name AS supplier_name
           FROM store.purchase_orders purchase_order
@@ -1428,7 +1442,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         )
       }
       if (order.rows[0].issuance_state === "pending") {
-        if (order.rows[0].order_type === "REPAIR") {
+        // A renewal PO leaves the unit where it is; its renewal request sends it.
+        if (order.rows[0].order_type === "REPAIR" && !order.rows[0].renewal) {
           const assets = await client.query<{
             asset_code: string
             accountable_store_id: string
@@ -2754,6 +2769,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       actorUserId?: string | null
       itemTypeId: string
       organizationId: string
+      priceType?: StorePriceType
       quoteReference?: string | null
       supplierId: string
       unitPrice: string
@@ -2763,17 +2779,19 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       if (!Number.isFinite(unitPrice) || unitPrice < 0) {
         throw new Error("Unit price must be zero or greater.")
       }
+      const priceType = input.priceType ?? "PURCHASE"
       return withTransaction(pool, async (client) => {
         await assertMasterAvailable(
           client,
           input,
           "store.supplier_prices",
-          "supplier_id = $2 AND item_type_id = $3 AND valid_from = COALESCE(NULLIF($4, '')::date, CURRENT_DATE) AND unit_price = $5::numeric",
+          "supplier_id = $2 AND item_type_id = $3 AND valid_from = COALESCE(NULLIF($4, '')::date, CURRENT_DATE) AND unit_price = $5::numeric AND price_type = $6",
           [
             input.supplierId,
             input.itemTypeId,
             input.validFrom ?? null,
             unitPrice,
+            priceType,
           ]
         )
         await client.query(
@@ -2791,17 +2809,17 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           `UPDATE store.supplier_prices
            SET active = false, superseded_at = now()
            WHERE organization_id = $1 AND item_type_id = $2
-             AND supplier_id = $3 AND active`,
-          [input.organizationId, input.itemTypeId, input.supplierId]
+             AND supplier_id = $3 AND price_type = $4 AND active`,
+          [input.organizationId, input.itemTypeId, input.supplierId, priceType]
         )
         const result = await client.query<{ id: string }>(
           `
             INSERT INTO store.supplier_prices (
               organization_id, item_type_id, supplier_id, unit_price,
-              valid_from, quote_reference, created_by_user_id
+              valid_from, quote_reference, created_by_user_id, price_type
             )
             SELECT $1, item.id, supplier.id, $4,
-              COALESCE(NULLIF($5, '')::date, current_date), $6, $7
+              COALESCE(NULLIF($5, '')::date, current_date), $6, $7, $8
             FROM store.item_types item
             JOIN store.suppliers supplier
               ON supplier.organization_id = item.organization_id
@@ -2817,6 +2835,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             input.validFrom ?? null,
             input.quoteReference?.trim() || null,
             input.actorUserId ?? null,
+            priceType,
           ]
         )
         if (!result.rows[0]) {
@@ -3417,6 +3436,111 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       }
     },
 
+    /**
+     * Issues the PO of an approved renewal at the price master's renewal price.
+     * The first price entered for an Asset Code and supplier is saved in the master.
+     * Calling it again finishes a PO whose PDF was not stored.
+     */
+    async createRenewalPurchaseOrder(input: {
+      actorUserId: string
+      billToCompanyId?: string | null
+      firstPrice?: string | null
+      organizationId: string
+      requestId: string
+      storeIssuedPdf: StoreIssuedPdfWriter
+      supplierId: string
+    }) {
+      const purchaseOrderId = await withTransaction(pool, async (client) => {
+        await lockToolingAllocation(client, input.organizationId)
+        const found = await client.query<{
+          assetId: string
+          assetStatus: string
+          itemTypeId: string
+          purchaseOrderId: string | null
+          reason: string
+          storeId: string
+        }>(
+          `SELECT request.purchase_order_id AS "purchaseOrderId", request.reason,
+             asset.id AS "assetId", asset.status AS "assetStatus",
+             asset.item_type_id AS "itemTypeId", asset.accountable_store_id AS "storeId"
+           FROM store.renewal_requests request
+           JOIN store.assets asset ON asset.id = request.asset_id
+           WHERE request.organization_id = $1 AND request.id = $2
+             AND request.kind = 'RENEWAL' AND request.status = 'APPROVED' AND request.trips = 0
+           FOR UPDATE OF request, asset`,
+          [input.organizationId, input.requestId]
+        )
+        const request = found.rows[0]
+        if (!request) throw new Error("Only an approved renewal that is not sent yet can get a PO.")
+        if (request.purchaseOrderId) return request.purchaseOrderId
+        if (["SCRAPPED", "LOST"].includes(request.assetStatus))
+          throw new Error("A scrapped or lost Unit ID cannot be renewed.")
+        const supplier = await client.query(
+          `SELECT 1 FROM store.suppliers WHERE organization_id = $1 AND id = $2::uuid AND active`,
+          [input.organizationId, requiredText(input.supplierId, "Supplier")]
+        )
+        if (!supplier.rows[0]) throw new Error("Select an active Supplier.")
+        const billToCompanyId = await validBillToCompanyId(client, input.organizationId, input.billToCompanyId)
+        const saved = await client.query<{ startsLater: boolean; unitPrice: string }>(
+          `SELECT unit_price::text AS "unitPrice", valid_from > current_date AS "startsLater"
+           FROM store.supplier_prices
+           WHERE organization_id = $1 AND item_type_id = $2 AND supplier_id = $3
+             AND price_type = 'RENEWAL' AND active`,
+          [input.organizationId, request.itemTypeId, input.supplierId]
+        )
+        if (saved.rows[0]?.startsLater)
+          throw new Error("The renewal price in the price master starts on a later date. Correct it in Store Masters first.")
+        let price = saved.rows[0]?.unitPrice
+        if (price === undefined) {
+          price = renewalFirstPrice(input.firstPrice)
+          await client.query(
+            `INSERT INTO store.supplier_prices (organization_id, item_type_id, supplier_id,
+               unit_price, price_type, created_by_user_id)
+             VALUES ($1, $2, $3, $4, 'RENEWAL', $5)`,
+            [input.organizationId, request.itemTypeId, input.supplierId, price, input.actorUserId]
+          )
+        }
+        const orderNumber = await nextDocumentNumber(client, {
+          counterKey: "PURCHASE_ORDER",
+          organizationId: input.organizationId,
+          prefix: "STR-PO",
+        })
+        const order = await client.query<{ id: string }>(
+          `INSERT INTO store.purchase_orders (organization_id, order_number, supplier_id,
+             order_date, order_type, origin_store_id, issuance_state, bill_to_company_id,
+             created_by_user_id, updated_by_user_id)
+           VALUES ($1, $2, $3, (now() AT TIME ZONE 'Asia/Kolkata')::date, 'REPAIR', $4,
+             'pending', $5, $6, $6)
+           RETURNING id`,
+          [input.organizationId, orderNumber, input.supplierId, request.storeId,
+            billToCompanyId, input.actorUserId]
+        )
+        await client.query(
+          `INSERT INTO store.repair_purchase_order_items (organization_id, purchase_order_id,
+             asset_id, service_description, service_price)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [input.organizationId, order.rows[0]!.id, request.assetId,
+            `Renewal: ${request.reason}`, price]
+        )
+        await client.query(
+          `UPDATE store.renewal_requests SET purchase_order_id = $2, supplier_id = $3,
+             updated_at = now(), updated_by_user_id = $4
+           WHERE id = $1`,
+          [input.requestId, order.rows[0]!.id, input.supplierId, input.actorUserId]
+        )
+        return order.rows[0]!.id
+      }).catch((error) => {
+        if (constraintName(error) === "store_repair_purchase_order_items_one_open_asset_unique")
+          throw new Error("This Unit ID already has an open Repair PO. Close it first.")
+        throw error
+      })
+      await issuePurchaseOrder({
+        organizationId: input.organizationId,
+        purchaseOrderId,
+        storeIssuedPdf: input.storeIssuedPdf,
+      })
+    },
+
     async completeRepairPurchaseOrder(input: {
       accountableStoreId: string
       actorUserId?: string | null
@@ -3446,6 +3570,10 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
              AND NOT EXISTS (
                SELECT 1 FROM store.calibration_visits visit
                WHERE visit.purchase_order_id = purchase_order.id
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM store.renewal_requests renewal
+               WHERE renewal.purchase_order_id = purchase_order.id
              )
            FOR UPDATE OF purchase_order`,
           [input.purchaseOrderId, input.organizationId,
@@ -3806,7 +3934,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
               JOIN store.suppliers supplier ON supplier.id = price.supplier_id
               WHERE price.organization_id = $1
                 AND price.item_type_id = requested.item_type_id
-                AND price.active
+                AND price.active AND price.price_type = 'PURCHASE'
                 AND price.valid_from <= COALESCE(
                   NULLIF($3, '')::date,
                   current_date
@@ -4017,6 +4145,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         purchaseOrderId: string
         receivedQuantity: string
         remainingQuantity: string
+        /** Set when the PO is for a renewal; that request closes it. */
+        renewalRequestId: string | null
         /** New tooling on this line: units waiting for, failing and past their sample check. */
         sampleChecksApproved: number
         sampleChecksNotOk: number
@@ -4033,6 +4163,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         `
           SELECT COALESCE(line.id, repair_item.id, purchase_order.id) AS id,
             calibration_visit.id AS "calibrationVisitId",
+            renewal.id AS "renewalRequestId",
             purchase_order.id AS "purchaseOrderId",
             purchase_order.order_number AS "orderNumber",
             accountable.code AS "originStoreCode",
@@ -4099,6 +4230,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             ORDER BY visit.created_at DESC, visit.id DESC
             LIMIT 1
           ) calibration_visit ON true
+          LEFT JOIN store.renewal_requests renewal
+            ON renewal.purchase_order_id = purchase_order.id
           JOIN store.suppliers supplier ON supplier.id = purchase_order.supplier_id
           LEFT JOIN store.purchase_order_lines line
             ON line.purchase_order_id = purchase_order.id
@@ -4134,7 +4267,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             AND purchase_order.issuance_state = 'issued'
             AND ($2::boolean = false OR
               (purchase_order.order_type = 'REPAIR'
-                AND calibration_visit.id IS NULL))
+                AND calibration_visit.id IS NULL AND renewal.id IS NULL))
             AND ($3::uuid IS NULL OR purchase_order.origin_store_id = $3)
           ORDER BY CASE
             WHEN purchase_order.order_type = 'REPAIR'
@@ -4240,6 +4373,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         id: string
         itemTypeId: string
         itemName: string
+        priceType: StorePriceType
         quoteReference: string | null
         supplierId: string
         supplierName: string
@@ -4248,7 +4382,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         validFrom: string
       }>(
         `
-          SELECT price.id, price.active,
+          SELECT price.id, price.active, price.price_type AS "priceType",
             price.item_type_id AS "itemTypeId",
             price.supplier_id AS "supplierId", item.type_code AS "typeCode",
             item.identification_name AS "itemName",
@@ -4834,7 +4968,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             JOIN store.suppliers supplier ON supplier.id = price.supplier_id
             WHERE price.organization_id = item.organization_id
               AND price.item_type_id = item.id
-              AND price.active
+              AND price.active AND price.price_type = 'PURCHASE'
               AND price.valid_from <= current_date AND supplier.active
             ORDER BY price.unit_price, price.valid_from DESC,
               price.created_at DESC, price.id DESC
@@ -5920,6 +6054,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         ),
         pool.query<{
           active: boolean
+          priceType: StorePriceType
           contactDetails: string | null
           email: string | null
           id: string
@@ -5932,7 +6067,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           validFrom: string
         }>(
           `
-            SELECT price.id, price.active, supplier.code AS "supplierCode",
+            SELECT price.id, price.active, price.price_type AS "priceType",
+              supplier.code AS "supplierCode",
               supplier.name AS "supplierName", supplier.email,
               supplier.contact_details AS "contactDetails",
               price.unit_price::text AS "unitPrice",
@@ -6410,6 +6546,10 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
               SELECT 1 FROM store.calibration_visits visit
               WHERE visit.purchase_order_id = purchase_order.id
             )
+            AND NOT EXISTS (
+              SELECT 1 FROM store.renewal_requests renewal
+              WHERE renewal.purchase_order_id = purchase_order.id
+            )
           ORDER BY purchase_order.order_date DESC, purchase_order.created_at DESC
         `,
         [input.organizationId, asset.rows[0].id]
@@ -6491,13 +6631,15 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       )
       const supplierPrices = await pool.query<{
         active: boolean
+        priceType: StorePriceType
         quoteReference: string | null
         supplierName: string
         unitPrice: string
         validFrom: string
       }>(
         `
-          SELECT price.active, supplier.name AS "supplierName",
+          SELECT price.active, price.price_type AS "priceType",
+            supplier.name AS "supplierName",
             price.unit_price::text AS "unitPrice",
             price.valid_from::text AS "validFrom",
             price.quote_reference AS "quoteReference"

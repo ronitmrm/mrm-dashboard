@@ -514,6 +514,7 @@ export function createMasterDataLifecycleRepository(
                    WHERE replacement_price.organization_id = source_price.organization_id
                      AND replacement_price.item_type_id = source_price.item_type_id
                      AND replacement_price.supplier_id = $2
+                     AND replacement_price.price_type = source_price.price_type
                      AND replacement_price.active
                  )`,
               [source.id, replacement.id]
@@ -529,6 +530,7 @@ export function createMasterDataLifecycleRepository(
                    WHERE replacement_price.organization_id = source_price.organization_id
                      AND replacement_price.item_type_id = $2
                      AND replacement_price.supplier_id = source_price.supplier_id
+                     AND replacement_price.price_type = source_price.price_type
                      AND replacement_price.active
                  )`,
               [source.id, replacement.id]

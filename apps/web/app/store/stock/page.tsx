@@ -418,7 +418,7 @@ export default async function StoreStockPage({
                       .filter(
                         (price) =>
                           price.itemTypeId === item.id &&
-                          price.active &&
+                          price.active && price.priceType === "PURCHASE" &&
                           price.validFrom <= today
                       )
                       .sort(
