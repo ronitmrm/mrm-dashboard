@@ -107,7 +107,7 @@ export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches & {
   doc.font("regular").fontSize(8.5).fillColor("#000000")
     .text(`Yearly CTC in words: Rupees ${rupeesInWords(ctcTotal.yearly)} Only`, SLIP_LEFT, top, { width, align: "center" })
   doc.fontSize(7.5).fillColor("#555555")
-    .text("Items paid once a year are shown monthly as one twelfth. Bonus and leave are paid as per company rules.", SLIP_LEFT, top + 13, { width, align: "center" })
+    .text("CTC is the total cost to the company. It is not the take-home salary. Items paid once a year are shown monthly as one twelfth.", SLIP_LEFT, top + 13, { width, align: "center" })
   doc.font("medium").fontSize(9).fillColor("#000000")
     .text("For Mayank Raw Mint Pvt. Ltd.", SLIP_LEFT, 731, { width, align: "right" })
     .text("Authorised Signatory", SLIP_LEFT, 772, { width, align: "right" })
