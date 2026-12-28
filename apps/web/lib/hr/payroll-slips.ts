@@ -1,9 +1,16 @@
-import type { groupEmployeeTerms, RecruitmentEmployeeAssignmentRow, SalarySlip, SalarySlipInput } from "@workspace/db"
+import { groupEmployeeTerms, type RecruitmentEmployeeAssignmentRow, type SalarySlip, type SalarySlipInput } from "@workspace/db"
 
 import { assessBonus, groupBy, isBonusPayMonth, termForMonth, type CtcSwitches } from "./payroll-rules"
 import type { SalarySheetRow } from "./payroll-sheet"
 
 type Term = ReturnType<typeof groupEmployeeTerms<RecruitmentEmployeeAssignmentRow>>[number]
+
+/** Employment terms for salary: a resigned person's last working day counts even while their post is not yet refilled. */
+export const salaryTerms = (assignments: readonly RecruitmentEmployeeAssignmentRow[]) =>
+  groupEmployeeTerms(assignments.map((assignment) => ({ ...assignment, endedOn: assignment.endedOn ?? assignment.plannedEndOn })))
+
+const leftWithoutProcessBy = (term: Term | null, month: string) => Boolean(term?.endedOn && term.endedOn <= `${month}-31` &&
+  term.assignments.some((assignment) => assignment.endedOn === term.endedOn && assignment.exitType === "Left Without Process"))
 
 /**
  * Turns one month's sheet rows into slips: names and posts come from Employee Master,
@@ -49,7 +56,7 @@ export function buildMonthSlips(input: {
     // A bonus covers every month of the year up to the month it was paid in.
     const paidThrough = earlier.filter((slip) => slip.bonus > 0).map((slip) => slip.month).sort().at(-1) ?? ""
     const assessed = assessBonus({
-      userType: row.userType, term, month: input.month,
+      userType: row.userType, term, month: input.month, leftWithoutProcess: leftWithoutProcessBy(term, input.month),
       slips: [...earlier.map((slip) => ({ figures: slip.figures, bonusPaid: slip.month <= paidThrough })), row],
     })
     return { ...slip, bonus: assessed.amount, bonusNote: assessed.eligible ? assessed.reason : `No bonus: ${assessed.reason}` }

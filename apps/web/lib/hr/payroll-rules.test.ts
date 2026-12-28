@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 
 import { assessBonus, companyPf, ctcSwitches, DEFAULT_PF_BASIC_CAP, DEFAULT_PF_PERCENTAGES, isBonusPayMonth, stayedInMonth } from "./payroll-rules"
+import { buildMonthSlips, salaryTerms } from "./payroll-slips"
 
 const month = (presentDays: number, grossEarning = 10_000) =>
   ({ figures: { grossEarning, overtimeAmount: 500, extraHoursAmount: 100, presentDays } })
@@ -26,6 +27,16 @@ it("pays in March, or in a staff member's leaving month", () => {
   expect(isBonusPayMonth("Worker", null, "2027-03")).toBe(true)
   expect(isBonusPayMonth("Employee", { joinedOn: "2020-01-01", endedOn: "2026-11-15" }, "2026-11")).toBe(true)
   expect(isBonusPayMonth("Worker", { joinedOn: "2020-01-01", endedOn: "2026-11-15" }, "2026-11")).toBe(false)
+})
+
+it("pays staff in their leaving month only when they left with process, before their post is refilled too", () => {
+  const bonus = (exitType: string) => buildMonthSlips({
+    month: "2026-11", earlierSlips: [], cover: new Map(),
+    rows: [{ rowNumber: 2, employeeCode: "1", employeeName: "A", userType: "Employee", figures: month(20).figures as never }],
+    terms: salaryTerms([{ id: "a", employeeCode: "1", joinedOn: "2020-01-01", endedOn: null, plannedEndOn: "2026-11-15", exitType } as never]),
+  })[0]
+  expect(bonus("Resigned")).toMatchObject({ bonus: Math.round(9_400 * 0.0833) })
+  expect(bonus("Left Without Process")).toMatchObject({ bonus: 0, bonusNote: "No bonus: Left without process" })
 })
 
 it("switches PF/ESIC on for staff and off for workers unless set in Employee Data", () => {
