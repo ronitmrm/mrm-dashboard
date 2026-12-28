@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { CheckCircle2, FileText, Pencil, RotateCcw } from "lucide-react"
 
-import { createPayrollRepository, createRecruitmentRepository, type CtcSettings, type SalaryMonth, type SavedYearRow } from "@workspace/db"
+import { createPayrollRepository, createRecruitmentRepository, salarySplitParts, type CtcSettings, type SalaryMonth, type SavedYearRow } from "@workspace/db"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -18,12 +18,12 @@ import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
 import { formatIstDateTime, istDateValue } from "@/lib/date-time"
 import {
-  bonusYear, DEFAULT_CTC_INPUTS, FIRST_CTC_MONTH, monthLabel, NO_CTC_SETTINGS,
+  bonusYear, DEFAULT_CTC_INPUTS, DEFAULT_SALARY_SPLIT, FIRST_CTC_MONTH, monthLabel, NO_CTC_SETTINGS,
   salaryMonthsUntil, savedCtcInputs, savedForYear, yearStartOf,
 } from "@/lib/hr/payroll-rules"
 
 import {
-  finalizeSalaryMonthAction, reopenSalaryMonthAction, saveCtcRatesAction, uploadSalarySheetAction,
+  finalizeSalaryMonthAction, reopenSalaryMonthAction, saveCtcRatesAction, saveSalarySplitAction, uploadSalarySheetAction,
 } from "./actions"
 
 export const dynamic = "force-dynamic"
@@ -37,12 +37,14 @@ export default async function PayrollPage({ searchParams }: {
   const connectionString = readAuthEnvironment().connectionString
   const recruitment = createRecruitmentRepository({ connectionString })
   const payroll = createPayrollRepository({ connectionString })
-  const settingsView = params.view === "rates" ? params.view : null
+  const settingsView = params.view === "rates" || params.view === "split" ? params.view : null
   let months: SalaryMonth[] = []
   let settings: CtcSettings = NO_CTC_SETTINGS
+  let split: SavedSalarySplit = null
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
-    if (settingsView) settings = await payroll.listCtcSettings(organizationId)
+    if (settingsView === "split") split = await payroll.getSalarySplit(organizationId)
+    else if (settingsView) settings = await payroll.listCtcSettings(organizationId)
     else months = await payroll.listMonths(organizationId)
   } finally {
     await Promise.all([recruitment.close(), payroll.close()])
@@ -59,9 +61,10 @@ export default async function PayrollPage({ searchParams }: {
     {params.success ? <Alert><AlertDescription>{params.success}</AlertDescription></Alert> : null}
     <ViewTabs active={settingsView ?? "months"} label="Salary view" views={[
       { key: "months", label: "Salary Months", href: "/hr/payroll" },
+      { key: "split", label: "Salary Split", href: "/hr/payroll?view=split" },
       { key: "rates", label: "CTC Rates", href: "/hr/payroll?view=rates" },
     ]} />
-    {settingsView === "rates" ? <YearSettingsView
+    {settingsView === "split" ? <SalarySplitView canManage={canManage} saved={split} /> : settingsView === "rates" ? <YearSettingsView
       action={saveCtcRatesAction} canManage={canManage} defaults={DEFAULT_CTC_INPUTS} saved={savedCtcInputs(settings)} view="rates" year={params.year}
       title="CTC Rates"
       description="Company costs added to every CTC. Company PF is worked out on Gross Salary up to the PF Basic Cap, only for employees with PF On."
@@ -140,6 +143,26 @@ export default async function PayrollPage({ searchParams }: {
       </CardContent>
     </SectionCard>}
   </main>
+}
+
+type SavedSalarySplit = Awaited<ReturnType<ReturnType<typeof createPayrollRepository>["getSalarySplit"]>>
+
+function SalarySplitView({ canManage, saved }: { canManage: boolean; saved: SavedSalarySplit }) {
+  const percentages = saved?.percentages ?? DEFAULT_SALARY_SPLIT
+  return <FormSection title="Salary Split"
+    description="How the salary for the days worked is divided on every slip, for staff and workers. The percentages must add up to 100. It only divides the amount: Net Salary does not change.">
+    <p className="text-sm text-muted-foreground">
+      {saved ? `Saved ${formatIstDateTime(saved.updatedAt)}${saved.updatedBy ? ` by ${saved.updatedBy}` : ""}. A Final month keeps the split it was issued with.`
+        : "Not saved yet. These are starting values. Save them before you Finalise a month."}
+    </p>
+    <form action={saveSalarySplitAction} className="grid gap-4">
+      <FormGrid>{salarySplitParts.map(({ key, label }) => <Field key={key}>
+        <FieldLabel htmlFor={key}>{label} (%)</FieldLabel>
+        <Input defaultValue={percentages[key]} disabled={!canManage} id={key} max="100" min="0" name={key} required step="0.01" type="number" />
+      </Field>)}</FormGrid>
+      {canManage ? <Button className="w-fit" type="submit">Save</Button> : null}
+    </form>
+  </FormSection>
 }
 
 const money = (value: number) => value.toLocaleString("en-IN", { maximumFractionDigits: 2 })

@@ -1,8 +1,8 @@
-import { salarySheetColumns, type SalarySlip } from "@workspace/db"
+import { salarySheetColumns, salarySplitParts, type SalarySlip } from "@workspace/db"
 
-import { createEmploymentLetterPdf, LETTER_BODY_WIDTH, LETTER_GREEN, LETTER_LEFT, LETTER_WIDTH } from "./employment-letter-layout"
+import { createEmploymentLetterPdf, LETTER_GREEN, LETTER_HEIGHT, LETTER_WIDTH } from "./employment-letter-layout"
 import { amountColumns, earnedSalary } from "./payroll-sheet"
-import { bonusYear, monthLabel, rupees, userTypeLabel } from "./payroll-rules"
+import { bonusYear, DEFAULT_SALARY_SPLIT, monthLabel, rupees, splitSalary } from "./payroll-rules"
 
 const ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve",
   "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"]
@@ -28,102 +28,137 @@ export function rupeesInWords(value: number) {
 
 const columnLabel = (key: string) => salarySheetColumns.find((column) => column.key === key)?.label ?? key
 
-export async function buildSalarySlipPdf(slip: SalarySlip) {
-  const { doc, addPage, finish } = await createEmploymentLetterPdf("salary", slip.employeeName)
+const LEFT = 60
+const RIGHT = LETTER_WIDTH - LEFT
+const RED = "#FF3131"
+
+/** "16" or "16.5" hours and "7:30" all show as HH:MM. */
+function hoursLabel(value: string | undefined) {
+  if (!value) return "—"
+  const [hours, minutes] = value.includes(":") ? value.split(":").map(Number)
+    : [Math.floor(Math.round(Number(value) * 60) / 60), Math.round(Number(value) * 60) % 60]
+  return Number.isFinite(hours) && Number.isFinite(minutes) ? `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}` : value
+}
+
+function slipDetails(slip: SalarySlip): Array<[string, string]> {
   const { figures } = slip
-  const staff = slip.userType === "Employee"
-  const right = LETTER_LEFT + LETTER_BODY_WIDTH
-  const half = LETTER_BODY_WIDTH / 2
-
-  addPage()
-  doc.font("title").fontSize(22).fillColor(LETTER_GREEN)
-    .text("SALARY SLIP", 0, 112, { width: LETTER_WIDTH, align: "center" })
-  doc.font("regular").fontSize(11).fillColor("#000000")
-    .text(`For the month of ${monthLabel(slip.month)}`, 0, 140, { width: LETTER_WIDTH, align: "center" })
-
-  // Employee details
-  const details: Array<[string, string]> = [
-    ["Employee Name", slip.employeeName], ["Category", userTypeLabel(slip.userType)],
-    ["Emp Code", slip.employeeCode], ["Monthly Gross Salary", `Rs. ${rupees(figures.grossSalary)}`],
-    ["Department", slip.department ?? "—"], ["Working Days", String(figures.workingDays)],
-    ["Designation", slip.designation ?? "—"], ["Pay Days", String(figures.totalPayDays)],
+  const details = figures.details ?? {}
+  const hours: Array<[string, string]> = [
+    ["Over Time", hoursLabel(figures.overTime)], ["Extra Hours", hoursLabel(figures.extraHours)],
+    ["Late Entry Hours", hoursLabel(details.lateEntryHours)], ["Early Leave Hours", hoursLabel(details.earlyLeaveHours)],
+    ["Other Ded. Hours", hoursLabel(details.otherDeductionHours)],
   ]
-  let y = 168
-  doc.lineWidth(0.75).strokeColor("#B5C9BF").rect(LETTER_LEFT, y, LETTER_BODY_WIDTH, 82).stroke()
+  return [
+    ["Employee Code", slip.employeeCode], ["Employee Name", slip.employeeName], ["Department", slip.department ?? "—"],
+    ["Designation", slip.designation ?? "—"], ["D.O.J.", details.joinedOn?.split("-").reverse().join("/") ?? "—"],
+    ["Bank Name", details.bankName ?? "—"], ["Bank A/C No", details.accountLast4 ? `XXXX${details.accountLast4}` : "—"],
+    ...(slip.userType === "Worker" ? [
+      ["Total Working Hours", hoursLabel(details.totalWorkingHours)],
+      ["Per Hour Rate", details.perHourRate ? `Rs. ${rupees(details.perHourRate)}` : "—"], ["Present Days", String(figures.presentDays)],
+    ] : [
+      ["Monthly Gross Salary", `Rs. ${rupees(figures.grossSalary)}`], ["Working Days", String(figures.workingDays)],
+      ["Present Days", String(figures.presentDays)], ["Absent Days", String(figures.absentDays)],
+      ["Paid Leave", String(figures.paidLeave)], ["Public Holidays", String(figures.publicHoliday)],
+      ["Weekly Off", String(figures.weeklyOff)], ["Pay Days", String(figures.totalPayDays)],
+    ]) as Array<[string, string]>,
+    ...hours,
+  ]
+}
+
+/** The company's own payslip format (supplied 2026-12-28). Lines with no amount are left out. */
+export async function buildSalarySlipPdf(slip: SalarySlip) {
+  const { doc, finish, header } = await createEmploymentLetterPdf("salary", slip.employeeName)
+  const { figures } = slip
+
+  doc.addPage()
+  doc.image(header, 38.7, 28, { width: 521.1, height: 69.1 })
+  doc.rect(0, 120, LETTER_WIDTH, 67).fill(LETTER_GREEN)
+  doc.font("regular").fontSize(22).fillColor("#FFFFFF")
+    .text(`Payslip for the Month of ${monthLabel(slip.month).replace(" ", " - ")}`, 0, 140, { width: LETTER_WIDTH, align: "center" })
+
+  // Employee, bank and attendance details, five in a row
+  const details = slipDetails(slip)
+  const columns = [60, 158, 258, 362, 455]
+  const detailRows = Math.ceil(details.length / 5)
+  const rowPitch = detailRows > 3 ? 38 : 45
   details.forEach(([label, value], index) => {
-    const x = LETTER_LEFT + 10 + (index % 2) * half
-    const rowY = y + 8 + Math.floor(index / 2) * 18
-    doc.font("regular").fontSize(9).fillColor("#555555").text(label, x, rowY, { width: 100 })
-    doc.font("medium").fontSize(9.5).fillColor("#000000").text(value, x + 100, rowY, { width: half - 115, ellipsis: true, lineBreak: false })
-  })
-
-  // Attendance
-  const attendance: Array<[string, string]> = [
-    ["Present", String(figures.presentDays)], ["Absent", String(figures.absentDays)],
-    ...(staff ? [["Paid Leave", String(figures.paidLeave)], ["Weekly Off", String(figures.weeklyOff)],
-      ["Public Holiday", String(figures.publicHoliday)]] as Array<[string, string]> : []),
-    ["Over Time (h)", figures.overTime], ["Extra Hours (h)", figures.extraHours],
-  ]
-  y = 264
-  const cellWidth = LETTER_BODY_WIDTH / attendance.length
-  attendance.forEach(([label, value], index) => {
-    const x = LETTER_LEFT + index * cellWidth
-    doc.rect(x, y, cellWidth, 36).stroke()
-    doc.font("regular").fontSize(8).fillColor("#555555").text(label, x, y + 6, { width: cellWidth, align: "center" })
-    doc.font("medium").fontSize(10).fillColor("#000000").text(value, x, y + 19, { width: cellWidth, align: "center" })
+    const column = index % 5
+    const x = columns[column]!
+    const y = (detailRows > 3 ? 207 : 226) + Math.floor(index / 5) * rowPitch
+    const width = (columns[column + 1] ?? RIGHT + 10) - x - 6
+    doc.font("medium").fontSize(8.5).fillColor("#000000").text(label, x, y, { width, lineBreak: false })
+    doc.font("regular").fontSize(8.5).text(value, x, y + 12, { width, height: 22, ellipsis: true })
   })
 
   // Earnings and deductions
+  const partLabel = new Map<string, string>(salarySplitParts.map(({ key, label }) => [key, label]))
   const earnings: Array<[string, number]> = [
-    ["Salary for Days Worked", earnedSalary(figures)],
+    ...splitSalary(earnedSalary(figures), slip.salarySplit ?? DEFAULT_SALARY_SPLIT)
+      .map(({ key, amount }): [string, number] => [partLabel.get(key)!, amount]),
     ...(["overtimeAmount", "extraHoursAmount", "leaveEncashment", "travelExpenses"] as const)
-      .filter((key) => figures[key] !== 0).map((key) => [columnLabel(key), figures[key]] as [string, number]),
+      .filter((key) => figures[key] !== 0).map((key): [string, number] => [columnLabel(key), figures[key]]),
     ...(slip.bonus > 0 ? [[`Bonus ${bonusYear(slip.month).label} (8.33%)`, slip.bonus] as [string, number]] : []),
   ]
   const deductions = amountColumns
     .filter((column) => column.kind === "deduction" && figures[column.key] !== 0)
     .map((column): [string, number] => [column.label, figures[column.key]])
-  const totalEarnings = figures.grossEarning + slip.bonus
-  y = 316
-  const rowHeight = 18
-  const rows = Math.max(earnings.length, deductions.length, 1)
-  for (const [index, [title, lines, total]] of ([
-    ["Earnings", earnings, totalEarnings],
-    ["Deductions", deductions, figures.totalDeduction],
-  ] as const).entries()) {
-    const x = LETTER_LEFT + index * half
-    doc.fillColor(LETTER_GREEN).rect(x, y, half, rowHeight + 2).fill()
-    doc.font("medium").fontSize(9.5).fillColor("#FFFFFF")
-      .text(title, x + 8, y + 5, { width: half - 100 })
-      .text("Amount (Rs.)", x + half - 98, y + 5, { width: 90, align: "right" })
+  const boxTop = 372
+  const boxHeight = 300
+  const boxWidth = 227
+  const totalHeight = 46
+  const linePitch = Math.min(18.3, 206 / Math.max(earnings.length, deductions.length, 1))
+  for (const { x, color, sign, title, lines, total } of [
+    { x: LEFT, color: LETTER_GREEN, sign: "+", title: "Earnings", lines: earnings, total: figures.grossEarning + slip.bonus },
+    { x: RIGHT - boxWidth, color: RED, sign: "-", title: "Deductions", lines: deductions, total: figures.totalDeduction },
+  ]) {
+    const badge = (cx: number, cy: number, circle: string, mark: string) => {
+      doc.circle(cx, cy, 8).fill(circle)
+      doc.lineWidth(2).strokeColor(mark).moveTo(cx - 4, cy).lineTo(cx + 4, cy).stroke()
+      if (sign === "+") doc.moveTo(cx, cy - 4).lineTo(cx, cy + 4).stroke()
+    }
+    doc.save()
+    doc.roundedRect(x, boxTop, boxWidth, boxHeight, 16).clip()
+    doc.rect(x, boxTop + boxHeight - totalHeight, boxWidth, totalHeight).fill(color)
+    doc.restore()
+    doc.lineWidth(2.5).strokeColor(color).roundedRect(x, boxTop, boxWidth, boxHeight, 16).stroke()
+    badge(x + 27, boxTop + 24, color, "#FFFFFF")
+    doc.font("medium").fontSize(13).fillColor("#000000").text(title, x + 40, boxTop + 16, { lineBreak: false })
     lines.forEach(([label, value], line) => {
-      const rowY = y + rowHeight + 2 + line * rowHeight
-      doc.font("regular").fontSize(9).fillColor("#000000")
-        .text(label, x + 8, rowY + 5, { width: half - 110, lineBreak: false, ellipsis: true })
-        .text(rupees(value), x + half - 98, rowY + 5, { width: 90, align: "right" })
+      const y = boxTop + 45 + line * linePitch
+      doc.font("regular").fontSize(9.5).fillColor("#000000").text(label, x + 19, y, { width: 118, height: 12, ellipsis: true })
+      doc.font("medium").text(`Rs. ${rupees(value)}`, x + 117, y, { width: boxWidth - 137, align: "right" })
     })
-    const totalY = y + rowHeight + 2 + rows * rowHeight
-    doc.strokeColor("#B5C9BF").rect(x, y, half, totalY - y + rowHeight + 2).stroke()
-    doc.moveTo(x, totalY).lineTo(x + half, totalY).stroke()
-    doc.font("medium").fontSize(9.5).fillColor("#000000")
-      .text(`Total ${title}`, x + 8, totalY + 6, { width: half - 110 })
-      .text(rupees(total), x + half - 98, totalY + 6, { width: 90, align: "right" })
+    const totalY = boxTop + boxHeight - totalHeight / 2
+    badge(x + 20, totalY, "#FFFFFF", color)
+    doc.font("regular").fontSize(12.5).fillColor("#FFFFFF")
+      .text(`Total ${title}`, x + 33, totalY - 8, { lineBreak: false })
+      .text(`Rs. ${rupees(total)}`, x + 120, totalY - 8, { width: boxWidth - 134, align: "right", lineBreak: false })
   }
-  y = y + rowHeight + 2 + rows * rowHeight + rowHeight + 2 + 16
 
-  // Net pay
+  // Net salary
   const netPay = figures.netPay + slip.bonus
-  doc.fillColor(LETTER_GREEN).rect(LETTER_LEFT, y, LETTER_BODY_WIDTH, 30).fill()
-  doc.font("medium").fontSize(12).fillColor("#FFFFFF")
-    .text("NET PAY", LETTER_LEFT + 10, y + 9, { width: 200 })
-    .text(`Rs. ${rupees(netPay)}`, right - 210, y + 9, { width: 200, align: "right" })
-  doc.font("regular").fontSize(9.5).fillColor("#000000")
-    .text(`In words: Rupees ${rupeesInWords(netPay)} Only`, LETTER_LEFT, y + 38, { width: LETTER_BODY_WIDTH })
-  if (slip.bonus > 0) {
-    doc.fontSize(8.5).fillColor("#555555")
-      .text(`Includes yearly bonus of Rs. ${rupees(slip.bonus)} (${slip.bonusNote}).`, LETTER_LEFT, doc.y + 4, { width: LETTER_BODY_WIDTH })
-  }
-  doc.fontSize(8.5).fillColor("#555555")
-    .text("This is a computer-generated salary slip and does not need a signature.", LETTER_LEFT, doc.y + 14, { width: LETTER_BODY_WIDTH, align: "center" })
+  const netTop = 688
+  const netHeight = 54
+  const netSplit = 340
+  doc.save()
+  doc.roundedRect(LEFT - 4, netTop, RIGHT - LEFT + 8, netHeight, netHeight / 2).clip()
+  doc.roundedRect(netSplit, netTop, RIGHT - netSplit + 40, netHeight, 20).fill(LETTER_GREEN)
+  doc.restore()
+  doc.lineWidth(2.5).strokeColor(LETTER_GREEN).roundedRect(LEFT - 4, netTop, RIGHT - LEFT + 8, netHeight, netHeight / 2).stroke()
+  doc.font("medium").fontSize(22).fillColor(LETTER_GREEN)
+    .text("Net Salary", LEFT, netTop + 13, { width: netSplit - LEFT, align: "center" })
+  doc.fontSize(20).fillColor("#FFFFFF")
+    .text(`Rs. ${rupees(netPay)}`, netSplit, netTop + 15, { width: RIGHT - netSplit, align: "center" })
+
+  doc.font("regular").fontSize(8.5).fillColor("#000000")
+    .text(`In words: Rupees ${rupeesInWords(netPay)} Only`, LEFT, 751, { width: RIGHT - LEFT, align: "center" })
+  doc.fontSize(7.5).fillColor("#555555")
+    .text("This is a computer-generated salary slip and does not need a signature.", LEFT, 768, { width: RIGHT - LEFT, align: "center" })
+
+  doc.rect(0, 792, LETTER_WIDTH, LETTER_HEIGHT - 792).fill(LETTER_GREEN)
+  doc.font("medium").fontSize(9.5).fillColor("#FFFFFF")
+    .text("MAYANK RAW MINT PVT. LTD.", 0, 803, { width: LETTER_WIDTH, align: "center" })
+  doc.fontSize(8.5)
+    .text("Plot no. 10 to 15, B/h Murlidhar Tractor, Hapa Industrial Area, Jamnagar, Gujarat, 361120, India.", 0, 819, { width: LETTER_WIDTH, align: "center" })
   return finish()
 }

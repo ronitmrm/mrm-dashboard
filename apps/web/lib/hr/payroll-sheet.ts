@@ -1,8 +1,14 @@
 import * as XLSX from "xlsx"
 
-import { salarySheetColumns, salaryUserTypes, type SalaryFigures, type SalaryUserType } from "@workspace/db"
+import { salarySheetColumns, salaryUserTypes, type SalaryFigures, type SalarySlipDetails, type SalaryUserType } from "@workspace/db"
 
 export const salarySheetHeadings = ["Emp Code", "Emp Name", "User Type", ...salarySheetColumns.map(({ label }) => label)]
+
+/** Used on the slip when present; the upload works without them. */
+const slipDetailHeadings = {
+  totalWorkingHours: "Total Working Hours", lateEntryHours: "Late Entry Hours", earlyLeaveHours: "Early Leave Hours",
+  otherDeductionHours: "Other Deduction Hours", perHourRate: "Per Hour Rate", bankName: "Bank Name", accountNumber: "Account Number",
+} as const
 
 export type SalarySheetRow = {
   rowNumber: number
@@ -64,6 +70,19 @@ export function readSalarySheet(data: Buffer): SalarySheetRow[] {
   if (missing.length) throw new Error(`These columns are missing: ${missing.join(", ")}.`)
   const at = (row: number, heading: string) => cell(row, columnOf.get(headingKey(heading))!)
 
+  const detailsAt = (row: number): SalarySlipDetails => {
+    const optional = (heading: string) => columnOf.has(headingKey(heading)) ? at(row, heading) : undefined
+    const hours = (heading: string) => columnOf.has(headingKey(heading)) ? hoursText(at(row, heading)) : undefined
+    const account = String(optional(slipDetailHeadings.accountNumber)?.v ?? "").replace(/[^a-z0-9]/gi, "")
+    return {
+      totalWorkingHours: hours(slipDetailHeadings.totalWorkingHours), lateEntryHours: hours(slipDetailHeadings.lateEntryHours),
+      earlyLeaveHours: hours(slipDetailHeadings.earlyLeaveHours), otherDeductionHours: hours(slipDetailHeadings.otherDeductionHours),
+      perHourRate: amount(optional(slipDetailHeadings.perHourRate)) || undefined,
+      bankName: String(optional(slipDetailHeadings.bankName)?.v ?? "").trim() || undefined,
+      accountLast4: account.length > 4 ? account.slice(-4) : undefined,
+    }
+  }
+
   const errors: string[] = []
   const rows: SalarySheetRow[] = []
   const seen = new Set<string>()
@@ -87,7 +106,7 @@ export function readSalarySheet(data: Buffer): SalarySheetRow[] {
       if (value === null) errors.push(`${where}: ${column.label} is not a number.`)
       figures[column.key] = value ?? 0
     }
-    const typed = figures as SalaryFigures
+    const typed = figures as unknown as SalaryFigures
     const deductions = deductionKeys.reduce((total, key) => total + typed[key], 0)
     if (Math.abs(deductions - typed.totalDeduction) > 1) {
       errors.push(`${where}: deductions add up to ${round2(deductions)} but Total Ded. is ${typed.totalDeduction}.`)
@@ -99,6 +118,7 @@ export function readSalarySheet(data: Buffer): SalarySheetRow[] {
       errors.push(`${where}: Overtime, Extra Hours, Leave Encashment and Travel add up to more than Gross Earning.`)
     }
     if (userType) {
+      typed.details = detailsAt(row)
       rows.push({ rowNumber, employeeCode, employeeName: String(at(row, "Emp Name")?.v ?? "").trim(), userType, figures: typed })
     }
   }
@@ -116,8 +136,9 @@ export const earnedSalary = (figures: SalaryFigures) =>
 
 export function salarySheetTemplate() {
   const workbook = XLSX.utils.book_new()
-  const sheet = XLSX.utils.aoa_to_sheet([salarySheetHeadings])
-  sheet["!cols"] = salarySheetHeadings.map((heading) => ({ wch: Math.max(10, heading.length + 2) }))
+  const headings = [...salarySheetHeadings, ...Object.values(slipDetailHeadings)]
+  const sheet = XLSX.utils.aoa_to_sheet([headings])
+  sheet["!cols"] = headings.map((heading) => ({ wch: Math.max(10, heading.length + 2) }))
   XLSX.utils.book_append_sheet(workbook, sheet, "Salary")
   return workbook
 }

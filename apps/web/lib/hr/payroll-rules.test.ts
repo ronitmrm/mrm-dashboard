@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 
-import { assessBonus, companyPf, ctcSwitches, DEFAULT_PF_BASIC_CAP, DEFAULT_PF_PERCENTAGES, isBonusPayMonth, stayedInMonth } from "./payroll-rules"
+import { assessBonus, companyPf, ctcSwitches, DEFAULT_PF_BASIC_CAP, DEFAULT_PF_PERCENTAGES, DEFAULT_SALARY_SPLIT, isBonusPayMonth, splitSalary, stayedInMonth } from "./payroll-rules"
 import { buildMonthSlips, salaryTerms } from "./payroll-slips"
 
 const month = (presentDays: number, grossEarning = 10_000) =>
@@ -72,4 +72,12 @@ it("works out company PF on Gross Salary up to the PF basic cap", () => {
   const rates = { ...DEFAULT_PF_BASIC_CAP, ...DEFAULT_PF_PERCENTAGES }
   expect(companyPf(20_000, rates)).toEqual({ pfBasic: 20_000, employerPf: 2_400, edliAndAdmin: 200 })
   expect(companyPf(40_000, rates)).toEqual({ pfBasic: 25_000, employerPf: 3_000, edliAndAdmin: 250 })
+})
+
+// Figures from the payslip format HR supplied, and an amount whose parts do not round evenly.
+it("divides the salary by the percentages without losing a paisa", () => {
+  expect(splitSalary(923.04, DEFAULT_SALARY_SPLIT).map(({ amount }) => amount)).toEqual([599.98, 184.61, 46.15, 46.15, 46.15])
+  const thirds = splitSalary(100.01, { basic: 33.33, hra: 33.33, conveyance: 33.34, medical: 0, misc: 0 })
+  expect(thirds).toHaveLength(3)
+  expect(thirds.reduce((total, { amount }) => total + Math.round(amount * 100), 0)).toBe(10_001)
 })

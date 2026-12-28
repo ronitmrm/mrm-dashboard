@@ -55,5 +55,5 @@ export async function createEmploymentLetterPdf(
     doc.end()
     return result
   }
-  return { doc, addPage, finish }
+  return { doc, addPage, finish, header }
 }
