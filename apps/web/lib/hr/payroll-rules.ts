@@ -1,4 +1,4 @@
-import type { CtcInputs, CtcRates, CtcSettings, PfBasicCap, PfPercentages, SalaryFigures, SalaryUserType } from "@workspace/db"
+import type { CtcInputs, CtcRates, CtcSettings, PfBasicCap, PfPercentages, SalaryFigures, SalarySplit, SalarySplitKey, SalaryUserType } from "@workspace/db"
 
 export const BONUS_RATE = 0.0833
 export const WORKER_BONUS_MIN_PRESENT_DAYS = 180
@@ -11,6 +11,9 @@ export const DEFAULT_PF_BASIC_CAP: PfBasicCap = { basicCap: 25000 }
 /** Company PF 12% (EPS 8.33% + EPF 3.67%), EDLI 0.5%, admin 0.5%. Used until HR saves a year on Salary → PF Percentages. */
 export const DEFAULT_PF_PERCENTAGES: PfPercentages = { employerPfPercent: 12, edliPercent: 0.5, adminPercent: 0.5 }
 export const NO_CTC_SETTINGS: CtcSettings = { rates: [], basicCaps: [], pfPercentages: [] }
+
+/** From the company's own payslip format. Shown on Drafts until HR saves its percentages on Salary → Salary Split. */
+export const DEFAULT_SALARY_SPLIT: SalarySplit = { basic: 65, hra: 20, conveyance: 5, medical: 5, misc: 5 }
 
 export type { CtcInputs }
 export const DEFAULT_CTC_INPUTS: CtcInputs = { ...DEFAULT_CTC_RATES, ...DEFAULT_PF_BASIC_CAP, ...DEFAULT_PF_PERCENTAGES }
@@ -76,6 +79,17 @@ export function assessBonus(input: { userType: SalaryUserType; term: EmploymentT
   return joinedOn <= bonusYear(input.month).staffJoinCutoff
     ? result(true, "Joined by 30 Sep")
     : result(false, "Joined after 30 Sep")
+}
+
+/** Divides an amount by the percentages, to the paisa; the last part takes the rounding so the parts always add up. */
+export function splitSalary(amount: number, split: SalarySplit) {
+  const parts = (Object.keys(DEFAULT_SALARY_SPLIT) as SalarySplitKey[]).filter((key) => split[key] > 0)
+  let left = Math.round(amount * 100)
+  return parts.map((key, index) => {
+    const paise = index === parts.length - 1 ? left : Math.round(amount * split[key])
+    left -= paise
+    return { key, amount: paise / 100 }
+  })
 }
 
 /** Financial year start (2026 for 2026-27) of a month. */

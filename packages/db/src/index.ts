@@ -369,6 +369,9 @@ export {
   type CtcSettings,
   type PfBasicCap,
   type PfPercentages,
+  salarySplitParts,
+  type SalarySplit,
+  type SalarySplitKey,
   type SavedCtcRates,
   type SavedYearRow,
   salarySheetColumns,
@@ -378,6 +381,7 @@ export {
   type SalaryMonth,
   type SalaryMonthStatus,
   type SalarySlip,
+  type SalarySlipDetails,
   type SalarySlipInput,
   type SalaryUserType,
 } from "./payroll"

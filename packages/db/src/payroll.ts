@@ -42,7 +42,32 @@ type SalarySheetColumn = (typeof salarySheetColumns)[number]
 export type SalaryFigureKey = SalarySheetColumn["key"]
 export type SalaryFigures = {
   [Column in SalarySheetColumn as Column["key"]]: Column["kind"] extends "hours" ? string : number
+} & { details?: SalarySlipDetails }
+
+/** Shown on the slip only; read from the monthly Excel when its columns are there. */
+export type SalarySlipDetails = {
+  joinedOn?: string | null
+  totalWorkingHours?: string
+  lateEntryHours?: string
+  earlyLeaveHours?: string
+  otherDeductionHours?: string
+  perHourRate?: number
+  bankName?: string
+  /** Only the last 4 digits are ever stored. */
+  accountLast4?: string
 }
+
+/** The parts the salary for days worked is divided into on slips. */
+export const salarySplitParts = [
+  { key: "basic", label: "Basic Salary" },
+  { key: "hra", label: "H.R.A." },
+  { key: "conveyance", label: "Conveyance Allowance" },
+  { key: "medical", label: "Medical Allowance" },
+  { key: "misc", label: "Misc. Allowance" },
+] as const
+export type SalarySplitKey = (typeof salarySplitParts)[number]["key"]
+/** Percentages adding up to 100. */
+export type SalarySplit = Record<SalarySplitKey, number>
 
 export const salaryUserTypes = ["Employee", "Worker"] as const
 export type SalaryUserType = (typeof salaryUserTypes)[number]
@@ -74,6 +99,8 @@ export type SalarySlip = SalarySlipInput & {
   id: string
   month: string
   status: SalaryMonthStatus
+  /** The percentages a Final month was issued with, else the ones saved now; null when none are saved. */
+  salarySplit: SalarySplit | null
 }
 
 /** Company costs HR sets for CTC, per April–March year. */
@@ -114,7 +141,9 @@ function monthDate(month: string) {
 
 const slipColumns = `slip.id, to_char(slip.month, 'YYYY-MM') AS month, slip.employee_code AS "employeeCode",
   slip.employee_name AS "employeeName", slip.department, slip.designation, slip.user_type AS "userType",
-  slip.figures, slip.bonus::float8 AS bonus, slip.bonus_note AS "bonusNote", salary_month.status`
+  slip.figures, slip.bonus::float8 AS bonus, slip.bonus_note AS "bonusNote", salary_month.status,
+  COALESCE(salary_month.salary_split, (SELECT split.percentages FROM recruitment.salary_splits split
+    WHERE split.organization_id = slip.organization_id)) AS "salarySplit"`
 
 export function createPayrollRepository(options: RepositoryPoolOptions) {
   const { close, pool } = repositoryPool(options)
@@ -210,14 +239,47 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
           `UPDATE recruitment.salary_months
            SET status = $3,
              finalized_by = CASE WHEN $3 = 'FINAL' THEN $4::uuid END,
-             finalized_at = CASE WHEN $3 = 'FINAL' THEN now() END
-           WHERE organization_id = $1 AND month = $2 AND status <> $3`,
+             finalized_at = CASE WHEN $3 = 'FINAL' THEN now() END,
+             salary_split = CASE WHEN $3 = 'FINAL' THEN
+               (SELECT percentages FROM recruitment.salary_splits WHERE organization_id = $1) END
+           WHERE organization_id = $1 AND month = $2 AND status <> $3
+           RETURNING salary_split`,
           [input.organizationId, month, input.status, input.actorUserId]
         )
         if (!updated.rowCount) throw new Error(`This month is not uploaded or is already ${input.status === "FINAL" ? "Final" : "open"}.`)
+        if (input.status === "FINAL" && !updated.rows[0]?.salary_split) throw new Error("Save the Basic, H.R.A. and allowance percentages on the Salary Split tab first.")
         await audit(client, input.organizationId,
           input.status === "FINAL" ? "recruitment.salary.month_finalized" : "recruitment.salary.month_reopened",
           input.month, input.actorUserId, {})
+      })
+    },
+    async getSalarySplit(organizationId: string) {
+      const result = await pool.query<{ percentages: SalarySplit; updatedAt: string; updatedBy: string | null }>(
+        `SELECT split.percentages, split.updated_at::text AS "updatedAt", COALESCE(updater.name, updater.email) AS "updatedBy"
+         FROM recruitment.salary_splits split
+         LEFT JOIN identity.users updater ON updater.id = split.updated_by
+         WHERE split.organization_id = $1`,
+        [organizationId]
+      )
+      return result.rows[0] ?? null
+    },
+    async saveSalarySplit(input: { organizationId: string; percentages: SalarySplit; actorUserId: string | null }) {
+      await withTransaction(pool, async (client) => {
+        await client.query(
+          `INSERT INTO recruitment.salary_splits (organization_id, percentages, updated_by, updated_at)
+           VALUES ($1, $2::jsonb, $3, now())
+           ON CONFLICT (organization_id) DO UPDATE SET
+             percentages = EXCLUDED.percentages, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+          [input.organizationId, JSON.stringify(input.percentages), input.actorUserId]
+        )
+        await client.query(
+          `INSERT INTO audit.events (
+             organization_id, event_type, target_schema, target_table, target_id,
+             actor_user_id, metadata, source_system, source_table, source_id
+           ) VALUES ($1, 'recruitment.salary.split_saved', 'recruitment', 'salary_splits', NULL, $2, $3::jsonb,
+             'mrm-dashboard', 'salary_splits', $4)`,
+          [input.organizationId, input.actorUserId, JSON.stringify(input.percentages), randomUUID()]
+        )
       })
     },
     /** Saved CTC rates, PF basic caps and PF percentages, latest year first. */

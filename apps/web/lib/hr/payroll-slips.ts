@@ -55,7 +55,7 @@ export function buildMonthSlips(input: {
       department: assignment?.department ?? null,
       designation: assignment?.designation ?? null,
       userType: row.userType,
-      figures: row.figures,
+      figures: { ...row.figures, details: { ...row.figures.details, joinedOn: term?.joinedOn ?? null } },
       bonus: 0,
       bonusNote: "",
     }
