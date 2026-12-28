@@ -458,7 +458,9 @@ export async function createStoreVendorAction(formData: FormData) {
         return masterId
           ? repository.updateVendor({
               actorUserId,
+              address: optionalText(formData, "vendor_address"),
               contactDetails: optionalText(formData, "contact_details"),
+              gstNumber: optionalText(formData, "gst_number"),
               id: masterId,
               name: requiredText(formData, "vendor_name"),
               organizationId,
@@ -466,8 +468,10 @@ export async function createStoreVendorAction(formData: FormData) {
           : repository.createVendor({
               rejectDuplicates: true,
               actorUserId,
+              address: optionalText(formData, "vendor_address"),
               code: requiredText(formData, "vendor_code"),
               contactDetails: optionalText(formData, "contact_details"),
+              gstNumber: optionalText(formData, "gst_number"),
               name: requiredText(formData, "vendor_name"),
               organizationId,
             })

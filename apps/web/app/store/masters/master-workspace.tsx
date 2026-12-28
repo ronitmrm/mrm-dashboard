@@ -154,8 +154,10 @@ export type StoreMasterData = {
     validFrom: string
   }>
   vendors: Array<{
+    address: string | null
     code: string
     contactDetails: string | null
+    gstNumber: string | null
     id: string
     name: string
   }>
@@ -628,14 +630,19 @@ function masterRows(
     case "VENDOR":
       return data.vendors.map((vendor) => ({
         code: vendor.code,
-        details: vendor.contactDetails || "No contact details",
+        details:
+          [vendor.gstNumber, vendor.contactDetails, vendor.address]
+            .filter(Boolean)
+            .join(" · ") || "No contact details",
         key: vendor.id,
         kind: "store_vendor",
         name: vendor.name,
         editable: true,
         editDefaults: {
           contact_details: vendor.contactDetails ?? "",
+          gst_number: vendor.gstNumber ?? "",
           master_id: vendor.id,
+          vendor_address: vendor.address ?? "",
           vendor_code: vendor.code,
           vendor_name: vendor.name,
         },
@@ -831,7 +838,7 @@ function masterForm(
             type="hidden"
             value={defaults.master_id ?? ""}
           />
-          <FieldGroup className="grid gap-4 md:grid-cols-3">
+          <FieldGroup className="grid gap-4 md:grid-cols-2">
             <TextField
               defaultValue={defaults.vendor_code}
               label="Vendor Code"
@@ -844,6 +851,16 @@ function masterForm(
               label="Vendor Name"
               name="vendor_name"
               required
+            />
+            <TextField
+              defaultValue={defaults.vendor_address}
+              label="Address"
+              name="vendor_address"
+            />
+            <TextField
+              defaultValue={defaults.gst_number}
+              label="GST Number"
+              name="gst_number"
             />
             <TextField
               defaultValue={defaults.contact_details}

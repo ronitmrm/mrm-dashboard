@@ -107,7 +107,9 @@ export async function GET(request: Request) {
         rows.map((row) => ({
           Code: row.code,
           Name: row.name,
+          "GST Number": row.gstNumber,
           "Contact Details": row.contactDetails,
+          Address: row.address,
         })),
         "store-vendor-master.csv"
       )

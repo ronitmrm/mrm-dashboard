@@ -310,6 +310,8 @@ async function importRow(master: StoreMasterKey, row: MasterCsvRow, rowNumber: n
       return createStoreVendorAction(
         form(row, {
           contact_details: [],
+          gst_number: [],
+          vendor_address: ["address"],
           vendor_code: ["code"],
           vendor_name: ["name"],
         })

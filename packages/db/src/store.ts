@@ -2855,8 +2855,10 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
     async createVendor(input: {
       rejectDuplicates?: boolean
       actorUserId?: string | null
+      address?: string | null
       code: string
       contactDetails?: string | null
+      gstNumber?: string | null
       name: string
       organizationId: string
     }) {
@@ -2865,11 +2867,12 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           `
             INSERT INTO store.vendors (
               organization_id, code, name, contact_details,
-              created_by_user_id, updated_by_user_id
-            ) VALUES ($1, $2, $3, $4, $5, $5)
+              created_by_user_id, updated_by_user_id, address, gst_number
+            ) VALUES ($1, $2, $3, $4, $5, $5, $6, $7)
             ON CONFLICT (organization_id, lower(code))
             DO UPDATE SET name = EXCLUDED.name,
               contact_details = EXCLUDED.contact_details,
+              address = EXCLUDED.address, gst_number = EXCLUDED.gst_number,
               active = true, updated_at = now(),
               updated_by_user_id = EXCLUDED.updated_by_user_id
             RETURNING id, (xmax = 0) AS inserted
@@ -2880,6 +2883,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             requiredText(input.name, "Vendor name"),
             input.contactDetails?.trim() || null,
             input.actorUserId ?? null,
+            input.address?.trim() || null,
+            normalizedGstNumber(input.gstNumber),
           ]
         )
         rejectDuplicateMaster(
@@ -2892,7 +2897,9 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
 
     async updateVendor(input: {
       actorUserId?: string | null
+      address?: string | null
       contactDetails?: string | null
+      gstNumber?: string | null
       id: string
       name: string
       organizationId: string
@@ -2900,7 +2907,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
       const result = await pool.query<{ id: string }>(
         `UPDATE store.vendors
          SET name = $1, contact_details = $2, updated_by_user_id = $3,
-           updated_at = now()
+           address = $6, gst_number = $7, updated_at = now()
          WHERE id = $4 AND organization_id = $5
          RETURNING id`,
         [
@@ -2909,6 +2916,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
           input.actorUserId ?? null,
           input.id,
           input.organizationId,
+          input.address?.trim() || null,
+          normalizedGstNumber(input.gstNumber),
         ]
       )
       if (!result.rows[0]) throw new Error("Store Vendor was not found.")
@@ -2917,13 +2926,16 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
 
     async listVendors(organizationId: string) {
       const result = await pool.query<{
+        address: string | null
         code: string
         contactDetails: string | null
+        gstNumber: string | null
         id: string
         name: string
       }>(
         `
-          SELECT id, code, name, contact_details AS "contactDetails"
+          SELECT id, code, name, address, gst_number AS "gstNumber",
+            contact_details AS "contactDetails"
           FROM store.vendors
           WHERE organization_id = $1 AND active
           ORDER BY name
