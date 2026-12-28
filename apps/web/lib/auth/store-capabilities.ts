@@ -9,6 +9,7 @@ export const storeCapabilities = {
   assetMaintenance: { write: "store.asset_maintenance.write" },
   assetMovement: { write: "store.asset_movement.write" },
   assetRepair: { write: "store.asset_repair.write" },
+  challans: { read: "store.challans.read" },
   masters: {
     read: "store.masters.read",
   },
@@ -79,6 +80,7 @@ export const storePageAccess = [
     "/store/renewals",
     storeCapabilities.renewals
   ),
+  page("store.challans", "Challans", "/store/challans", storeCapabilities.challans),
   page(
     "store.asset_history",
     "Asset Movement & Maintenance History",

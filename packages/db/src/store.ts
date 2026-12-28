@@ -26,6 +26,7 @@ import {
 import { storeItemCodeSeries, storeUnitId } from "./store-item-codes"
 import { listStoreStorageLocations, resolveStoreStorageLocation } from "./store-storage-locations"
 import { createStoreCalibrationRepository } from "./store-calibration"
+import { recordChallanItem } from "./store-challans"
 import { openSampleChecksForReceipt, sampleCheckPendingMessage } from "./store-sample-checks"
 import { assertStoreQuantityForUnit } from "./store-quantity"
 import { isWarrantyDayCount, warrantyEndDate, warrantyPeriodDays } from "./store-warranty"
@@ -1565,7 +1566,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
                 asset.id,
               ]
             )
-            await client.query(
+            const movement = await client.query<{ id: string }>(
               `
               INSERT INTO store.stock_movements (
                 organization_id, item_type_id, asset_id, location_id,
@@ -1575,6 +1576,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
                 created_by_user_id
               ) VALUES ($1, $2, $3, $4, 'TRANSFER_OUT', -1,
                 $5, $6, $7, 'SUPPLIER', $8, $9, $10, $11)
+              RETURNING id
             `,
               [
                 input.organizationId,
@@ -1591,6 +1593,11 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
                 order.rows[0].created_by_user_id,
               ]
             )
+            await recordChallanItem(client, {
+              actorUserId: order.rows[0].created_by_user_id,
+              movementId: movement.rows[0]!.id,
+              organizationId: input.organizationId,
+            })
             if (asset.reassignment_department_id &&
               !asset.reassignment_requisition_id) {
               const department = await client.query<{ name: string }>(
@@ -6892,7 +6899,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             asset.rows[0].id,
           ]
         )
-        await client.query(
+        const movement = await client.query<{ id: string }>(
           `
             INSERT INTO store.stock_movements (
               organization_id, item_type_id, asset_id, location_id,
@@ -6902,6 +6909,7 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
               created_by_user_id
             ) VALUES ($1, $2, $3, $4, $5, $6,
               $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            RETURNING id
           `,
           [
             input.organizationId,
@@ -6921,6 +6929,11 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
             input.actorUserId ?? null,
           ]
         )
+        await recordChallanItem(client, {
+          actorUserId: input.actorUserId,
+          movementId: movement.rows[0]!.id,
+          organizationId: input.organizationId,
+        })
 
         await assertToolingTransferAvailable(
           client,

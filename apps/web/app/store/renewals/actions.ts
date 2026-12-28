@@ -48,6 +48,7 @@ function repository() {
 
 function refresh(requestId: string, assetCode: string) {
   revalidatePath(listPath)
+  revalidatePath("/store/challans", "layout")
   revalidatePath(`${listPath}/${requestId}`)
   revalidatePath(`/store/assets/${encodeURIComponent(assetCode)}`)
   revalidatePath(`/department-store/assets/${encodeURIComponent(assetCode)}`)

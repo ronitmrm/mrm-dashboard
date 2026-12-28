@@ -5,6 +5,7 @@ import type { Pool, PoolClient } from "pg"
 import type { ArtifactByteLocator, ArtifactStorageProviderIdentifier } from "./artifacts"
 import { queueDashboardRefresh } from "./dashboard-refresh-queue"
 import { withTransaction } from "./postgres-runtime"
+import { recordChallanItem } from "./store-challans"
 import {
   getStorePurchaseOrderWithClient,
   hasIssuedStorePurchaseOrderPdf,
@@ -1027,6 +1028,9 @@ export function createStoreCalibrationRepository(pool: Pool) {
           [input.visitId, purchaseOrder.id, movement.rows[0]!.id,
             input.actorUserId ?? null]
         )
+        await recordChallanItem(client, {
+          actorUserId: input.actorUserId, movementId: movement.rows[0]!.id, organizationId: input.organizationId,
+        })
         await assertToolingTransferAvailable(client, input.organizationId, row.assetCode)
         await queueDashboardRefresh(client, input.organizationId)
         return { purchaseOrderId: purchaseOrder.id }

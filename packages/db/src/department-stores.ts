@@ -3,6 +3,7 @@ import { listStoreStorageLocations, resolveStoreStorageLocation, saveAssetStorag
 
 import { queueDashboardRefresh } from "./dashboard-refresh-queue"
 import { productionFloorFromDepartment } from "./production-floors"
+import { recordChallanItem } from "./store-challans"
 import { assertStoreQuantityForUnit } from "./store-quantity"
 import { sampleCheckPendingMessage } from "./store-sample-checks"
 import {
@@ -555,7 +556,7 @@ export async function moveOwnedAsset(
     organizationId: input.organizationId, assetId: asset.id, storeId: input.store.id,
     locationId: destination.locationId!, actorUserId: input.actorUserId, remark: input.remark,
   })
-  await client.query(
+  const movement = await client.query<{ id: string }>(
     `INSERT INTO store.stock_movements (
        organization_id, item_type_id, asset_id, location_id,
        movement_type, quantity, from_holder_type,
@@ -563,7 +564,8 @@ export async function moveOwnedAsset(
        to_holder_reference, to_holder_name, moved_by, remark,
        created_by_user_id, gauge_set_movement_id
      ) VALUES ($1, $2, $3, $4, $5, $6,
-       $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+       $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+     RETURNING id`,
     [input.organizationId, asset.itemTypeId, asset.id,
       asset.currentLocationId ?? input.store.defaultLocationId,
       input.holderType === "STORE" ? "RETURN" : "TRANSFER_OUT",
@@ -574,8 +576,11 @@ export async function moveOwnedAsset(
       input.movedBy?.trim() || null, input.remark?.trim() || null,
       input.actorUserId ?? null, input.gaugeSetMovementId ?? null]
   )
+  const challanId = await recordChallanItem(client, {
+    actorUserId: input.actorUserId, movementId: movement.rows[0]!.id, organizationId: input.organizationId,
+  })
   await assertToolingTransferAvailable(client, input.organizationId, input.assetCode)
-  return asset.id
+  return { assetId: asset.id, challanId }
 }
 
 async function listStorageAssets(
@@ -1901,7 +1906,7 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
       return withTransaction(pool, async (client) => {
         await lockToolingAllocation(client, input.organizationId)
         const store = await findStore(client, input.organizationId, input.storeCode)
-        const assetId = await moveOwnedAsset(client, { ...input, store })
+        const { assetId } = await moveOwnedAsset(client, { ...input, store })
         await queueDashboardRefresh(client, input.organizationId)
         return { assetId }
       })
@@ -1944,6 +1949,7 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
         ])
         const vendorIdByCode = new Map(vendors.rows.map((vendor) => [vendor.code.toLowerCase(), vendor.id]))
         const holderByCode = new Map(holders.rows.map((asset) => [asset.assetCode.toLowerCase(), asset.holderType]))
+        const challanIds = new Set<string>()
         for (const [index, row] of input.rows.entries()) {
           try {
             const vendorCode = row.vendorCode?.trim() || null
@@ -1954,7 +1960,7 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
             if (!vendorId && holderByCode.get(codes[index]!) !== "VENDOR") {
               throw new Error("This Unit ID is not with a vendor.")
             }
-            await moveOwnedAsset(client, {
+            const { challanId } = await moveOwnedAsset(client, {
               actorUserId: input.actorUserId,
               assetCode: row.assetCode,
               holderReference: vendorId ?? store.defaultLocationId,
@@ -1965,13 +1971,14 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
               store,
               vendorId,
             })
+            if (challanId) challanIds.add(challanId)
           } catch (error) {
             const place = row.rowNumber ? `Row ${row.rowNumber} (${row.assetCode})` : row.assetCode
             throw new Error(`${place}: ${error instanceof Error ? error.message : "Could not be moved."}`)
           }
         }
         await queueDashboardRefresh(client, input.organizationId)
-        return { moved: input.rows.length }
+        return { challanIds: [...challanIds], moved: input.rows.length }
       })
     },
 

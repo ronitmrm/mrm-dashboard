@@ -185,6 +185,11 @@ export {
   type AssetHistoryRow,
 } from "./store-asset-history-batch"
 export {
+  createStoreChallanRepository,
+  signedChallanPurpose,
+  type ChallanListRow,
+} from "./store-challans"
+export {
   createStoreRenewalRepository,
   renewalAwaitsCheck,
   renewalSamples,
