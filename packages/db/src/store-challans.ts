@@ -165,8 +165,8 @@ export function createStoreChallanRepository(options: RepositoryPoolOptions) {
         partyGstNumber: string | null
       }>(
         `SELECT ${headerColumns}, COALESCE(supplier.code, vendor.code) AS "partyCode",
-           COALESCE(supplier.address, vendor.contact_details) AS "partyAddress",
-           supplier.gst_number AS "partyGstNumber"
+           COALESCE(supplier.address, vendor.address, vendor.contact_details) AS "partyAddress",
+           COALESCE(supplier.gst_number, vendor.gst_number) AS "partyGstNumber"
          FROM store.challans challan ${headerJoins}
          WHERE challan.organization_id = $1 AND challan.id::text = $2`,
         [organizationId, challanId]

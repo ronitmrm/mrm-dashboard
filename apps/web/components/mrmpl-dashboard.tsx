@@ -519,7 +519,13 @@ const storeMasterCsvColumns = {
     "Effective From",
     "Quote Reference",
   ],
-  VENDOR: ["vendor_code", "vendor_name", "contact_details"],
+  VENDOR: [
+    "vendor_code",
+    "vendor_name",
+    "vendor_address",
+    "gst_number",
+    "contact_details",
+  ],
 } as const
 
 function storeMasterCsvTemplate(selectedMaster: string | null) {
