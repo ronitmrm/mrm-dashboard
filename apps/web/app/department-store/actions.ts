@@ -13,6 +13,7 @@ import { requireStoreAction } from "@/lib/auth/store-action-access"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
 import { isPastOrTodayIstDate } from "@/lib/date-time"
 import { createArtifactStorage } from "@/lib/artifact-storage-providers"
+import { challanHref } from "@/lib/store/challan-labels"
 import { storeIssuedPurchaseOrderPdf } from "@/lib/store/issued-purchase-order-pdf"
 import { withCsvImportFeedback } from "@/lib/csv-import-action-feedback"
 import { readMasterCsv } from "@/lib/master-data-csv"
@@ -93,6 +94,7 @@ async function withStoreWrite(
     "/store/stock",
     "/store/movement",
     "/store/orders",
+    "/store/challans",
     "/quality-control/store",
     "/quality-control/store/movement",
     "/quality-control/store/repairs",
@@ -253,17 +255,23 @@ export async function moveAssetsWithVendorAction(
   _state: DepartmentStoreActionState,
   formData: FormData
 ) {
-  return withStoreWrite(formData, (repository, context) => {
+  let challanId: string | undefined
+  const result = await withStoreWrite(formData, async (repository, context) => {
     const vendorCode = required(formData, "direction") === "send"
       ? required(formData, "vendor_code") : null
-    return repository.moveAssetsWithVendors({
+    const moved = await repository.moveAssetsWithVendors({
       ...context,
       rows: formData.getAll("asset_code").map((value) => ({
         assetCode: value.toString(), vendorCode,
       })),
       remark: optional(formData, "remark"),
     })
-  }, "store.asset_movement.write", "/store/stock", true)
+    challanId = moved.challanIds[0]
+  }, "store.asset_movement.write", "/store/stock", true, false)
+  if (result.error) return result
+  if (challanId) redirect(challanHref(challanId))
+  const storeCode = required(formData, "store_code")
+  redirect(`${storeCode === "MAIN" ? "/store/stock" : accountableStoreHref(storeCode)}?saved=1`)
 }
 
 export async function importVendorMovementsAction(formData: FormData) {

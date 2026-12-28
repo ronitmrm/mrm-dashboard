@@ -45,9 +45,13 @@ export function StoreVendorCsvControls({ storeCode }: { storeCode: string }) {
               <strong>RETURN</strong>.
             </li>
             <li>
-              Put the challan number in <strong>note</strong> if you have one.
-              Leave rows you don&apos;t want to change blank, save as CSV, then
-              upload.
+              Write the work to be done in <strong>note</strong>; it is printed
+              on the challan. Leave rows you don&apos;t want to change blank,
+              save as CSV, then upload.
+            </li>
+            <li>
+              Challan numbers are made by the software, one per vendor. Open
+              them from <strong>Challans</strong> in the Store menu.
             </li>
           </ol>
           <p className="text-muted-foreground">

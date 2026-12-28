@@ -35,6 +35,7 @@ import {
   ShoppingCart,
   SlidersHorizontal,
   TableProperties,
+  Truck,
   UsersRound,
   Wrench,
   type LucideIcon,
@@ -674,6 +675,11 @@ export const storeNavigation = [
     href: "/store/renewals",
     icon: RefreshCw,
     label: "Renewals",
+  },
+  {
+    href: "/store/challans",
+    icon: Truck,
+    label: "Challans",
   },
 ] as const
 

@@ -2,6 +2,7 @@ import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { RefreshCw } from "lucide-react"
 import {
+  createStoreChallanRepository,
   createStoreRenewalRepository,
   createStoreRepository,
   renewalAwaitsCheck,
@@ -40,6 +41,7 @@ import { FormGrid, PageHeader, RecordDetails, StandardDialogContent } from "@/co
 import { requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { formatIstDate, formatIstDateTime, istDateValue } from "@/lib/date-time"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
+import { challanHref } from "@/lib/store/challan-labels"
 import { readRenewalAccess } from "@/lib/store/renewal-access"
 import { renewalHref, renewalNextStep, renewalPoPending, renewalStep } from "@/lib/store/renewal-labels"
 import {
@@ -73,7 +75,7 @@ export default async function RenewalRequestPage({
   const store = createStoreRepository({ pool: getWebPostgresPool() })
   const poPending = renewalPoPending(request)
   const choosesPo = access.canInspect && (firstCheck || poPending)
-  const [points, suppliers, departments, vendors, prices, billToCompanies] = await Promise.all([
+  const [points, suppliers, departments, vendors, prices, billToCompanies, challan] = await Promise.all([
     awaitingCheck && access.canInspect
       ? renewals.listRenewalPoints(organizationId, request.itemTypeId)
       : Promise.resolve([]),
@@ -84,6 +86,9 @@ export default async function RenewalRequestPage({
     toSendForSamples ? store.listVendors(organizationId) : Promise.resolve([]),
     choosesPo ? renewals.listRenewalPrices(organizationId, request.itemTypeId) : Promise.resolve([]),
     choosesPo ? store.listBillToCompanies(organizationId) : Promise.resolve([]),
+    request.status === "AT_VENDOR" || request.status === "SAMPLING"
+      ? createStoreChallanRepository({ pool: getWebPostgresPool() }).openChallanForAsset(organizationId, request.assetCode)
+      : Promise.resolve(null),
   ])
   const step = renewalStep(request)
   const unitGone = ["SCRAPPED", "LOST"].includes(request.assetStatus)
@@ -133,6 +138,9 @@ export default async function RenewalRequestPage({
                 : []),
               { label: "Supplier", value: request.supplierName || "—" },
               { label: "Supplier trips", value: String(request.trips) },
+              ...(challan
+                ? [{ label: "Challan", value: <Link className="text-primary underline underline-offset-4" href={challanHref(challan.id)}>{challan.number} · Open to print</Link> }]
+                : []),
               ...(request.purchaseOrderNumber
                 ? [{ label: "Purchase Order", value: `${request.purchaseOrderNumber} · ₹ ${request.purchaseOrderPrice}` }]
                 : []),
@@ -289,7 +297,7 @@ export default async function RenewalRequestPage({
         <SectionCard>
           <CardHeader>
             <CardTitle>Send to supplier</CardTitle>
-            <CardDescription>The Unit ID moves to the supplier and stays blocked until the final check is OK.</CardDescription>
+            <CardDescription>The Unit ID moves to the supplier on a challan and stays blocked until the final check is OK. More items sent to the same supplier today go on the same challan.</CardDescription>
           </CardHeader>
           <CardContent>
             <form action={sendRenewalToSupplierAction} className="grid max-w-xl gap-4">

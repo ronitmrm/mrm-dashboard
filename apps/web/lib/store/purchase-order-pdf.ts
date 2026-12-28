@@ -29,21 +29,21 @@ export type StorePurchaseOrderDocument = {
   supplierName: string
 }
 
-const PAGE_WIDTH = 595.28
-const PAGE_HEIGHT = 841.89
-const MARGIN = 27
-const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2
-const FOOTER_TOP = 781
+export const PAGE_WIDTH = 595.28
+export const PAGE_HEIGHT = 841.89
+export const MARGIN = 27
+export const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2
+export const FOOTER_TOP = 781
 const GREEN = "#006A49"
 const BLACK = "#050505"
 const CREAM = "#F7F7F2"
 const BORDER = "#D7D9D5"
 const WHITE = "#FFFFFF"
 
-const COMPANY_NAME = "Mayank Raw Mint Pvt. Ltd."
-const COMPANY_ADDRESS =
+export const COMPANY_NAME = "Mayank Raw Mint Pvt. Ltd."
+export const COMPANY_ADDRESS =
   "Plot no. 10 to 15, B/h Murlidhar Tractor, Hapa Industrial Area, Jamnagar, Gujarat, 361120, India"
-const COMPANY_GSTIN = "24AAECM2045G1ZV"
+export const COMPANY_GSTIN = "24AAECM2045G1ZV"
 const SIGNATURE_WIDTH = 128
 const SIGNATURE_HEIGHT = 72
 const SIGNATURE_TOP_GAP = 6
@@ -66,7 +66,7 @@ const terms = [
   "Freight and freight insurance are included in the above price.",
 ]
 
-function cleanText(value: unknown) {
+export function cleanText(value: unknown) {
   return (
     String(value ?? "-")
       .replace(/[\u2010-\u2015\u2212]/g, "-")
@@ -173,7 +173,7 @@ export function purchaseOrderAmountInWords(value: number) {
     .join(" ")
 }
 
-function collectPdfBytes(doc: PDFKit.PDFDocument) {
+export function collectPdfBytes(doc: PDFKit.PDFDocument) {
   return new Promise<Uint8Array>((resolve, reject) => {
     const chunks: Buffer[] = []
     doc.on("data", (chunk: Buffer) => chunks.push(chunk))
@@ -184,7 +184,7 @@ function collectPdfBytes(doc: PDFKit.PDFDocument) {
 
 let loadedSignatureStamp: Promise<Buffer> | undefined
 
-function loadSignatureStamp() {
+export function loadSignatureStamp() {
   return (loadedSignatureStamp ??= readFile(
     path.join(
       process.cwd(),
@@ -223,7 +223,7 @@ function drawFullBrandBlock(ctx: PdfContext, x: number) {
     })
 }
 
-function drawBrandHeader(ctx: PdfContext) {
+export function drawBrandHeader(ctx: PdfContext, title = "PURCHASE ORDER") {
   const { doc } = ctx
   const brandWidth = 54 + 15 + brandTextWidth(doc)
   drawFullBrandBlock(ctx, (PAGE_WIDTH - brandWidth) / 2)
@@ -232,7 +232,7 @@ function drawBrandHeader(ctx: PdfContext) {
     .font("Outfit-800")
     .fontSize(31)
     .fillColor(WHITE)
-    .text("PURCHASE ORDER", 0, 137, {
+    .text(title, 0, 137, {
       align: "center",
       lineBreak: false,
       width: PAGE_WIDTH,
@@ -284,10 +284,10 @@ function drawMetadata(
   })
 }
 
-const PARTY_RIGHT_X = 300
-const PARTY_WIDTH = PAGE_WIDTH - MARGIN - PARTY_RIGHT_X
+export const PARTY_RIGHT_X = 300
+export const PARTY_WIDTH = PAGE_WIDTH - MARGIN - PARTY_RIGHT_X
 
-function drawParty(
+export function drawParty(
   doc: PDFKit.PDFDocument,
   x: number,
   party: { address: string; gstNumber: string; heading: string; name: string }
@@ -326,9 +326,10 @@ function drawParty(
     })
 }
 
-function drawContinuationHeader(
+export function drawContinuationHeader(
   ctx: PdfContext,
-  document: StorePurchaseOrderDocument
+  documentNumber: string,
+  title = "PURCHASE ORDER"
 ) {
   const { doc } = ctx
   drawLogo(ctx, MARGIN, 26, 32)
@@ -348,7 +349,7 @@ function drawContinuationHeader(
     .font("Outfit-500")
     .fontSize(8.5)
     .fillColor(BLACK)
-    .text(cleanText(document.orderNumber), 390, 29, {
+    .text(cleanText(documentNumber), 390, 29, {
       align: "right",
       lineBreak: false,
       width: PAGE_WIDTH - MARGIN - 390,
@@ -358,7 +359,7 @@ function drawContinuationHeader(
     .font("Outfit-800")
     .fontSize(31)
     .fillColor(WHITE)
-    .text("PURCHASE ORDER / CONTINUED", 0, 92, {
+    .text(`${title} / CONTINUED`, 0, 92, {
       align: "center",
       lineBreak: false,
       width: PAGE_WIDTH,
@@ -628,7 +629,7 @@ function drawTermsAndSignature(
   })
 }
 
-function drawFooter(doc: PDFKit.PDFDocument) {
+export function drawFooter(doc: PDFKit.PDFDocument) {
   doc.rect(0, FOOTER_TOP, PAGE_WIDTH, PAGE_HEIGHT - FOOTER_TOP).fill(GREEN)
   doc
     .font("Outfit-600")
@@ -697,7 +698,7 @@ export async function buildStorePurchaseOrderPdf(
     const availableBottom = PAGE_BOTTOM - (lastLine ? TOTALS_HEIGHT : 0)
     if (y + rowHeight > availableBottom) {
       doc.addPage({ margin: 0, size: [PAGE_WIDTH, PAGE_HEIGHT] })
-      drawContinuationHeader(ctx, document)
+      drawContinuationHeader(ctx, document.orderNumber)
       drawItemsHeading(doc, 150)
       y = drawTableHeader(doc, 168)
     }
@@ -707,7 +708,7 @@ export async function buildStorePurchaseOrderPdf(
   y = drawTotals(doc, document, y)
   if (y + closingHeight(doc, document) > PAGE_BOTTOM) {
     doc.addPage({ margin: 0, size: [PAGE_WIDTH, PAGE_HEIGHT] })
-    drawContinuationHeader(ctx, document)
+    drawContinuationHeader(ctx, document.orderNumber)
     y = 140
   }
   drawTermsAndSignature(doc, document, signatureStamp, y)

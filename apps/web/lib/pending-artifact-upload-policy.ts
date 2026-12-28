@@ -12,6 +12,7 @@ import {
 import type { PoolClient } from "pg"
 
 import { parseEnquiryImportFile } from "../app/commercial/enquiries/enquiry-workbook"
+import { accountableStorePermission } from "./auth/department-store-capabilities"
 import { masterCapability } from "./auth/master-capabilities"
 import { commercialTaskCapabilities } from "./auth/task-capabilities"
 import {
@@ -293,6 +294,22 @@ export async function authorizePendingUploadIntent(
     case "store-new-item-photo":
       requireCapability(authorization, "store.new_item_requests.submit")
       return organizationForCode(client, "MRMPL")
+    case "store-signed-challan": {
+      const challan = await client.query<{ organization_id: string; store_code: string }>(
+        `SELECT challan.organization_id, accountable.code AS store_code
+         FROM store.challans challan
+         JOIN store.accountable_stores accountable ON accountable.id = challan.store_id
+         WHERE challan.id = $1 FOR KEY SHARE OF challan`,
+        [intent.challanId]
+      )
+      const target = challan.rows[0]
+      if (!target) throw new Error("Upload target was not found.")
+      // The store's own team or Main Store, as on the challan page.
+      if (!resolveStoreActionCapabilities([...authorization.grantedCapabilities]).has("store.asset_movement.write")) {
+        requireCapability(authorization, accountableStorePermission(target.store_code, "write"))
+      }
+      return target.organization_id
+    }
     case "store-supplier-quote": {
       requireCapability(
         authorization,
@@ -444,11 +461,14 @@ export function validatePendingUploadBytes(input: {
         }),
         mediaType: "application/pdf",
       }
+    case "store-signed-challan":
     case "store-guarantee-card": {
       if (
         !new Set(["application/pdf", "image/jpeg", "image/png"]).has(mediaType)
       ) {
-        throw new Error("Guarantee card must be a PDF, JPG, or PNG file.")
+        throw new Error(
+          `${intent.kind === "store-signed-challan" ? "Signed challan" : "Guarantee card"} must be a PDF, JPG, or PNG file.`
+        )
       }
       return validateUserAttachment({
         bytes,

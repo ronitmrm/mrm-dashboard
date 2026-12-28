@@ -20,6 +20,9 @@ describe("store page capability contract", () => {
       assetRepair: {
         write: "store.asset_repair.write",
       },
+      challans: {
+        read: "store.challans.read",
+      },
       masters: {
         read: "store.masters.read",
       },
@@ -77,6 +80,7 @@ describe("store page capability contract", () => {
       ["/store/stock", "store.stock.read"],
       ["/store/movement", "store.asset_history.read"],
       ["/store/renewals", "store.asset_renewal.read"],
+      ["/store/challans", "store.challans.read"],
     ])
   })
 })
