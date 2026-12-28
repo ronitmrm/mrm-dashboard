@@ -39,6 +39,20 @@ it("pays staff in their leaving month only when they left with process, before t
   expect(bonus("Left Without Process")).toMatchObject({ bonus: 0, bonusNote: "No bonus: Left without process" })
 })
 
+it("does not count months before a worker left without process and rejoined", () => {
+  const present = (exitType: string) => buildMonthSlips({
+    month: "2027-03", cover: new Map(),
+    rows: [{ rowNumber: 2, employeeCode: "1", employeeName: "A", userType: "Worker", figures: month(20).figures as never }],
+    earlierSlips: ["2026-04", "2026-05", "2026-08"].map((slipMonth) => ({ employeeCode: "1", month: slipMonth, bonus: 0, ...month(70) }) as never),
+    terms: salaryTerms([
+      { id: "a", employeeCode: "1", joinedOn: "2025-01-01", endedOn: "2026-05-20", exitType },
+      { id: "b", employeeCode: "1", joinedOn: "2026-08-02", endedOn: null, plannedEndOn: null, exitType: null },
+    ] as never),
+  })[0]!.bonusNote
+  expect(present("Resigned")).toBe("230 present days")
+  expect(present("Left Without Process")).toBe("No bonus: 90 of 180 present days")
+})
+
 it("switches PF/ESIC on for staff and off for workers unless set in Employee Data", () => {
   const blank = { pfStatus: "", esicStatus: "" }
   expect(ctcSwitches(blank, "HOD")).toEqual({ pf: true, esic: true })

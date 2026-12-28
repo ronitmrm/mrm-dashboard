@@ -12,6 +12,13 @@ export const salaryTerms = (assignments: readonly RecruitmentEmployeeAssignmentR
 const leftWithoutProcessBy = (term: Term | null, month: string) => Boolean(term?.endedOn && term.endedOn <= `${month}-31` &&
   term.assignments.some((assignment) => assignment.endedOn === term.endedOn && assignment.exitType === "Left Without Process"))
 
+/** First month that counts for the bonus: the rejoining month after someone last left without process, else every month. */
+function bonusCountsFrom(terms: readonly Term[], month: string) {
+  const lastLeft = terms.filter((term) => leftWithoutProcessBy(term, month)).map((term) => term.endedOn!).sort().at(-1)
+  if (!lastLeft) return ""
+  return terms.flatMap((term) => term.joinedOn && term.joinedOn >= lastLeft ? [term.joinedOn.slice(0, 7)] : []).sort()[0] ?? ""
+}
+
 /**
  * Turns one month's sheet rows into slips: names and posts come from Employee Master,
  * and the yearly bonus is added in March or in a staff member's leaving month.
@@ -39,7 +46,8 @@ export function buildMonthSlips(input: {
   }
   const earlierByCode = groupBy(input.earlierSlips.filter((slip) => slip.month < input.month), (slip) => slip.employeeCode)
   return input.rows.map((row): SalarySlipInput => {
-    const term = termForMonth(termsByCode.get(row.employeeCode)!, input.month)
+    const terms = termsByCode.get(row.employeeCode)!
+    const term = termForMonth(terms, input.month)
     const assignment = term?.assignments.at(-1)
     const slip = {
       employeeCode: row.employeeCode,
@@ -52,7 +60,8 @@ export function buildMonthSlips(input: {
       bonusNote: "",
     }
     if (!isBonusPayMonth(row.userType, term, input.month)) return slip
-    const earlier = earlierByCode.get(row.employeeCode) ?? []
+    const countsFrom = bonusCountsFrom(terms, input.month)
+    const earlier = (earlierByCode.get(row.employeeCode) ?? []).filter((slip) => slip.month >= countsFrom)
     // A bonus covers every month of the year up to the month it was paid in.
     const paidThrough = earlier.filter((slip) => slip.bonus > 0).map((slip) => slip.month).sort().at(-1) ?? ""
     const assessed = assessBonus({
