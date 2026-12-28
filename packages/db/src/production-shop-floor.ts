@@ -583,6 +583,8 @@ async function writeRawMaterialReceipt(
     rmPoNo: workOrder.rm_po_number,
     partCode: workOrder.part_code,
   }
+  // Old CSV files and open pages may still send the removed reason.
+  delete sourcePayload.extraRmReason
   await client.query(
     "SELECT pg_advisory_xact_lock(hashtext('production.raw-material'), hashtext(lower($1) || '|' || lower($2)))",
     [receiptNumber, workOrder.job_card_number]
