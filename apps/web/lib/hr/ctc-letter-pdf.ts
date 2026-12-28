@@ -1,10 +1,10 @@
-import type { SalarySlip } from "@workspace/db"
+import { salarySplitParts, type SalarySlip } from "@workspace/db"
 import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 
 import { istDateValue } from "@/lib/date-time"
 
 import { createEmploymentLetterPdf, LETTER_BODY_WIDTH, LETTER_GREEN, LETTER_LEFT, LETTER_WIDTH } from "./employment-letter-layout"
-import { annualCtc, bonusYear, monthLabel, rupees, type CtcInputs, type CtcSwitches } from "./payroll-rules"
+import { annualCtc, bonusYear, monthLabel, rupees, splitSalary, type CtcInputs, type CtcSwitches } from "./payroll-rules"
 import { rupeesInWords } from "./salary-slip-pdf"
 
 /** Yearly CTC letter from the slip the CTC is based on (April, or the joining month). */
@@ -23,24 +23,30 @@ export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches & {
 
   addPage()
   doc.font("title").fontSize(24).fillColor(LETTER_GREEN)
-    .text("CTC LETTER", 0, 122, { width: LETTER_WIDTH, align: "center" })
+    .text("CTC LETTER", 0, 108, { width: LETTER_WIDTH, align: "center" })
   doc.font("medium").fontSize(12)
-    .text(`Financial Year ${year.label}`, 0, 154, { width: LETTER_WIDTH, align: "center" })
-  text(formatCalendarDate(istDateValue()), 186, true)
-  text("To,", 212)
-  text(slip.employeeName, 228, true)
-  text(`Employee Code: ${slip.employeeCode}`, 244)
-  let y = text([slip.designation, slip.department].filter(Boolean).join(", ") || " ", 260)
-  y = text(`Subject: Cost to Company (CTC) for ${year.label}`, y + 18, true)
-  y = text(`Dear ${slip.employeeName},`, y + 14)
+    .text(`Financial Year ${year.label}`, 0, 140, { width: LETTER_WIDTH, align: "center" })
+  doc.font("medium").fontSize(10).fillColor("#000000")
+    .text(formatCalendarDate(istDateValue()), LETTER_LEFT, 168, { width: LETTER_BODY_WIDTH, align: "right" })
+  text("To,", 168)
+  text(slip.employeeName, 184, true)
+  text(`Employee Code: ${slip.employeeCode}`, 200)
+  let y = text([slip.designation, slip.department].filter(Boolean).join(", ") || " ", 216)
+  y = text(`Subject: Cost to Company (CTC) for ${year.label}`, y + 10, true)
+  y = text(`Dear ${slip.employeeName},`, y + 8)
   y = text(
     `Your yearly Cost to Company at Mayank Raw Mint Pvt. Ltd. for April ${year.fromMonth.slice(0, 4)} to March ${year.toMonth.slice(0, 4)}, ` +
     `based on your gross salary from ${monthLabel(slip.month)}, is as follows:`,
-    y + 12,
+    y + 8,
   )
 
+  // Same split as the slip this CTC is based on.
+  const grossLabel = "Gross Salary (total of above)"
+  const salaryParts = splitSalary(ctc.monthlyGross, slip.salarySplit ?? rates).map(({ key, amount }): [string, number, number] =>
+    [salarySplitParts.find((part) => part.key === key)!.label, amount, amount * 12])
   const rows: Array<[string, number | null, number]> = [
-    ["Gross Salary", ctc.monthlyGross, ctc.yearlySalary],
+    ...salaryParts,
+    [grossLabel, ctc.monthlyGross, ctc.yearlySalary],
     ...([["Company Contribution to PF", ctc.employerPf], ["PF Insurance (EDLI) and Admin Charges", ctc.pfEdliAndAdmin], ["Company Contribution to ESIC", ctc.employerEsic]] as const)
       .filter(([, yearly]) => yearly > 0)
       .map(([label, yearly]): [string, number, number] => [label, yearly / 12, yearly]),
@@ -54,21 +60,22 @@ export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches & {
     ...(ctc.accommodation > 0 ? [["Accommodation", ctc.accommodation / 12, ctc.accommodation] as [string, number, number]] : []),
   ]
   const columns = [LETTER_BODY_WIDTH - 220, 110, 110]
-  const rowHeight = 20
+  const rowHeight = 15.5
   const cells = (values: string[], rowY: number, font: "regular" | "medium", color = "#000000") => {
     let x = LETTER_LEFT
     values.forEach((value, index) => {
       doc.font(font).fontSize(9.5).fillColor(color)
-        .text(value, x + 8, rowY + 6, { width: columns[index]! - 16, align: index ? "right" : "left", lineBreak: false })
+        .text(value, x + 8, rowY + 2, { width: columns[index]! - 16, align: index ? "right" : "left", lineBreak: false })
       x += columns[index]!
     })
   }
-  y += 14
+  y += 8
   doc.fillColor(LETTER_GREEN).rect(LETTER_LEFT, y, LETTER_BODY_WIDTH, rowHeight).fill()
   cells(["Component", "Monthly (Rs.)", "Yearly (Rs.)"], y, "medium", "#FFFFFF")
   y += rowHeight
   for (const [label, monthly, yearly] of rows) {
-    cells([label, monthly === null ? "—" : rupees(monthly), rupees(yearly)], y, "regular")
+    if (label === grossLabel) doc.fillColor("#E8F1EC").rect(LETTER_LEFT, y, LETTER_BODY_WIDTH, rowHeight).fill()
+    cells([label, monthly === null ? "—" : rupees(monthly), rupees(yearly)], y, label === grossLabel ? "medium" : "regular")
     doc.lineWidth(0.5).strokeColor("#B5C9BF").moveTo(LETTER_LEFT, y + rowHeight).lineTo(LETTER_LEFT + LETTER_BODY_WIDTH, y + rowHeight).stroke()
     y += rowHeight
   }
@@ -82,9 +89,11 @@ export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches & {
     staff
       ? "Bonus is paid with the March salary, or with the last salary on leaving, as per company rules. Statutory deductions from salary are as per law."
       : "Bonus is paid with the March salary to workers with at least 180 present days in the year, as per company rules. Statutory deductions from salary are as per law.",
-    y + 12,
+    y + 8,
   )
-  text("For Mayank Raw Mint Pvt. Ltd.", Math.max(y + 30, 640), true)
-  text("Authorised Signatory", 700, true)
+  // Even the longest letter (every line filled) must leave room to sign above the footer.
+  const signY = Math.max(y + 12, 640)
+  text("For Mayank Raw Mint Pvt. Ltd.", signY, true)
+  text("Authorised Signatory", Math.max(signY + 48, 700), true)
   return finish()
 }
