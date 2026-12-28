@@ -10,7 +10,7 @@ import { withCsvImportFeedback } from "@/lib/csv-import-action-feedback"
 import { ctcSwitchesForMonth } from "@/lib/hr/payroll-cover"
 import { istDateValue } from "@/lib/date-time"
 import { bonusYear, FIRST_SALARY_MONTH, monthLabel, yearStartOf } from "@/lib/hr/payroll-rules"
-import { buildMonthSlips } from "@/lib/hr/payroll-slips"
+import { buildMonthSlips, salaryTerms } from "@/lib/hr/payroll-slips"
 import { readSalarySheet } from "@/lib/hr/payroll-sheet"
 
 const manageCapability = "hr.payroll.manage"
@@ -37,11 +37,11 @@ export async function uploadSalarySheetAction(formData: FormData) {
     try {
       const organizationId = await recruitment.organizationIdForCode("MRMPL")
       const year = bonusYear(month)
-      const terms = groupEmployeeTerms(await recruitment.listEmployeeAssignments(organizationId))
+      const assignments = await recruitment.listEmployeeAssignments(organizationId)
       const slips = buildMonthSlips({
-        month, rows, terms,
+        month, rows, terms: salaryTerms(assignments),
         earlierSlips: await payroll.listSlips(organizationId, { fromMonth: year.fromMonth, toMonth: month }),
-        cover: await ctcSwitchesForMonth({ employeeData, organizationId, terms, month }),
+        cover: await ctcSwitchesForMonth({ employeeData, organizationId, terms: groupEmployeeTerms(assignments), month }),
       })
       const bonuses = slips.filter((slip) => slip.bonus > 0).length
       await payroll.replaceMonth({ organizationId, month, fileName: file.name, actorUserId: session.user.id, slips })
