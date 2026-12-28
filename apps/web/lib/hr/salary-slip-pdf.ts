@@ -28,8 +28,10 @@ export function rupeesInWords(value: number) {
 
 const columnLabel = (key: string) => salarySheetColumns.find((column) => column.key === key)?.label ?? key
 
-const LEFT = 60
-const RIGHT = LETTER_WIDTH - LEFT
+export const SLIP_LEFT = 60
+export const SLIP_RIGHT = LETTER_WIDTH - SLIP_LEFT
+const LEFT = SLIP_LEFT
+const RIGHT = SLIP_RIGHT
 const RED = "#FF3131"
 
 /** "16" or "16.5" hours and "7:30" all show as HH:MM. */
@@ -65,30 +67,44 @@ function slipDetails(slip: SalarySlip): Array<[string, string]> {
   ]
 }
 
+type LetterPdf = Awaited<ReturnType<typeof createEmploymentLetterPdf>>
+
+/** New page in the company payslip look: logo, green title band and green address footer. */
+export function drawSlipPage(doc: LetterPdf["doc"], header: LetterPdf["header"], title: string) {
+  doc.addPage()
+  doc.image(header, 38.7, 28, { width: 521.1, height: 69.1 })
+  doc.rect(0, 120, LETTER_WIDTH, 67).fill(LETTER_GREEN)
+  doc.font("regular").fontSize(22).fillColor("#FFFFFF")
+    .text(title, 0, 140, { width: LETTER_WIDTH, align: "center" })
+  doc.rect(0, 792, LETTER_WIDTH, LETTER_HEIGHT - 792).fill(LETTER_GREEN)
+  doc.font("medium").fontSize(9.5).fillColor("#FFFFFF")
+    .text("MAYANK RAW MINT PVT. LTD.", 0, 803, { width: LETTER_WIDTH, align: "center" })
+  doc.fontSize(8.5)
+    .text("Plot no. 10 to 15, B/h Murlidhar Tractor, Hapa Industrial Area, Jamnagar, Gujarat, 361120, India.", 0, 819, { width: LETTER_WIDTH, align: "center" })
+}
+
+/** Label over value, five in a row. */
+export function drawSlipDetails(doc: LetterPdf["doc"], details: ReadonlyArray<readonly [string, string]>, top: number, rowPitch: number) {
+  const columns = [60, 158, 258, 362, 455]
+  details.forEach(([label, value], index) => {
+    const column = index % 5
+    const x = columns[column]!
+    const y = top + Math.floor(index / 5) * rowPitch
+    const width = (columns[column + 1] ?? RIGHT + 10) - x - 6
+    doc.font("medium").fontSize(8.5).fillColor("#000000").text(label, x, y, { width, lineBreak: false })
+    doc.font("regular").fontSize(8.5).text(value, x, y + 12, { width, height: 22, ellipsis: true })
+  })
+}
+
 /** The company's own payslip format (supplied 2026-12-28). Lines with no amount are left out. */
 export async function buildSalarySlipPdf(slip: SalarySlip) {
   const { doc, finish, header } = await createEmploymentLetterPdf("salary", slip.employeeName)
   const { figures } = slip
 
-  doc.addPage()
-  doc.image(header, 38.7, 28, { width: 521.1, height: 69.1 })
-  doc.rect(0, 120, LETTER_WIDTH, 67).fill(LETTER_GREEN)
-  doc.font("regular").fontSize(22).fillColor("#FFFFFF")
-    .text(`Payslip for the Month of ${monthLabel(slip.month).replace(" ", " - ")}`, 0, 140, { width: LETTER_WIDTH, align: "center" })
-
-  // Employee, bank and attendance details, five in a row
+  drawSlipPage(doc, header, `Payslip for the Month of ${monthLabel(slip.month).replace(" ", " - ")}`)
   const details = slipDetails(slip)
-  const columns = [60, 158, 258, 362, 455]
-  const detailRows = Math.ceil(details.length / 5)
-  const rowPitch = detailRows > 3 ? 38 : 45
-  details.forEach(([label, value], index) => {
-    const column = index % 5
-    const x = columns[column]!
-    const y = (detailRows > 3 ? 207 : 226) + Math.floor(index / 5) * rowPitch
-    const width = (columns[column + 1] ?? RIGHT + 10) - x - 6
-    doc.font("medium").fontSize(8.5).fillColor("#000000").text(label, x, y, { width, lineBreak: false })
-    doc.font("regular").fontSize(8.5).text(value, x, y + 12, { width, height: 22, ellipsis: true })
-  })
+  const tall = details.length > 15
+  drawSlipDetails(doc, details, tall ? 207 : 226, tall ? 38 : 45)
 
   // Earnings and deductions
   const partLabel = new Map<string, string>(salarySplitParts.map(({ key, label }) => [key, label]))
@@ -155,10 +171,5 @@ export async function buildSalarySlipPdf(slip: SalarySlip) {
   doc.fontSize(7.5).fillColor("#555555")
     .text("This is a computer-generated salary slip and does not need a signature.", LEFT, 768, { width: RIGHT - LEFT, align: "center" })
 
-  doc.rect(0, 792, LETTER_WIDTH, LETTER_HEIGHT - 792).fill(LETTER_GREEN)
-  doc.font("medium").fontSize(9.5).fillColor("#FFFFFF")
-    .text("MAYANK RAW MINT PVT. LTD.", 0, 803, { width: LETTER_WIDTH, align: "center" })
-  doc.fontSize(8.5)
-    .text("Plot no. 10 to 15, B/h Murlidhar Tractor, Hapa Industrial Area, Jamnagar, Gujarat, 361120, India.", 0, 819, { width: LETTER_WIDTH, align: "center" })
   return finish()
 }
