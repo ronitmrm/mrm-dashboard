@@ -288,7 +288,7 @@ describe("production and shop-floor workflows", () => {
     for (const jcNo of jobCards) {
       await repository.upsertRawMaterialReceipt({
         organizationId,
-        payload: { jcNo, rmPoNo: rmPoNumber, partCode: itemUid, extraRmReason: "Parts rejected" },
+        payload: { jcNo, rmPoNo: rmPoNumber, partCode: itemUid },
         quantityKg: 25,
         receiptNumber: rmPoNumber,
         receivedOn: "2026-08-12",
@@ -358,7 +358,6 @@ describe("production and shop-floor workflows", () => {
         jcNo: thirdJobCard,
         partCode: itemUid,
         rmPoNo: rmPoNumber,
-        extraRmReason: "Parts rejected",
       },
       receiptNumber: rmPoNumber,
       receivedOn: "2026-08-12",
@@ -401,7 +400,6 @@ describe("production and shop-floor workflows", () => {
       payload: {
         jcNo: firstJobCard,
         rmPoNo: rmPoNumber,
-        extraRmReason: "Parts rejected",
         status: "Received",
       },
       quantityKg: 125.5,
@@ -426,7 +424,6 @@ describe("production and shop-floor workflows", () => {
       payload: {
         jcNo: firstJobCard,
         rmPoNo: rmPoNumber,
-        extraRmReason: "Parts rejected",
         status: "Received",
       },
       quantityKg: 126,
@@ -473,7 +470,7 @@ describe("production and shop-floor workflows", () => {
   test("updates historical receipt locations atomically without receiving stock or queuing planning", async () => {
     const sourceId = `test:rm-location:${suffix}`
     const receipt = await repository.upsertRawMaterialReceipt({
-      organizationId, payload: { jcNo: fourthJobCard, extraRmReason: "Parts rejected" }, quantityKg: 31.25,
+      organizationId, payload: { jcNo: fourthJobCard }, quantityKg: 31.25,
       receiptNumber: rmPoNumber, receivedOn: "2026-10-14", sourceId,
     })
     await pool.query("UPDATE manufacturing.raw_material_receipts SET remaining_quantity_kg = 12.5 WHERE id = $1", [receipt.id])
@@ -503,7 +500,7 @@ describe("production and shop-floor workflows", () => {
       await expect(repository.updateRawMaterialLocation({ ...edit, location: " " })).rejects.toThrow(/RM Location/)
       await pool.query("UPDATE manufacturing.work_orders SET status = 'Open' WHERE organization_id = $1 AND job_card_number = $2", [organizationId, fourthJobCard])
       const sibling = await repository.upsertRawMaterialReceipt({
-        organizationId, payload: { jcNo: fourthJobCard, rmLocation: "Other rack", extraRmReason: "Parts rejected" }, quantityKg: 10,
+        organizationId, payload: { jcNo: fourthJobCard, rmLocation: "Other rack" }, quantityKg: 10,
         receiptNumber: rmPoNumber, receivedOn: "2026-10-14", sourceId: `${sourceId}:sibling`,
       })
       try {
@@ -533,7 +530,7 @@ describe("production and shop-floor workflows", () => {
     const sourceId = `test:rm-delete:${suffix}`
     const receipt = await repository.upsertRawMaterialReceipt({
       organizationId,
-      payload: { jcNo: cncJobCard, rmPoNo: rmPoNumber, productionFloorCode: "cnc", extraRmReason: "Parts rejected" },
+      payload: { jcNo: cncJobCard, rmPoNo: rmPoNumber, productionFloorCode: "cnc" },
       productionFloorCode: "cnc",
       requiredProductionFloorCode: "cnc",
       quantityKg: 25,
@@ -2516,36 +2513,25 @@ test("RM shortage flag and completion blocker clear at 95% usable receipt", asyn
   await planning.upsertWorkOrder({ itemUid, jobCardNumber, orderedQuantity: 10000, organizationId,
     sourcePayload: { jcNo: jobCardNumber, partCode: itemUid, rmPoNo: rmPoNumber, requiredRmKg: 50.22 }, workOrderNumber: jobCardNumber })
   await planning.selectRoute({ jobCardNumber, organizationId, routeCode: "1" })
-  const receipt = (quantityKg: number, flagExtra = false) => repository.upsertRawMaterialReceipt({ organizationId,
+  const receipt = (quantityKg: number) => repository.upsertRawMaterialReceipt({ organizationId,
     payload: { jcNo: jobCardNumber, rmPoNo: rmPoNumber }, quantityKg, receiptNumber: rmPoNumber,
-    receivedOn: "2026-10-12", sourceId: randomUUID(), flagExtra })
+    receivedOn: "2026-10-12", sourceId: randomUUID() })
   const review = async () => (await repository.readRawMaterialReviews({ organizationId, productionFloorCode: "conventional" }))
     .rows.filter(row => row.jobCardNumber === jobCardNumber)
   const complete = () => repository.recordSetupCompletion({ organizationId, jobCardNumber,
     operationSetupCode: "2", completedBy: "Planner" })
 
-  await expect(receipt(60)).rejects.toThrow("more than 10% above")
   await receipt(47.708)
   expect(await review()).toMatchObject([{ requiredKg: 50.22, usableKg: 47.708, shortAccepted: false }])
   await expect(complete()).rejects.toThrow("RM is pending")
   await receipt(0.001)
   expect(await review()).toEqual([])
-  await expect(receipt(1)).rejects.toThrow("already full")
   await expect(complete()).resolves.toMatchObject({ ok: true })
   const workspace = await repository.readJobCardWorkspace({ organizationId, jobCardNumber })
   expect(workspace.analytics.material).toMatchObject({ requiredKg: 50.22, receiptSufficient: true, shortAccepted: false })
   expect(workspace.analytics.material.receivedKg).toBeCloseTo(47.709, 6)
-
-  const extra = async () => (await repository.readRawMaterialReviews({ organizationId, productionFloorCode: "conventional" }))
-    .extraReceipts.filter(row => row.jobCardNumber === jobCardNumber)
-  await receipt(1, true)
-  expect(await extra()).toEqual([])
-  const flagged = await receipt(10, true)
-  expect(await extra()).toMatchObject([{ id: flagged.id, quantityKg: 10, requiredKg: 50.22 }])
-  await repository.saveExtraRawMaterialReason({ organizationId, productionFloorCode: "conventional",
-    receiptId: flagged.id, reason: "Parts rejected" })
-  expect(await extra()).toEqual([])
   expect(workspace.analytics.material.pendingKg).toBeCloseTo(2.511, 6)
+  await expect(receipt(20)).resolves.toMatchObject({ alreadySaved: false })
 })
 
 test("records floor material wait only while ready and preserves working-time history at arrival", async () => {
