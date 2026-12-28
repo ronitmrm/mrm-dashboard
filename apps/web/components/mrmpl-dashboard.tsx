@@ -15469,6 +15469,9 @@ function rmInwardFields(
     : poNumbers.find((value) => value === values.rmPoNo)
   const matches = poNo ? itemRows.filter((row) => same(row.rmPoNo, poNo)) : []
   const jobCardNumbers = uniqueValues(matches.map((row) => str(row.jcNo)))
+  const jobCard = jobCardNumbers.length === 1
+    ? matches[0]
+    : matches.find((row) => str(row.jcNo) === values.jcNo)
   const choices = (options: string[]) => options.length === 1 ? options : ["", ...options]
   return [
     {
@@ -15489,7 +15492,7 @@ function rmInwardFields(
       options: choices(poNumbers),
       dependsOn: ["partCode", "extraRm"],
     },
-    ...fields.map((field) => field.name === "jcNo" ? {
+    ...fields.flatMap((field) => field.name === "jcNo" ? [{
       ...field,
       placeholder: matches.length ? "Select Job Card" : "Fills on its own",
       options: choices(jobCardNumbers),
@@ -15498,7 +15501,13 @@ function rmInwardFields(
         ? Object.fromEntries(matches.map((row) =>
             [str(row.jcNo), `${str(row.jcNo)} - ${formatNumber(Number(row.orderPcs) || 0)} pcs`]))
         : undefined,
-    } : field),
+    }, {
+      name: "fgPoNo",
+      label: "FG PO No.",
+      placeholder: jobCard ? "Not mentioned in Work Order" : "Fills on its own",
+      defaultValue: str(jobCard?.fgPoNo),
+      readOnly: true,
+    }] : [field]),
     ...(fullPoNumbers.length ? [{
       name: "extraRm",
       label: "Completed RM PO (Extra RM Only)",
@@ -15736,6 +15745,7 @@ function DataEntryForm({
               payload: {
                 ...body,
                 extraRm: undefined,
+                fgPoNo: undefined,
                 ...(canWeighCrates && inCrates ? { weighings: crateWeighed.weighings } : {}),
                 ...(productionFloorCode ? { productionFloorCode } : {}),
               },
@@ -18185,7 +18195,7 @@ function LegacyActionForm({
                 </SearchableSelect>
               ) : (
                 <Input
-                  key={field.name in derivedValues ? "derived" : "typed"}
+                  key={field.name in derivedValues ? "derived" : `typed-${field.defaultValue ?? ""}`}
                   name={field.name}
                   type={field.type ?? "text"}
                   placeholder={field.placeholder}
@@ -18195,7 +18205,7 @@ function LegacyActionForm({
                   readOnly={field.readOnly}
                   {...(field.name in derivedValues
                     ? { value: derivedValues[field.name] }
-                    : { defaultValue: str(defaults[field.name]) })}
+                    : { defaultValue: str(defaults[field.name]) || field.defaultValue })}
                 />
               )}
             </Field>
