@@ -120,7 +120,7 @@ export type PfBasicCap = { basicCap: number }
 export type PfPercentages = { employerPfPercent: number; edliPercent: number; adminPercent: number }
 
 /** All the yearly figures one CTC needs, set together on Salary → CTC Rates. */
-export type CtcInputs = CtcRates & PfBasicCap & PfPercentages
+export type CtcInputs = CtcRates & PfBasicCap & PfPercentages & SalarySplit
 
 export type SavedYearRow<T> = T & { yearStart: number; updatedAt: string; updatedBy: string | null }
 export type SavedCtcRates = SavedYearRow<CtcRates>
@@ -130,6 +130,7 @@ export type CtcSettings = {
   rates: SavedCtcRates[]
   basicCaps: SavedYearRow<PfBasicCap>[]
   pfPercentages: SavedYearRow<PfPercentages>[]
+  salarySplits: SavedYearRow<SalarySplit>[]
 }
 
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -139,11 +140,16 @@ function monthDate(month: string) {
   return `${month}-01`
 }
 
+/** The split saved for the April–March year of a month, else the latest earlier year's. */
+const splitForMonth = (organizationId: string, month: string) => `(SELECT split.percentages FROM recruitment.salary_splits split
+    WHERE split.organization_id = ${organizationId}
+      AND split.year_start <= extract(year FROM ${month} - interval '3 months')
+    ORDER BY split.year_start DESC LIMIT 1)`
+
 const slipColumns = `slip.id, to_char(slip.month, 'YYYY-MM') AS month, slip.employee_code AS "employeeCode",
   slip.employee_name AS "employeeName", slip.department, slip.designation, slip.user_type AS "userType",
   slip.figures, slip.bonus::float8 AS bonus, slip.bonus_note AS "bonusNote", salary_month.status,
-  COALESCE(salary_month.salary_split, (SELECT split.percentages FROM recruitment.salary_splits split
-    WHERE split.organization_id = slip.organization_id)) AS "salarySplit"`
+  COALESCE(salary_month.salary_split, ${splitForMonth("slip.organization_id", "slip.month")}) AS "salarySplit"`
 
 export function createPayrollRepository(options: RepositoryPoolOptions) {
   const { close, pool } = repositoryPool(options)
@@ -240,49 +246,19 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
            SET status = $3,
              finalized_by = CASE WHEN $3 = 'FINAL' THEN $4::uuid END,
              finalized_at = CASE WHEN $3 = 'FINAL' THEN now() END,
-             salary_split = CASE WHEN $3 = 'FINAL' THEN
-               (SELECT percentages FROM recruitment.salary_splits WHERE organization_id = $1) END
+             salary_split = CASE WHEN $3 = 'FINAL' THEN ${splitForMonth("$1", "$2::date")} END
            WHERE organization_id = $1 AND month = $2 AND status <> $3
            RETURNING salary_split`,
           [input.organizationId, month, input.status, input.actorUserId]
         )
         if (!updated.rowCount) throw new Error(`This month is not uploaded or is already ${input.status === "FINAL" ? "Final" : "open"}.`)
-        if (input.status === "FINAL" && !updated.rows[0]?.salary_split) throw new Error("Save the Basic, H.R.A. and allowance percentages on the Salary Split tab first.")
+        if (input.status === "FINAL" && !updated.rows[0]?.salary_split) throw new Error("Save the Basic, H.R.A. and allowance percentages on the CTC Rates tab first.")
         await audit(client, input.organizationId,
           input.status === "FINAL" ? "recruitment.salary.month_finalized" : "recruitment.salary.month_reopened",
           input.month, input.actorUserId, {})
       })
     },
-    async getSalarySplit(organizationId: string) {
-      const result = await pool.query<{ percentages: SalarySplit; updatedAt: string; updatedBy: string | null }>(
-        `SELECT split.percentages, split.updated_at::text AS "updatedAt", COALESCE(updater.name, updater.email) AS "updatedBy"
-         FROM recruitment.salary_splits split
-         LEFT JOIN identity.users updater ON updater.id = split.updated_by
-         WHERE split.organization_id = $1`,
-        [organizationId]
-      )
-      return result.rows[0] ?? null
-    },
-    async saveSalarySplit(input: { organizationId: string; percentages: SalarySplit; actorUserId: string | null }) {
-      await withTransaction(pool, async (client) => {
-        await client.query(
-          `INSERT INTO recruitment.salary_splits (organization_id, percentages, updated_by, updated_at)
-           VALUES ($1, $2::jsonb, $3, now())
-           ON CONFLICT (organization_id) DO UPDATE SET
-             percentages = EXCLUDED.percentages, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-          [input.organizationId, JSON.stringify(input.percentages), input.actorUserId]
-        )
-        await client.query(
-          `INSERT INTO audit.events (
-             organization_id, event_type, target_schema, target_table, target_id,
-             actor_user_id, metadata, source_system, source_table, source_id
-           ) VALUES ($1, 'recruitment.salary.split_saved', 'recruitment', 'salary_splits', NULL, $2, $3::jsonb,
-             'mrm-dashboard', 'salary_splits', $4)`,
-          [input.organizationId, input.actorUserId, JSON.stringify(input.percentages), randomUUID()]
-        )
-      })
-    },
-    /** Saved CTC rates, PF basic caps and PF percentages, latest year first. */
+    /** Saved CTC rates, PF basic caps, PF percentages and salary splits, latest year first. */
     async listCtcSettings(organizationId: string): Promise<CtcSettings> {
       const yearRows = async <T>(table: string, columns: string) => (await pool.query<SavedYearRow<T>>(
         `SELECT saved.year_start::int AS "yearStart", ${columns}, saved.updated_at::text AS "updatedAt",
@@ -293,7 +269,7 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
          ORDER BY saved.year_start DESC`,
         [organizationId]
       )).rows
-      const [rates, basicCaps, pfPercentages] = await Promise.all([
+      const [rates, basicCaps, pfPercentages, salarySplits] = await Promise.all([
         yearRows<CtcRates>("ctc_rates", `saved.meal_price_per_plate::float8 AS "mealPricePerPlate",
            saved.meal_cost_per_plate::float8 AS "mealCostPerPlate", saved.uniform_yearly::float8 AS "uniformYearly",
            saved.accommodation_monthly::float8 AS "accommodationMonthly",
@@ -301,10 +277,12 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
         yearRows<PfBasicCap>("pf_basic_caps", `saved.basic_cap::float8 AS "basicCap"`),
         yearRows<PfPercentages>("pf_percentages", `saved.employer_pf_percent::float8 AS "employerPfPercent",
            saved.edli_percent::float8 AS "edliPercent", saved.admin_percent::float8 AS "adminPercent"`),
+        yearRows<SalarySplit>("salary_splits",
+          salarySplitParts.map(({ key }) => `(saved.percentages->>'${key}')::float8 AS "${key}"`).join(", ")),
       ])
-      return { rates, basicCaps, pfPercentages }
+      return { rates, basicCaps, pfPercentages, salarySplits }
     },
-    /** Saves one year's CTC rates, PF basic cap and PF percentages together. */
+    /** Saves one year's CTC rates, PF basic cap, PF percentages and salary split together. */
     async saveCtcRates(input: { organizationId: string; yearStart: number; rates: CtcInputs; actorUserId: string | null }) {
       const { organizationId, yearStart, rates, actorUserId } = input
       await withTransaction(pool, async (client) => {
@@ -334,6 +312,13 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
              employer_pf_percent = EXCLUDED.employer_pf_percent, edli_percent = EXCLUDED.edli_percent,
              admin_percent = EXCLUDED.admin_percent, updated_by = EXCLUDED.updated_by, updated_at = now()`,
           [organizationId, yearStart, rates.employerPfPercent, rates.edliPercent, rates.adminPercent, actorUserId]
+        )
+        await client.query(
+          `INSERT INTO recruitment.salary_splits (organization_id, year_start, percentages, updated_by, updated_at)
+           VALUES ($1, $2, $3::jsonb, $4, now())
+           ON CONFLICT (organization_id, year_start) DO UPDATE SET
+             percentages = EXCLUDED.percentages, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+          [organizationId, yearStart, JSON.stringify(Object.fromEntries(salarySplitParts.map(({ key }) => [key, rates[key]]))), actorUserId]
         )
         await audit(client, organizationId, "recruitment.salary.ctc_rates_saved", `${yearStart}-04`, actorUserId, rates)
       })

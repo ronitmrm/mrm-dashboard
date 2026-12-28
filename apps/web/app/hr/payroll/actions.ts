@@ -134,37 +134,14 @@ export async function saveCtcRatesAction(formData: FormData) {
       employerPfPercent: amount("employerPfPercent", "Company PF %"),
       edliPercent: amount("edliPercent", "EDLI Insurance %"),
       adminPercent: amount("adminPercent", "PF Admin Charges %"),
+      ...Object.fromEntries(salarySplitParts.map(({ key, label }) => [key, amount(key, `${label} %`)])) as SalarySplit,
     }
+    const splitTotal = Math.round(salarySplitParts.reduce((total, { key }) => total + rates[key], 0) * 100) / 100
+    if (splitTotal !== 100) throw new Error(`Basic Salary, H.R.A. and the allowances add up to ${splitTotal}%. They must add up to 100%. Nothing was saved.`)
     if (rates.basicCap <= 0) throw new Error("PF Basic Cap must be more than 0.")
     if ([rates.employerPfPercent, rates.edliPercent, rates.adminPercent].some((percent) => percent > 100)) throw new Error("A PF percentage cannot be more than 100.")
     if (rates.mealPricePerPlate <= 0) throw new Error("Meal Price Charged per Plate must be more than 0.")
     if (rates.mealCostPerPlate < rates.mealPricePerPlate) throw new Error("Company Meal Cost per Plate cannot be less than the price charged.")
     await payroll.saveCtcRates({ ...input, rates })
   })
-}
-
-export async function saveSalarySplitAction(formData: FormData) {
-  const session = await requireCapability(manageCapability, "/hr/payroll?view=split")
-  let outcome: { error?: string; success?: string }
-  const connectionString = readAuthEnvironment().connectionString
-  const recruitment = createRecruitmentRepository({ connectionString })
-  const payroll = createPayrollRepository({ connectionString })
-  try {
-    const percentages = Object.fromEntries(salarySplitParts.map(({ key, label }) => {
-      const value = Number(formData.get(key)?.toString().trim() || Number.NaN)
-      if (!Number.isFinite(value) || value < 0 || value > 100) throw new Error(`Enter ${label} as a percentage from 0 to 100.`)
-      return [key, Math.round(value * 100) / 100]
-    })) as SalarySplit
-    const total = Math.round(Object.values(percentages).reduce((sum, value) => sum + value, 0) * 100) / 100
-    if (total !== 100) throw new Error(`The percentages add up to ${total}%. They must add up to 100%. Nothing was saved.`)
-    const organizationId = await recruitment.organizationIdForCode("MRMPL")
-    await payroll.saveSalarySplit({ organizationId, percentages, actorUserId: session.user.id })
-    outcome = { success: "Salary split saved. Draft months and new months use it; Final months keep the split they were issued with." }
-  } catch (error) {
-    outcome = { error: error instanceof Error ? error.message : "Salary split not saved." }
-  } finally {
-    await Promise.all([recruitment.close(), payroll.close()])
-  }
-  revalidatePath("/hr/payroll")
-  redirect(`/hr/payroll?${new URLSearchParams({ view: "split", ...outcome })}`)
 }

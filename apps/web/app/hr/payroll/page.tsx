@@ -18,12 +18,12 @@ import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
 import { formatIstDateTime, istDateValue } from "@/lib/date-time"
 import {
-  bonusYear, DEFAULT_CTC_INPUTS, DEFAULT_SALARY_SPLIT, FIRST_CTC_MONTH, monthLabel, NO_CTC_SETTINGS,
+  bonusYear, DEFAULT_CTC_INPUTS, FIRST_CTC_MONTH, FIRST_SALARY_MONTH, monthLabel, NO_CTC_SETTINGS,
   salaryMonthsUntil, savedCtcInputs, savedForYear, yearStartOf,
 } from "@/lib/hr/payroll-rules"
 
 import {
-  finalizeSalaryMonthAction, reopenSalaryMonthAction, saveCtcRatesAction, saveSalarySplitAction, uploadSalarySheetAction,
+  finalizeSalaryMonthAction, reopenSalaryMonthAction, saveCtcRatesAction, uploadSalarySheetAction,
 } from "./actions"
 
 export const dynamic = "force-dynamic"
@@ -37,14 +37,12 @@ export default async function PayrollPage({ searchParams }: {
   const connectionString = readAuthEnvironment().connectionString
   const recruitment = createRecruitmentRepository({ connectionString })
   const payroll = createPayrollRepository({ connectionString })
-  const settingsView = params.view === "rates" || params.view === "split" ? params.view : null
+  const settingsView = params.view === "rates" ? params.view : null
   let months: SalaryMonth[] = []
   let settings: CtcSettings = NO_CTC_SETTINGS
-  let split: SavedSalarySplit = null
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
-    if (settingsView === "split") split = await payroll.getSalarySplit(organizationId)
-    else if (settingsView) settings = await payroll.listCtcSettings(organizationId)
+    if (settingsView) settings = await payroll.listCtcSettings(organizationId)
     else months = await payroll.listMonths(organizationId)
   } finally {
     await Promise.all([recruitment.close(), payroll.close()])
@@ -61,14 +59,14 @@ export default async function PayrollPage({ searchParams }: {
     {params.success ? <Alert><AlertDescription>{params.success}</AlertDescription></Alert> : null}
     <ViewTabs active={settingsView ?? "months"} label="Salary view" views={[
       { key: "months", label: "Salary Months", href: "/hr/payroll" },
-      { key: "split", label: "Salary Split", href: "/hr/payroll?view=split" },
       { key: "rates", label: "CTC Rates", href: "/hr/payroll?view=rates" },
     ]} />
-    {settingsView === "split" ? <SalarySplitView canManage={canManage} saved={split} /> : settingsView === "rates" ? <YearSettingsView
+    {settingsView === "rates" ? <YearSettingsView
       action={saveCtcRatesAction} canManage={canManage} defaults={DEFAULT_CTC_INPUTS} saved={savedCtcInputs(settings)} view="rates" year={params.year}
       title="CTC Rates"
-      description="Company costs added to every CTC. Company PF is worked out on Gross Salary up to the PF Basic Cap, only for employees with PF On."
+      description="Company costs added to every CTC. Company PF is worked out on Gross Salary up to the PF Basic Cap, only for employees with PF On. The salary split divides the salary for days worked on every slip; Net Salary does not change."
       fields={ctcRateFields} columns={[
+        { label: "Basic / H.R.A. / Conveyance / Medical / Misc.", value: (rates) => `${salarySplitParts.map(({ key }) => money(rates[key])).join(" / ")} %` },
         { label: "Meal Price Charged", value: (rates) => money(rates.mealPricePerPlate) },
         { label: "Company Meal Cost", value: (rates) => money(rates.mealCostPerPlate) },
         { label: "Meal Subsidy per Plate", value: (rates) => money(rates.mealCostPerPlate - rates.mealPricePerPlate) },
@@ -145,26 +143,6 @@ export default async function PayrollPage({ searchParams }: {
   </main>
 }
 
-type SavedSalarySplit = Awaited<ReturnType<ReturnType<typeof createPayrollRepository>["getSalarySplit"]>>
-
-function SalarySplitView({ canManage, saved }: { canManage: boolean; saved: SavedSalarySplit }) {
-  const percentages = saved?.percentages ?? DEFAULT_SALARY_SPLIT
-  return <FormSection title="Salary Split"
-    description="How the salary for the days worked is divided on every slip, for staff and workers. The percentages must add up to 100. It only divides the amount: Net Salary does not change.">
-    <p className="text-sm text-muted-foreground">
-      {saved ? `Saved ${formatIstDateTime(saved.updatedAt)}${saved.updatedBy ? ` by ${saved.updatedBy}` : ""}. A Final month keeps the split it was issued with.`
-        : "Not saved yet. These are starting values. Save them before you Finalise a month."}
-    </p>
-    <form action={saveSalarySplitAction} className="grid gap-4">
-      <FormGrid>{salarySplitParts.map(({ key, label }) => <Field key={key}>
-        <FieldLabel htmlFor={key}>{label} (%)</FieldLabel>
-        <Input defaultValue={percentages[key]} disabled={!canManage} id={key} max="100" min="0" name={key} required step="0.01" type="number" />
-      </Field>)}</FormGrid>
-      {canManage ? <Button className="w-fit" type="submit">Save</Button> : null}
-    </form>
-  </FormSection>
-}
-
 const money = (value: number) => value.toLocaleString("en-IN", { maximumFractionDigits: 2 })
 
 const ctcRateFields = [
@@ -178,6 +156,7 @@ const ctcRateFields = [
   { key: "employerPfPercent", label: "Company PF (%)", hint: "EPS 8.33% + EPF 3.67% = 12%.", max: 100 },
   { key: "edliPercent", label: "EDLI Insurance (%)", hint: "Paid fully by the company.", max: 100 },
   { key: "adminPercent", label: "PF Admin Charges (%)", hint: "Paid fully by the company.", max: 100 },
+  ...salarySplitParts.map(({ key, label }) => ({ key, label: `${label} (%)`, hint: "Part of the salary on slips. These five must add up to 100.", max: 100 })),
 ] as const
 
 /** Settings saved per April–March year. A year not saved uses the latest earlier year's, else the defaults. */
@@ -195,8 +174,8 @@ function YearSettingsView<T extends Record<string, number>>({ action, canManage,
 }) {
   const currentYear = yearStartOf(istDateValue().slice(0, 7))
   const years: number[] = []
-  for (let value = currentYear + 1; value >= yearStartOf(FIRST_CTC_MONTH); value -= 1) years.push(value)
-  const editing = years.find((value) => String(value) === year) ?? years.find((value) => value === currentYear) ?? yearStartOf(FIRST_CTC_MONTH)
+  for (let value = currentYear + 1; value >= yearStartOf(FIRST_SALARY_MONTH); value -= 1) years.push(value)
+  const editing = years.find((value) => String(value) === year) ?? years.find((value) => value === currentYear) ?? yearStartOf(FIRST_SALARY_MONTH)
   const label = (value: number) => bonusYear(`${value}-04`).label
   const ratesFor = (value: number): T => savedForYear(saved, value) ?? defaults
   const editingRates = ratesFor(editing)
@@ -207,7 +186,7 @@ function YearSettingsView<T extends Record<string, number>>({ action, canManage,
         <CardTitle>{title}</CardTitle>
         <CardDescription>
           {description}{" "}One set for each April–March year; a year without its own uses the year before.
-          Changing a year changes that year&apos;s CTC and letters.
+          Changing a year changes that year&apos;s CTC, letters and Draft salary slips. CTC starts from {bonusYear(FIRST_CTC_MONTH).label}.
         </CardDescription>
       </CardHeader>
       <CardContent className="min-w-0">
@@ -239,7 +218,7 @@ function YearSettingsView<T extends Record<string, number>>({ action, canManage,
       </CardContent>
     </SectionCard>
     {canManage ? <FormSection title={`Change ${title} for ${label(editing)}`}
-      description={`Used for CTCs of April ${editing} to March ${editing + 1}. Click Change on another year above to set that year.`}>
+      description={`Used for CTCs and salary slips of April ${editing} to March ${editing + 1}. Click Change on another year above to set that year.`}>
       <form action={action} className="grid gap-4" key={editing}>
         <input name="year" type="hidden" value={editing} />
         <FormGrid>{fields.map((field) => <Field key={field.key}>
