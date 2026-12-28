@@ -3,9 +3,9 @@ import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 
 import { istDateValue } from "@/lib/date-time"
 
-import { createEmploymentLetterPdf, LETTER_BODY_WIDTH, LETTER_GREEN, LETTER_LEFT, LETTER_WIDTH } from "./employment-letter-layout"
+import { createEmploymentLetterPdf, LETTER_GREEN } from "./employment-letter-layout"
 import { annualCtc, bonusYear, monthLabel, rupees, splitSalary, userTypeLabel, type CtcInputs, type CtcSwitches } from "./payroll-rules"
-import { rupeesInWords } from "./salary-slip-pdf"
+import { drawSlipDetails, drawSlipPage, rupeesInWords, SLIP_LEFT, SLIP_RIGHT } from "./salary-slip-pdf"
 
 type Amounts = { monthly: number; yearly: number }
 type Line = Amounts & { label: string; remark?: string }
@@ -18,9 +18,9 @@ const total = (lines: readonly Amounts[]): Amounts => ({
 })
 const plain = (value: number) => value.toLocaleString("en-IN")
 
-/** Yearly CTC letter from the slip the CTC is based on (April, or the joining month), in the CTC structure format HR supplied. */
+/** Yearly CTC letter from the slip the CTC is based on (April, or the joining month): monthly and yearly for every line, in the look of the salary slip. */
 export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches & { accommodation: boolean }, rates: CtcInputs) {
-  const { doc, addPage, finish } = await createEmploymentLetterPdf("ctc", slip.employeeName)
+  const { doc, finish, header } = await createEmploymentLetterPdf("ctc", slip.employeeName)
   const ctc = annualCtc(slip, cover, rates)
   const year = bonusYear(slip.month)
   const staff = slip.userType === "Employee"
@@ -44,59 +44,72 @@ export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches & {
   const [gross, otherPayments, otherCosts] = [total(earnings), total(payments), total(costs)]
   const ctcTotal = total([gross, otherPayments, otherCosts])
 
-  addPage()
-  doc.font("title").fontSize(20).fillColor(LETTER_GREEN).text("CTC STRUCTURE", 0, 102, { width: LETTER_WIDTH, align: "center" })
-  doc.font("medium").fontSize(10.5).text(`Financial Year ${year.label}`, 0, 127, { width: LETTER_WIDTH, align: "center" })
-  doc.font("regular").fontSize(9).fillColor("#000000")
-    .text(formatCalendarDate(istDateValue()), LETTER_LEFT, 128, { width: LETTER_BODY_WIDTH, align: "right" })
+  drawSlipPage(doc, header, `CTC for the Year ${year.label}`)
+  drawSlipDetails(doc, [
+    ["Employee Code", slip.employeeCode], ["Employee Name", slip.employeeName], ["Department", slip.department ?? "—"],
+    ["Designation", slip.designation ?? "—"], ["D.O.J.", slip.figures.details?.joinedOn?.split("-").reverse().join("/") ?? "—"],
+    ["Type", userTypeLabel(slip.userType)], ["PF Option Availed", cover.pf ? "Yes" : "No"], ["Based on Salary of", monthLabel(slip.month)],
+    ["Letter Date", formatCalendarDate(istDateValue())],
+  ], 203, 36)
 
-  const columns = [188, 82, 88, LETTER_BODY_WIDTH - 358]
-  const rowHeight = 16.5
-  const shade = "#E8F1EC"
-  let y = 146
-  doc.lineWidth(0.5).strokeColor("#B5C9BF")
-  const row = (values: readonly string[], widths: readonly number[], style: { fill?: string; color?: string; bold?: boolean; align?: "center" } = {}) => {
-    if (style.fill) doc.rect(LETTER_LEFT, y, LETTER_BODY_WIDTH, rowHeight).fill(style.fill)
-    let x = LETTER_LEFT
-    values.forEach((value, index) => {
-      doc.rect(x, y, widths[index]!, rowHeight).stroke()
-      const amount = widths === columns && (index === 1 || index === 2)
-      doc.font(style.bold ? "medium" : "regular").fontSize(widths === columns && index === 3 ? 8 : 9).fillColor(style.color ?? "#000000")
-        .text(value, x + 6, y + 2.8, { width: widths[index]! - 12, height: 12, ellipsis: true, align: style.align ?? (amount ? "right" : "left") })
-      x += widths[index]!
-    })
-    y += rowHeight
-  }
+  // One box per section: heading, lines and a green total, each with monthly and yearly
+  const width = SLIP_RIGHT - SLIP_LEFT
   const money = (value: number) => value ? rupees(value) : "-"
-  const section = (title: string) => row([title], [LETTER_BODY_WIDTH], { fill: shade, color: LETTER_GREEN, bold: true, align: "center" })
-  const lines = (items: readonly Line[]) => items.forEach((item) => row([item.label, money(item.monthly), money(item.yearly), item.remark ?? ""], columns))
-  const subtotal = (label: string, amounts: Amounts) => row([label, money(amounts.monthly), money(amounts.yearly), ""], columns, { fill: shade, bold: true })
+  const cells = (y: number, amounts: readonly [string, string]) => {
+    doc.text(amounts[0], SLIP_LEFT + 165, y, { width: 95, align: "right", lineBreak: false })
+    doc.text(amounts[1], SLIP_LEFT + 265, y, { width: 95, align: "right", lineBreak: false })
+  }
+  const linePitch = 14.5
+  let top = 279
+  for (const { title, lines, label, sum } of [
+    { title: "Earnings", lines: earnings, label: "A. Gross Salary", sum: gross },
+    { title: "Other Payments", lines: payments, label: "B. Other Payments", sum: otherPayments },
+    { title: "Company Contributions", lines: costs, label: "C. Other Cost to Company", sum: otherCosts },
+  ]) {
+    const height = 25 + lines.length * linePitch + 23
+    doc.save()
+    doc.roundedRect(SLIP_LEFT, top, width, height, 11).clip()
+    doc.rect(SLIP_LEFT, top + height - 20, width, 20).fill(LETTER_GREEN)
+    doc.restore()
+    doc.lineWidth(2).strokeColor(LETTER_GREEN).roundedRect(SLIP_LEFT, top, width, height, 11).stroke()
+    doc.font("medium").fontSize(11.5).fillColor(LETTER_GREEN).text(title, SLIP_LEFT + 16, top + 6, { lineBreak: false })
+    doc.fontSize(8.5)
+    cells(top + 9, ["Monthly (Rs.)", "Yearly (Rs.)"])
+    lines.forEach((item, index) => {
+      const y = top + 25 + index * linePitch
+      doc.font("regular").fontSize(9.5).fillColor("#000000").text(item.label, SLIP_LEFT + 16, y, { width: 160, height: 12, ellipsis: true })
+      doc.font("medium")
+      cells(y, [money(item.monthly), money(item.yearly)])
+      doc.font("regular").fontSize(8).fillColor("#555555").text(item.remark ?? "", SLIP_LEFT + 374, y + 1, { width: 98, lineBreak: false })
+    })
+    doc.font("medium").fontSize(10.5).fillColor("#FFFFFF").text(label, SLIP_LEFT + 16, top + height - 17, { lineBreak: false })
+    cells(top + height - 17, [money(sum.monthly), money(sum.yearly)])
+    top += height + 7
+  }
 
-  const facts = [90, LETTER_BODY_WIDTH / 2 - 90, 90, LETTER_BODY_WIDTH / 2 - 90]
-  row(["Name", slip.employeeName, "Employee Code", slip.employeeCode], facts)
-  row(["Designation", slip.designation ?? "-", "Department", slip.department ?? "-"], facts)
-  row(["Type", userTypeLabel(slip.userType), "PF Option Availed", cover.pf ? "Yes" : "No"], facts)
-  row(["Salary Description", "Monthly (Rs.)", "Yearly (Rs.)", "Remarks"], columns, { fill: LETTER_GREEN, color: "#FFFFFF", bold: true })
-  subtotal("Gross Salary", gross)
-  subtotal("CTC", ctcTotal)
-  section("Earnings")
-  lines(earnings)
-  subtotal("A. Gross Salary", gross)
-  section("Other Employer Payments")
-  lines(payments)
-  subtotal("B. Other Payments", otherPayments)
-  section("Employer Cost Contributions")
-  lines(costs)
-  subtotal("C. Other Cost to Employer", otherCosts)
-  row(["D. Total CTC (A+B+C)", money(ctcTotal.monthly), money(ctcTotal.yearly), ""], columns, { fill: LETTER_GREEN, color: "#FFFFFF", bold: true })
+  // Total CTC, like Net Salary on the slip
+  const barHeight = 44
+  const split = 218
+  doc.save()
+  doc.roundedRect(SLIP_LEFT - 4, top, width + 8, barHeight, barHeight / 2).clip()
+  doc.roundedRect(split, top, SLIP_RIGHT - split + 40, barHeight, 16).fill(LETTER_GREEN)
+  doc.restore()
+  doc.lineWidth(2.5).strokeColor(LETTER_GREEN).roundedRect(SLIP_LEFT - 4, top, width + 8, barHeight, barHeight / 2).stroke()
+  doc.font("medium").fontSize(16).fillColor(LETTER_GREEN).text("Total CTC", SLIP_LEFT, top + 7, { width: split - SLIP_LEFT, align: "center" })
+  doc.font("regular").fontSize(8.5).text("A + B + C", SLIP_LEFT, top + 27, { width: split - SLIP_LEFT, align: "center" })
+  const half = (SLIP_RIGHT - split) / 2
+  for (const [index, [label, value]] of ([["Monthly", ctcTotal.monthly], ["Yearly", ctcTotal.yearly]] as const).entries()) {
+    doc.font("regular").fontSize(8.5).fillColor("#FFFFFF").text(label, split + index * half, top + 6, { width: half, align: "center" })
+    doc.font("medium").fontSize(15).text(`Rs. ${rupees(value)}`, split + index * half, top + 18, { width: half, align: "center" })
+  }
+  top += barHeight + 6
 
+  doc.font("regular").fontSize(8.5).fillColor("#000000")
+    .text(`Yearly CTC in words: Rupees ${rupeesInWords(ctcTotal.yearly)} Only`, SLIP_LEFT, top, { width, align: "center" })
+  doc.fontSize(7.5).fillColor("#555555")
+    .text("Items paid once a year are shown monthly as one twelfth. Bonus and leave are paid as per company rules.", SLIP_LEFT, top + 13, { width, align: "center" })
   doc.font("medium").fontSize(9).fillColor("#000000")
-    .text(`Yearly CTC in words: Rupees ${rupeesInWords(ctcTotal.yearly)} Only`, LETTER_LEFT, y + 6, { width: LETTER_BODY_WIDTH })
-  doc.font("regular").fontSize(8).fillColor("#555555")
-    .text(`Based on the gross salary of ${monthLabel(slip.month)}. Items paid once a year are shown monthly as one twelfth. Bonus and leave are paid as per company rules, and deductions are as per law.`,
-      LETTER_LEFT, doc.y + 2, { width: LETTER_BODY_WIDTH })
-  doc.font("medium").fontSize(9.5).fillColor("#000000")
-    .text("For Mayank Raw Mint Pvt. Ltd.", LETTER_LEFT, 676, { width: LETTER_BODY_WIDTH })
-    .text("Authorised Signatory", LETTER_LEFT, 717, { width: LETTER_BODY_WIDTH })
+    .text("For Mayank Raw Mint Pvt. Ltd.", SLIP_LEFT, 731, { width, align: "right" })
+    .text("Authorised Signatory", SLIP_LEFT, 772, { width, align: "right" })
   return finish()
 }
