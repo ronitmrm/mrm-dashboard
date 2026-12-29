@@ -9592,6 +9592,12 @@ function shopFloorToolingLabel(row: DashboardPayload) {
   return labels.join(", ") || "None"
 }
 
+// Forging Setup 1 only: the tools of Setup 2, for identification and planning.
+function setupTwoToolingLabel(row: DashboardPayload) {
+  if (!Array.isArray(row.setupTwoTooling)) return ""
+  return row.setupTwoTooling.map(str).join(", ") || "Not entered in Tooling Master"
+}
+
 // One line per tool: old code, new number and rack of the one piece to pick up.
 // Tools without an old marking keep their size/type instead.
 function shopFloorToolingLines(row: DashboardPayload) {
@@ -9707,6 +9713,9 @@ function ShopFloorItemSummary({
             {shopFloorToolingLines(row).map((line) => (
               <div key={line}>Tooling: {line}</div>
             ))}
+            {setupTwoToolingLabel(row) ? (
+              <div>Setup 2 tooling (not used now): {setupTwoToolingLabel(row)}</div>
+            ) : null}
           </div>
         </>
       )}
@@ -18702,6 +18711,12 @@ function MachinePlannedPartsPanel({
                     label="Tooling Code · Make/Model"
                     value={shopFloorToolingLabel(row)}
                   />
+                  {setupTwoToolingLabel(row) ? (
+                    <TileField
+                      label="Setup 2 Tooling (not used now)"
+                      value={setupTwoToolingLabel(row)}
+                    />
+                  ) : null}
                   <TileField
                     label="Tooling availability"
                     value={row.toolingAvailability || "Not required"}
