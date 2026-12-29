@@ -777,8 +777,13 @@ describe("production and shop-floor workflows", () => {
     // Over the ideal setup time (2 h when the item has none, + 10%) needs a reason in Remark.
     // The checklist is an old one, so the time runs from the material coming back 3 hours ago.
     await pool.query("UPDATE quality.setup_checklist_sessions SET started_at = now() - interval '30 days' WHERE id = $1", [checklist.id])
-    await pool.query(`UPDATE manufacturing.shop_floor_stage_events SET occurred_at = now() - interval '3 hours'
-      WHERE to_stage = 'raw_material_at_machine' AND source_payload->>'jobCardNumber' = $1`, [cncJobCard])
+    await pool.query(`WITH back AS (UPDATE manufacturing.shop_floor_stage_events
+        SET occurred_at = now() - interval '3 hours', from_stage = 'planned'
+        WHERE to_stage = 'raw_material_at_machine' AND source_payload->>'jobCardNumber' = $1 RETURNING *)
+      INSERT INTO manufacturing.shop_floor_stage_events (organization_id, setup_state_id, from_stage, to_stage,
+        machine_id, occurred_at, source_system, source_table, source_id)
+      SELECT organization_id, setup_state_id, 'raw_material_at_machine', 'planned', machine_id,
+        now() - interval '10 days', 'mrm-dashboard', 'shop_floor_status', gen_random_uuid()::text FROM back`, [cncJobCard])
     await expect(repository.recordShopFloorStage(settingAction)).rejects.toThrow("Type the reason for the delay in Remark")
     await repository.recordShopFloorStage({ ...settingAction, payload: { remark: "Fixture had to be changed" } })
     const settingEvent = await pool.query<{ reason: string; minutes: string }>(
