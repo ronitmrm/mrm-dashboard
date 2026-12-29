@@ -41,7 +41,7 @@ export function createPrintedDrawingHoldingsRepository(
       }>(
         `
         SELECT holding.*, COALESCE(actor.name, actor.email) AS updated_by
-        FROM catalog.printed_drawing_holdings holding
+        FROM catalog.drawing_unit_quantities holding
         JOIN catalog.drawing_revisions revision ON revision.id = holding.drawing_revision_id
         JOIN catalog.items item ON item.id = revision.item_id
         JOIN core.organizations organization ON organization.id = revision.organization_id
@@ -146,7 +146,7 @@ export function createPrintedDrawingHoldingsRepository(
         if (quantities.length) {
           await client.query(
             `
-            INSERT INTO catalog.printed_drawing_holdings (
+            INSERT INTO catalog.drawing_unit_quantities (
               drawing_revision_id, production_floor_code, quantity, updated_by_user_id
             )
             SELECT entry.drawing_id, entry.unit, entry.quantity, $4
