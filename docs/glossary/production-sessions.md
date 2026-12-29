@@ -101,11 +101,9 @@ Machine Start, with no separate Pre Setting stage. Each unit's own checklist
 points are completed during Setting, without requiring an earlier checklist
 session. In Conventional-01 and Conventional-02 the Machinist records 20 Pcs
 Produced after Quality Approval, and Quality approves those 20 pieces (without a
-second first-piece report) before Machine Start. On that
-approval the 20 pieces (or the whole order when smaller) are saved as good
-production of the setup without a Worker, so the Worker must not weigh or count
-them again; pieces that are not OK are not added. Quality can send the setup back for re-setting at either
-approval; it then repeats from Setting. Required points previously labelled Pre Setting also require their own
+second first-piece report) before Machine Start. The step does not add
+production output; the Worker's closing weight or count includes the 20 pieces.
+Quality can send the setup back for re-setting at either approval; it then repeats from Setting. Required points previously labelled Pre Setting also require their own
 Setting answers. Historical Pre Setting evidence remains recorded; it does not
 complete Setting or block the next action. New Pre Setting events and checklist
 start-phase submissions are rejected in every unit.
