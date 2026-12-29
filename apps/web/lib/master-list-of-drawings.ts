@@ -6,7 +6,7 @@ import type { ProductionFloorCode } from "@workspace/db/production-floors"
 
 import { readAuthEnvironment } from "@/lib/auth/auth"
 
-export type DrawingUnitCopies = { quantity: number; location: string }
+export type DrawingUnitCopies = { quantity: number }
 
 /** One row per current drawing, with every unit's copies side by side. */
 export async function loadMasterListOfDrawings() {
@@ -27,10 +27,10 @@ export async function loadMasterListOfDrawings() {
     string,
     Partial<Record<ProductionFloorCode, DrawingUnitCopies>>
   >()
-  for (const { drawingId, productionFloorCode, quantity, location } of copies) {
+  for (const { drawingId, productionFloorCode, quantity } of copies) {
     copiesByDrawing.set(drawingId, {
       ...copiesByDrawing.get(drawingId),
-      [productionFloorCode]: { quantity, location },
+      [productionFloorCode]: { quantity },
     })
   }
 

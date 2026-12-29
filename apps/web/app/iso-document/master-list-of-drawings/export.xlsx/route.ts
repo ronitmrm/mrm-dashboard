@@ -3,6 +3,7 @@ import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 import * as XLSX from "xlsx"
 
 import { requireCapability } from "@/lib/auth/require-capability"
+import { drawingQuantityHeading } from "@/lib/drawing-quantity-sheet"
 import { masterListOfDrawings } from "@/lib/iso-documents"
 import { loadMasterListOfDrawings } from "@/lib/master-list-of-drawings"
 import { xlsxResponse } from "@/lib/xlsx-response"
@@ -26,8 +27,8 @@ export async function GET() {
       "Drawing No.",
       "Revision No.",
       "Rev Date",
-      ...productionFloors.map(
-        (floor) => `${floor.shortLabel} Laminated Drawing Qty`
+      ...productionFloors.map((floor) =>
+        drawingQuantityHeading(floor.shortLabel)
       ),
       "Remarks",
     ],
@@ -38,7 +39,7 @@ export async function GET() {
       row.drawingNumber,
       row.revision,
       row.revisionDate ? formatCalendarDate(row.revisionDate) : "",
-      ...productionFloors.map((floor) => row.copies[floor.code]?.quantity ?? ""),
+      ...productionFloors.map((floor) => row.copies[floor.code]?.quantity ?? 0),
       row.remarks,
     ]),
   ])

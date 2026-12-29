@@ -30,7 +30,9 @@ The Universal Measuring Instrument Master for inspection dropdowns is unchanged.
 Document number `MRM-QA-003`. One row per part's current drawing with each
 production unit's laminated quantity; see Drawing Register in
 `design-bom-ecn.md`. Access uses `pricing.drawing_history.read`; editing uses
-`pricing.drawing_history.update`.
+`pricing.drawing_history.units.<unit>.update` for one unit, or
+`pricing.drawing_history.update` for all units and remarks. The downloaded Excel
+is also the upload format: only the uploader's own unit columns are read.
 
 ## Maintenance Register
 

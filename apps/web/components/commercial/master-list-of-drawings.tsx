@@ -1,12 +1,14 @@
 "use client"
 
 import type { DrawingRegisterChanges } from "@workspace/db"
-import { productionFloors } from "@workspace/db/production-floors"
+import {
+  productionFloors,
+  type ProductionFloorCode,
+} from "@workspace/db/production-floors"
 import { Button } from "@workspace/ui/components/button"
 import { Dialog, DialogFooter } from "@workspace/ui/components/dialog"
 import {
   Field,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
 } from "@workspace/ui/components/field"
@@ -34,10 +36,12 @@ import type { MasterDrawingRow } from "@/lib/master-list-of-drawings"
 
 export function MasterListOfDrawings({
   rows,
-  canUpdate,
+  editableUnits,
+  canEditRemarks,
 }: {
   rows: MasterDrawingRow[]
-  canUpdate: boolean
+  editableUnits: readonly ProductionFloorCode[]
+  canEditRemarks: boolean
 }) {
   const [selected, setSelected] = useState<MasterDrawingRow | null>(null)
   const [message, setMessage] = useState("")
@@ -60,7 +64,6 @@ export function MasterListOfDrawings({
                   `${floor.shortLabel} ${rows.reduce((total, row) => total + (row.copies[floor.code]?.quantity ?? 0), 0)}`
               )
               .join(" · ")}
-            . A dash means not entered yet.
           </span>
         }
       >
@@ -95,11 +98,8 @@ export function MasterListOfDrawings({
                 {formatCalendarDate(row.revisionDate || "—")}
               </TableCell>
               {productionFloors.map((floor) => (
-                <TableCell
-                  key={floor.code}
-                  title={row.copies[floor.code]?.location || undefined}
-                >
-                  {row.copies[floor.code]?.quantity ?? "—"}
+                <TableCell key={floor.code}>
+                  {row.copies[floor.code]?.quantity ?? 0}
                 </TableCell>
               ))}
               <TableCell className="max-w-72 whitespace-normal">
@@ -107,7 +107,7 @@ export function MasterListOfDrawings({
               </TableCell>
               <TableCell>
                 <div className="flex gap-2">
-                  {canUpdate ? (
+                  {editableUnits.length ? (
                     <Button
                       size="sm"
                       variant="outline"
@@ -149,6 +149,8 @@ export function MasterListOfDrawings({
         <DrawingRowEditor
           key={selected.drawingId}
           row={selected}
+          editableUnits={editableUnits}
+          canEditRemarks={canEditRemarks}
           onClose={() => setSelected(null)}
           onSaved={() => {
             setMessage(`Saved for ${selected.uid}.`)
@@ -160,31 +162,22 @@ export function MasterListOfDrawings({
   )
 }
 
-/** Sends only what changed, so two units editing one drawing do not undo each other. */
+/** Sends only what changed, so two people editing one drawing do not undo each other. */
 function changedValues(
   row: MasterDrawingRow,
   data: FormData
 ): DrawingRegisterChanges {
-  const value = (name: string) => data.get(name)?.toString().trim() ?? ""
-  const remarks = value("remarks")
+  const remarks = data.get("remarks")?.toString().trim()
   return {
     drawingId: row.drawingId,
-    holdings: productionFloors.flatMap((floor) => {
-      const saved = row.copies[floor.code]
-      const quantity = value(`quantity-${floor.code}`)
-      const location = value(`location-${floor.code}`)
-      return quantity === (saved?.quantity.toString() ?? "") &&
-        location === (saved?.location ?? "")
+    quantities: productionFloors.flatMap(({ code }) => {
+      const entered = data.get(`quantity-${code}`)
+      const quantity = Number(entered)
+      return entered === null || quantity === (row.copies[code]?.quantity ?? 0)
         ? []
-        : [
-            {
-              productionFloorCode: floor.code,
-              quantity: quantity === "" ? null : Number(quantity),
-              location,
-            },
-          ]
+        : [{ unit: code, quantity }]
     }),
-    ...(remarks === row.remarks ? {} : { remarks }),
+    ...(remarks === undefined || remarks === row.remarks ? {} : { remarks }),
   }
 }
 
@@ -192,10 +185,14 @@ type EditorState = { error: string; data?: FormData }
 
 function DrawingRowEditor({
   row,
+  editableUnits,
+  canEditRemarks,
   onClose,
   onSaved,
 }: {
   row: MasterDrawingRow
+  editableUnits: readonly ProductionFloorCode[]
+  canEditRemarks: boolean
   onClose: () => void
   onSaved: () => void
 }) {
@@ -227,63 +224,41 @@ function DrawingRowEditor({
       >
         <form action={formAction} className="grid gap-4">
           <FieldGroup>
-            {productionFloors.map((floor) => {
-              const saved = row.copies[floor.code]
-              return (
-                <div
-                  key={floor.code}
-                  className="grid gap-3 sm:grid-cols-[10rem_1fr]"
-                >
-                  <Field>
-                    <FieldLabel htmlFor={`${id}-quantity-${floor.code}`}>
-                      {floor.shortLabel} Qty
-                    </FieldLabel>
-                    <Input
-                      id={`${id}-quantity-${floor.code}`}
-                      name={`quantity-${floor.code}`}
-                      type="number"
-                      min={0}
-                      max={2147483647}
-                      step={1}
-                      required={saved !== undefined}
-                      defaultValue={initial(
-                        `quantity-${floor.code}`,
-                        saved?.quantity.toString() ?? ""
-                      )}
-                      disabled={pending}
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor={`${id}-location-${floor.code}`}>
-                      Kept At (optional)
-                    </FieldLabel>
-                    <Input
-                      id={`${id}-location-${floor.code}`}
-                      name={`location-${floor.code}`}
-                      maxLength={200}
-                      defaultValue={initial(
-                        `location-${floor.code}`,
-                        saved?.location ?? ""
-                      )}
-                      disabled={pending}
-                    />
-                  </Field>
-                </div>
-              )
-            })}
-            <Field>
-              <FieldLabel htmlFor={`${id}-remarks`}>Remarks</FieldLabel>
-              <Input
-                id={`${id}-remarks`}
-                name="remarks"
-                maxLength={500}
-                defaultValue={initial("remarks", row.remarks)}
-                disabled={pending}
-              />
-              <FieldDescription>
-                Enter 0 if a unit has no copies. Leave blank if not checked yet.
-              </FieldDescription>
-            </Field>
+            {productionFloors
+              .filter(({ code }) => editableUnits.includes(code))
+              .map(({ code, shortLabel }) => (
+                <Field key={code}>
+                  <FieldLabel htmlFor={`${id}-${code}`}>
+                    {shortLabel} Qty
+                  </FieldLabel>
+                  <Input
+                    id={`${id}-${code}`}
+                    name={`quantity-${code}`}
+                    type="number"
+                    min={0}
+                    max={999999}
+                    step={1}
+                    required
+                    defaultValue={initial(
+                      `quantity-${code}`,
+                      String(row.copies[code]?.quantity ?? 0)
+                    )}
+                    disabled={pending}
+                  />
+                </Field>
+              ))}
+            {canEditRemarks ? (
+              <Field>
+                <FieldLabel htmlFor={`${id}-remarks`}>Remarks</FieldLabel>
+                <Input
+                  id={`${id}-remarks`}
+                  name="remarks"
+                  maxLength={500}
+                  defaultValue={initial("remarks", row.remarks)}
+                  disabled={pending}
+                />
+              </Field>
+            ) : null}
           </FieldGroup>
           {state.error ? (
             <StandardState

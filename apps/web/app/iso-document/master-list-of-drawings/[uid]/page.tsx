@@ -169,9 +169,6 @@ export default async function DrawingRevisionHistoryPage({
                   <TableHead data-filterable="true">Revision</TableHead>
                   <TableHead data-filterable="true">Production Unit</TableHead>
                   <TableHead data-filterable="true">Laminated Qty</TableHead>
-                  <TableHead data-filterable="true">
-                    Kept At
-                  </TableHead>
                   <TableHead>Updated By</TableHead>
                   <TableHead>Updated At</TableHead>
                 </TableRow>
@@ -192,7 +189,6 @@ export default async function DrawingRevisionHistoryPage({
                       }
                     </TableCell>
                     <TableCell>{holding.quantity}</TableCell>
-                    <TableCell>{holding.location || "—"}</TableCell>
                     <TableCell>{holding.updatedBy || "—"}</TableCell>
                     <TableCell>
                       {formatIstDateTime(holding.updatedAt)}
