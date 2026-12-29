@@ -1661,6 +1661,19 @@ function buildProductionControl({
   const masterGaps = allWorkOrderGaps.filter(isMaterialPlanningReady);
   const combinedBatches = combinedRows(prioritizedWorkOrderRows, rawByJc, routeGroups, cycleKeys, toolingKeys);
   const machinePlanDetailRows = machinePlanDetails(prioritizedWorkOrderRows, rawBySetup, rawBySetupAnyMachine, routeGroups, cycleRows, toolingRows, toolingAvailability, machineRows, machineConstraints, planOverrides, shopFloorStatusRows, previousMachineAssignmentsBySetup(previousMachinePlanDetailRows), planningCalendar, undefined, historicalBySetup);
+  // Forging cuts first: the Setup 1 card names the Setup 2 tools, for identification and planning only.
+  if (productionFloorCode === "forging") for (const row of machinePlanDetailRows) {
+    if (row.setupNo !== "1") continue;
+    const optionNumber = rowText(row, "optionNumber");
+    const setupTwo = routeGroups.get([canonicalKey(row.partCode), optionNumber].join("|"))?.find((route) =>
+      setupStepKey(rowText(route, "SETUP NO.", "SETUP CODE", "setupNo"), optionNumber) === "2");
+    if (!setupTwo) continue;
+    const tooling = toolingByKey.get(masterKey(setupTwo)) ?? {};
+    row.setupTwoTooling = [
+      ...requiredToolingCodes(tooling).map((code) => [code, makeModelByCode.get(canonicalKey(code))].filter(Boolean).join(" · ")),
+      ...(hasToolingToMake(tooling) ? ["To be made"] : []),
+    ];
+  }
   const productionDashboardRows = buildProductionDashboardRows({
     rawBySetup,
     cycleRows,
