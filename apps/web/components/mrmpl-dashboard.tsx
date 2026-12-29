@@ -12662,7 +12662,9 @@ function downloadMasterTableCsv(
       .map((column) => csvCell(
         isCsvDateColumn(column.key)
           ? formatCsvDate(row[column.key])
-          : (spec.entryType === "rm_inward" || spec.entryType === "work_order") &&
+          // Raw values, so the filled Cycle Time sheet uploads again (no "-" or thousand commas).
+          : spec.entryType === "cycle" ||
+          (spec.entryType === "rm_inward" || spec.entryType === "work_order") &&
         ["rmInwardKg", "orderPcs", "orderKg", "requiredRmKg"].includes(column.key)
           ? str(row[column.key])
           : masterTableCellText(row, column.key)
