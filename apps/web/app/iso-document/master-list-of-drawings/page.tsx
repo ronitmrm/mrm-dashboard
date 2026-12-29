@@ -1,24 +1,22 @@
 import { MasterListOfDrawings } from "@/components/commercial/master-list-of-drawings"
 import { DataDownloadButton } from "@/components/data-download-button"
+import { MasterDataCsvImportButton } from "@/components/master-data-csv-import-button"
 import { MetricSummary, PageHeader } from "@/components/ui/golden-patterns"
-import {
-  listGrantedCapabilities,
-  requireCapability,
-} from "@/lib/auth/require-capability"
-import { commercialTaskCapabilities } from "@/lib/auth/task-capabilities"
+import { drawingRegisterEditAccess } from "@/lib/auth/drawing-register-capabilities"
+import { requireCapability } from "@/lib/auth/require-capability"
 import { masterListOfDrawings } from "@/lib/iso-documents"
 import { loadMasterListOfDrawings } from "@/lib/master-list-of-drawings"
+
+import { uploadDrawingQuantitiesAction } from "./actions"
 
 export default async function MasterListOfDrawingsPage() {
   const session = await requireCapability(
     "pricing.drawing_history.read",
     masterListOfDrawings.href
   )
-  const [rows, grants] = await Promise.all([
+  const [rows, access] = await Promise.all([
     loadMasterListOfDrawings(),
-    listGrantedCapabilities(session.user.id, [
-      commercialTaskCapabilities.updateDrawingHistory,
-    ]),
+    drawingRegisterEditAccess(session.user.id),
   ])
 
   return (
@@ -33,6 +31,14 @@ export default async function MasterListOfDrawingsPage() {
               Document No.: {masterListOfDrawings.number}
             </span>
             <DataDownloadButton href={`${masterListOfDrawings.href}/export.xlsx`} />
+            {access.units.length ? (
+              <MasterDataCsvImportButton
+                accept=".xlsx,.xls"
+                action={uploadDrawingQuantitiesAction}
+                fileField="quantity_file"
+                label="Upload Excel"
+              />
+            ) : null}
           </>
         }
       />
@@ -48,9 +54,8 @@ export default async function MasterListOfDrawingsPage() {
         ]}
       />
       <MasterListOfDrawings
-        canUpdate={grants.includes(
-          commercialTaskCapabilities.updateDrawingHistory
-        )}
+        canEditRemarks={access.remarks}
+        editableUnits={access.units}
         rows={rows}
       />
     </div>

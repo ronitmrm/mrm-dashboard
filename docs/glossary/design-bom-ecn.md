@@ -74,13 +74,14 @@ reason, raiser, uploader, Design approval, linked BOM revision, and separate
 view/download actions.
 
 **Printed Drawing Holding**: The number of physical copies of one Drawing
-Revision held by one production unit, with an optional storage location.
-All units show together on the drawing's row. An unrecorded count is unknown;
-a saved zero confirms that the unit holds no copies. Counts and remarks
+Revision held by one production unit. All units show together on the drawing's
+row, with 0 when nothing is entered. Counts and remarks
 may be recorded for a Legacy Drawing Baseline before its digital file is
 uploaded. A new Drawing Revision starts unrecorded; earlier holdings remain
 attached to their original revision. Updating holdings does not revise or
-release a drawing. Edit Master List of Drawings permission controls these updates.
+release a drawing. Each unit has its
+own edit permission, held by that unit's Inprocess Quality HOD, who edits or
+uploads only that unit's column. The all-units permission also covers remarks.
 
 **Customer Drawings for a Quote**: Design explicitly selects or uploads the
 drawings intended for the customer in the Design Task's Customer Drawings tab.
