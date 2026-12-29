@@ -15,6 +15,8 @@ import {
 } from "@/lib/cnc-dashboard"
 import { cncDashboardFilters } from "@/lib/cnc-dashboard-data"
 import { loadCncDashboard } from "@/lib/cnc-department-data"
+import { hrDashboardFilters, isHrDashboardCard } from "@/lib/hr-dashboard"
+import { loadHrDashboard } from "@/lib/hr-dashboard-data"
 import {
   availableDashboardMetricIds,
   dashboardMetricCatalog,
@@ -106,7 +108,9 @@ export default async function HomePage({
   const cncLoadIds = [
     ...new Set([...cncCardIds, ...Object.values(cncDepartments).flat()]),
   ]
-  const [metrics, cncData] = await Promise.all([
+  // Pinned HR cards show the current month for all departments, as the HR page opens.
+  const hrFilters = hrDashboardFilters({})
+  const [metrics, cncData, hrData] = await Promise.all([
     loadPersonalDashboardMetrics(dataWidgets),
     cncCardIds.length && cncFilters.from <= cncFilters.to
       ? loadCncDashboard(
@@ -115,6 +119,9 @@ export default async function HomePage({
           cncScope,
           "quality" in cncDepartments || "machinist" in cncDepartments
         )
+      : null,
+    selectedWidgets.some(({ id }) => isHrDashboardCard(id))
+      ? loadHrDashboard(hrFilters)
       : null,
   ])
   const metricValues = dashboardMetricValues(metrics)
@@ -128,6 +135,7 @@ export default async function HomePage({
         cncData={cncData}
         cncDepartments={cncDepartments}
         cncFilters={cncFilters}
+        hr={hrData ? { data: hrData, filters: hrFilters } : null}
         units={units}
         metrics={metrics}
         metricValues={metricValues}

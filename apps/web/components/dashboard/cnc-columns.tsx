@@ -42,6 +42,8 @@ function Bars({
 export function CncColumns({
   groups,
   comparison,
+  narrow,
+  names = ["Actual", "Session capacity"],
   unit = "pcs",
   actualLabel = "Actual",
   minimumMaximum = 1,
@@ -50,6 +52,10 @@ export function CncColumns({
 }: {
   groups: { label: string; actual: number; capacity?: number }[]
   comparison?: boolean
+  /** Narrower comparison columns, so a full year fits without scrolling. */
+  narrow?: boolean
+  /** What the two columns of a comparison stand for. */
+  names?: [string, string]
   unit?: "pcs" | "%" | "hr"
   actualLabel?: string
   minimumMaximum?: number
@@ -74,15 +80,15 @@ export function CncColumns({
         <div className="flex justify-end gap-4 text-xs text-muted-foreground">
           <span>
             <i className="mr-1 inline-block size-2 rounded-sm bg-primary" />
-            Actual
+            {names[0]}
           </span>
           <span>
             <i className="mr-1 inline-block size-2 rounded-sm bg-[#b8d446]" />
-            Session capacity
+            {names[1]}
           </span>
         </div>
       ) : null}
-      <div className="flex gap-3 overflow-x-auto pt-5 pb-2">
+      <div className={cn("flex overflow-x-auto pt-5 pb-2", narrow ? "gap-2" : "gap-3")}>
         {groups.map(({ label, actual, capacity }, index) => {
           const shade = palette && index % 2 ? "#b8d446" : undefined
           return (
@@ -90,7 +96,11 @@ export function CncColumns({
               key={label}
               className={cn(
                 "grid flex-1 gap-1 text-center",
-                comparison ? "min-w-28" : "min-w-[72px]"
+                narrow
+                  ? "min-w-14"
+                  : comparison
+                    ? "min-w-28"
+                    : "min-w-[72px]"
               )}
             >
               <Bars
@@ -103,7 +113,11 @@ export function CncColumns({
                     height: `${(100 * actual) / max}%`,
                     backgroundColor: shade,
                   }}
-                  title={`${actualLabel}: ${number(actual)} ${unit}`}
+                  title={
+                    comparison
+                      ? `${names[0]}: ${number(actual)}`
+                      : `${actualLabel}: ${number(actual)} ${unit}`
+                  }
                 >
                   <span
                     className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 text-xs font-medium whitespace-nowrap text-primary"
@@ -117,7 +131,7 @@ export function CncColumns({
                   <div
                     className="relative w-full max-w-12 rounded-t-sm bg-[#b8d446]"
                     style={{ height: `${(100 * capacity) / max}%` }}
-                    title={`Capacity: ${number(capacity)} pcs`}
+                    title={`${names[1]}: ${number(capacity)}`}
                   >
                     <span className="absolute inset-x-0 bottom-full mb-1 text-xs font-medium text-foreground">
                       {number(capacity)}

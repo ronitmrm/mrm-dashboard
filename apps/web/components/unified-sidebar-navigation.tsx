@@ -22,6 +22,7 @@ import {
   LayoutDashboard,
   Search,
   TableProperties,
+  UsersRound,
   Wrench,
   X,
   IndianRupee,
@@ -53,7 +54,8 @@ import {
 import { Input } from "@workspace/ui/components/input"
 
 import type { UnifiedNavigationAccess } from "@/lib/auth/unified-navigation-access"
-import { availableCncDashboardDepartments } from "@/lib/personal-dashboard"
+import { hrDashboardHref } from "@/lib/hr-dashboard"
+import { availableDashboardDepartments } from "@/lib/personal-dashboard"
 import { departmentStoreHref } from "@/lib/auth/department-store-capabilities"
 import { masterDataNavigationLinks } from "@/lib/master-data-navigation"
 import { sidebarModuleLabels } from "@/lib/sidebar-module-labels"
@@ -117,6 +119,7 @@ const cncDepartmentIcons = {
   "shop-floor": Boxes,
   maintenance: Wrench,
   planning: TableProperties,
+  hr: UsersRound,
 }
 type ExpandedSections = ExpandedSidebarSections
 
@@ -462,7 +465,7 @@ export function UnifiedSidebarNavigation({
     normalizedMenuSearch,
     "administration artifacts files access account password security"
   )
-  const departmentDashboards = availableCncDashboardDepartments(
+  const departmentDashboards = availableDashboardDepartments(
     navigationAccess
   ).filter(
     ({ label }) =>
@@ -479,7 +482,8 @@ export function UnifiedSidebarNavigation({
   const salaryRecordMatchesSearch =
     !normalizedMenuSearch || "salary record slips ctc pay".includes(normalizedMenuSearch)
   const dashboardFilters = new URLSearchParams()
-  if (pathname.startsWith("/home")) {
+  // HR opens on the whole month and has no shift, so its dates stay its own.
+  if (pathname.startsWith("/home") && pathname !== hrDashboardHref) {
     for (const key of ["from", "to", "shift"]) {
       const value = searchParams.get(key)
       if (value) dashboardFilters.set(key, value)
@@ -582,7 +586,7 @@ export function UnifiedSidebarNavigation({
                 >
                   <Link
                     aria-current={pathname === href ? "page" : undefined}
-                    href={href + dashboardQuery}
+                    href={id === "hr" ? href : href + dashboardQuery}
                     onNavigate={() => setOpenMobile(false)}
                   >
                     <Icon aria-hidden="true" />

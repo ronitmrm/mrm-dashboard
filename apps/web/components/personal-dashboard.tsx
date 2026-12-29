@@ -69,6 +69,12 @@ import {
   type CncDashboardData,
   type CncDashboardFilters,
 } from "../lib/cnc-dashboard"
+import {
+  isHrDashboardCard,
+  type HrDashboardData,
+  type HrDashboardFilters,
+} from "../lib/hr-dashboard"
+import { HrDashboard } from "./dashboard/hr-dashboard"
 import { CncDashboardFilterBar } from "./dashboard/cnc-dashboard-cards"
 import {
   CncPinnedSection,
@@ -113,6 +119,7 @@ export function PersonalDashboard({
   cncData,
   cncFilters,
   cncDepartments,
+  hr,
   units,
   metricValues,
   metrics,
@@ -127,6 +134,8 @@ export function PersonalDashboard({
   cncData: CncDashboardData | null
   cncFilters: CncDashboardFilters
   cncDepartments: CncPinnedDepartments
+  /** Loaded only when an HR card is pinned. */
+  hr: { data: HrDashboardData; filters: HrDashboardFilters } | null
   units: readonly ProductionFloorCode[]
   metrics: PersonalDashboardMetrics
   metricValues: DashboardMetricValues
@@ -153,6 +162,7 @@ export function PersonalDashboard({
     return widget ? [widget] : []
   })
   const hasCncCards = displayedWidgets.some(({ id }) => isCncDashboardCard(id))
+  const hasSectionCards = hasCncCards || hr !== null
 
   function toggle(id: PersonalDashboardWidgetId) {
     setSelectedIds((current) =>
@@ -295,7 +305,7 @@ export function PersonalDashboard({
 
       <DashboardSection
         className={
-          hasCncCards
+          hasSectionCards
             ? "rounded-2xl bg-[#f7f7f2] p-3 sm:p-5 dark:bg-muted/25"
             : undefined
         }
@@ -308,7 +318,7 @@ export function PersonalDashboard({
           />
         ) : null}
         {displayedWidgets.length || analytics.widgets.length ? (
-          <DashboardGrid columns={hasCncCards ? "four" : "three"}>
+          <DashboardGrid columns={hasSectionCards ? "four" : "three"}>
             {displayedWidgets.map((widget) =>
               isCncDashboardCard(widget.id) ? (
                 <CncPinnedSection
@@ -319,6 +329,13 @@ export function PersonalDashboard({
                   id={widget.id}
                   key={widget.id}
                   units={units}
+                />
+              ) : hr && isHrDashboardCard(widget.id) ? (
+                <HrDashboard
+                  {...hr}
+                  key={widget.id}
+                  only={widget.id}
+                  pinnedIds={new Set([widget.id])}
                 />
               ) : (
                 <DashboardCard
