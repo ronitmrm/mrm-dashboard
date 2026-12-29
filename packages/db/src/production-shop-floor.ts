@@ -8,6 +8,7 @@ import {
   pinSetupChecklistTemplate,
   resolveSetupChecklistTemplate,
 } from "./setup-checklist-validation"
+import { settingSentBackSql } from "./setting-sent-back"
 
 import type { PoolClient } from "pg"
 
@@ -5706,13 +5707,23 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
             throw new Error("Record RM at machine before completing Setting.")
           }
           const checklist = await client.query<{ id: string; started_at: Date }>(
-            // A setup sent back to planning and brought to the same machine again keeps its old checklist:
-            // its time starts when the material came back, not when that checklist was first opened.
+            // A setup sent back to planning and brought to the same machine again keeps its old checklist. Its time
+            // restarts when the material came back only if it was away over 1 hour or was already set before it left;
+            // a planner move undone within minutes must not hide real setting time.
             `SELECT session.id, GREATEST(session.started_at, (
-               SELECT max(event.occurred_at) FROM manufacturing.shop_floor_stage_events event
-               WHERE event.setup_state_id = $6 AND event.machine_id = $3 AND event.reversed_at IS NULL
-                 AND event.to_stage = 'raw_material_at_machine'
-                 AND (event.from_stage IS NULL OR event.from_stage = 'planned'))) AS started_at
+               SELECT max(back.occurred_at) FROM manufacturing.shop_floor_stage_events back
+               WHERE back.setup_state_id = $6 AND back.machine_id = $3 AND back.reversed_at IS NULL
+                 AND back.to_stage = 'raw_material_at_machine'
+                 AND (back.from_stage IS NULL OR back.from_stage = 'planned')
+                 AND (back.occurred_at - interval '1 hour' > (
+                     SELECT max(away.occurred_at) FROM manufacturing.shop_floor_stage_events away
+                     WHERE away.setup_state_id = back.setup_state_id AND away.reversed_at IS NULL
+                       AND away.to_stage = 'planned' AND away.from_stage IS DISTINCT FROM 'planned'
+                       AND away.occurred_at <= back.occurred_at)
+                   OR EXISTS (SELECT 1 FROM manufacturing.shop_floor_stage_events done
+                     WHERE done.setup_state_id = back.setup_state_id AND done.reversed_at IS NULL
+                       AND done.to_stage = 'setting' AND NOT ${settingSentBackSql("done")}
+                       AND done.occurred_at BETWEEN session.started_at AND back.occurred_at)))) AS started_at
              FROM quality.setup_checklist_sessions session
              WHERE session.work_order_id = $1 AND session.operation_setup_id = $2
                AND session.machine_id = $3 AND session.reversed_at IS NULL
