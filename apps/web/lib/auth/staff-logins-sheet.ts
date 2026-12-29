@@ -38,7 +38,6 @@ const matchKey = (value: unknown) => text(value).toLowerCase().replace(/\s+/g, "
 
 /** Everyone without a login, ready to fill in, plus the role names to copy from. */
 export function staffLoginsTemplate(employees: readonly SheetEmployee[], roles: readonly SheetRole[]) {
-  const workerRole = roles.find(({ key }) => key === "worker")?.name ?? ""
   const sheet = XLSX.utils.aoa_to_sheet([
     [...headings],
     ...employees
@@ -50,7 +49,7 @@ export function staffLoginsTemplate(employees: readonly SheetEmployee[], roles: 
         employee.designations.join(", "),
         "",
         "",
-        employee.designations.every((name) => matchKey(name) === "worker") ? workerRole : "",
+        "",
         "",
       ]),
   ])
