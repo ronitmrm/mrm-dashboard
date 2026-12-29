@@ -99,7 +99,11 @@ task immediately; a pending planning recalculation does not delay that handoff.
 All four production units use RM at Machine → Setting → Quality Approval →
 Machine Start, with no separate Pre Setting stage. Each unit's own checklist
 points are completed during Setting, without requiring an earlier checklist
-session. Required points previously labelled Pre Setting also require their own
+session. In Conventional-01 and Conventional-02 the Machinist records 20 Pcs
+Produced after Quality Approval, and Quality approves those 20 pieces (without a
+second first-piece report) before Machine Start. The step does not add
+production output. Quality can send the setup back for re-setting at either
+approval; it then repeats from Setting. Required points previously labelled Pre Setting also require their own
 Setting answers. Historical Pre Setting evidence remains recorded; it does not
 complete Setting or block the next action. New Pre Setting events and checklist
 start-phase submissions are rejected in every unit.

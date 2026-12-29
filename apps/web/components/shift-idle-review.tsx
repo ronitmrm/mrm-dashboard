@@ -24,6 +24,8 @@ const stageLabels: Record<string, string> = {
   presetting: "Presetting",
   setting: "Setting",
   quality_approval: "Quality approval",
+  trial_pieces: "20 pcs produced",
+  trial_approval: "Quality approval of 20 pcs",
   operator_started: "Operator started",
   released: "Released during shift",
 }

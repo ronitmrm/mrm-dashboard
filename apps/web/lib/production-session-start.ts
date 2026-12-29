@@ -137,7 +137,7 @@ function planIsRunning(row: ProductionSessionRow) {
   return (
     stage !== "item_complete" &&
     (status === "running" ||
-      ["quality_approval", "operator_started", "worker_start"].includes(stage))
+      ["quality_approval", "trial_pieces", "trial_approval", "operator_started", "worker_start"].includes(stage))
   )
 }
 

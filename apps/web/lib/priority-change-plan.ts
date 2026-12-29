@@ -77,7 +77,7 @@ export function priorityChangePlan(productionControl: DashboardPayload, partCode
         toolingCapacity: Object.fromEntries(toolingCodes(targetRow).map((code) => [code,
           Number(asRecord(targetRow.toolingAllocatedQuantities)[code] ?? 0) - Math.max(0,
             Number(asRecord(targetRow.toolingOccupiedQuantities)[code] ?? 0) - plannedRows.filter((row) =>
-              toolingCodes(row).includes(code) && ["presetting", "setting", "quality_approval", "operator_started"].includes(str(row.shopFloorStage))
+              toolingCodes(row).includes(code) && ["presetting", "setting", "quality_approval", "trial_pieces", "trial_approval", "operator_started"].includes(str(row.shopFloorStage))
             ).length),
         ])),
         toolingReservations: plannedRows.filter((row) => priorityPlanRowKey(row) !== priorityPlanRowKey(targetRow) && !laterQueuedSteps.has(priorityPlanRowKey(row)))
@@ -270,6 +270,8 @@ function shopFloorStageIndex(stage: string) {
     "presetting",
     "setting",
     "quality_approval",
+    "trial_pieces",
+    "trial_approval",
     "operator_started",
     "item_complete",
   ].findIndex((item) => item === normalizedStage);

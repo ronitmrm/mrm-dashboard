@@ -29,6 +29,11 @@ export class ProductionUnitAccessError extends Error {
 
 export const defaultProductionFloorCode: ProductionFloorCode = "conventional"
 
+/** Conventional units make 20 pieces after Quality approval, and Quality approves those too, before the machine starts. */
+export function floorHasTrialPieces(floor: unknown) {
+  return floor === "conventional" || floor === "conventional-02"
+}
+
 function record(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)

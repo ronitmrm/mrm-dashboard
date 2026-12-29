@@ -7940,6 +7940,8 @@ type ShopFloorStageId =
   | "raw_material_at_machine"
   | "setting"
   | "quality_approval"
+  | "trial_pieces"
+  | "trial_approval"
   | "operator_started"
   | "item_complete"
 
@@ -7966,6 +7968,19 @@ const shopFloorStages: Array<{
     label: "Quality Approval",
     role: "Quality",
     button: "Quality approved",
+  },
+  // Conventional units only (floorHasTrialPieces).
+  {
+    id: "trial_pieces",
+    label: "20 Pcs Produced",
+    role: "Machinist",
+    button: "20 pcs produced",
+  },
+  {
+    id: "trial_approval",
+    label: "Quality Approval Of 20 Pcs",
+    role: "Quality",
+    button: "20 pcs approved",
   },
   {
     id: "operator_started",
@@ -8722,7 +8737,8 @@ function RoleTaskPanel({
                         <StatusBadge value={pendingTaskLabel(row.next)} />
                       </TableCell>
                       <TableCell className="align-middle">
-                        {role === "quality" && onStartFirstPieceInspection ? (
+                        {onStartFirstPieceInspection &&
+                        nextShopFloorStage(row.next)?.id === "quality_approval" ? (
                           <Button
                             type="button"
                             size="sm"
@@ -9822,8 +9838,11 @@ function ShopFloorRowAction({
     const timer = window.setInterval(() => setClock(Date.now()), 30_000)
     return () => window.clearInterval(timer)
   }, [])
+  // Both Quality steps: the first pieces, and in the Conventional units the 20 pieces.
+  const isApproval =
+    nextStage?.id === "quality_approval" || nextStage?.id === "trial_approval"
   const approvalWaitMinutes =
-    nextStage?.id === "quality_approval" && next
+    isApproval && next
       ? Math.floor((clock - Date.parse(str(next.shopFloorUpdatedAt))) / 60_000)
       : NaN
   // The item's ideal approval time from the process route (Cycle Time), else 45 min; +10% like setup time.
@@ -9833,12 +9852,12 @@ function ShopFloorRowAction({
     reasonNeeded && reasonNeeded === nextStage?.id
       ? reasonNeeded
       : lateApproval
-        ? "quality_approval"
+        ? (nextStage?.id ?? null)
         : null
   const lateReason = reasonStage
     ? reasonStage === "raw_material_at_machine"
         ? "Reason for late RM"
-      : reasonStage === "quality_approval"
+      : isApproval
         ? "Reason for late approval"
         : "Reason for setup delay"
     : null
@@ -9904,7 +9923,7 @@ function ShopFloorRowAction({
   const performer =
     nextStage?.id === "raw_material_at_machine"
       ? signedInShopFloor
-      : nextStage?.id === "quality_approval"
+      : isApproval
         ? signedInQuality
         : signedInMachinist
   const effectiveDoneBy = performer?.name ?? ""
@@ -10139,13 +10158,13 @@ function ShopFloorRowAction({
       <ArrowUp className="size-4 shrink-0" />
       Note {lateReason.replace(/^Reason/, "reason")}
       {lateApproval
-        ? ` (${approvalWaitMinutes >= 60 ? `${Math.floor(approvalWaitMinutes / 60)} h ${approvalWaitMinutes % 60} min` : `${approvalWaitMinutes} min`} since Setting Done)`
+        ? ` (${approvalWaitMinutes >= 60 ? `${Math.floor(approvalWaitMinutes / 60)} h ${approvalWaitMinutes % 60} min` : `${approvalWaitMinutes} min`} since ${nextStage?.id === "trial_approval" ? "20 pcs produced" : "Setting Done"})`
         : ""}
     </div>
   ) : null
-  // Approval: Remark sits by the "Quality approved" button, below the readings,
+  // Approval: Remark sits by the approval button, below any readings,
   // so a late-approval reason is typed right there without scrolling back up.
-  const remarkByButton = nextStage?.id === "quality_approval"
+  const remarkByButton = isApproval
 
   if (nextStage && next.shopFloorTaskReady === false) {
     return (
@@ -10158,7 +10177,7 @@ function ShopFloorRowAction({
         <div className="text-sm text-muted-foreground">
           {displayValue(next.shopFloorTaskBlocker).replace(
             /No recorded Setup 1 WIP is available to start production/,
-            "Waiting for good pieces from the previous setup to be recorded. End its production session with the weight or count, then assign the worker here"
+            `Waiting for good pieces from the previous setup to be recorded. End its production session with the weight or count, then ${nextStage.id === "trial_pieces" ? "produce the 20 pcs" : "assign the worker here"}`
           ) || "Previous setup WIP buffer is not ready"}
         </div>
       </div>
@@ -10369,7 +10388,7 @@ function ShopFloorRowAction({
               <CheckCircle2 className="size-4" />
               {nextStage.button}
             </Button>
-            {nextStage.id === "quality_approval" && onSendBack ? (
+            {isApproval && onSendBack ? (
               <>
                 <Input
                   aria-label="Note for re-setting"
@@ -10767,7 +10786,10 @@ function ShopFloorProgress({
 }) {
   return (
     <div className="flex flex-wrap gap-1">
-      {shopFloorStageIdsForMachine(machineType).map((stage, index) => {
+      {shopFloorStageIdsForMachine(
+        machineType,
+        productionFloorFromLocation()
+      ).map((stage, index) => {
         const done = shopFloorStageIndex(stage) <= activeIndex
         return (
           <Badge
@@ -19549,6 +19571,8 @@ function machineIssueRowIsLocked(row: DashboardPayload) {
       "presetting",
       "setting",
       "quality_approval",
+      "trial_pieces",
+      "trial_approval",
     ].includes(stage)
   )
 }
@@ -20109,13 +20133,20 @@ function roleTaskMatches(
   // Waiting to start (e.g. no good pieces from the previous setup yet): the
   // machinist still sees the task, with the reason instead of Start machine.
   if (row.next.shopFloorTaskReady === false)
-    return role === "machinist" && nextStage.id === "operator_started"
+    return (
+      role === "machinist" &&
+      (nextStage.id === "operator_started" || nextStage.id === "trial_pieces")
+    )
   if (role === "shopFloor") {
     return nextStage.id === "raw_material_at_machine" && !row.current
   }
-  if (role === "quality") return nextStage.id === "quality_approval"
+  if (role === "quality")
+    return (
+      nextStage.id === "quality_approval" || nextStage.id === "trial_approval"
+    )
   return (
     nextStage.id === "setting" ||
+    nextStage.id === "trial_pieces" ||
     nextStage.id === "operator_started"
   )
 }
@@ -20124,10 +20155,18 @@ function pendingFirstPieceTasks(productionControl: DashboardPayload) {
   return shopFloorQueueRows(productionControl)
     .filter((row) => roleTaskMatches(row, "quality"))
     .map((row) => row.next)
+    // The 20 pieces are approved on Quality Control Tasks, without a first-piece report.
+    .filter((row) => nextShopFloorStage(row)?.id === "quality_approval")
 }
 
 function nextShopFloorStage(row: DashboardPayload) {
-  const nextId = nextShopFloorStageId(row.shopFloorStage, row.machineType)
+  const nextId = nextShopFloorStageId(
+    row.shopFloorStage,
+    row.machineType,
+    normalizeProductionFloorCode(
+      row.productionFloorCode ?? productionFloorFromLocation()
+    )
+  )
   return shopFloorStages.find((stage) => stage.id === nextId)
 }
 

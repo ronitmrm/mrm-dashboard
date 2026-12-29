@@ -32,6 +32,16 @@ describe("shop-floor workflow action labels", () => {
     expect(nextShopFloorStageId("tools_drawing")).toBe("setting")
     expect(nextShopFloorStageId("setting")).toBe("quality_approval")
   })
+  it("makes and approves 20 pieces before Machine Start in the Conventional units only", () => {
+    for (const floor of ["conventional", "conventional-02"]) {
+      expect(nextShopFloorStageId("quality_approval", "Drilling", floor)).toBe("trial_pieces")
+      expect(nextShopFloorStageId("trial_pieces", "Drilling", floor)).toBe("trial_approval")
+      expect(nextShopFloorStageId("trial_approval", "Drilling", floor)).toBe("operator_started")
+      expect(nextShopFloorStageId("raw_material_at_machine", "Blasting Machine", floor)).toBe("operator_started")
+    }
+    expect(nextShopFloorStageId("quality_approval", "CNC", "cnc")).toBe("operator_started")
+    expect(nextShopFloorStageId("quality_approval", "Press", "forging")).toBe("operator_started")
+  })
   it("starts blasting machines after material placement without Setting or Quality Approval", () => {
     const machineType = "Blasting Machine"
     expect(shopFloorStageIdsForMachine(machineType)).toEqual([

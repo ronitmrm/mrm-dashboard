@@ -47,7 +47,7 @@ export const productionFloorTaskDefinitions = {
     tab: "productionControlTab",
   },
   machinist_progress: {
-    label: "Setting done / Start machine",
+    label: "Setting done / 20 pcs produced / Start machine",
     legacyCapability: "operations.shop_floor.write",
     tab: "machinistTasksTab",
   },
@@ -204,10 +204,12 @@ function dataEntryTask(body: Record<string, unknown>) {
     case "raw_material_at_machine":
       return "shop_floor_material"
     case "quality_approval":
+    case "trial_approval":
     case "resetting":
       return "quality_approval"
     case "presetting":
     case "setting":
+    case "trial_pieces":
     case "operator_started":
       return "machinist_progress"
     default:

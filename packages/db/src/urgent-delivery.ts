@@ -36,6 +36,8 @@ const locked = (row: Row) =>
       "presetting",
       "setting",
       "quality_approval",
+      "trial_pieces",
+      "trial_approval",
       "operator_started",
     ].includes(text(row.shopFloorStage)))
 const controlOf = (input: LegacyDashboardInput, calculationTime: number) =>

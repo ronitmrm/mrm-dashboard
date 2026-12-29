@@ -255,7 +255,7 @@ A separate-machine overlap must be feasible and improve completion by at least o
 
 ### Handoff to execution
 
-The normal setup sequence in all four units is **RM at Machine → Setting → Quality Approval → Machine Start**. There is no separate new Pre Setting stage. Setting requires the machine's assigned active checklist and completion of all required points. Each new Setting completion creates its own first-piece inspection task; an earlier setup run's inspection is not reusable evidence for the new request.
+The normal setup sequence in CNC-01 and Forging is **RM at Machine → Setting → Quality Approval → Machine Start**. Conventional-01 and Conventional-02 add two steps: **RM at Machine → Setting → Quality Approval → 20 Pcs Produced → Quality Approval of 20 Pcs → Machine Start**. Quality can send the setup back for re-setting at either approval; it then repeats from Setting. There is no separate new Pre Setting stage. Setting requires the machine's assigned active checklist and completion of all required points. Each new Setting completion creates its own first-piece inspection task; an earlier setup run's inspection is not reusable evidence for the new request.
 
 Blasting Machines use **RM at Machine → Machine Start**, skipping Setting, checklist, and Quality Approval. Material availability, active Worker assignment, and machine ownership still apply.
 

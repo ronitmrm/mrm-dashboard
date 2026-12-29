@@ -23,7 +23,8 @@ export function shiftSetupAssignmentJoin(machineId: string, shiftEnd: string) {
           AND (later.occurred_at, later.id) > (event.occurred_at, event.id)
       )
     ) assignment ON assignment.to_stage IN (
-      'raw_material_at_machine', 'presetting', 'setting', 'quality_approval', 'operator_started'
+      'raw_material_at_machine', 'presetting', 'setting', 'quality_approval',
+      'trial_pieces', 'trial_approval', 'operator_started'
     ) OR (assignment.to_stage = 'planned' AND assignment.occurred_at >= ${shiftEnd} - interval '8 hours')
   `
 }
