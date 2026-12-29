@@ -20,9 +20,17 @@ import {
   type DashboardFloorScope,
 } from "./cnc-dashboard"
 import type { DashboardUnit } from "./dashboard-units"
+import {
+  hrDashboardCardIds,
+  hrDashboardCards,
+  hrDashboardHref,
+  hrDashboardRequiredHref,
+  type HrDashboardCardId,
+} from "./hr-dashboard"
 
 export type PersonalDashboardWidgetId =
   | CncDashboardCardId
+  | HrDashboardCardId
   | "access-administration"
   | "commercial-costing"
   | "commercial-customer-bulk-revision"
@@ -91,6 +99,20 @@ const widgetCatalog: readonly PersonalDashboardWidget[] = [
         .href,
       module: "Production",
       scope: "operations",
+      summary: "none",
+    }
+  }),
+  ...hrDashboardCardIds.map((id): PersonalDashboardWidget => {
+    const [title, description] = hrDashboardCards[id]
+    return {
+      id,
+      title,
+      dashboardCategory: "HR",
+      description,
+      href: hrDashboardHref,
+      module: "HR & Recruitment",
+      requiredHref: hrDashboardRequiredHref,
+      scope: "hr",
       summary: "none",
     }
   }),
@@ -561,6 +583,16 @@ export function availablePersonalDashboardWidgets(
       if (floor) params.set("floor", floor)
       return { ...widget, href: `${pathname}?${params}` }
     })
+}
+
+/** Department pages under Dashboard in the menu: the production ones, then HR. */
+export function availableDashboardDepartments(access: UnifiedNavigationAccess) {
+  return [
+    ...availableCncDashboardDepartments(access),
+    ...(access.hrHrefs.includes(hrDashboardRequiredHref)
+      ? [{ id: "hr" as const, label: "HR", href: hrDashboardHref }]
+      : []),
+  ]
 }
 
 export function availableCncDashboardDepartments(

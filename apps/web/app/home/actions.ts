@@ -11,6 +11,7 @@ import { readAuthEnvironment } from "@/lib/auth/auth"
 import { requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { getUnifiedNavigationAccess } from "@/lib/auth/unified-navigation-access"
 import { isCncDashboardCard } from "@/lib/cnc-dashboard"
+import { hrDashboardHref, isHrDashboardCard } from "@/lib/hr-dashboard"
 import {
   addMetricToDashboard,
   availableDashboardMetricIds,
@@ -133,7 +134,7 @@ export async function pinCncDashboardCard(
   )
   const id = String(formData.get("cardId") ?? "")
   if (
-    !isCncDashboardCard(id) ||
+    !(isCncDashboardCard(id) || isHrDashboardCard(id)) ||
     !available.some((widget) => widget.id === id)
   ) {
     return {
@@ -162,6 +163,7 @@ export async function pinCncDashboardCard(
   if (state.status === "pinned") {
     revalidatePath("/home")
     revalidatePath("/home/[department]", "page")
+    revalidatePath(hrDashboardHref)
   }
   return state
 }

@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto"
 import type { Pool, PoolClient } from "pg"
 
 import type { ArtifactStorageProviderIdentifier } from "./artifacts"
+import { readHrVacancies, readVacantPosts } from "./hr-dashboard"
 import {
   repositoryPool,
   withTransaction as transaction,
@@ -3684,6 +3685,10 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
                     : "Awaiting Response",
       }))
     },
+
+    listHrVacancies: (organizationId: string) => readHrVacancies(pool, organizationId),
+
+    listVacantPosts: (organizationId: string) => readVacantPosts(pool, organizationId),
 
     async listEmployeeAssignments(
       organizationId: string

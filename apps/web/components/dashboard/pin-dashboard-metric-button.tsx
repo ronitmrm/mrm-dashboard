@@ -7,6 +7,7 @@ import { Button } from "@workspace/ui/components/button"
 
 import { pinCncDashboardCard, pinDashboardMetric } from "@/app/home/actions"
 import type { CncDashboardCardId } from "@/lib/cnc-dashboard"
+import type { HrDashboardCardId } from "@/lib/hr-dashboard"
 import type { DashboardMetricId } from "@/lib/dashboard-analytics"
 
 const initialState = { message: "", status: "idle" }
@@ -14,7 +15,9 @@ const initialState = { message: "", status: "idle" }
 export function PinDashboardMetricButton(
   props:
     | { metricId: DashboardMetricId }
-    | { cardId: CncDashboardCardId; alreadyPinned: boolean; title: string }
+    | {
+        cardId: CncDashboardCardId | HrDashboardCardId
+        alreadyPinned: boolean; title: string }
 ) {
   const card = "cardId" in props ? props : null
   const [state, action, pending] = useActionState(
