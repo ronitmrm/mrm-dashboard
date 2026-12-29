@@ -27,6 +27,7 @@ import {
   type RepositoryPoolOptions,
 } from "./postgres-runtime"
 import {
+  floorHasTrialPieces,
   isShopFloorDepartment,
   workerFloorCodes,
   normalizeProductionFloorCode,
@@ -208,6 +209,8 @@ const stageAliases: Record<string, string> = {
   setting: "setting",
   shop_floor_rm: "raw_material_at_machine",
   tools_drawing: "presetting",
+  trial_approval: "trial_approval",
+  trial_pieces: "trial_pieces",
   worker_start: "operator_started",
 }
 
@@ -216,8 +219,10 @@ const stageRanks = new Map([
   ["presetting", 1],
   ["setting", 2],
   ["quality_approval", 3],
-  ["operator_started", 4],
-  ["item_complete", 5],
+  ["trial_pieces", 4],
+  ["trial_approval", 5],
+  ["operator_started", 6],
+  ["item_complete", 7],
 ])
 
 function requiredText(value: string, label: string) {
@@ -241,7 +246,8 @@ function machineSettingFix(reasonCode: string, reasonName: string, input: Machin
 
 // Quality found the dimensions wrong while approving: the setup goes back to the machinist, who fixes it and
 // presses Setting Done again (same checklist). The fix counts in the setup time; the time the setup sat with
-// Quality before the send-back counts in the approval time (qualityMinutes, read at Setting Done and Quality approved).
+// Quality before the send-back counts in the approval time (qualityMinutes, read at Quality approved). Sent back
+// after the 20 pieces, everything since Setting Done (outsideSettingMinutes) stays out of the setup time.
 async function sendBackForResetting(client: PoolClient, input: {
   actorUserId?: string | null; organizationId: string; payload: Record<string, unknown>
   jobCardNumber: string; machineNumber: string; operationSetupCode: string
@@ -253,17 +259,19 @@ async function sendBackForResetting(client: PoolClient, input: {
      ORDER BY updated_at DESC LIMIT 1 FOR UPDATE`,
     [input.workOrderId, input.routeOptionId, input.setupId, input.machineId])
   const current = state.rows[0]
-  if (!current?.active || current.stage !== "setting") {
+  if (!current?.active || !["setting", "trial_pieces"].includes(current.stage)) {
     throw new ShopFloorConflictError("Only a setup waiting for Quality approval can be sent back for re-setting. Refresh the tasks.")
   }
-  const setting = await client.query<{ id: string; at: Date }>(
+  const lastEvent = async (stage: string) => (await client.query<{ id: string; at: Date }>(
     `SELECT id, occurred_at AS at FROM manufacturing.shop_floor_stage_events
-     WHERE setup_state_id = $1 AND to_stage = 'setting' AND from_stage IS DISTINCT FROM to_stage AND reversed_at IS NULL
-     ORDER BY occurred_at DESC LIMIT 1`, [current.id])
+     WHERE setup_state_id = $1 AND to_stage = $2 AND from_stage IS DISTINCT FROM to_stage AND reversed_at IS NULL
+     ORDER BY occurred_at DESC LIMIT 1`, [current.id, stage])).rows[0]
   const requestedAt = new Date(String(input.payload.completedAt ?? ""))
   const sentBackAt = Number.isNaN(requestedAt.getTime()) ? new Date() : requestedAt
-  const settingDone = setting.rows[0]
-  const qualityMinutes = settingDone ? Math.max(0, Math.round((sentBackAt.getTime() - settingDone.at.getTime()) / 60_000)) : 0
+  const settingDone = await lastEvent("setting")
+  const request = current.stage === "setting" ? settingDone : await lastEvent(current.stage)
+  const minutesSince = (event: { at: Date } | undefined) =>
+    event ? Math.max(0, Math.round((sentBackAt.getTime() - event.at.getTime()) / 60_000)) : 0
   const note = String(input.payload.remark ?? "").trim()
   const by = String(input.payload.doneBy ?? "").trim()
   const statePayload = { ...(current.source_payload ?? {}), stage: "raw_material_at_machine",
@@ -278,12 +286,13 @@ async function sendBackForResetting(client: PoolClient, input: {
     `INSERT INTO manufacturing.shop_floor_stage_events (
        organization_id, setup_state_id, from_stage, to_stage, machine_id, occurred_at, actor_user_id,
        legacy_actor, reason, source_system, source_table, source_id, source_payload)
-     VALUES ($1, $2, 'setting', 'resetting', $3, $4, $5, $6, $7, 'mrm-dashboard', 'shop_floor_status', $8, $9)`,
+     VALUES ($1, $2, $10, 'resetting', $3, $4, $5, $6, $7, 'mrm-dashboard', 'shop_floor_status', $8, $9)`,
     [input.organizationId, current.id, input.machineId, sentBackAt, input.actorUserId ?? null, by || null, note || null,
       randomUUID(), { jobCardNumber: input.jobCardNumber, machineNumber: input.machineNumber,
         operationSetupCode: input.operationSetupCode, stage: "resetting", doneBy: by,
         doneByEmployeeCode: input.payload.doneByEmployeeCode ?? null, note,
-        settingEventId: settingDone?.id ?? null, settingDoneAt: settingDone?.at.toISOString() ?? null, qualityMinutes }])
+        settingEventId: settingDone?.id ?? null, settingDoneAt: settingDone?.at.toISOString() ?? null,
+        qualityMinutes: minutesSince(request), outsideSettingMinutes: minutesSince(settingDone) }, current.stage])
   await queueDashboardRefresh(client, input.organizationId)
   return { id: current.id, ok: true }
 }
@@ -470,8 +479,8 @@ function canonicalStage(value: string) {
 }
 
 function stageIsActive(value: string) {
-  const rank = stageRanks.get(canonicalStage(value)) ?? -1
-  return rank >= 0 && rank < 5
+  const stage = canonicalStage(value)
+  return stageRanks.has(stage) && stage !== "item_complete"
 }
 
 function valueIsBlank(value: unknown) {
@@ -5624,7 +5633,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
         }
         if (stage === "item_complete") await assertMaterialCompletion(client, input.organizationId, workOrder.work_order_id)
         if (stageIsActive(stage)) await assertSetupMaterialWait(client, input.organizationId, workOrder.work_order_id, setupId, machineId)
-        if (stage === "operator_started") {
+        if (stage === "operator_started" || stage === "trial_pieces") {
           await assertEarlyDownstreamWip(client, {
             workOrderId: workOrder.work_order_id,
             operationSetupId: setupId,
@@ -5647,7 +5656,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
             )
           }
         }
-        if (["setting", "quality_approval", "operator_started"].includes(stage)) {
+        if (["setting", "quality_approval", "trial_pieces", "trial_approval", "operator_started"].includes(stage)) {
           await assertToolingAvailable(client, { organizationId: input.organizationId,
             setupId, workOrderId: workOrder.work_order_id, machineId,
             floorCode: normalizeProductionFloorCode(input.productionFloorCode) })
@@ -5691,6 +5700,24 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           [workOrder.work_order_id, workOrder.route_option_id, setupId, machineId]
         )
         const existingOnMachine = current.rows.find((row) => row.machine_id === machineId)
+        // Conventional units: Quality approval -> 20 pieces -> Quality approval of the 20 pieces -> Start machine.
+        // A screen opened before this change could still offer Start machine straight after Quality approval.
+        const stageOnMachine = existingOnMachine?.active ? existingOnMachine.stage : ""
+        if (stage === "trial_pieces" || stage === "trial_approval") {
+          const before = stage === "trial_pieces" ? "quality_approval" : "trial_pieces"
+          if (!floorHasTrialPieces(normalizeProductionFloorCode(input.productionFloorCode)) || stageOnMachine !== before) {
+            throw new ShopFloorConflictError(stage === "trial_pieces"
+              ? "The 20 pieces can be recorded only after Quality approval. Refresh the tasks."
+              : "Only 20 pieces waiting for Quality can be approved. Refresh the tasks.")
+          }
+        }
+        if (stage === "operator_started" && String(input.payload.role ?? "").toLowerCase() !== "planner"
+          && floorHasTrialPieces(normalizeProductionFloorCode(input.productionFloorCode))
+          && ["quality_approval", "trial_pieces"].includes(stageOnMachine)) {
+          throw new ShopFloorConflictError(stageOnMachine === "quality_approval"
+            ? "Produce 20 pieces and get them approved by Quality before starting the machine. Refresh the tasks."
+            : "Quality must approve the 20 pieces before starting the machine. Refresh the tasks.")
+        }
         const checklistContext = {
           organizationId: input.organizationId,
           productionFloorCode: normalizeProductionFloorCode(input.productionFloorCode),
@@ -5743,7 +5770,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
             at: Date; by: string | null; note: string | null; settingDoneAt: string | null; qualityMinutes: string | null
           }>(`SELECT event.occurred_at AS at, event.legacy_actor AS by, NULLIF(btrim(event.reason), '') AS note,
                event.source_payload->>'settingDoneAt' AS "settingDoneAt",
-               event.source_payload->>'qualityMinutes' AS "qualityMinutes"
+               COALESCE(event.source_payload->>'outsideSettingMinutes', event.source_payload->>'qualityMinutes') AS "qualityMinutes"
              FROM manufacturing.shop_floor_stage_events event
              WHERE event.setup_state_id = $1 AND event.to_stage = 'resetting' AND event.reversed_at IS NULL
                AND event.occurred_at > $2 AND event.occurred_at <= to_timestamp($3 / 1000.0)
@@ -5780,8 +5807,9 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
             )
           }
         }
-        if (stage === "quality_approval") {
-          // Approval wait runs from Setting Done on this machine to now; over the allowed time needs a reason in Remark.
+        if (stage === "quality_approval" || stage === "trial_approval") {
+          // Approval wait runs from Setting Done (or the 20 pieces) on this machine to now; over the allowed time needs a reason in Remark.
+          const requestStage = stage === "trial_approval" ? "trial_pieces" : "setting"
           const approvedAt = new Date(String(input.payload.completedAt ?? ""))
           const at = Number.isNaN(approvedAt.getTime()) ? new Date() : approvedAt
           const wait = await client.query<{ settingAt: Date | null; busy: string; idealMinutes: string | null; sentBack: string | null }>(
@@ -5790,18 +5818,19 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
                JOIN manufacturing.shop_floor_setup_state state ON state.id = event.setup_state_id
                WHERE state.work_order_id = $1 AND state.operation_setup_id = $2
                  AND COALESCE(event.machine_id, state.machine_id) = $3
-                 AND event.to_stage = 'setting' AND event.from_stage IS DISTINCT FROM event.to_stage
+                 AND event.to_stage = $7 AND event.from_stage IS DISTINCT FROM event.to_stage
                  AND event.reversed_at IS NULL AND event.occurred_at <= $5)
              SELECT setting.at AS "settingAt", (
-               -- Waits before a send-back for re-setting in this round (since RM at machine) count to Quality too.
+               -- Waits before a send-back for re-setting in this round (since RM at machine or the last such approval) count to Quality too.
                SELECT sum((event.source_payload->>'qualityMinutes')::numeric) FROM manufacturing.shop_floor_stage_events event
                JOIN manufacturing.shop_floor_setup_state state ON state.id = event.setup_state_id
                WHERE state.work_order_id = $1 AND state.operation_setup_id = $2
                  AND COALESCE(event.machine_id, state.machine_id) = $3
-                 AND event.to_stage = 'resetting' AND event.reversed_at IS NULL AND event.occurred_at <= setting.at
+                 AND event.to_stage = 'resetting' AND event.from_stage = $7
+                 AND event.reversed_at IS NULL AND event.occurred_at <= setting.at
                  AND event.occurred_at > COALESCE((SELECT max(rm.occurred_at) FROM manufacturing.shop_floor_stage_events rm
                    WHERE rm.setup_state_id = state.id AND rm.reversed_at IS NULL
-                     AND rm.to_stage IN ('raw_material_at_machine', 'planned', 'item_complete')
+                     AND rm.to_stage IN ('raw_material_at_machine', 'planned', 'item_complete', $8)
                      AND rm.occurred_at < setting.at), '-infinity'::timestamptz)
              )::text AS "sentBack", (
                SELECT standard.quality_approval_minutes FROM manufacturing.operation_cycle_standards standard
@@ -5809,13 +5838,14 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
                ORDER BY standard.effective_from DESC NULLS LAST, standard.updated_at DESC LIMIT 1
              )::text AS "idealMinutes", (
                SELECT count(DISTINCT event.machine_id) FROM manufacturing.shop_floor_stage_events event
-               WHERE event.organization_id = $4 AND event.to_stage = 'quality_approval'
+               WHERE event.organization_id = $4 AND event.to_stage IN ('quality_approval', 'trial_approval')
                  AND event.from_stage IS DISTINCT FROM event.to_stage AND event.reversed_at IS NULL
                  AND event.machine_id IS DISTINCT FROM $3 AND event.occurred_at > setting.at AND event.occurred_at <= $5
                  AND NULLIF(btrim($6), '') IS NOT NULL AND lower(btrim(event.legacy_actor)) = lower(btrim($6))
              )::text AS busy
              FROM setting`,
-            [workOrder.work_order_id, setupId, machineId, input.organizationId, at, String(input.payload.doneBy ?? "")])
+            [workOrder.work_order_id, setupId, machineId, input.organizationId, at, String(input.payload.doneBy ?? ""),
+              requestStage, stage])
           const settingAt = wait.rows[0]?.settingAt
           if (settingAt) {
             const approvalWaitMinutes = Math.max(0, Math.round((at.getTime() - settingAt.getTime()) / 60_000))
@@ -5829,7 +5859,7 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
             if (approvalWaitMinutes > approvalAllowedMinutes && !String(input.payload.remark ?? "").trim()) {
               const time = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`
               throw new ShopFloorConflictError(
-                `Quality approval is ${time(approvalWaitMinutes)} after Setting Done${wait.rows[0]?.sentBack ? " (including the wait before sending back for re-setting)" : ""}, more than the allowed ${time(approvalAllowedMinutes)}${approvalBusyMachines ? ` (includes extra time for ${approvalBusyMachines} other machine${approvalBusyMachines === 1 ? "" : "s"} approved meanwhile)` : ""}. Type the reason for the delay in Remark and save again.`
+                `Quality approval is ${time(approvalWaitMinutes)} after ${stage === "trial_approval" ? "the 20 pieces were produced" : "Setting Done"}${wait.rows[0]?.sentBack ? " (including the wait before sending back for re-setting)" : ""}, more than the allowed ${time(approvalAllowedMinutes)}${approvalBusyMachines ? ` (includes extra time for ${approvalBusyMachines} other machine${approvalBusyMachines === 1 ? "" : "s"} approved meanwhile)` : ""}. Type the reason for the delay in Remark and save again.`
               )
             }
           }

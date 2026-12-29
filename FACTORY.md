@@ -198,6 +198,7 @@ These are the factory meanings supplied in the interview. The workflows above de
 - **Setting:** The Machinist's or Programmer's work to prepare a Setup for production.
 - **Setup Checklist:** Checks that must be completed before the Setting task is marked complete.
 - **Quality Approval:** QC's approval after checking the Setup and its first pieces following Setting; this is the same factory check as First Piece Inspection.
+- **20 Pcs Produced / Quality Approval of 20 Pcs:** Conventional-01 and Conventional-02 only: after Quality Approval the Machinist makes 20 pieces and Quality approves them, or sends the setup back for re-setting.
 - **Machine Start:** The final start step after Quality Approval: assign a worker to the Machine and begin production.
 - **First Piece Inspection:** The QC check and saved report on the first pieces after the Programmer or Machinist sets a new Setup; its approval is Quality Approval.
 - **Hourly Quality Check:** QC's hourly check that Parts being produced are correct.

@@ -101,7 +101,7 @@ function withLiveSetupStages(
         ? "Complete"
         : state.stage === "operator_started"
           ? "Running"
-          : state.stage === "setting" || state.stage === "quality_approval"
+          : ["setting", "quality_approval", "trial_pieces", "trial_approval"].includes(state.stage)
             ? "Setup complete"
             : row.runningStatus
     return {

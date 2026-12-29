@@ -74,8 +74,11 @@ async function readWorkload(
   const setupWork = kind === "setup"
   const requestStages = setupWork
     ? ["raw_material_at_machine", "presetting"]
-    : ["setting"]
-  const completionStage = setupWork ? "setting" : "quality_approval"
+    : ["setting", "trial_pieces"]
+  // Conventional units: the 20 pieces are a second Quality request with their own approval.
+  const completionStages = setupWork
+    ? ["setting"]
+    : ["quality_approval", "trial_approval"]
   const windows = shiftWindows(floor, filters)
   const start = new Date(windows[0]?.[0] ?? Date.now())
   const end = new Date(Math.min(Date.now(), windows.at(-1)?.[1] ?? 0))
@@ -167,6 +170,7 @@ async function readWorkload(
     let moved = 0
     // Quality: a setup sent back and set again is the same request, counted once (user 2026-12-27).
     const sentBack = new Set<string>()
+    const pendingStage = new Map<string, string>()
     for (const {
       at,
       stage,
@@ -194,15 +198,17 @@ async function readWorkload(
           }
           if (!request) pending.set(details.id, event)
         } else {
+          // The same step comes again after the re-setting; sent back from the 20 pieces, the first approval is a new request.
+          sentBack.add(`${details.id}|${pendingStage.get(details.id)}`)
           pending.delete(details.id)
-          sentBack.add(details.id)
         }
         continue
       }
       if (requestStages.includes(stage)) {
         if (!request) {
           pending.set(details.id, event)
-          if (!sentBack.delete(details.id)) {
+          pendingStage.set(details.id, stage)
+          if (!sentBack.delete(`${details.id}|${stage}`)) {
             if (at < start) carryIn++
             if (selected) {
               received++
@@ -213,7 +219,7 @@ async function readWorkload(
       } else {
         pending.delete(details.id)
         if (setupWork && request && stage === "planned" && selected) moved++
-        if (stage === completionStage && selected) {
+        if (completionStages.includes(stage) && selected) {
           const startedAt = setupWork
             ? settingStartedAt?.toISOString()
             : request?.at

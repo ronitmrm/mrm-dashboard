@@ -31,8 +31,10 @@ const setupLifecycleStageRanks = new Map([
   ["presetting", 1],
   ["setting", 2],
   ["quality_approval", 3],
-  ["operator_started", 4],
-  ["item_complete", 5],
+  ["trial_pieces", 4],
+  ["trial_approval", 5],
+  ["operator_started", 6],
+  ["item_complete", 7],
 ]);
 
 const setupLifecycleStageAliases: Record<string, string> = {
@@ -43,6 +45,8 @@ const setupLifecycleStageAliases: Record<string, string> = {
   setting: "setting",
   qc_approval: "quality_approval",
   quality_approval: "quality_approval",
+  trial_pieces: "trial_pieces",
+  trial_approval: "trial_approval",
   worker_start: "operator_started",
   operator_started: "operator_started",
   item_complete: "item_complete",

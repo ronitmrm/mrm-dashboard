@@ -19,6 +19,8 @@ const stageLabels: Record<string, string> = {
   presetting: "Pre setting done",
   setting: "Setting done",
   quality_approval: "Quality approval",
+  trial_pieces: "20 pcs produced",
+  trial_approval: "Quality approval of 20 pcs",
   operator_started: "Operator assigned and machine started",
   item_complete: "Item complete",
 };
@@ -28,9 +30,11 @@ const stageRanks = new Map([
   ["presetting", 1],
   ["setting", 2],
   ["quality_approval", 3],
-  ["worker_start", 4],
-  ["operator_started", 4],
-  ["item_complete", 5],
+  ["trial_pieces", 4],
+  ["trial_approval", 5],
+  ["worker_start", 6],
+  ["operator_started", 6],
+  ["item_complete", 7],
 ]);
 
 export function shopFloorStatusPatchFromAction(path: string, body: Record<string, unknown>): ShopFloorStatusPatch | undefined {
@@ -155,7 +159,7 @@ function patchJobCardRows(rows: unknown[], patches: ShopFloorStatusPatch[]) {
 function optimisticRunningStatus(stage: string, current: unknown) {
   if (stage === "item_complete") return "Complete";
   if (stage === "operator_started") return "Running";
-  if (stage === "setting" || stage === "quality_approval") return "Setup complete";
+  if (["setting", "quality_approval", "trial_pieces", "trial_approval"].includes(stage)) return "Setup complete";
   return current;
 }
 

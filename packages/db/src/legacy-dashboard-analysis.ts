@@ -4057,7 +4057,7 @@ function initializeMachinePlanDetails(
         const machineReleaseDate = itemComplete ? actualCompletionDate || plannedProductionEndDate : plannedProductionEndDate;
         if (!producedHistory && machineKeyValue && machineReleaseDate) machineNextSetupDate.set(machineKeyValue, maxDateValue(machineNextSetupDate.get(machineKeyValue) ?? "", nextMachineAvailableDate(machineReleaseDate)));
         const taskReadiness = shopFloorTaskReadiness(operationReadyCanPullForward || earlyDownstream, plannedStartDate, planningCalendar);
-        if (earlyDownstream && physicalWipQty <= 0 && (effectiveStage === "quality_approval"
+        if (earlyDownstream && physicalWipQty <= 0 && (["quality_approval", "trial_approval"].includes(effectiveStage)
           || (["raw_material_at_machine", "presetting", "setting"].includes(effectiveStage)
             && isBlastingMachine(assignedMachineType)))) {
           taskReadiness.ready = false;
@@ -4362,7 +4362,7 @@ function toolingCapacity(row: Record<string, unknown>, code: string) {
 
 function calculateToolingHeld(row: Record<string, unknown>) {
   return !shopFloorRowIsComplete(row) && !row.priorityStoppedByJcNo && !row.planOverrideStoppedByJcNo &&
-    ["presetting", "setting", "quality_approval", "operator_started"].includes(rowText(row, "shopFloorStage"));
+    ["presetting", "setting", "quality_approval", "trial_pieces", "trial_approval", "operator_started"].includes(rowText(row, "shopFloorStage"));
 }
 
 function toolingReadyDate(row: Record<string, unknown>, slots: Map<string, string[]>) {
@@ -4376,7 +4376,7 @@ function toolingReadyDate(row: Record<string, unknown>, slots: Map<string, strin
 function toolingPieceByTask(rows: Array<Record<string, unknown>>, code: string, pieces: ToolingPiece[]) {
   const made = (piece: ToolingPiece, row: Record<string, unknown>) =>
     piece.itemCodes.split(",").some(item => canonicalKey(item) === canonicalKey(row.partCode));
-  const named = (row: Record<string, unknown>) => ["raw_material_at_machine", "setting", "quality_approval", "operator_started"]
+  const named = (row: Record<string, unknown>) => ["raw_material_at_machine", "setting", "quality_approval", "trial_pieces", "trial_approval", "operator_started"]
     .includes(rowText(row, "shopFloorStage")) ? pieces.find(piece => piece.unitId === asRecord(row.shopFloorToolPieces)[code]) : undefined;
   const rank = (row: Record<string, unknown>) => !toolingHeld(row) ? 3 : named(row) ? 0 : pieces.some(piece => made(piece, row)) ? 1 : 2;
   const free = new Set(pieces);
@@ -7096,6 +7096,8 @@ const setupLifecycleStages = [
   "presetting",
   "setting",
   "quality_approval",
+  "trial_pieces",
+  "trial_approval",
   "operator_started",
   "item_complete",
 ] as const;
@@ -7127,6 +7129,8 @@ function normalizeSetupLifecycleStage(stage: string): SetupLifecycleStage | "" {
     setting: "setting",
     qc_approval: "quality_approval",
     quality_approval: "quality_approval",
+    trial_pieces: "trial_pieces",
+    trial_approval: "trial_approval",
     worker_start: "operator_started",
     operator_started: "operator_started",
     item_complete: "item_complete",
@@ -7146,6 +7150,8 @@ function setupLifecycleStageLabel(stage: string) {
     presetting: "Pre setting done",
     setting: "Setting done",
     quality_approval: "Quality approval",
+    trial_pieces: "20 pcs produced",
+    trial_approval: "Quality approval of 20 pcs",
     operator_started: "Operator assigned and machine started",
     item_complete: "Item complete",
   } as Record<string, string>)[stage] ?? "";

@@ -37,7 +37,7 @@ export function createOrderAcceptanceRepository(
            ORDER BY updated_at DESC, id DESC LIMIT 1
          ) latest ON true
          WHERE state.organization_id=$1 AND floor.code=$2 AND state.active
-           AND state.stage IN ('presetting','setting','quality_approval','operator_started')
+           AND state.stage IN ('presetting','setting','quality_approval','trial_pieces','trial_approval','operator_started')
          GROUP BY state.id, latest.source_payload`,
         [organization, floor]
       )

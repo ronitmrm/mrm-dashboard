@@ -23,7 +23,7 @@ export async function readToolingOccupancy(client: Pick<PoolClient, "query">, or
     JOIN catalog.machines machine ON machine.id=state.machine_id
     JOIN manufacturing.production_floors floor ON floor.id=machine.production_floor_id
     WHERE state.organization_id=$1 AND state.active
-      AND state.stage IN ('presetting','setting','quality_approval','operator_started')
+      AND state.stage IN ('presetting','setting','quality_approval','trial_pieces','trial_approval','operator_started')
     GROUP BY upper(trim(tool.tool_code)), floor.code
   `, [organizationId])).rows
 }
@@ -121,7 +121,7 @@ export async function assertToolingAvailable(client: PoolClient, input: {
     JOIN catalog.machines machine ON machine.id=state.machine_id
     JOIN manufacturing.production_floors floor ON floor.id=machine.production_floor_id
     WHERE state.organization_id=$1 AND state.active AND floor.code=$2
-      AND state.stage IN ('presetting','setting','quality_approval','operator_started')
+      AND state.stage IN ('presetting','setting','quality_approval','trial_pieces','trial_approval','operator_started')
       AND NOT (state.work_order_id=$3 AND state.operation_setup_id=$4 AND state.machine_id=$5)
     GROUP BY upper(trim(tool.tool_code))
   `, [input.organizationId, input.floorCode, input.workOrderId, input.setupId, input.machineId])

@@ -1,4 +1,5 @@
 import { isBlastingMachine } from "@workspace/db/production-cycle"
+import { floorHasTrialPieces } from "@workspace/db/production-floors"
 
 const stageAliases: Record<string, string> = {
   rawmaterialatmachine: "raw_material_at_machine",
@@ -9,6 +10,8 @@ const stageAliases: Record<string, string> = {
   tools_drawing: "presetting",
   quality_approval: "quality_approval",
   qc_approval: "quality_approval",
+  trial_pieces: "trial_pieces",
+  trial_approval: "trial_approval",
   operator_started: "operator_started",
   worker_start: "operator_started",
   item_complete: "item_complete",
@@ -23,26 +26,29 @@ const stages = [
   "raw_material_at_machine",
   "setting",
   "quality_approval",
+  "trial_pieces",
+  "trial_approval",
   "operator_started",
   "item_complete",
 ] as const
 
-export function shopFloorStageIdsForMachine(machineType: unknown) {
+export function shopFloorStageIdsForMachine(machineType: unknown, floor?: unknown) {
   const blasting = isBlastingMachine(machineType)
   return stages.filter(
     (stage) => stage !== "item_complete" &&
+      (floorHasTrialPieces(floor) || (stage !== "trial_pieces" && stage !== "trial_approval")) &&
       (!blasting || stage === "raw_material_at_machine" || stage === "operator_started")
   )
 }
 
-export function nextShopFloorStageId(stage: unknown, machineType?: unknown) {
+export function nextShopFloorStageId(stage: unknown, machineType?: unknown, floor?: unknown) {
   const normalizedStage = normalizeShopFloorStage(stage)
   const current = stages.findIndex(
     (candidate) => candidate === (
       normalizedStage === "presetting" ? "raw_material_at_machine" : normalizedStage
     )
   )
-  return shopFloorStageIdsForMachine(machineType).find(
+  return shopFloorStageIdsForMachine(machineType, floor).find(
     (candidate) => stages.indexOf(candidate) > current
   )
 }
