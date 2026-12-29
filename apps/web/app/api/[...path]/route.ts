@@ -236,7 +236,7 @@ const dataEntryTemplateFields: Record<string, string[]> = {
     "machineType",
     "stageWeight",
   ],
-  cycle: ["partNo", "optionNumber", "setupNo", "cycleTime", "loading", "unloading", "batchWeightKg", "batchTimeMinutes"],
+  cycle: ["partNo", "optionNumber", "setupNo", "cycleTime", "loading", "unloading", "Setup Time Min", "Quality Approval Time Min", "batchWeightKg", "batchTimeMinutes"],
   tooling: [
     "partNo",
     "optionNumber",
