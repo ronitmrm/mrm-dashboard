@@ -85,6 +85,10 @@ export async function readHrVacancies(
   return rows
 }
 
+// A resigned post stands empty once the last working day has passed.
+const vacantToday = `(post.status = 'Vacant' OR (post.status = 'Resigned'
+  AND post.last_working_date < (now() AT TIME ZONE 'Asia/Kolkata')::date))`
+
 /** Approved posts standing vacant today, by department. */
 export async function readVacantPosts(
   executor: Pick<Pool | PoolClient, "query">,
@@ -92,11 +96,164 @@ export async function readVacantPosts(
 ) {
   const { rows } = await executor.query<{ department: string; vacant: number }>(
     `SELECT department.name AS department,
-       count(*) FILTER (WHERE post.status = 'Vacant')::int AS vacant
+       count(*) FILTER (WHERE ${vacantToday})::int AS vacant
      FROM recruitment.posts post
      JOIN recruitment.departments department ON department.id = post.department_id
      WHERE post.organization_id = $1
      GROUP BY department.name ORDER BY department.name`,
+    [organizationId]
+  )
+  return rows
+}
+
+export type HrPostWithoutHiringRow = {
+  postCode: string
+  department: string
+  designation: string
+  /** The last working day of the person before; null when nobody held it. */
+  vacantSince: string | null
+}
+
+/** Vacant posts with no open job, for the post or its combined role, and nobody appointed. */
+export async function readPostsWithoutHiring(
+  executor: Pick<Pool | PoolClient, "query">,
+  organizationId: string
+) {
+  const { rows } = await executor.query<HrPostWithoutHiringRow>(
+    `SELECT post.post_code AS "postCode", department.name AS department,
+       designation.name AS designation,
+       COALESCE(post.last_working_date, (
+         SELECT max(assignment.ended_on) FROM recruitment.employee_post_assignments assignment
+         WHERE assignment.post_id = post.id
+       ))::text AS "vacantSince"
+     FROM recruitment.posts post
+     JOIN recruitment.departments department ON department.id = post.department_id
+     JOIN recruitment.designations designation ON designation.id = post.designation_id
+     LEFT JOIN recruitment.combined_roles combined ON combined.id = post.combined_role_id
+     WHERE post.organization_id = $1 AND ${vacantToday}
+       AND NOT EXISTS (
+         SELECT 1 FROM recruitment.post_replacements replacement
+         WHERE replacement.post_id = post.id AND replacement.status = 'Pending')
+       AND NOT EXISTS (
+         SELECT 1 FROM recruitment.job_posts job
+         LEFT JOIN recruitment.posts hiring ON hiring.id = job.post_id
+         WHERE job.organization_id = post.organization_id AND job.status <> 'Closed'
+           AND (job.post_id = post.id OR hiring.combined_role_id = post.combined_role_id
+             OR (job.post_id IS NULL
+               AND job.vacancy_code IN (post.post_code, post.vacancy_code, combined.vacancy_code))))
+     ORDER BY 4 NULLS LAST, post.post_code`,
+    [organizationId]
+  )
+  return rows
+}
+
+export type HrNotJoinedRow = {
+  candidate: string
+  jobNumber: string
+  title: string
+  department: string | null
+  joiningDate: string | null
+  /** The day it was recorded. */
+  on: string
+  declined: boolean
+  reason: string | null
+}
+
+/** Selected people who refused the offer or did not come on the joining day. */
+export async function readSelectedNotJoined(
+  executor: Pick<Pool | PoolClient, "query">,
+  organizationId: string
+) {
+  const { rows } = await executor.query<HrNotJoinedRow>(
+    `SELECT candidate.name AS candidate, job.job_number AS "jobNumber", job.title,
+       department.name AS department, application.joining_date::text AS "joiningDate",
+       COALESCE(application.did_not_join_on,
+         (application.updated_at AT TIME ZONE 'Asia/Kolkata')::date)::text AS "on",
+       application.status <> 'Did Not Join' AS declined,
+       application.did_not_join_reason AS reason
+     FROM recruitment.applications application
+     JOIN recruitment.candidates candidate ON candidate.id = application.candidate_id
+     JOIN recruitment.job_posts job ON job.id = application.job_post_id
+     LEFT JOIN recruitment.posts post ON post.id = job.post_id
+     LEFT JOIN recruitment.departments department ON department.id = post.department_id
+     WHERE application.organization_id = $1
+       AND (application.status = 'Did Not Join' OR application.willing_to_join = false)
+     ORDER BY 6 DESC, candidate.name`,
+    [organizationId]
+  )
+  return rows
+}
+
+/** Gender by employee code from Employee Data, else from Staff Quarters. Missing when not filled in. */
+export async function readEmployeeGenders(
+  executor: Pick<Pool | PoolClient, "query">,
+  organizationId: string
+) {
+  const { rows } = await executor.query<{ code: string; gender: string }>(
+    `SELECT DISTINCT ON (upper(btrim(known.code))) upper(btrim(known.code)) AS code,
+       lower(btrim(known.gender)) AS gender
+     FROM (
+       SELECT profile.employee_code AS code, profile.details->>'gender' AS gender, 1 AS rank
+       FROM recruitment.employee_profiles profile WHERE profile.organization_id = $1
+       UNION ALL
+       SELECT stay.employee_code, stay.gender, 2
+       FROM recruitment.quarters_stays stay WHERE stay.organization_id = $1
+     ) known
+     WHERE btrim(known.code) <> '' AND btrim(known.gender) <> ''
+     ORDER BY upper(btrim(known.code)), known.rank`,
+    [organizationId]
+  )
+  return rows
+}
+
+export type HrSalaryTotalsRow = {
+  month: string
+  draft: boolean
+  department: string | null
+  codes: string[]
+  presentDays: number
+  absentDays: number
+  paidLeave: number
+  overtimeHours: number
+  extraHours: number
+  overtimeAmount: number
+  extraHoursAmount: number
+  grossEarning: number
+  employerPf: number
+  employerEsic: number
+  bonus: number
+}
+
+const sumFigure = (key: string) =>
+  `COALESCE(sum((slip.figures->>'${key}')::numeric), 0)::float8 AS "${key}"`
+// Hours are kept as typed in the sheet: 12:30 or 12.5.
+const sumHours = (key: string, name: string) =>
+  `COALESCE(sum(CASE
+     WHEN slip.figures->>'${key}' ~ '^[0-9]+:[0-9]{1,2}(:[0-9]{1,2})?$'
+       THEN split_part(slip.figures->>'${key}', ':', 1)::numeric
+         + split_part(slip.figures->>'${key}', ':', 2)::numeric / 60
+     WHEN slip.figures->>'${key}' ~ '^[0-9]+([.][0-9]+)?$'
+       THEN (slip.figures->>'${key}')::numeric
+     ELSE 0 END), 0)::float8 AS "${name}"`
+
+/** Uploaded salary sheets added up by month and department. */
+export async function readSalaryTotals(
+  executor: Pick<Pool | PoolClient, "query">,
+  organizationId: string
+) {
+  const { rows } = await executor.query<HrSalaryTotalsRow>(
+    `SELECT to_char(slip.month, 'YYYY-MM') AS month, salary_month.status = 'DRAFT' AS draft,
+       slip.department, array_agg(slip.employee_code) AS codes,
+       ${["presentDays", "absentDays", "paidLeave", "overtimeAmount", "extraHoursAmount",
+         "grossEarning", "employerPf", "employerEsic"].map(sumFigure).join(", ")},
+       ${sumHours("overTime", "overtimeHours")}, ${sumHours("extraHours", "extraHours")},
+       COALESCE(sum(slip.bonus), 0)::float8 AS bonus
+     FROM recruitment.salary_slips slip
+     JOIN recruitment.salary_months salary_month
+       ON salary_month.organization_id = slip.organization_id AND salary_month.month = slip.month
+     WHERE slip.organization_id = $1
+     GROUP BY slip.month, salary_month.status, slip.department
+     ORDER BY slip.month, slip.department`,
     [organizationId]
   )
   return rows

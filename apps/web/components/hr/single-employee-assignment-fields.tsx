@@ -536,6 +536,27 @@ export function SingleEmployeeAssignmentFields({
             />
           </Field>
           <Field className="w-full min-w-0">
+            <FieldLabel htmlFor="employee-gender">Gender</FieldLabel>
+            <NativeSelect
+              className="w-full"
+              defaultValue={
+                enteringNewJoin || event === "Replacement Joined"
+                  ? ""
+                  : ["Male", "Female"].find((option) =>
+                      option.toLowerCase() === selectedAssignment?.gender?.toLowerCase()) ?? ""
+              }
+              id="employee-gender"
+              key={`${postId}-${event}`}
+              name="gender"
+              required={selected?.post.status !== "Occupied"}
+            >
+              <NativeSelectOption value="">Select Gender</NativeSelectOption>
+              <NativeSelectOption value="Male">Male</NativeSelectOption>
+              <NativeSelectOption value="Female">Female</NativeSelectOption>
+            </NativeSelect>
+            <FieldDescription>Saved in Employee Data for this Employee ID.</FieldDescription>
+          </Field>
+          <Field className="w-full min-w-0">
             <FieldLabel htmlFor="probation-due-on">Probation Ends On</FieldLabel>
             <Input defaultValue={enteringNewJoin || event === "Replacement Joined" ? "" : selectedAssignment?.probationDueOn ?? ""}
               id="probation-due-on" key={`${postId}-${event}`} name="probation_due_on" type="date" />

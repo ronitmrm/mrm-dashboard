@@ -29,7 +29,7 @@ export default async function HrDashboardPage({
   })
   try {
     const [data, saved] = await Promise.all([
-      loadHrDashboard(filters),
+      loadHrDashboard(filters, access.hrHrefs),
       repository.load(session.user.id),
     ])
     return (

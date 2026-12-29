@@ -19,9 +19,9 @@ export async function GET(request: Request) {
   )
   if (filters.from > filters.to)
     return new Response("Choose a valid date range.", { status: 400 })
-  const data = await loadHrDashboard(filters)
+  const data = await loadHrDashboard(filters, access.hrHrefs)
   const title = (id: keyof typeof hrDashboardCards) => hrDashboardCards[id][0]
-  const { tables, vacancies } = data
+  const { salary, tables, vacancies } = data
   return cncDashboardCsv(
     [
       [
@@ -44,16 +44,39 @@ export async function GET(request: Request) {
       [title("hr-dashboard-monthly")],
       ["Month", "Joined", "Left"],
       ...data.monthly.map((row) => [row.label, row.joined, row.left]),
+      [],
+      [title("hr-dashboard-reasons")],
+      ["How they left", "Selected dates", "Last 12 months"],
+      ...data.reasons.map((row) => [row.name, row.now, row.year]),
       ...(
         [
           ["hr-dashboard-departments", tables.departments],
           ["hr-dashboard-joined", tables.joined],
-          ["hr-dashboard-left", tables.left],
+          ["hr-dashboard-left", tables.reasons],
+          ["hr-dashboard-early", tables.early],
           ["hr-dashboard-on-target", tables.onTarget],
           ["hr-dashboard-vacancies", tables.open],
+          ["hr-dashboard-no-hiring", tables.noHiring],
+          ["hr-dashboard-not-joined", tables.notJoined],
           ["hr-dashboard-probation", tables.probation],
+          ["hr-dashboard-service", tables.service],
+          ["hr-dashboard-gender", tables.gender],
         ] as const
       ).flatMap(([id, { columns, rows }]) => [[], [title(id)], columns, ...rows]),
+      ...(salary?.label
+        ? (
+            [
+              ["hr-dashboard-attendance", salary.tables.attendance],
+              ["hr-dashboard-overtime", salary.tables.overtime],
+              ["hr-dashboard-salary-cost", salary.tables.cost],
+            ] as const
+          ).flatMap(([id, { columns, rows }]) => [
+            [],
+            [title(id), salary.label],
+            columns,
+            ...rows,
+          ])
+        : []),
     ],
     `hr-${filters.from}-${filters.to}.csv`
   )

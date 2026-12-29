@@ -16,6 +16,9 @@ export const employeeTermFields = [
   "shift", "salary", "salaryRateInc", "pfStatus", "esicStatus",
 ] as const
 
+/** Gender alone comes from the joining form, so the other personal details are still to be added. */
+export const personalDetailsSaved = `COALESCE(profile.details - 'gender' <> '{}'::jsonb, false)`
+
 export type EmployeePersonalDetails = Record<(typeof employeePersonalFields)[number], string>
 export type EmployeeTermDetails = Record<(typeof employeeTermFields)[number], string>
 
@@ -137,7 +140,7 @@ async function employeeAssignment(client: Pool | PoolClient, organizationId: str
        COALESCE(department.name, assignment.past_department) AS department,
        COALESCE(designation.name, assignment.past_designation) AS designation,
        profile.details AS personal, term.details AS term,
-       profile.employee_code IS NOT NULL AS personal_saved,
+       ${personalDetailsSaved} AS personal_saved,
        term.assignment_id IS NOT NULL AS term_saved
      FROM recruitment.employee_post_assignments assignment
      LEFT JOIN recruitment.posts post ON post.id = assignment.post_id

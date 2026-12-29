@@ -1,4 +1,10 @@
-import type { HrVacancyRow, RecruitmentEmployeeAssignmentRow } from "@workspace/db"
+import type {
+  HrNotJoinedRow,
+  HrPostWithoutHiringRow,
+  HrSalaryTotalsRow,
+  HrVacancyRow,
+  RecruitmentEmployeeAssignmentRow,
+} from "@workspace/db"
 import { isIsoCalendarDate } from "@workspace/ui/lib/calendar-date"
 
 import { formatIstDate, istDateValue } from "./date-time"
@@ -33,13 +39,49 @@ export const hrDashboardCards = {
     "Open vacancies",
     "Vacancies where nobody has joined yet, most overdue first.",
   ],
+  "hr-dashboard-no-hiring": [
+    "Vacant posts with no hiring started",
+    "Empty approved posts with no open vacancy, longest empty first.",
+  ],
+  "hr-dashboard-not-joined": [
+    "Selected but did not join",
+    "Selected people who refused the offer or did not come on the joining day.",
+  ],
   "hr-dashboard-monthly": [
     "Joined and left, month by month",
     "People who joined and left in each of the last 12 months.",
   ],
+  "hr-dashboard-reasons": [
+    "Why people left",
+    "How people left, with the remark HR wrote.",
+  ],
+  "hr-dashboard-early": [
+    "Left within 90 days of joining",
+    "New people who left in their first 90 days.",
+  ],
   "hr-dashboard-departments": [
     "Department-wise employees",
     "Working, vacant posts, joined and left in each department.",
+  ],
+  "hr-dashboard-service": [
+    "How long people have worked here",
+    "Working people by the time since they joined.",
+  ],
+  "hr-dashboard-gender": [
+    "Men and women",
+    "Working men and women in each department.",
+  ],
+  "hr-dashboard-attendance": [
+    "Present and absent days",
+    "Attendance from the uploaded salary sheets, by month and department.",
+  ],
+  "hr-dashboard-overtime": [
+    "Overtime",
+    "Overtime hours and amount from the uploaded salary sheets.",
+  ],
+  "hr-dashboard-salary-cost": [
+    "Total salary cost",
+    "Company salary cost from the uploaded salary sheets, by month and department.",
   ],
 } as const
 
@@ -50,6 +92,20 @@ export const hrDashboardCardIds = Object.keys(
 export const hrDashboardHref = "/home/hr"
 /** Everyone who may open Employee Data may open the HR dashboard. */
 export const hrDashboardRequiredHref = "/hr?panel=employeeDataPanel"
+
+/** Figures from the salary sheets also need access to Salary. */
+export const hrDashboardSalaryHref = "/hr/payroll"
+const salaryCards: readonly HrDashboardCardId[] = [
+  "hr-dashboard-attendance",
+  "hr-dashboard-overtime",
+  "hr-dashboard-salary-cost",
+]
+export const canOpenHrDashboardCard = (
+  id: HrDashboardCardId,
+  hrHrefs: readonly string[]
+) =>
+  hrHrefs.includes(hrDashboardRequiredHref) &&
+  (!salaryCards.includes(id) || hrHrefs.includes(hrDashboardSalaryHref))
 
 export function isHrDashboardCard(id: string): id is HrDashboardCardId {
   return Object.hasOwn(hrDashboardCards, id)
@@ -70,6 +126,7 @@ const addDays = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000)
     .toISOString()
     .slice(0, 10)
+const round1 = (value: number) => Math.round(value * 10) / 10
 const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
 
@@ -109,6 +166,7 @@ type Assignment = Pick<
   | "employeeCode"
   | "employeeName"
   | "endedOn"
+  | "exitNote"
   | "exitType"
   | "joinedOn"
   | "legacyProbationCompleted"
@@ -123,6 +181,7 @@ type Movement = {
   departments: string[]
   designations: string[]
   note: string
+  remark: string
 }
 type Cell = string | number
 export type HrTable = { columns: string[]; rows: Cell[][] }
@@ -133,6 +192,19 @@ const person = (row: Assignment) =>
 // A resigned post keeps its employee until replaced, so the last working day also ends it.
 const leftOn = (row: Assignment) => row.endedOn ?? row.plannedEndOn ?? null
 const distinct = (values: string[]) => [...new Set(values)]
+// The words Assignment History uses.
+const howLeft = (exitType: string | null) =>
+  exitType === "Left Without Process"
+    ? "Resigned Without Process"
+    : (exitType ?? "Unspecified")
+const earlyDays = 90
+const serviceBands = [
+  ["Under 6 months", 183],
+  ["6 months to 1 year", 365],
+  ["1 to 3 years", 1096],
+  ["3 to 5 years", 1826],
+  ["Over 5 years", Infinity],
+] as const
 
 /** Joining and leaving days of people, not posts: moving between posts is neither. */
 export function employeeMovements(rows: readonly Assignment[]) {
@@ -167,6 +239,7 @@ export function employeeMovements(rows: readonly Assignment[]) {
       departments: [department],
       designations: [designation],
       note,
+      remark: row.exitNote?.trim() ?? "",
     })
   }
   for (const posts of people.values()) {
@@ -204,7 +277,7 @@ export function employeeMovements(rows: readonly Assignment[]) {
           )
         })
       )
-        add(left, row, end, row.exitType ?? "Unspecified")
+        add(left, row, end, howLeft(row.exitType))
     }
   }
   const newest = (a: Movement, b: Movement) => b.on.localeCompare(a.on)
@@ -214,10 +287,114 @@ export function employeeMovements(rows: readonly Assignment[]) {
   }
 }
 
+/** The uploaded salary sheets of the selected months, else of the latest month before them. */
+function salaryData(
+  totals: readonly HrSalaryTotalsRow[],
+  filters: HrDashboardFilters,
+  lastMonth: string,
+  inDepartment: (department: string | null) => boolean
+) {
+  const rows = totals.filter(({ department }) => inDepartment(department))
+  const [from, to] = [filters.from.slice(0, 7), filters.to.slice(0, 7)]
+  const uploaded = distinct(totals.map(({ month }) => month)).sort()
+  const selected = uploaded.filter((month) => month >= from && month <= to)
+  const latest = uploaded.filter((month) => month <= to).at(-1)
+  const months = selected.length ? selected : latest ? [latest] : []
+  const add = (all: readonly HrSalaryTotalsRow[]) => {
+    const sum = (key: Exclude<keyof HrSalaryTotalsRow, "month" | "draft" | "department" | "codes">) =>
+      all.reduce((total, row) => total + row[key], 0)
+    const present = sum("presentDays")
+    const absent = sum("absentDays")
+    const gross = sum("grossEarning")
+    const company = sum("employerPf") + sum("employerEsic")
+    const bonus = sum("bonus")
+    return {
+      people: new Set(all.flatMap(({ codes }) => codes)).size,
+      present,
+      absent,
+      paidLeave: sum("paidLeave"),
+      absentPercent: present + absent ? round1((100 * absent) / (present + absent)) : 0,
+      overtimeHours: round1(sum("overtimeHours")),
+      extraHours: round1(sum("extraHours")),
+      overtimeAmount: Math.round(sum("overtimeAmount") + sum("extraHoursAmount")),
+      gross: Math.round(gross),
+      company: Math.round(company),
+      bonus: Math.round(bonus),
+      cost: Math.round(gross + company + bonus),
+    }
+  }
+  const now = rows.filter(({ month }) => months.includes(month))
+  const departments = distinct(now.map(({ department }) => department ?? unrecorded)).map(
+    (department) => ({
+      department,
+      ...add(now.filter((row) => (row.department ?? unrecorded) === department)),
+    })
+  )
+  type Totals = (typeof departments)[number]
+  const table = (
+    columns: string[],
+    by: keyof Totals,
+    cells: (row: Totals) => Cell[]
+  ): HrTable => ({
+    columns: ["Department", "People", ...columns],
+    rows: [...departments]
+      .sort((a, b) => Number(b[by]) - Number(a[by]))
+      .map((row) => [row.department, row.people, ...cells(row)]),
+  })
+  return {
+    /** Whether any salary sheet is in the software at all. */
+    uploaded: uploaded.length > 0,
+    label:
+      months.length > 1
+        ? `${monthLabel(months[0]!)} – ${monthLabel(months.at(-1)!)}`
+        : months.map(monthLabel).join(""),
+    drafts: distinct(now.filter(({ draft }) => draft).map(({ month }) => monthLabel(month))),
+    total: add(now),
+    monthly: uploaded
+      .filter((month) => month <= lastMonth && month >= shiftMonth(lastMonth, -11))
+      .map((month) => ({
+        label: monthLabel(month),
+        ...add(rows.filter((row) => row.month === month)),
+      })),
+    tables: {
+      attendance: table(
+        ["Present days", "Absent days", "Of which paid leave", "Absent %"],
+        "absentPercent",
+        (row) => [row.present, row.absent, row.paidLeave, row.absentPercent]
+      ),
+      overtime: table(
+        ["Overtime hours", "Extra hours", "Amount (Rs)"],
+        "overtimeAmount",
+        (row) => [row.overtimeHours, row.extraHours, row.overtimeAmount]
+      ),
+      cost: table(
+        ["Salary earned (Rs)", "Company PF and ESIC (Rs)", "Bonus (Rs)", "Total cost (Rs)"],
+        "cost",
+        (row) => [row.gross, row.company, row.bonus, row.cost]
+      ),
+    },
+  }
+}
+
 export function hrDashboardData(
-  assignments: readonly Assignment[],
-  vacancies: readonly HrVacancyRow[],
-  posts: readonly { department: string; vacant: number }[],
+  {
+    assignments,
+    vacancies,
+    posts,
+    withoutHiring,
+    notJoined,
+    genders,
+    salary,
+  }: {
+    assignments: readonly Assignment[]
+    vacancies: readonly HrVacancyRow[]
+    posts: readonly { department: string; vacant: number }[]
+    withoutHiring: readonly HrPostWithoutHiringRow[]
+    notJoined: readonly HrNotJoinedRow[]
+    genders: readonly { code: string; gender: string }[]
+    /** Null for someone without access to Salary. */
+    salary: readonly HrSalaryTotalsRow[] | null
+  },
   filters: HrDashboardFilters,
   today = istDateValue()
 ) {
@@ -297,7 +474,95 @@ export function hrDashboardData(
   })
   const people = (all: readonly Assignment[]) => new Set(all.map(person)).size
 
+  // Service counts from the start of the present stay, so moving posts does not restart it.
+  const stayStart = (key: string, on: string) =>
+    movements.joined.find((row) => row.key === key && row.on <= on)?.on ?? null
+  const year = left.filter(
+    between(`${shiftMonth(lastMonth, -11)}-01`, monthEnd(lastMonth))
+  )
+  const early = (all: Movement[]) =>
+    all.flatMap((row) => {
+      const since = stayStart(row.key, row.on)
+      const days = since ? daysBetween(since, row.on) : null
+      return since && days !== null && days <= earlyDays ? [{ ...row, since, days }] : []
+    })
+  const earlyNow = early(leftNow)
+  const reasonCount = (all: Movement[], reason: string) =>
+    all.filter(({ note }) => note === reason).length
+
+  const noHiring = withoutHiring.filter((row) => inDepartment(row.department))
+  const refused = notJoined.filter((row) => inDepartment(row.department))
+
+  const band = (key: string) => {
+    const since = stayStart(key, today)
+    if (!since) return unrecorded
+    const days = daysBetween(since, today)
+    return serviceBands.find(([, limit]) => days < limit)![0]
+  }
+  const genderOf = new Map(genders.map(({ code, gender }) => [code, gender]))
+  const gender = (key: string) => {
+    const value = genderOf.get(key) ?? ""
+    return /^(m|male|man)$/.test(value)
+      ? "Men"
+      : /^(f|female|woman)$/.test(value)
+        ? "Women"
+        : value
+          ? "Other"
+          : unrecorded
+  }
+  /** Working people split into groups, in all and in each department. */
+  const split = (names: readonly string[], group: (key: string) => string) => {
+    const everyone = distinct(working.map(person))
+    const groupOf = new Map(everyone.map((key) => [key, group(key)]))
+    const count = (keys: string[], name: string) =>
+      keys.filter((key) => groupOf.get(key) === name).length
+    const shownNames = [
+      ...names,
+      ...["Other", unrecorded].filter((name) => count(everyone, name)),
+    ]
+    return {
+      totals: shownNames.map((name) => ({ name, count: count(everyone, name) })),
+      table: {
+        columns: ["Department", ...shownNames],
+        rows: departments
+          .map((department) => ({
+            department,
+            keys: distinct(
+              working
+                .filter((row) => (row.department ?? unrecorded) === department)
+                .map(person)
+            ),
+          }))
+          .filter(({ keys }) => keys.length)
+          .sort((a, b) => b.keys.length - a.keys.length)
+          .map(({ department, keys }) => [
+            department,
+            ...shownNames.map((name) => count(keys, name)),
+          ]),
+      } satisfies HrTable,
+    }
+  }
+  const service = split(serviceBands.map(([name]) => name), band)
+  const menAndWomen = split(["Men", "Women"], gender)
+
   return {
+    salary: salary && salaryData(salary, filters, lastMonth, inDepartment),
+    service: service.totals,
+    gender: menAndWomen.totals,
+    noHiring: noHiring.length,
+    notJoined: {
+      now: refused.filter(selected).length,
+      all: refused.length,
+    },
+    reasons: distinct(year.concat(leftNow).map(({ note }) => note))
+      .map((name) => ({
+        name,
+        now: reasonCount(leftNow, name),
+        year: reasonCount(year, name),
+      }))
+      .sort((a, b) => b.year - a.year),
+    leftYear: year.length,
+    early: { now: earlyNow.length, year: early(year).length },
     departments,
     active: people(working),
     activePosts: working.length,
@@ -335,6 +600,53 @@ export function hrDashboardData(
     tables: {
       joined: movementTable(joinedNow, "Joined on", "New or rejoined"),
       left: movementTable(leftNow, "Last working day", "How they left"),
+      reasons: {
+        columns: ["Employee code", "Name", "Department", "Last working day", "How they left", "Remark"],
+        rows: leftNow.map((row) => [
+          row.code,
+          row.name,
+          row.departments.join(", "),
+          formatIstDate(row.on),
+          row.note,
+          row.remark || "—",
+        ]),
+      } satisfies HrTable,
+      early: {
+        columns: ["Employee code", "Name", "Department", "Joined on", "Last working day", "Days after joining", "How they left"],
+        rows: earlyNow.map((row) => [
+          row.code,
+          row.name,
+          row.departments.join(", "),
+          formatIstDate(row.since),
+          formatIstDate(row.on),
+          row.days,
+          row.note,
+        ]),
+      } satisfies HrTable,
+      noHiring: {
+        columns: ["Post", "Department", "Designation", "Empty since", "Days empty"],
+        rows: noHiring.map((row) => [
+          row.postCode,
+          row.department,
+          row.designation,
+          row.vacantSince ? formatIstDate(row.vacantSince) : "Never filled",
+          row.vacantSince ? Math.max(0, daysBetween(row.vacantSince, today)) : "—",
+        ]),
+      } satisfies HrTable,
+      notJoined: {
+        columns: ["Name", "Vacancy", "Department", "Joining date given", "What happened", "Recorded on", "Reason"],
+        rows: refused.map((row) => [
+          row.candidate,
+          `${row.jobNumber} · ${row.title}`,
+          row.department ?? unrecorded,
+          row.joiningDate ? formatIstDate(row.joiningDate) : "—",
+          row.declined ? "Refused the offer" : "Did not come",
+          formatIstDate(row.on),
+          row.reason?.trim() || "—",
+        ]),
+      } satisfies HrTable,
+      service: service.table,
+      gender: menAndWomen.table,
       onTarget: {
         columns: ["Vacancy", "Department", "Joined by", "Target date", "Joined on", "Result"],
         rows: filledNow.map((job) => {
