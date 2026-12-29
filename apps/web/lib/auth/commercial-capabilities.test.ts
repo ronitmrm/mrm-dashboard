@@ -68,7 +68,7 @@ describe("commercial Better Auth capability contract", () => {
       ["/commercial/masters", "masters.universal.materialGrade.read"],
       ["/commercial/products", "pricing.products.read"],
       ["/commercial/assemblies", "pricing.assemblies.read"],
-      ["/commercial/drawing-history", "pricing.drawing_history.read"],
+      ["/iso-document/master-list-of-drawings", "pricing.drawing_history.read"],
       [
         "/commercial/website-products",
         "masters.universal.commercial_website_products.read",

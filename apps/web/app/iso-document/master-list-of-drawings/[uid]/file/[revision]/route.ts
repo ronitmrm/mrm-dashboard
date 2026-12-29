@@ -2,6 +2,7 @@ import { createProductPortfolioRepository } from "@workspace/db"
 
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { requireCapability } from "@/lib/auth/require-capability"
+import { masterListOfDrawings } from "@/lib/iso-documents"
 import {
   artifactDeliveryErrorResponse,
   createArtifactDeliveryResponse,
@@ -13,7 +14,7 @@ export async function GET(
 ) {
   await requireCapability(
     "pricing.drawing_history.read",
-    "/commercial/drawing-history"
+    masterListOfDrawings.href
   )
   const { revision, uid } = await params
   const repository = createProductPortfolioRepository({

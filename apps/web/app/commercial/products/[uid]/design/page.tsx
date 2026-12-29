@@ -11,6 +11,7 @@ import { SectionCard, CardContent } from "@workspace/ui/components/card"
 
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { requireCapability } from "@/lib/auth/require-capability"
+import { masterListOfDrawings } from "@/lib/iso-documents"
 
 import { DesignTaskEditor } from "../../../design/design-task-editor"
 
@@ -150,7 +151,7 @@ export default async function CurrentProductDesignTaskPage({
       ? [
           {
             fileName: dossier.drawing.fileName,
-            href: `/commercial/drawing-history/${encodeURIComponent(dossier.uid)}/file/${dossier.drawing.revision}`,
+            href: `${masterListOfDrawings.href}/${encodeURIComponent(dossier.uid)}/file/${dossier.drawing.revision}`,
             purpose: "internal_drawing",
           },
         ]

@@ -41,6 +41,16 @@ const nextConfig: NextConfig = {
       },
     ]
   },
+  async redirects() {
+    // Drawing History moved from Costing to ISO Document.
+    return [
+      {
+        source: "/commercial/drawing-history/:path*",
+        destination: "/iso-document/master-list-of-drawings/:path*",
+        permanent: false,
+      },
+    ]
+  },
   outputFileTracingRoot: workspaceRoot,
   outputFileTracingIncludes: {
     "/hr/**": ["./lib/hr/assets/**/*", "./lib/pricing/assets/Outfit-*.ttf", "./lib/branding/assets/Hind*-Regular.ttf"],

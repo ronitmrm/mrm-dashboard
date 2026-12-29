@@ -45,7 +45,7 @@ Draft and rejected files stay in the ECN audit trail. Exactly one released
 revision is Current; superseded originals remain viewable and downloadable.
 
 **Legacy Drawing Baseline**: The one-time, idempotent migration from the
-approved legacy drawing register. Its metadata first appears in Drawing History
+approved legacy drawing register. Its metadata first appears in Master List of Drawings
 as `Pending Drawing Upload`; this provisional row is not a current released
 drawing and may have no file. Valid register revisions and dates are retained.
 Released Products absent from the register start at revision `00` dated
@@ -61,10 +61,12 @@ Drawing Revision uses the same revision number and label as that released
 Product Design/BOM Revision. A BOM-only ECN leaves the current Drawing Revision
 unchanged, so the drawing may legitimately trail the Product Design revision.
 
-**Drawing Register**: The centralized one-row-per-part list of current released
+**Drawing Register** (Master List of Drawings, `MRM-QA-003`, under ISO
+Document): The centralized one-row-per-part list of current released
 drawings plus provisional Legacy Drawing Baselines awaiting their files. It
-shows drawing status, release/effective date, current BOM revision, latest ECN,
-approver, and a read-only view action when a file exists.
+shows part name, UID, drawing number, revision and date, every production
+unit's laminated quantity side by side, remarks, and a view action when a file
+exists. It replaced Costing > Drawing History.
 
 **Drawing Revision History**: The immutable per-part sequence of all released
 Drawing Revisions, including release/effective date, ECN or Initial Release,
@@ -72,14 +74,13 @@ reason, raiser, uploader, Design approval, linked BOM revision, and separate
 view/download actions.
 
 **Printed Drawing Holding**: The number of physical copies of one Drawing
-Revision held by one production unit, with their internal storage location.
-Drawing History has a separate tab for Conventional-01, Conventional-02,
-CNC-01, and Forging. An unrecorded count is unknown; a saved zero confirms
-that the unit holds no copies. Positive counts require a location. Counts
+Revision held by one production unit, with an optional storage location.
+All units show together on the drawing's row. An unrecorded count is unknown;
+a saved zero confirms that the unit holds no copies. Counts and remarks
 may be recorded for a Legacy Drawing Baseline before its digital file is
 uploaded. A new Drawing Revision starts unrecorded; earlier holdings remain
 attached to their original revision. Updating holdings does not revise or
-release a drawing. Save Drawing History permission controls these updates.
+release a drawing. Edit Master List of Drawings permission controls these updates.
 
 **Customer Drawings for a Quote**: Design explicitly selects or uploads the
 drawings intended for the customer in the Design Task's Customer Drawings tab.

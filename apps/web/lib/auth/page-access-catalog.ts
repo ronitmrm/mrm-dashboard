@@ -64,7 +64,6 @@ export const nonVisualPermissionKeys = new Set([
   "administration.migration.review",
   "planning.plan.read",
   "pricing.costing.prepare",
-  "pricing.drawing_history.update",
 ])
 
 export const apiOnlyPermissionKeys = new Set([

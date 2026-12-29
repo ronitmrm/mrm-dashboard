@@ -1,5 +1,6 @@
 import type { PageAccessDefinition } from "./page-access-types"
 import { sidebarModuleLabels } from "../sidebar-module-labels"
+import { masterListOfDrawings } from "../iso-documents"
 import { masterCapability } from "./master-capabilities"
 import {
   commercialMasterSelection,
@@ -125,9 +126,10 @@ export const commercialPageAccess = [
   ),
   page(
     "commercial.drawing_history",
-    "Drawing History",
-    "/commercial/drawing-history",
-    commercialCapabilities.drawingHistory
+    masterListOfDrawings.title,
+    masterListOfDrawings.href,
+    commercialCapabilities.drawingHistory,
+    sidebarModuleLabels.isoDocument
   ),
   page(
     "commercial.website_products",

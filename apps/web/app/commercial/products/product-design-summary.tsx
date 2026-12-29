@@ -4,6 +4,7 @@ import Link from "next/link"
 import type { ProductPortfolioDossier } from "@workspace/db"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
+import { masterListOfDrawings } from "@/lib/iso-documents"
 import {
  SectionCard,
   CardContent,
@@ -118,7 +119,7 @@ export function ProductDesignSummary({
                 </Button>
                 <Button asChild size="sm" variant="outline">
                   <Link
-                    href={`/commercial/drawing-history/${encodeURIComponent(dossier.uid)}`}
+                    href={`${masterListOfDrawings.href}/${encodeURIComponent(dossier.uid)}`}
                   >
                     Drawing History
                   </Link>

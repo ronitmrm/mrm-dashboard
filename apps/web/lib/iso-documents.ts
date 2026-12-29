@@ -4,6 +4,13 @@ export const measuringInstrumentRegister = {
   href: "/iso-document/measuring-instruments",
 } as const
 
+/** Opens with the former Costing > Drawing History permissions. */
+export const masterListOfDrawings = {
+  title: "Master List of Drawings",
+  number: "MRM-QA-003",
+  href: "/iso-document/master-list-of-drawings",
+} as const
+
 export const machineMaintenanceRegister = {
   title: "Maintenance Register",
   href: "/iso-document/machine-maintenance-register",

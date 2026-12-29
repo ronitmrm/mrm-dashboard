@@ -625,11 +625,6 @@ There is no separate manual Follow-Up creation workflow.
 Part. The row shows that Part's latest Drawing Revision; older revisions remain
 stored and are not duplicated in the register.
 
-**Drawing Change Log**: The immutable chronological record of every saved
-Drawing History change. Each entry identifies the Part, time, user, and the
-before and after drawing values, including Drawing Number, Revision, Revision
-Date, laminated quantities, and remarks.
-
 **Pricing Input Update**: A controlled Excel import for revised prices from inputs.
 Product Inputs has one stable Product ID per shared product; changes affect all
 active customer prices using it. Customer Inputs has one stable quote-item ID per
