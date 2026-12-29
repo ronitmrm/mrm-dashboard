@@ -65,7 +65,7 @@ Product Design and Drawing revisions use `Draft`, `Released`, `Superseded`, or
 `Rejected`. Only a `Released` row can be current.
 
 A Legacy Drawing Baseline is inserted as a non-current `Draft` with Required
-drawing metadata and no file. Drawing History labels it `Pending Drawing
+drawing metadata and no file. Master List of Drawings labels it `Pending Drawing
 Upload`. Attaching the UID-matched file promotes that same row to current
 `Released` and aligns the current Product Design/BOM revision to its stored
 revision number; its revision and effective date never change during upload.
@@ -92,5 +92,5 @@ revision number; its revision and effective date never change during upload.
   Approved Post through Access Administration. Department and designation names
   never grant authority.
 - Rejection requires remarks.
-- Portfolio, Drawing History, attachment preview, and download remain
+- Portfolio, Master List of Drawings, attachment preview, and download remain
   authenticated reads.

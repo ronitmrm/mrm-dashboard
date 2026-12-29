@@ -54,7 +54,10 @@ export function sidebarModuleForPermission(
   if (isStoreTransferRequest(permissionKey)) return sidebarModuleLabels.store
   if (permissionKey.startsWith("iso.documents."))
     return sidebarModuleLabels.branding
-  if (permissionKey.startsWith("iso.calibration_plan."))
+  if (
+    permissionKey.startsWith("iso.calibration_plan.") ||
+    permissionKey.startsWith("pricing.drawing_history.")
+  )
     return sidebarModuleLabels.isoDocument
   if (permissionKey.startsWith("quality.store."))
     return sidebarModuleLabels.qualityControl
@@ -152,7 +155,7 @@ export function sidebarSubmoduleForPermission(
     ["pricing.ecns.", "Engineering Changes"],
     ["pricing.corrections.", "Engineering Changes"],
     ["pricing.engineering_changes.", "Engineering Changes"],
-    ["pricing.drawing_history.", "Drawing History"],
+    ["pricing.drawing_history.", "Master List of Drawings"],
     ["store.overview.", "Store Overview"],
     ["store.requests.submit", "Request Item"],
     ["store.requests.", "Requests & Issues"],

@@ -1,6 +1,7 @@
 # ISO Document
 
 ISO Document groups the Rejection Register, Measuring Instrument Register,
+Master List of Drawings,
 Controlled Document Register, SOP Register, Work Instruction Register, Policies
 Register, Maintenance Register, Maintenance Plan and Calibration Plan.
 Document Templates owns document preparation, approval, release and revision
@@ -23,6 +24,13 @@ open the workspace for individual units' current locations.
 Access uses `store.stock.read`; opening a workspace additionally requires
 `store.asset_history.read`. Existing Store action permissions remain enforced.
 The Universal Measuring Instrument Master for inspection dropdowns is unchanged.
+
+## Master List of Drawings
+
+Document number `MRM-QA-003`. One row per part's current drawing with each
+production unit's laminated quantity; see Drawing Register in
+`design-bom-ecn.md`. Access uses `pricing.drawing_history.read`; editing uses
+`pricing.drawing_history.update`.
 
 ## Maintenance Register
 

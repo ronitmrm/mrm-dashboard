@@ -192,7 +192,7 @@ export const taskCapabilityLabels = {
   [commercialTaskCapabilities.updateCustomer]: "Save Customer Changes",
   [commercialTaskCapabilities.updateCustomerDefaultTerm]:
     "Save Customer Default Terms",
-  [commercialTaskCapabilities.updateDrawingHistory]: "Save Drawing History",
+  [commercialTaskCapabilities.updateDrawingHistory]: "Edit Master List of Drawings",
   [commercialTaskCapabilities.updateEnquiry]: "Update Enquiry",
   [commercialTaskCapabilities.updateEnquiryItem]: "Update Line",
   [commercialTaskCapabilities.updateMaster]: "Save Commercial / Pricing Master",

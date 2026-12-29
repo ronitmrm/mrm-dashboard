@@ -312,6 +312,7 @@ export {
 export {
   createPrintedDrawingHoldingsRepository,
   PrintedDrawingHoldingError,
+  type DrawingRegisterChanges,
   type PrintedDrawingHolding,
 } from "./printed-drawing-holdings"
 export {

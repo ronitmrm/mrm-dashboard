@@ -29,6 +29,7 @@ import {
 import { AttachmentViewerLink } from "@/components/attachment-viewer-link"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { requireCapability } from "@/lib/auth/require-capability"
+import { masterListOfDrawings } from "@/lib/iso-documents"
 
 export const dynamic = "force-dynamic"
 
@@ -38,7 +39,7 @@ export default async function DrawingRevisionHistoryPage({
   params: Promise<{ uid: string }>
 }) {
   const { uid } = await params
-  const path = `/commercial/drawing-history/${encodeURIComponent(uid)}`
+  const path = `${masterListOfDrawings.href}/${encodeURIComponent(uid)}`
   await requireCapability("pricing.drawing_history.read", path)
   const repository = createProductPortfolioRepository({
     connectionString: readAuthEnvironment().connectionString,
@@ -71,7 +72,7 @@ export default async function DrawingRevisionHistoryPage({
           </p>
         </div>
         <Button asChild variant="outline">
-          <Link href="/commercial/drawing-history">Back to Register</Link>
+          <Link href={masterListOfDrawings.href}>Back to Master List</Link>
         </Button>
       </section>
 
@@ -151,7 +152,7 @@ export default async function DrawingRevisionHistoryPage({
       {holdings.length ? (
         <SectionCard>
           <CardHeader>
-            <CardTitle>Printed Drawing Locations</CardTitle>
+            <CardTitle>Laminated Drawing Qty by Unit</CardTitle>
             <CardDescription>
               Last recorded holdings for each drawing revision and production
               unit.
@@ -167,9 +168,9 @@ export default async function DrawingRevisionHistoryPage({
                 <TableRow>
                   <TableHead data-filterable="true">Revision</TableHead>
                   <TableHead data-filterable="true">Production Unit</TableHead>
-                  <TableHead data-filterable="true">Printed Copies</TableHead>
+                  <TableHead data-filterable="true">Laminated Qty</TableHead>
                   <TableHead data-filterable="true">
-                    Internal Location
+                    Kept At
                   </TableHead>
                   <TableHead>Updated By</TableHead>
                   <TableHead>Updated At</TableHead>

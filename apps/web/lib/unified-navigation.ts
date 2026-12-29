@@ -7,6 +7,7 @@ import {
   CalendarDays,
   ClipboardList,
   Database,
+  DraftingCompass,
   Factory,
   FilePenLine,
   FilePlus2,
@@ -43,7 +44,7 @@ import {
 import { uploadedDocumentTypes } from "@workspace/db/branding-domain"
 import type { ProductionFloorCode } from "@workspace/db/production-floors"
 import { customerCertificateDefinitions } from "./customer-certificates/definitions"
-import { appointmentLetterRegister, calibrationPlan, documentRequests, machineMaintenancePlan, machineMaintenanceRegister, measuringInstrumentRegister, offerLetterRegister } from "./iso-documents"
+import { appointmentLetterRegister, calibrationPlan, documentRequests, machineMaintenancePlan, machineMaintenanceRegister, masterListOfDrawings, measuringInstrumentRegister, offerLetterRegister } from "./iso-documents"
 
 export type DashboardTabId =
   | "productionDashboardTab"
@@ -139,6 +140,7 @@ export const isoDocumentNavigation = [
     icon: Gauge,
     label: measuringInstrumentRegister.title,
   },
+  { href: masterListOfDrawings.href, icon: DraftingCompass, label: masterListOfDrawings.title },
   { href: documentRequests.href, icon: FilePlus2, label: documentRequests.title },
   ...publishedRegisterNavigation,
   { href: machineMaintenanceRegister.href, icon: Wrench, label: machineMaintenanceRegister.title },
@@ -596,11 +598,6 @@ export const commercialNavigation = [
     href: "/commercial/revisions",
     icon: RefreshCcw,
     label: "Price Revisions",
-  },
-  {
-    href: "/commercial/drawing-history",
-    icon: FileClock,
-    label: "Drawing History",
   },
 ] as const
 

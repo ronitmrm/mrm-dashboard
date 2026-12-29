@@ -1,52 +1,14 @@
 import { describe, expect, test } from "vitest"
 import * as XLSX from "xlsx"
 
-import type { DrawingHistoryRow, WebsiteProductRow } from "@workspace/db"
+import type { WebsiteProductRow } from "@workspace/db"
 
 import {
-  buildDrawingHistoryWorkbook,
   buildWebsiteProductWorkbook,
-  drawingHistoryFilename,
   websiteProductFilename,
 } from "./catalog-workbooks"
 
 describe("LM08 commercial catalog workbooks", () => {
-  test("preserves the Drawing History sheet, filename, columns, and display date", () => {
-    const row: DrawingHistoryRow = {
-      buffoliLaminatedQuantity: 1,
-      cncLaminatedQuantity: 3,
-      conventionalLaminatedQuantity: 2,
-      drawingId: "drawing-1",
-      drawingNumber: "DWG-1",
-      itemDescription: "Fixture part",
-      itemId: "item-1",
-      remarks: "Released",
-      revision: "2",
-      revisionDate: "2026-07-22",
-      rowNumber: 1,
-      sourceQuoteItemId: null,
-      uid: "M1",
-    }
-    const workbook = buildDrawingHistoryWorkbook([row])
-    expect(drawingHistoryFilename).toBe("drawing-history.xlsx")
-    expect(workbook.SheetNames).toEqual(["Drawing History"])
-    expect(
-      XLSX.utils.sheet_to_json(workbook.Sheets["Drawing History"]!, {
-        defval: "",
-      })
-    ).toEqual([
-      {
-        "Drawing No.": "DWG-1",
-        "Part Name": "Fixture part",
-        "Rev Date": "22/07/2026",
-        "Revision No.": "2",
-        Remarks: "Released",
-        "Sr. No.": 1,
-        UID: "M1",
-      },
-    ])
-  })
-
   test("exports the requested website catalogue fields in order", () => {
     const row = {
       additionalNotes: "Approved",

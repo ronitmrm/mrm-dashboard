@@ -62,6 +62,7 @@ import {
   documentRequests,
   appointmentLetterRegister,
   canOpenLetterRegister,
+  masterListOfDrawings,
   offerLetterRegister,
 } from "@/lib/iso-documents"
 import {
@@ -328,6 +329,8 @@ export function UnifiedSidebarNavigation({
           ? navigationAccess.qualityControlHrefs?.includes(item.href)
           : item.href === "/iso-document/calibration-plan"
             ? navigationAccess.isoCalibrationPlan
+          : item.href === masterListOfDrawings.href
+            ? navigationAccess.commercialHrefs.includes(item.href)
           : item.href === documentRequests.href
             ? navigationAccess.documentRequests
           : customerCertificateHrefs.includes(item.href)
