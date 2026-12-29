@@ -79,6 +79,9 @@ export function createPasswordResetService({
         throw new Error("You can only change your own password")
       }
       if (!currentPassword) throw new Error("Current password is required")
+      if (newPassword === currentPassword) {
+        throw new Error("Choose a new password, different from the current one")
+      }
 
       await auth.api.changePassword({
         body: {

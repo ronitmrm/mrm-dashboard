@@ -33,10 +33,13 @@ import {
 import { administrationTaskCapabilities } from "@/lib/auth/task-capabilities"
 import { describeDevice } from "@/lib/device-description"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
+import { DataDownloadButton } from "@/components/data-download-button"
+import { MasterDataCsvImportButton } from "@/components/master-data-csv-import-button"
 
 import {
   setDeviceEnforcementAction,
   updateRolePermissionsAction,
+  uploadStaffLoginsAction,
 } from "./actions"
 import { DeviceApprovalRegister } from "./device-approval-register"
 import { PermissionSelector } from "./permission-selector"
@@ -350,7 +353,21 @@ export default async function AccessAdministrationPage({
                 </CardAction>
               ) : null}
             </CardHeader>
-            <CardContent>
+            <CardContent className="grid gap-4">
+              {canProvisionStaff && canAssignRoles ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <DataDownloadButton
+                    href="/administration/access/logins-template"
+                    label="Download Logins Excel"
+                  />
+                  <MasterDataCsvImportButton
+                    accept=".xlsx,.xls"
+                    action={uploadStaffLoginsAction}
+                    fileField="logins_file"
+                    label="Upload Logins Excel"
+                  />
+                </div>
+              ) : null}
               <StaffAccessRegister
                 roleNames={roleNames}
                 users={snapshot.users.map((user) => ({

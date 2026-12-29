@@ -16,7 +16,12 @@ import { PasswordResetForm } from "@/components/password-reset-form"
 import { getAuth } from "@/lib/auth/auth"
 import { createPasswordResetService } from "@/lib/auth/password-reset"
 
-export default async function PasswordPage() {
+export default async function PasswordPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ first?: string }>
+}) {
+  const { first } = await searchParams
   const reset = createPasswordResetService({ auth: getAuth() })
   const context = await reset.getScreenContext(await headers())
 
@@ -41,8 +46,9 @@ export default async function PasswordPage() {
               : "Change Password"}
           </CardTitle>
           <CardDescription>
-            Use at least 6 characters. Passwords are never displayed or stored
-            as plain text.
+            {first
+              ? "Choose your own password first. Your salary opens after that. Use at least 6 characters and do not share it."
+              : "Use at least 6 characters. Passwords are never displayed or stored as plain text."}
           </CardDescription>
         </CardHeader>
         <CardContent>

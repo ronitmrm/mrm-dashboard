@@ -52,6 +52,8 @@ export type UnifiedNavigationAccess = {
   operations: boolean
   productionFloorTabIds?: Partial<Record<ProductionFloorCode, DashboardTabId[]>>
   productionTabIds?: DashboardTabId[]
+  /** Worker access: only own salary, calendar and password. */
+  selfServiceOnly?: boolean
   store: boolean
   storeHrefs?: string[]
 }
@@ -94,6 +96,7 @@ async function readUnifiedNavigationAccess(
     hodDepartments(userId),
   ])
   const grantedCapabilities = new Set(granted)
+  const selfServiceOnly = granted.length === 0 && ownDepartments.length === 0
   const universalProductionTabIds = Object.entries(productionPageCapabilities)
     .filter(
       ([tab]) => tab !== "operationalEntryTab" && tab !== "operationalTablesTab"
@@ -178,8 +181,9 @@ async function readUnifiedNavigationAccess(
       })
       .map(({ href }): string => href)
       .concat([hrPayrollNavigation, hrQuartersNavigation].filter((item) => grantedCapabilities.has(item.requiredCapability)).map((item) => item.href)),
+    selfServiceOnly,
     maintenanceHrefs: [
-      "/maintenance/requests",
+      ...(selfServiceOnly ? [] : ["/maintenance/requests"]),
       ...maintenanceNavigationAccess
         .filter(([, capability]) => grantedCapabilities.has(capability))
         .map(([href]) => href),

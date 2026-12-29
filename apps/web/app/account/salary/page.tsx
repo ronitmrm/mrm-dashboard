@@ -14,7 +14,7 @@ import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/nativ
 import { DataDownloadButton } from "@/components/data-download-button"
 import { MetricSummary, PageHeader, StandardState } from "@/components/ui/golden-patterns"
 import { readAuthEnvironment } from "@/lib/auth/auth"
-import { listGrantedCapabilities, requireAuthenticatedSession } from "@/lib/auth/require-capability"
+import { listGrantedCapabilities, requireSalarySession } from "@/lib/auth/require-capability"
 import { ctcSwitchesForMonth } from "@/lib/hr/payroll-cover"
 import { FIRST_SALARY_MONTH, monthLabel, rupees, ctcSwitches, yearlyCtcs, NO_CTC_SETTINGS, type CtcSwitches } from "@/lib/hr/payroll-rules"
 
@@ -25,7 +25,7 @@ export const dynamic = "force-dynamic"
 /** HR with View Salary sees everyone's salary month by month; everyone else sees only their own Final slips and CTC. */
 export default async function SalaryRecordPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const params = await searchParams
-  const session = await requireAuthenticatedSession("/account/salary")
+  const session = await requireSalarySession()
   const canViewAll = (await listGrantedCapabilities(session.user.id, ["hr.payroll.read"])).includes("hr.payroll.read")
   const connectionString = readAuthEnvironment().connectionString
   const recruitment = createRecruitmentRepository({ connectionString })

@@ -22,6 +22,7 @@ import {
   requireAuthenticatedSession,
   requireCapability,
 } from "@/lib/auth/require-capability"
+import { getUnifiedNavigationAccess } from "@/lib/auth/unified-navigation-access"
 import { requiredText } from "@/lib/form-data"
 import { createArtifactStorage } from "@/lib/artifact-storage-providers"
 import {
@@ -52,6 +53,9 @@ function priority(value: FormDataEntryValue | null): MaintenancePriority {
 
 export async function submitMaintenanceRequestAction(formData: FormData) {
   const session = await requireAuthenticatedSession(requestsPath)
+  if ((await getUnifiedNavigationAccess(session.user.id)).selfServiceOnly) {
+    redirect("/unauthorized")
+  }
   const uploadIds = pendingUploadIds(formData, "photos")
   if (uploadIds.length > maximumPhotoCount) {
     throw new Error(`Attach no more than ${maximumPhotoCount} photos.`)

@@ -8,7 +8,9 @@ import { createDeviceApprovalRepository } from "@workspace/db"
 import { createAccessAdministrationService } from "@/lib/auth/access-administration"
 import { getAuth, readAuthEnvironment } from "@/lib/auth/auth"
 import { requireCapability } from "@/lib/auth/require-capability"
+import { readStaffLoginsSheet } from "@/lib/auth/staff-logins-sheet"
 import { administrationTaskCapabilities } from "@/lib/auth/task-capabilities"
+import { withCsvImportFeedback } from "@/lib/csv-import-action-feedback"
 import { optionalText, requiredText } from "@/lib/form-data"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
 
@@ -121,6 +123,46 @@ export async function provisionStaffAction(
   revalidatePath(accessPath)
   redirect(
     `${accessPath}?section=staff&staff=${encodeURIComponent(result.userId)}&created=1`
+  )
+}
+
+export async function uploadStaffLoginsAction(formData: FormData) {
+  return withCsvImportFeedback(
+    () =>
+      withAccessService(
+        administrationTaskCapabilities.provisionStaff,
+        async (access, actorUserId) => {
+          const file = formData.get("logins_file")
+          if (!(file instanceof File) || !/\.xlsx?$/i.test(file.name)) {
+            throw new Error("Choose the filled Excel file (.xlsx).")
+          }
+          const { employees, roles, users } = await access.getSnapshot({
+            actorUserId,
+          })
+          const { alreadyHaveLogin, leftBlank, logins } = readStaffLoginsSheet(
+            Buffer.from(await file.arrayBuffer()),
+            {
+              employees,
+              roles: roles.filter(({ isSystem }) => !isSystem),
+              takenLoginIds: users.map(({ email }) => email),
+            }
+          )
+          await access.provisionStaffLogins(actorUserId, logins)
+          revalidatePath(accessPath)
+          return {
+            message: [
+              `${logins.length} logins made.`,
+              alreadyHaveLogin
+                ? `${alreadyHaveLogin} people already had a login and were not changed.`
+                : "",
+              leftBlank ? `${leftBlank} rows without a Login ID were left out.` : "",
+            ]
+              .filter(Boolean)
+              .join(" "),
+          }
+        }
+      ),
+    "Logins were not made."
   )
 }
 
