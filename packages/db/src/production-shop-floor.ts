@@ -27,6 +27,7 @@ import {
   type RepositoryPoolOptions,
 } from "./postgres-runtime"
 import {
+  approvedBeforeTrialPieces,
   floorHasTrialPieces,
   isShopFloorDepartment,
   workerFloorCodes,
@@ -5686,10 +5687,12 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
           stage: string
           active: boolean
           updated_at: string
+          stage_at: string | null
           tool_pieces: Record<string, string> | null
         }>(
           `
             SELECT id, machine_id, stage, active, updated_at::text AS updated_at,
+              source_payload->>'completedAt' AS stage_at,
               source_payload->'toolPieces' AS tool_pieces
             FROM manufacturing.shop_floor_setup_state
             WHERE work_order_id = $1 AND route_option_id = $2
@@ -5713,7 +5716,9 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
         }
         if (stage === "operator_started" && String(input.payload.role ?? "").toLowerCase() !== "planner"
           && floorHasTrialPieces(normalizeProductionFloorCode(input.productionFloorCode))
-          && ["quality_approval", "trial_pieces"].includes(stageOnMachine)) {
+          && ["quality_approval", "trial_pieces"].includes(stageOnMachine)
+          && !(stageOnMachine === "quality_approval"
+            && approvedBeforeTrialPieces(existingOnMachine?.stage_at || existingOnMachine?.updated_at))) {
           throw new ShopFloorConflictError(stageOnMachine === "quality_approval"
             ? "Produce 20 pieces and get them approved by Quality before starting the machine. Refresh the tasks."
             : "Quality must approve the 20 pieces before starting the machine. Refresh the tasks.")

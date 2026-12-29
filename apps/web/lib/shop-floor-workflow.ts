@@ -1,5 +1,5 @@
 import { isBlastingMachine } from "@workspace/db/production-cycle"
-import { floorHasTrialPieces } from "@workspace/db/production-floors"
+import { approvedBeforeTrialPieces, floorHasTrialPieces } from "@workspace/db/production-floors"
 
 const stageAliases: Record<string, string> = {
   rawmaterialatmachine: "raw_material_at_machine",
@@ -41,13 +41,14 @@ export function shopFloorStageIdsForMachine(machineType: unknown, floor?: unknow
   )
 }
 
-export function nextShopFloorStageId(stage: unknown, machineType?: unknown, floor?: unknown) {
+export function nextShopFloorStageId(stage: unknown, machineType?: unknown, floor?: unknown, stageAt?: unknown) {
   const normalizedStage = normalizeShopFloorStage(stage)
   const current = stages.findIndex(
     (candidate) => candidate === (
       normalizedStage === "presetting" ? "raw_material_at_machine" : normalizedStage
     )
   )
+  if (normalizedStage === "quality_approval" && approvedBeforeTrialPieces(stageAt)) return "operator_started"
   return shopFloorStageIdsForMachine(machineType, floor).find(
     (candidate) => stages.indexOf(candidate) > current
   )

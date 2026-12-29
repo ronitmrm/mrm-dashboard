@@ -20173,7 +20173,8 @@ function nextShopFloorStage(row: DashboardPayload) {
     row.machineType,
     normalizeProductionFloorCode(
       row.productionFloorCode ?? productionFloorFromLocation()
-    )
+    ),
+    row.shopFloorUpdatedAt
   )
   return shopFloorStages.find((stage) => stage.id === nextId)
 }
