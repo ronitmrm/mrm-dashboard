@@ -7980,7 +7980,7 @@ const shopFloorStages: Array<{
     id: "trial_approval",
     label: "Quality Approval Of 20 Pcs",
     role: "Quality",
-    button: "20 pcs approved",
+    button: "20 pcs OK",
   },
   {
     id: "operator_started",
@@ -10240,6 +10240,12 @@ function ShopFloorRowAction({
             )}
             {remarkByButton ? null : lateReasonNote}
           </div>
+          {normalizeShopFloorStage(next.shopFloorStage) === "trial_approval" ? (
+            <div className="text-sm text-muted-foreground">
+              The 20 pcs are already added to production. The worker must not
+              weigh or count them again.
+            </div>
+          ) : null}
           {nextStage.id === "operator_started" ? (
             <Input
               className="h-8"
@@ -10406,7 +10412,9 @@ function ShopFloorRowAction({
                   onClick={() => void sendBack()}
                 >
                   <Undo2 className="size-4" />
-                  Send back for re-setting
+                  {nextStage.id === "trial_approval"
+                    ? "20 pcs not OK, send back for re-setting"
+                    : "Send back for re-setting"}
                 </Button>
               </>
             ) : null}
