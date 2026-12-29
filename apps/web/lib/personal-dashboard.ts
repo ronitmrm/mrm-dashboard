@@ -21,10 +21,12 @@ import {
 } from "./cnc-dashboard"
 import type { DashboardUnit } from "./dashboard-units"
 import {
+  canOpenHrDashboardCard,
   hrDashboardCardIds,
   hrDashboardCards,
   hrDashboardHref,
   hrDashboardRequiredHref,
+  isHrDashboardCard,
   type HrDashboardCardId,
 } from "./hr-dashboard"
 
@@ -532,6 +534,8 @@ export function availablePersonalDashboardWidgets(
       if (isCncDashboardCard(widget.id)) {
         return Boolean(scope[cncDashboardCardSource(widget.id)]?.length)
       }
+      if (isHrDashboardCard(widget.id))
+        return canOpenHrDashboardCard(widget.id, access.hrHrefs)
       if (widget.scope === "administration") return access.administration
       if (widget.scope === "operations") {
         if (widget.id === "master-data")

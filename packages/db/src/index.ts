@@ -234,7 +234,12 @@ export {
   type RecruitmentShiftType,
   type RecruitmentTemplateRow,
 } from "./recruitment"
-export type { HrVacancyRow } from "./hr-dashboard"
+export type {
+  HrNotJoinedRow,
+  HrPostWithoutHiringRow,
+  HrSalaryTotalsRow,
+  HrVacancyRow,
+} from "./hr-dashboard"
 export {
   employmentLetterTypes,
   prepareEmploymentLetter,

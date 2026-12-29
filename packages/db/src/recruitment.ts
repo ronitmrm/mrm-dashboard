@@ -6,7 +6,15 @@ import { randomUUID } from "node:crypto"
 import type { Pool, PoolClient } from "pg"
 
 import type { ArtifactStorageProviderIdentifier } from "./artifacts"
-import { readHrVacancies, readVacantPosts } from "./hr-dashboard"
+import { personalDetailsSaved } from "./employee-data"
+import {
+  readEmployeeGenders,
+  readHrVacancies,
+  readPostsWithoutHiring,
+  readSalaryTotals,
+  readSelectedNotJoined,
+  readVacantPosts,
+} from "./hr-dashboard"
 import {
   repositoryPool,
   withTransaction as transaction,
@@ -221,6 +229,7 @@ export type RecruitmentEmployeeAssignmentRow = {
   combinedVacancyCode: string | null
   personalDetailsSaved: boolean
   termDetailsSaved: boolean
+  gender?: string | null
   postCode: string
   department: string | null
   designation: string | null
@@ -742,6 +751,8 @@ type EmployeeAssignmentInput = MutationContext & {
   employeeName?: string | null
   exitNote?: string | null
   exitType?: "Resigned" | "Left Without Process" | null
+  /** Asked on the joining form; kept with the employee's personal details. */
+  gender?: string | null
   identityCorrection?: boolean
   joiningDate?: string | null
   lastWorkingDate?: string | null
@@ -3690,6 +3701,14 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
 
     listVacantPosts: (organizationId: string) => readVacantPosts(pool, organizationId),
 
+    listPostsWithoutHiring: (organizationId: string) => readPostsWithoutHiring(pool, organizationId),
+
+    listSelectedNotJoined: (organizationId: string) => readSelectedNotJoined(pool, organizationId),
+
+    listEmployeeGenders: (organizationId: string) => readEmployeeGenders(pool, organizationId),
+
+    listSalaryTotals: (organizationId: string) => readSalaryTotals(pool, organizationId),
+
     async listEmployeeAssignments(
       organizationId: string
     ): Promise<RecruitmentEmployeeAssignmentRow[]> {
@@ -3698,6 +3717,7 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
         combined_vacancy_code: string | null
         personal_details_saved: boolean
         term_details_saved: boolean
+        gender: string | null
         post_code: string
         department: string | null
         designation: string | null
@@ -3724,12 +3744,13 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
       }>(
         `SELECT assignment.id, assignment.post_code,
            combined.vacancy_code AS combined_vacancy_code,
-           profile.employee_code IS NOT NULL AS personal_details_saved,
+           ${personalDetailsSaved} AS personal_details_saved,
+           nullif(btrim(profile.details->>'gender'), '') AS gender,
            term.assignment_id IS NOT NULL AS term_details_saved,
            COALESCE(department.name, assignment.past_department) AS department,
            COALESCE(designation.name, assignment.past_designation) AS designation,
            assignment.employee_name,
-           CASE WHEN profile.employee_code IS NOT NULL
+           CASE WHEN ${personalDetailsSaved}
              THEN nullif(btrim(profile.details->>'contactNo'), '')
              ELSE nullif(btrim(candidate.phone), '')
            END AS employee_phone,
@@ -3889,6 +3910,7 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
         combinedVacancyCode: row.combined_vacancy_code,
         personalDetailsSaved: row.personal_details_saved,
         termDetailsSaved: row.term_details_saved,
+        gender: row.gender,
         postCode: row.post_code,
         department: row.department,
         designation: row.designation,
@@ -4413,6 +4435,27 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
           commandId,
           true
         )
+        const gender = optional(input.gender)
+        const employeeCode = optional(input.employeeCode)
+        if (gender && employeeCode && /Joined$/.test(input.employeeEvent ?? "")) {
+          if (gender !== "Male" && gender !== "Female") throw new Error("Select Male or Female.")
+          const saved = await client.query(
+            `INSERT INTO recruitment.employee_profiles AS profile (organization_id, employee_code, details)
+             VALUES ($1, $2, jsonb_build_object('gender', $3::text))
+             ON CONFLICT (organization_id, employee_code) DO UPDATE
+               SET details = profile.details || EXCLUDED.details, updated_at = now()
+               WHERE profile.details->>'gender' IS DISTINCT FROM $3
+             RETURNING employee_code`,
+            [input.organizationId, employeeCode, gender]
+          )
+          if (saved.rowCount) await auditMany(client, [{
+            ...input,
+            eventType: "recruitment.employee.gender_saved",
+            metadata: { employeeCode, gender },
+            targetId: result.selectedPost.id,
+            targetTable: "posts",
+          }])
+        }
         return result.selectedPost
       })
     },

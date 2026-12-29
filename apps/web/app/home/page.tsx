@@ -121,7 +121,7 @@ export default async function HomePage({
         )
       : null,
     selectedWidgets.some(({ id }) => isHrDashboardCard(id))
-      ? loadHrDashboard(hrFilters)
+      ? loadHrDashboard(hrFilters, access.hrHrefs)
       : null,
   ])
   const metricValues = dashboardMetricValues(metrics)

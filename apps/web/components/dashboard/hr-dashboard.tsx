@@ -37,6 +37,8 @@ import {
 import { DashboardErrorState, FilterBar } from "./dashboard-components"
 import { PinDashboardMetricButton } from "./pin-dashboard-metric-button"
 
+const number = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 }).format
+
 function periodLabel({ from, to }: HrDashboardFilters) {
   const month = from.slice(0, 7)
   const nextDay = new Date(Date.parse(`${to}T00:00:00Z`) + 86_400_000)
@@ -141,7 +143,7 @@ export function HrDashboard({
   const period = periodLabel(filters)
   const place =
     filters.department === "all" ? "All departments" : filters.department
-  const { previousMonth, probation, tables, vacancies } = data
+  const { early, notJoined, previousMonth, probation, salary, tables, vacancies } = data
   const pin = (id: HrDashboardCardId) =>
     only ? (
       <Button asChild size="sm" variant="ghost">
@@ -191,16 +193,45 @@ export function HrDashboard({
       </SectionCard>
     </div>
   )
-  const table = (id: HrDashboardCardId, records: HrTable) => (
+  const table = (id: HrDashboardCardId, records: HrTable, part = "") => (
     <ReferenceTable
       data={records}
-      label={hrDashboardCards[id][0]}
-      storageKey={id}
+      label={`${hrDashboardCards[id][0]}${part && ` · ${part}`}`}
+      storageKey={`${id}${part && `-${part}`}`}
     />
   )
   const note = (text: string) => (
     <p className="text-xs text-muted-foreground">{text}</p>
   )
+
+  /** A section from the salary sheets: nothing without access, a plain line until a sheet is uploaded. */
+  const salaryPanel = (
+    id: HrDashboardCardId,
+    line: (total: NonNullable<typeof salary>["total"]) => string,
+    content: (sheets: NonNullable<typeof salary>) => ReactNode
+  ) =>
+    salary
+      ? panel(
+          id,
+          salary.label
+            ? `${place} · ${salary.label} · ${line(salary.total)}`
+            : salary.uploaded
+              ? `No salary sheet for ${period} or before`
+              : "Waiting for the first salary sheet",
+          salary.label ? (
+            <>
+              {content(salary)}
+              {note(
+                `From the salary sheet of ${salary.label}, the latest one uploaded for the selected dates.${salary.drafts.length ? ` ${salary.drafts.join(", ")} is not Final yet, so figures may change.` : ""}`
+              )}
+            </>
+          ) : (
+            note(
+              "This fills in by itself once HR uploads the monthly sheet in HR & Recruitment, Salary."
+            )
+          )
+        )
+      : null
 
   const tiles: Partial<Record<HrDashboardCardId, ReactNode>> = {
     "hr-dashboard-active": tile(
@@ -256,6 +287,24 @@ export function HrDashboard({
         )}
       </>
     ),
+    "hr-dashboard-no-hiring": panel(
+      "hr-dashboard-no-hiring",
+      `${place} · ${data.noHiring} vacant ${data.noHiring === 1 ? "post" : "posts"} with no open vacancy`,
+      <>
+        {table("hr-dashboard-no-hiring", tables.noHiring)}
+        {note(
+          "Shows today's position, whatever dates are selected. A post leaves this list when a job is created for it, or when the post is deleted because it is not needed."
+        )}
+      </>
+    ),
+    "hr-dashboard-not-joined": panel(
+      "hr-dashboard-not-joined",
+      `${place} · ${notJoined.now} in ${period} · ${notJoined.all} since the start`,
+      <>
+        {table("hr-dashboard-not-joined", tables.notJoined)}
+        {note("Shows everyone since the start, latest first.")}
+      </>
+    ),
     "hr-dashboard-monthly": panel(
       "hr-dashboard-monthly",
       `${place} · last 12 months · ${data.monthly.reduce((sum, row) => sum + row.joined, 0)} joined · ${data.monthly.reduce((sum, row) => sum + row.left, 0)} left`,
@@ -274,6 +323,29 @@ export function HrDashboard({
           "Moving to another post or department is not counted as joining or leaving. Older months may be incomplete, as only the records entered in the software are counted."
         )}
       </>
+    ),
+    "hr-dashboard-reasons": panel(
+      "hr-dashboard-reasons",
+      `${place} · ${data.left} left in ${period} · ${data.leftYear} in the last 12 months`,
+      <>
+        {table(
+          "hr-dashboard-reasons",
+          {
+            columns: ["How they left", period, "Last 12 months"],
+            rows: data.reasons.map((row) => [row.name, row.now, row.year]),
+          },
+          "count"
+        )}
+        {table("hr-dashboard-reasons", tables.reasons)}
+        {note(
+          "The software records how a person left. The actual reason shows under Remark only when HR writes it while entering the leaver."
+        )}
+      </>
+    ),
+    "hr-dashboard-early": panel(
+      "hr-dashboard-early",
+      `${place} · ${early.now} of the ${data.left} who left in ${period} · ${early.year} of ${data.leftYear} in the last 12 months`,
+      table("hr-dashboard-early", tables.early)
     ),
     "hr-dashboard-departments": panel(
       "hr-dashboard-departments",
@@ -296,13 +368,115 @@ export function HrDashboard({
         )}
       </>
     ),
+    "hr-dashboard-service": panel(
+      "hr-dashboard-service",
+      `${place} · ${data.service.map(({ name, count }) => `${name}: ${count}`).join(" · ")}`,
+      <>
+        <CncColumns
+          actualLabel="Working"
+          groups={data.service.map(({ name, count }) => ({ label: name, actual: count }))}
+          unit="people"
+        />
+        {table("hr-dashboard-service", tables.service)}
+        {note(
+          "Counted up to today from the joining date. For someone who left and came back, from the day they came back."
+        )}
+      </>
+    ),
+    "hr-dashboard-gender": panel(
+      "hr-dashboard-gender",
+      `${place} · ${data.gender.map(({ name, count }) => `${name}: ${count}`).join(" · ")}`,
+      <>
+        <CncCounts
+          values={data.gender.map(({ name, count }) => [count, name.toLowerCase()])}
+        />
+        {table("hr-dashboard-gender", tables.gender)}
+        {note(
+          "Gender is asked in Employee Master when a person joins, and can be filled in Employee Data for others. Not recorded means it is not filled in yet."
+        )}
+      </>
+    ),
+    "hr-dashboard-attendance": salaryPanel(
+      "hr-dashboard-attendance",
+      (total) => `${total.absentPercent}% absent`,
+      ({ monthly, tables: sheets, total }) => (
+        <>
+          <CncCounts
+            values={[
+              [number(total.present), "present days"],
+              [number(total.absent), "absent days"],
+              [number(total.paidLeave), "of which paid leave"],
+              [`${total.absentPercent}%`, "absent"],
+            ]}
+          />
+          <CncColumns
+            actualLabel="Absent"
+            groups={monthly.map((row) => ({ label: row.label, actual: row.absentPercent }))}
+            narrow
+            unit="%"
+          />
+          {table("hr-dashboard-attendance", sheets.attendance)}
+        </>
+      )
+    ),
+    "hr-dashboard-overtime": salaryPanel(
+      "hr-dashboard-overtime",
+      (total) => `${number(total.overtimeHours + total.extraHours)} hours · Rs ${number(total.overtimeAmount)}`,
+      ({ monthly, tables: sheets, total }) => (
+        <>
+          <CncCounts
+            values={[
+              [number(total.overtimeHours), "overtime hours"],
+              [number(total.extraHours), "extra hours"],
+              [`Rs ${number(total.overtimeAmount)}`, "paid for both"],
+            ]}
+          />
+          <CncColumns
+            actualLabel="Overtime and extra hours"
+            groups={monthly.map((row) => ({
+              label: row.label,
+              actual: Math.round(row.overtimeHours + row.extraHours),
+            }))}
+            narrow
+            unit="hr"
+          />
+          {table("hr-dashboard-overtime", sheets.overtime)}
+        </>
+      )
+    ),
+    "hr-dashboard-salary-cost": salaryPanel(
+      "hr-dashboard-salary-cost",
+      (total) => `Rs ${number(total.cost)}`,
+      ({ monthly, tables: sheets, total }) => (
+        <>
+          <CncCounts
+            values={[
+              [`Rs ${number(total.gross)}`, "salary earned, overtime included"],
+              [`Rs ${number(total.company)}`, "company PF and ESIC"],
+              [`Rs ${number(total.bonus)}`, "bonus"],
+              [`Rs ${number(total.cost)}`, "total cost"],
+            ]}
+          />
+          <CncColumns
+            actualLabel="Total cost"
+            groups={monthly.map((row) => ({
+              label: row.label,
+              actual: Math.round(row.cost / 1000) / 100,
+            }))}
+            narrow
+            unit="lakh"
+          />
+          {table("hr-dashboard-salary-cost", sheets.cost)}
+        </>
+      )
+    ),
   }
   if (only) return tiles[only] ?? sections[only] ?? null
   return (
     <div className="grid gap-5">
       <CncDashboardHeading
         actions={actions}
-        description="Human Resources · employees, joining, leaving and vacancies"
+        description="Human Resources · employees, joining, leaving, vacancies and salary sheets"
         title={`${period} · ${place}`}
       />
       <HrFilterBar

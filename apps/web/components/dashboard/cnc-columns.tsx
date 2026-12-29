@@ -56,7 +56,7 @@ export function CncColumns({
   narrow?: boolean
   /** What the two columns of a comparison stand for. */
   names?: [string, string]
-  unit?: "pcs" | "%" | "hr"
+  unit?: "pcs" | "%" | "hr" | "lakh" | "people"
   actualLabel?: string
   minimumMaximum?: number
   /** Alternate groups between the primary and capacity greens. */
@@ -124,7 +124,7 @@ export function CncColumns({
                     style={{ color: shade && "var(--foreground)" }}
                   >
                     {number(actual)}
-                    {{ pcs: "", "%": "%", hr: " hr" }[unit]}
+                    {{ pcs: "", "%": "%", hr: " hr", lakh: " L", people: "" }[unit]}
                   </span>
                 </div>
                 {capacity !== undefined ? (

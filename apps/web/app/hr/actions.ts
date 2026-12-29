@@ -374,6 +374,7 @@ export async function assignEmployeeAction(formData: FormData) {
             : value(formData, "exit_type") === "Left Without Process"
               ? "Left Without Process"
               : null,
+        gender: value(formData, "gender"),
         identityCorrection: value(formData, "identity_correction") === "true",
         joiningDate: value(formData, "joining_date"),
         lastWorkingDate: value(formData, "last_working_date"),
