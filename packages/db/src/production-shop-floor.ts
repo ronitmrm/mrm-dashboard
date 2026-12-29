@@ -5706,16 +5706,24 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
             throw new Error("Record RM at machine before completing Setting.")
           }
           const checklist = await client.query<{ id: string; started_at: Date }>(
-            `SELECT session.id, session.started_at FROM quality.setup_checklist_sessions session
+            // A setup sent back to planning and brought to the same machine again keeps its old checklist:
+            // its time starts when the material came back, not when that checklist was first opened.
+            `SELECT session.id, GREATEST(session.started_at, (
+               SELECT max(event.occurred_at) FROM manufacturing.shop_floor_stage_events event
+               WHERE event.setup_state_id = $6 AND event.machine_id = $3 AND event.reversed_at IS NULL
+                 AND event.to_stage = 'raw_material_at_machine'
+                 AND (event.from_stage IS NULL OR event.from_stage = 'planned'))) AS started_at
+             FROM quality.setup_checklist_sessions session
              WHERE session.work_order_id = $1 AND session.operation_setup_id = $2
                AND session.machine_id = $3 AND session.reversed_at IS NULL
                AND session.template_id = $4 AND lower(session.session_key) = lower($5)
-             ORDER BY session.started_at DESC LIMIT 1 FOR UPDATE`,
-            [workOrder.work_order_id, setupId, machineId, template.templateId, template.sessionKey]
+             ORDER BY session.started_at DESC LIMIT 1 FOR UPDATE OF session`,
+            [workOrder.work_order_id, setupId, machineId, template.templateId, template.sessionKey,
+              existingOnMachine?.id ?? null]
           )
           if (!checklist.rows[0]) throw new Error("Complete the required Setting checklist before Setting Done.")
           await assertSettingChecklistComplete(client, template.templateId, checklist.rows[0].id)
-          // Setup time runs from opening the checklist to Setting Done. Over ideal + 10% needs a reason in Remark.
+          // Setup time runs from opening the checklist (or the material coming back) to Setting Done. Over ideal + 10% needs a reason in Remark.
           const doneAt = new Date(String(input.payload.completedAt ?? ""))
           const settingEnd = Number.isNaN(doneAt.getTime()) ? Date.now() : doneAt.getTime()
           // Sent back by Quality for re-setting: the fix counts in the setup time, the time it sat with
