@@ -109,9 +109,13 @@ function normalizeDateCells(row: Record<string, unknown>, rowNumber: number) {
 
 function decodeDataUrl(value: string) {
   const [, encoded = value] = value.split(",", 2)
-  return Buffer.from(encoded, "base64")
-    .toString("utf8")
-    .replace(/^\uFEFF/, "")
+  const bytes = Buffer.from(encoded, "base64")
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+  } catch {
+    // Excel's plain "CSV" saves Windows letters; read as UTF-8, ° and µ turn into �.
+    return new TextDecoder("windows-1252").decode(bytes)
+  }
 }
 
 const csvFieldsByEntryType = new Map([
