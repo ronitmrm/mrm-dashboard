@@ -35,7 +35,6 @@ const autoRefreshDataEntryTypes = new Set([
 ]);
 
 const autoRefreshShopFloorStages = new Set([
-  "trial_approval",
   "operator_started",
   "item_complete",
 ]);

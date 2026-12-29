@@ -10242,8 +10242,8 @@ function ShopFloorRowAction({
           </div>
           {normalizeShopFloorStage(next.shopFloorStage) === "trial_approval" ? (
             <div className="text-sm text-muted-foreground">
-              The 20 pcs are already added to production. The worker must not
-              weigh or count them again.
+              The 20 pcs are not in production yet. Include them in the
+              worker&apos;s weight or count at the end.
             </div>
           ) : null}
           {nextStage.id === "operator_started" ? (
