@@ -322,7 +322,9 @@ export function UnifiedSidebarNavigation({
   )
   const filteredIsoDocumentNavigation = filterNavigationItems(
     isoDocumentNavigation.filter((item) =>
-      item.href === "/iso-document/rejections"
+      navigationAccess.selfServiceOnly
+        ? false
+        : item.href === "/iso-document/rejections"
           ? navigationAccess.qualityControlHrefs?.includes(item.href)
           : item.href === "/iso-document/calibration-plan"
             ? navigationAccess.isoCalibrationPlan
@@ -465,9 +467,10 @@ export function UnifiedSidebarNavigation({
       `${label.toLowerCase()} dashboard`.includes(normalizedMenuSearch)
   )
   const dashboardMatchesSearch =
-    !normalizedMenuSearch ||
-    "dashboard home my dashboard".includes(normalizedMenuSearch) ||
-    departmentDashboards.length > 0
+    !navigationAccess.selfServiceOnly &&
+    (!normalizedMenuSearch ||
+      "dashboard home my dashboard".includes(normalizedMenuSearch) ||
+      departmentDashboards.length > 0)
   const calendarMatchesSearch =
     !normalizedMenuSearch || "company calendar holiday weekly off vacation shift".includes(normalizedMenuSearch)
   const salaryRecordMatchesSearch =

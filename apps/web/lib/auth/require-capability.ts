@@ -10,6 +10,8 @@ import {
   type AuthorizationTelemetryHandle,
 } from "./authorization-request-telemetry"
 import { safeReturnPath } from "./navigation"
+import { createAuthorizationRepository } from "@workspace/db"
+import { getWebPostgresPool } from "../postgres-runtime"
 import {
   readRequestAuthenticatedSession,
   readRequestGrantedCapabilitySet,
@@ -81,6 +83,18 @@ export async function requireAuthenticatedSession(returnPath: string) {
   } finally {
     authorizationTelemetry.finish()
   }
+}
+
+/** Salary stays closed until the person replaces the first password they were given. */
+export async function requireSalarySession() {
+  const session = await requireAuthenticatedSession("/account/salary")
+  const authorization = createAuthorizationRepository({
+    pool: getWebPostgresPool(),
+  })
+  if (await authorization.hasFirstPassword(session.user.id)) {
+    redirect("/account/password?first=1")
+  }
+  return session
 }
 
 export async function listGrantedCapabilities(

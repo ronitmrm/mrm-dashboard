@@ -170,11 +170,11 @@ export function CreateStaffAccountForm({
             </Field>
             <FieldGroup className="grid gap-4 md:grid-cols-2">
               <Field>
-                <FieldLabel htmlFor="staff-email">Email / Login ID</FieldLabel>
+                <FieldLabel htmlFor="staff-email">Login ID</FieldLabel>
                 <Input
                   id="staff-email"
                   name="email"
-                  type="email"
+                  autoCapitalize="none"
                   autoComplete="off"
                   required
                   disabled={pending || unavailable}
@@ -284,12 +284,12 @@ function StaffLoginIdForm({ user }: { user: StaffAccount }) {
       <input type="hidden" name="userId" value={user.id} />
       <FieldGroup className="gap-3">
         <Field>
-          <FieldLabel htmlFor="staff-login-id">Email / Login ID</FieldLabel>
+          <FieldLabel htmlFor="staff-login-id">Login ID</FieldLabel>
           <Input
             key={user.email}
             id="staff-login-id"
             name="email"
-            type="email"
+            autoCapitalize="none"
             autoComplete="off"
             defaultValue={user.email}
             required

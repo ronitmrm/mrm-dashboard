@@ -4,14 +4,14 @@ import {
 
 import { attachmentContentDisposition } from "@/lib/attachment-viewer"
 import { readAuthEnvironment } from "@/lib/auth/auth"
-import { listGrantedCapabilities, requireAuthenticatedSession } from "@/lib/auth/require-capability"
+import { listGrantedCapabilities, requireSalarySession } from "@/lib/auth/require-capability"
 import { buildCtcLetterPdf } from "@/lib/hr/ctc-letter-pdf"
 import { ctcSwitchesForMonth } from "@/lib/hr/payroll-cover"
 import { ctcInputsForYear, ctcSwitches, FIRST_CTC_MONTH, stayedInMonth } from "@/lib/hr/payroll-rules"
 
 /** CTC letter for one April–March year. HR with View Salary opens anyone's; an employee opens only their own. */
 export async function GET(request: Request, { params }: { params: Promise<{ code: string; year: string }> }) {
-  const session = await requireAuthenticatedSession("/account/salary")
+  const session = await requireSalarySession()
   const { code, year } = await params
   const employeeCode = decodeURIComponent(code)
   if (!/^\d{4}$/.test(year) || `${year}-04` < FIRST_CTC_MONTH) return new Response("CTC letter not found.", { status: 404 })

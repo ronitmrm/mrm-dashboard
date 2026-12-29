@@ -4,6 +4,8 @@ import {
 } from "@workspace/db"
 
 import type { AuthSystem } from "./auth"
+import { isValidLoginId, normalizeLoginId } from "./login-id"
+import type { StaffLogin } from "./staff-logins-sheet"
 import { administrationTaskCapabilities } from "./task-capabilities"
 
 type CreateAccessAdministrationServiceOptions = {
@@ -24,8 +26,6 @@ type UpdateStaffLoginIdInput = {
   email: string
   userId: string
 }
-
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const roleKeyPattern = /^[a-z][a-z0-9-]*$/
 
@@ -128,10 +128,13 @@ export function createAccessAdministrationService({
       })
       if (password.length < 6)
         throw new Error("Password must contain at least 6 characters")
+      const loginId = normalizeLoginId(email)
+      if (!isValidLoginId(loginId))
+        throw new Error("Enter a valid email / login ID")
 
       const created = await auth.api.createUser({
         body: {
-          email: email.trim().toLowerCase(),
+          email: loginId,
           name: employee.name,
           password,
           role: "user",
@@ -146,6 +149,7 @@ export function createAccessAdministrationService({
           organizationId: employee.organizationId,
           userId: created.user.id,
         })
+        await authorization.setFirstPassword(created.user.id, true)
       } catch (error) {
         await auth.api.removeUser({ body: { userId: created.user.id } })
         throw error
@@ -154,13 +158,33 @@ export function createAccessAdministrationService({
       return created.user
     },
 
+    /** Creates every login in the uploaded Excel, or none of them. */
+    async provisionStaffLogins(actorUserId: string, logins: StaffLogin[]) {
+      await requireActorCapability(
+        actorUserId,
+        administrationTaskCapabilities.provisionStaff
+      )
+      await requireActorCapability(
+        actorUserId,
+        administrationTaskCapabilities.assignStaffRole
+      )
+      const { password: passwords } = await auth.$context
+      const hashed = await Promise.all(
+        logins.map(async ({ password, ...login }) => ({
+          ...login,
+          passwordHash: await passwords.hash(password),
+        }))
+      )
+      await access.provisionStaffLogins({ actorUserId, logins: hashed })
+    },
+
     async updateStaffLoginId({ actorUserId, email, userId }: UpdateStaffLoginIdInput) {
       await requireActorCapability(
         actorUserId,
         administrationTaskCapabilities.provisionStaff
       )
-      const normalizedEmail = email.trim().toLowerCase()
-      if (normalizedEmail.length > 254 || !emailPattern.test(normalizedEmail)) {
+      const normalizedEmail = normalizeLoginId(email)
+      if (!isValidLoginId(normalizedEmail)) {
         throw new Error("Enter a valid email / login ID")
       }
       return access.updateStaffLoginId({

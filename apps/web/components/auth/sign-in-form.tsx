@@ -17,6 +17,7 @@ import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
 
 import { authClient } from "@/lib/auth/auth-client"
+import { normalizeLoginId } from "@/lib/auth/login-id"
 
 export function SignInForm({ returnPath }: { returnPath: string }) {
   const router = useRouter()
@@ -37,12 +38,16 @@ export function SignInForm({ returnPath }: { returnPath: string }) {
     try {
       const form = new FormData(event.currentTarget)
       const result = await authClient.signIn.email({
-        email: String(form.get("email") ?? ""),
+        email: normalizeLoginId(String(form.get("email") ?? "")),
         password: String(form.get("password") ?? ""),
       })
 
       if (result.error) {
-        setError(result.error.message ?? "Sign in failed")
+        setError(
+          result.error.code === "INVALID_EMAIL_OR_PASSWORD"
+            ? "Login ID or password is wrong."
+            : (result.error.message ?? "Sign in failed")
+        )
         setIsPending(false)
         return
       }
@@ -60,8 +65,7 @@ export function SignInForm({ returnPath }: { returnPath: string }) {
       <CardHeader>
         <CardTitle className="text-xl">Sign In To Mrmpl</CardTitle>
         <CardDescription>
-          Use The Fresh Account Provisioned For The Unified Postgresql
-          Application.
+          Enter the login ID and password given to you.
         </CardDescription>
       </CardHeader>
       <form method="post" onSubmit={submit}>
@@ -71,14 +75,13 @@ export function SignInForm({ returnPath }: { returnPath: string }) {
         >
           <CardContent className="grid gap-5">
             <div className="grid gap-2">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="email">Login ID</Label>
               <Input
-                autoComplete="email"
+                autoCapitalize="none"
+                autoComplete="username"
                 id="email"
                 name="email"
-                placeholder="name@mrmpl.com"
                 required
-                type="email"
               />
             </div>
             <div className="grid gap-2">

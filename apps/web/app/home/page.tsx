@@ -1,4 +1,5 @@
 import { createUserDashboardRepository } from "@workspace/db"
+import { redirect } from "next/navigation"
 
 import { PersonalDashboard } from "@/components/personal-dashboard"
 import { readAuthEnvironment } from "@/lib/auth/auth"
@@ -56,6 +57,7 @@ export default async function HomePage({
   } finally {
     await repository.close()
   }
+  if (access.selfServiceOnly) redirect("/account/salary")
   const availableWidgets = availablePersonalDashboardWidgets(access)
   const selectedWidgets = resolvePersonalDashboardSelection(
     savedWidgetIds,

@@ -73,6 +73,7 @@ export default async function Page({
   )}`
   const session = await requireAuthenticatedSession(returnPath)
   const navigationAccess = await getUnifiedNavigationAccess(session.user.id)
+  if (navigationAccess.selfServiceOnly) redirect("/account/salary")
   const requestedTab = value(query.tab)
   const requestedFloorForMaster = normalizeProductionFloorCode(
     value(query.floor)

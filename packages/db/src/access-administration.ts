@@ -99,6 +99,13 @@ type OverrideRow = {
   user_id: string
 }
 
+type ProvisionStaffLoginInput = EmployeeReference & {
+  email: string
+  name: string
+  passwordHash: string
+  roleKeys: string[]
+}
+
 type RoleRow = {
   description: string | null
   id: string
@@ -604,6 +611,77 @@ export function createAccessAdministrationRepository(
               ]
             : []),
         ])
+        await client.query("COMMIT")
+      } catch (error) {
+        await client.query("ROLLBACK")
+        throw error
+      } finally {
+        client.release()
+      }
+    },
+
+    /** Creates every login with its employee link and roles, or none of them. */
+    async provisionStaffLogins({
+      actorUserId,
+      logins,
+    }: {
+      actorUserId: string
+      logins: ProvisionStaffLoginInput[]
+    }) {
+      if (!logins.length) return
+      const client = await pool.connect()
+      try {
+        await client.query("BEGIN")
+        const auditChanges: Parameters<typeof appendAccessAuditChanges>[1] = []
+        for (const login of logins) {
+          const { employeeCode, organizationId, roleKeys } = login
+          const user = await client.query<{ id: string }>(
+            `INSERT INTO identity.users (name, email, role)
+             VALUES ($1, $2, 'user') RETURNING id`,
+            [login.name, login.email]
+          )
+          const userId = user.rows[0]!.id
+          await client.query(
+            `INSERT INTO identity.accounts (user_id, account_id, provider_id, password)
+             VALUES ($1::uuid, $1::text, 'credential', $2)`,
+            [userId, login.passwordHash]
+          )
+          await client.query(
+            "INSERT INTO identity.first_passwords (user_id) VALUES ($1)",
+            [userId]
+          )
+          await client.query(
+            `INSERT INTO identity.employee_links (
+               user_id, organization_id, employee_code, linked_by_user_id
+             ) VALUES ($1, $2, $3, $4)`,
+            [userId, organizationId, employeeCode, actorUserId]
+          )
+          const roles = await client.query(
+            `INSERT INTO identity.user_roles (user_id, role_id, assigned_by_user_id)
+             SELECT $1, id, $3 FROM identity.roles
+             WHERE key = ANY($2::text[]) AND NOT is_system`,
+            [userId, roleKeys, actorUserId]
+          )
+          if (roles.rowCount !== roleKeys.length) {
+            throw new Error("Select existing non-system application roles")
+          }
+          const target = { actorUserId, targetId: userId, targetTable: "users" }
+          auditChanges.push(
+            ...["access.employee.linked", "access.user.provisioned"].map(
+              (eventType) => ({
+                ...target,
+                eventType,
+                metadata: { employeeCode, organizationId },
+              })
+            ),
+            ...roleKeys.map((roleKey) => ({
+              ...target,
+              eventType: "access.role.assigned",
+              metadata: { roleKey },
+            }))
+          )
+        }
+        await appendAccessAuditChanges(client, auditChanges)
         await client.query("COMMIT")
       } catch (error) {
         await client.query("ROLLBACK")

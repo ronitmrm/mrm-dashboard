@@ -1550,6 +1550,7 @@ test("identity starts fresh without legacy Pricing auth tables", async () => {
   expect(result.rows.map((row) => row.table_name)).toEqual([
     "accounts",
     "employee_links",
+    "first_passwords",
     "permissions",
     "post_role_assignments",
     "rate_limits",

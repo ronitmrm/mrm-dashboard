@@ -2,12 +2,12 @@ import { createPayrollRepository, createRecruitmentRepository } from "@workspace
 
 import { attachmentContentDisposition } from "@/lib/attachment-viewer"
 import { readAuthEnvironment } from "@/lib/auth/auth"
-import { listGrantedCapabilities, requireAuthenticatedSession } from "@/lib/auth/require-capability"
+import { listGrantedCapabilities, requireSalarySession } from "@/lib/auth/require-capability"
 import { buildSalarySlipPdf } from "@/lib/hr/salary-slip-pdf"
 
 /** HR with View Salary opens any slip; an employee opens only their own slips from Final months. */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await requireAuthenticatedSession("/account/salary")
+  const session = await requireSalarySession()
   const { id } = await params
   const connectionString = readAuthEnvironment().connectionString
   const recruitment = createRecruitmentRepository({ connectionString })

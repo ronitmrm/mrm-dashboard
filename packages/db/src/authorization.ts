@@ -101,6 +101,25 @@ export function createAuthorizationRepository(
   return {
     close,
 
+    /** Still on the password someone else gave them. */
+    async hasFirstPassword(userId: string) {
+      const result = await pool.query(
+        "SELECT 1 FROM identity.first_passwords WHERE user_id = $1",
+        [userId]
+      )
+      return result.rowCount === 1
+    },
+
+    async setFirstPassword(userId: string, first: boolean) {
+      await pool.query(
+        first
+          ? `INSERT INTO identity.first_passwords (user_id) VALUES ($1)
+             ON CONFLICT (user_id) DO UPDATE SET set_at = now()`
+          : "DELETE FROM identity.first_passwords WHERE user_id = $1",
+        [userId]
+      )
+    },
+
     async hasActiveEmployment(userId: string) {
       const result = await pool.query<{ active: boolean }>(
         `WITH ${activeEmployeePostsSql}

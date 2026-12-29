@@ -1,5 +1,7 @@
 import { AlertTriangle, ClipboardList } from "lucide-react"
 
+import { redirect } from "next/navigation"
+
 import { createMaintenanceRequestRepository } from "@workspace/db"
 import {
   Alert,
@@ -19,9 +21,13 @@ import {
   listGrantedCapabilities,
   requireAuthenticatedSession,
 } from "@/lib/auth/require-capability"
+import { getUnifiedNavigationAccess } from "@/lib/auth/unified-navigation-access"
 
 export default async function MaintenanceRequestsPage() {
   const session = await requireAuthenticatedSession("/maintenance/requests")
+  if ((await getUnifiedNavigationAccess(session.user.id)).selfServiceOnly) {
+    redirect("/unauthorized")
+  }
   const manager =
     (
       await listGrantedCapabilities(session.user.id, [
