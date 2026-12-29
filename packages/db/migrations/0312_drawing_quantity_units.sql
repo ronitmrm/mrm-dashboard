@@ -31,3 +31,10 @@ JOIN identity.permissions permission ON permission.key IN (
   'pricing.drawing_history.units.' || unit_roles.unit || '.update'
 )
 ON CONFLICT DO NOTHING;
+
+-- Design Team only views the list.
+DELETE FROM identity.role_permissions held
+USING identity.roles role, identity.permissions permission
+WHERE held.role_id = role.id AND held.permission_id = permission.id
+  AND role.key = 'design-team'
+  AND permission.key IN ('pricing.drawing_history.update', 'pricing.drawing_history.write');

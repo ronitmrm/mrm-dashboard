@@ -10,9 +10,21 @@ CREATE TABLE catalog.drawing_register_remarks (
 GRANT SELECT, INSERT, UPDATE ON catalog.drawing_register_remarks TO mrmpl_web;
 GRANT SELECT ON catalog.drawing_register_remarks TO mrmpl_worker, mrmpl_reporting;
 
--- The list records quantities; the storage location is now optional.
-ALTER TABLE catalog.printed_drawing_holdings
-  DROP CONSTRAINT printed_drawing_holdings_check;
+-- Each unit's laminated copies of one drawing revision. Replaces
+-- catalog.printed_drawing_holdings, which is empty and required a storage location.
+CREATE TABLE catalog.drawing_unit_quantities (
+  drawing_revision_id uuid NOT NULL REFERENCES catalog.drawing_revisions(id),
+  production_floor_code text NOT NULL CHECK (
+    production_floor_code IN ('conventional', 'conventional-02', 'cnc', 'forging')
+  ),
+  quantity integer NOT NULL CHECK (quantity >= 0),
+  updated_by_user_id uuid REFERENCES identity.users(id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (drawing_revision_id, production_floor_code)
+);
+
+GRANT SELECT, INSERT, UPDATE ON catalog.drawing_unit_quantities TO mrmpl_web;
+GRANT SELECT ON catalog.drawing_unit_quantities TO mrmpl_worker, mrmpl_reporting;
 
 UPDATE identity.permissions
 SET name = 'View Master List of Drawings',
