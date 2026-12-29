@@ -297,6 +297,56 @@ async function sendBackForResetting(client: PoolClient, input: {
   return { id: current.id, ok: true }
 }
 
+// A Job Card for fewer than 20 pieces makes its whole order.
+async function trialPieceQuantity(client: PoolClient, workOrderId: string) {
+  const order = await client.query<{ quantity: string }>(
+    "SELECT LEAST(20, floor(ordered_quantity))::text AS quantity FROM manufacturing.work_orders WHERE id = $1", [workOrderId])
+  return Number(order.rows[0]?.quantity ?? 0) || 20
+}
+
+// Quality approved the 20 pieces: they become good production of this setup, on the day and shift they were made.
+// No worker is named, so no worker's efficiency changes; pieces sent back for re-setting are never added.
+async function addTrialPiecesToProduction(client: PoolClient, input: {
+  actorUserId?: string | null; organizationId: string; productionFloorCode: ProductionFloorCode
+  workOrderId: string; routeOptionId: string; setupId: string; machineId: string; setupStateId: string
+}) {
+  const made = await client.query<{
+    id: string; at: Date; started_at: Date | null; job_card: string; part_code: string; option_number: string
+    setup_number: string; machine: string; machine_type: string | null
+  }>(`SELECT event.id, event.occurred_at AS at, (
+        SELECT max(approved.occurred_at) FROM manufacturing.shop_floor_stage_events approved
+        WHERE approved.setup_state_id = event.setup_state_id AND approved.to_stage = 'quality_approval'
+          AND approved.reversed_at IS NULL AND approved.occurred_at < event.occurred_at) AS started_at,
+      work_order.job_card_number AS job_card, item.uid AS part_code, route.route_code AS option_number,
+      setup.setup_number::text AS setup_number, machine.machine_number AS machine,
+      event.source_payload->>'machineType' AS machine_type
+    FROM manufacturing.shop_floor_stage_events event
+    JOIN manufacturing.work_orders work_order ON work_order.id = $2
+    JOIN catalog.items item ON item.id = work_order.item_id
+    JOIN manufacturing.route_options route ON route.id = $3
+    JOIN manufacturing.operation_setups setup ON setup.id = $4
+    JOIN catalog.machines machine ON machine.id = $5
+    WHERE event.setup_state_id = $1 AND event.to_stage = 'trial_pieces' AND event.reversed_at IS NULL
+    ORDER BY event.occurred_at DESC, event.id DESC LIMIT 1`,
+    [input.setupStateId, input.workOrderId, input.routeOptionId, input.setupId, input.machineId])
+  const row = made.rows[0]
+  const shift = row && productionShiftAt(input.productionFloorCode, row.at)
+  if (!row || !shift) throw new ShopFloorConflictError("The 20 pieces were not found. Refresh the tasks.")
+  const quantity = await trialPieceQuantity(client, input.workOrderId)
+  await client.query(
+    `INSERT INTO manufacturing.production_entries (
+       organization_id, work_order_id, route_option_id, operation_setup_id, machine_id, production_date, shift,
+       quantity_good, quantity_rejected, started_at, completed_at, recorded_by_user_id,
+       source_system, source_table, source_id, source_payload)
+     VALUES ($1, $2, $3, $4, $5, $6::date, $7, $8, 0, $9, $10, $11, 'mrm-dashboard', 'trial_pieces', $12, $13)`,
+    [input.organizationId, input.workOrderId, input.routeOptionId, input.setupId, input.machineId,
+      shift.productionDate, shift.shift, quantity, row.started_at, row.at, input.actorUserId ?? null, row.id,
+      { trialPieces: true, productionFloorCode: input.productionFloorCode, jobCard: row.job_card, jcNo: row.job_card,
+        partCode: row.part_code, optionNumber: row.option_number, setupNo: row.setup_number, machine: row.machine,
+        machineType: row.machine_type, prodDate: shift.productionDate, shift: shift.shift, operatorId: "",
+        outputQty: quantity, actualQty: quantity, rejectQty: 0 }])
+}
+
 function requiredTimestamp(value: string, label: string) {
   const timestamp = new Date(requiredText(value, label))
   if (Number.isNaN(timestamp.getTime())) {
@@ -5638,6 +5688,8 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
             workOrderId: workOrder.work_order_id,
             operationSetupId: setupId,
             machineId,
+            ...(stage === "trial_pieces"
+              ? { requestedTotalPieces: await trialPieceQuantity(client, workOrder.work_order_id) } : {}),
           })
         }
         if (stage === "presetting") {
@@ -6026,6 +6078,11 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
             stagePayload,
           ]
         )
+        if (stage === "trial_approval") {
+          await addTrialPiecesToProduction(client, { ...input, setupStateId: state.rows[0]!.id,
+            productionFloorCode: normalizeProductionFloorCode(input.productionFloorCode),
+            workOrderId: workOrder.work_order_id, routeOptionId: workOrder.route_option_id, setupId, machineId })
+        }
         await queueDashboardRefresh(client, input.organizationId)
         return { id: state.rows[0]!.id, ok: true }
       })
