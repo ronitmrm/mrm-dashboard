@@ -8,6 +8,7 @@ import {
   productionFloorPageSlugs,
   type ProductionFloorTabId,
 } from "./production-floor-capabilities"
+import { normalizeShopFloorStage } from "../shop-floor-workflow"
 
 export const productionFloorTaskDefinitions = {
   order_acceptance: {
@@ -198,7 +199,8 @@ function dataEntryTask(body: Record<string, unknown>) {
   if (String(payload.role ?? "").toLowerCase() === "planner") {
     return "planner_workflow_resolution"
   }
-  switch (String(payload.stage ?? "")) {
+  // Same names the save step accepts (old names, capitals), so no step skips the unit check.
+  switch (normalizeShopFloorStage(payload.stage)) {
     case "raw_material_at_machine":
       return "shop_floor_material"
     case "quality_approval":
@@ -209,7 +211,7 @@ function dataEntryTask(body: Record<string, unknown>) {
     case "operator_started":
       return "machinist_progress"
     default:
-      return null
+      return "job_card_completion"
   }
 }
 
@@ -217,16 +219,16 @@ export function productionFloorTaskForMutation(
   path: string,
   body: Record<string, unknown>
 ) {
+  const isDataEntry = ["data-entry", "data-import"].includes(path)
   const taskId =
     directMutationTasks[path as keyof typeof directMutationTasks] ??
-    (["data-entry", "data-import"].includes(path)
-      ? dataEntryTask(body)
-      : null)
+    (isDataEntry ? dataEntryTask(body) : null)
   if (!taskId) return null
 
-  const payload = record(body.payload)
+  // Must be the unit the save step uses, or a request could be checked for one unit and saved in another.
   const floor = parseProductionFloorCode(
-    body.productionFloorCode ?? body.floor ?? payload.productionFloorCode
+    body.productionFloorCode ??
+      (isDataEntry ? record(body.payload).productionFloorCode : undefined)
   )
   const definition = productionFloorTaskDefinitions[taskId]
   return {
