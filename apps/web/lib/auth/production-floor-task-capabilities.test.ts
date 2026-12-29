@@ -4,6 +4,7 @@ import {
   hasProductionFloorTaskCapability,
   productionFloorTaskCapability,
   productionFloorTaskForMutation,
+  productionFloorTaskIds,
 } from "./production-floor-task-capabilities"
 
 describe("production floor task capabilities", () => {
@@ -97,6 +98,17 @@ describe("production floor task capabilities", () => {
         "operations.floors.forging.machinist_tasks.setup_checklist.write",
     })
   })
+
+  it.each(["qc_approval", "shop_floor_rm", "worker_start", "SETTING", "item_complete", "unknown"])(
+    "checks the unit for shop floor step %s", (stage) => {
+      const forgingOnly = new Set(productionFloorTaskIds.map((id) => productionFloorTaskCapability("forging", id)))
+      const allowed = (body: Record<string, unknown>) =>
+        hasProductionFloorTaskCapability(forgingOnly, "data-entry", { entryType: "shop_floor_status", ...body })
+      expect(allowed({ payload: { stage, productionFloorCode: "forging" } })).toBe(true)
+      expect(allowed({ payload: { stage, productionFloorCode: "conventional-02" } })).toBe(false)
+      expect(allowed({ floor: "forging", payload: { stage, productionFloorCode: "conventional-02" } })).toBe(false)
+    }
+  )
 
   it("does not add PPAC floor gates to company-wide entry workflows", () => {
     expect(
