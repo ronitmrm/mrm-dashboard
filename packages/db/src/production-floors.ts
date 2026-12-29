@@ -34,6 +34,11 @@ export function floorHasTrialPieces(floor: unknown) {
   return floor === "conventional" || floor === "conventional-02"
 }
 
+/** Setups Quality approved before the 20-piece steps went live (2026-12-29 16:08 IST) go straight to Start machine. */
+export function approvedBeforeTrialPieces(approvedAt: unknown) {
+  return Date.parse(String(approvedAt ?? "")) < Date.parse("2026-12-29T10:38:00Z")
+}
+
 function record(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)

@@ -35,6 +35,8 @@ describe("shop-floor workflow action labels", () => {
   it("makes and approves 20 pieces before Machine Start in the Conventional units only", () => {
     for (const floor of ["conventional", "conventional-02"]) {
       expect(nextShopFloorStageId("quality_approval", "Drilling", floor)).toBe("trial_pieces")
+      expect(nextShopFloorStageId("quality_approval", "Drilling", floor, "2026-12-29T10:11:18.000Z")).toBe("operator_started")
+      expect(nextShopFloorStageId("quality_approval", "Drilling", floor, "2026-12-29T11:00:00.000Z")).toBe("trial_pieces")
       expect(nextShopFloorStageId("trial_pieces", "Drilling", floor)).toBe("trial_approval")
       expect(nextShopFloorStageId("trial_approval", "Drilling", floor)).toBe("operator_started")
       expect(nextShopFloorStageId("raw_material_at_machine", "Blasting Machine", floor)).toBe("operator_started")
