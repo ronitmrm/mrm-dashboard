@@ -1349,6 +1349,26 @@ describe("production and shop-floor workflows", () => {
       targetPieces: 50,
       totalPieces: 64,
     })
+    // 1 kg recounted at a corrected piece weight; the time of a weight batch follows it.
+    const correctPieceWeight = async (pieceWeightGrams: number) => {
+      const { rows } = await repository.readProductionSessions({
+        organizationId, productionFloorCode: "conventional", sessionId: session.id })
+      await repository.correctProductionSessionPieceWeight({ organizationId, sessionId: session.id,
+        productionFloorCode: "conventional", pieceWeightGrams,
+        expectedRowVersion: Number(rows[0]!.rowVersion), correctionReason: "Wrong piece weight" })
+      return (await pool.query(`SELECT entry.quantity_good::int AS good, session.total_pieces::int AS total,
+          session.net_weight_kg::float8 AS net, session.cycle_time_seconds::float8 AS cycle,
+          session.end_reason, entry.source_payload->>'targetQty' AS target
+        FROM manufacturing.production_sessions session
+        JOIN manufacturing.production_entries entry ON entry.id = session.production_entry_id
+        WHERE session.id = $1`, [session.id])).rows[0]
+    }
+    expect(await correctPieceWeight(10)).toEqual({ good: 97, total: 100, net: 1, cycle: 60, end_reason: "item_complete", target: "50" })
+    await pool.query(`UPDATE manufacturing.production_sessions SET source_payload = source_payload
+      || '{"cycleBasis":"weight_batch","batchWeightKg":1,"batchTimeMinutes":50}' WHERE id = $1`, [session.id])
+    expect(await correctPieceWeight(20)).toMatchObject({ good: 47, total: 50, cycle: 60, target: "50" })
+    expect(await correctPieceWeight(15.4)).toMatchObject({ good: 61, total: 64, cycle: 46.2, target: "64" })
+    await expect(correctPieceWeight(500)).rejects.toThrow("Rejected pieces cannot exceed")
 
     const completion = await pool.query(
       `SELECT state.stage, state.active, state.completed_at,

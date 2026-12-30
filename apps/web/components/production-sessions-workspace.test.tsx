@@ -18,6 +18,7 @@ test("offers accident reporting on an open session", () => {
   expect(markup).toContain("Correct start count")
   expect(renderToStaticMarkup(<ProductionSessionDetailActions session={{ status: "closed", measurementMethod: "counter" }} onAction={() => {}} />)).toContain("Correct start count")
   expect(renderToStaticMarkup(<ProductionSessionDetailActions session={{ status: "closed", measurementMethod: "weight" }} onAction={() => {}} />)).not.toContain("Correct start count")
+  expect(renderToStaticMarkup(<ProductionSessionDetailActions session={{ status: "closed", measurementMethod: "weight" }} onAction={() => {}} />)).toContain("Correct piece weight")
 })
 
 test("shows the close reason and downtime end time in the session timeline", () => {

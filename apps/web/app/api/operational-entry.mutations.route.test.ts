@@ -25,6 +25,7 @@ const dependencies = vi.hoisted(() => ({
   closeProductionSession: vi.fn(),
   correctProductionSessionStart: vi.fn(),
   correctProductionSessionStartCount: vi.fn(),
+  correctProductionSessionPieceWeight: vi.fn(),
   startBulkProductionSessionDowntime: vi.fn(),
   recordShopFloorStage: vi.fn(),
   recordDispatchApproval: vi.fn(),
@@ -62,6 +63,7 @@ vi.mock("@workspace/db", async (importOriginal) => ({
     closeProductionSession: dependencies.closeProductionSession,
     correctProductionSessionStart: dependencies.correctProductionSessionStart,
     correctProductionSessionStartCount: dependencies.correctProductionSessionStartCount,
+    correctProductionSessionPieceWeight: dependencies.correctProductionSessionPieceWeight,
     startBulkProductionSessionDowntime: dependencies.startBulkProductionSessionDowntime,
     recordShopFloorStage: dependencies.recordShopFloorStage,
     recordDispatchApproval: dependencies.recordDispatchApproval,
@@ -268,6 +270,11 @@ describe("production entry mutation API authorization", () => {
       productionFloorCode: "cnc", enteredRole: "authorized_staff", expectedRowVersion: 2,
       startCount: 0, correctionReason: "Wrong Start Date",
     })
+    dependencies.correctProductionSessionPieceWeight.mockResolvedValue({ id: "session-1", ok: true })
+    const weightBody = { ...body, payload: { ...body.payload, correctionType: "piece_weight", pieceWeightGrams: 46 } }
+    expect((await post("data-entry", weightBody)).status).toBe(200)
+    expect(dependencies.correctProductionSessionPieceWeight).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: "session-1", productionFloorCode: "cnc", pieceWeightGrams: 46 }))
     dependencies.listAllGrantedCapabilities.mockResolvedValue([
       "operations.production.write", "operations.floors.conventional.production_sessions.production_recording.write",
     ])

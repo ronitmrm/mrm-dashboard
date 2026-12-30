@@ -784,6 +784,7 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
       : defaults.endAt
   )
   const [startCount, setStartCount] = useState(action === "correctStartCount" ? text(target?.startCount) : "")
+  const [correctWeight, setCorrectWeight] = useState("")
   const [endCount, setEndCount] = useState(action === "correctClose" ? text(target?.endCount) : "")
   const weighingsPending = action === "end" || (action === "correctClose" && outputPending(target ?? {}))
   const [weighingsDraft, setWeighingsDraft] = useState<WeighingsDraft>(() =>
@@ -811,6 +812,7 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
     action === "correctClose" ||
     action === "correctStart" ||
     action === "correctStartCount" ||
+    action === "correctPieceWeight" ||
     action === "downtime" || action === "accident" ||
     action === "lateDowntime" ||
     candidate === "shop_floor" ||
@@ -928,6 +930,7 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
     if (action === "correctClose") onSave("production_session_correct", { sessionId, correctionReason, enteredRole: role, expectedRowVersion: number(target.rowVersion), endedAt: endAtIso, endReason, endCount: method === "counter" ? number(endCount) : undefined, weighings: method === "weight" && weighed.weighings.length ? weighed.weighings : undefined, downtimeCorrection })
     if (action === "correctStart") onSave("production_session_correct", { sessionId, correctionType: "start", correctionReason, enteredRole: role, expectedRowVersion: number(target.rowVersion), startedAt: startAtIso })
     if (action === "correctStartCount") onSave("production_session_correct", { sessionId, correctionType: "start_count", correctionReason, enteredRole: role, expectedRowVersion: number(target.rowVersion), startCount: Number(startCount) })
+    if (action === "correctPieceWeight") onSave("production_session_correct", { sessionId, correctionType: "piece_weight", correctionReason, enteredRole: role, expectedRowVersion: number(target.rowVersion), pieceWeightGrams: correctedWeight })
     if (action === "downtime") onSave("production_session_downtime_start", { sessionId, enteredRole: role, startedAt: startAtIso, reasonCode: reason, reasonName: selectedDowntimeReason?.label || text(target.carriedReasonName) })
     if (action === "accident") onSave("production_session_accident_start", { sessionId, enteredRole: role, startedAt: startAtIso, reasonCode: reason, reasonName: selectedDowntimeReason?.label, accident: { description: accidentDescription.trim(), remarks: accidentRemarks.trim(), lostUnitIds, consumables: usedConsumables } })
     if (action === "lateDowntime") onSave("production_session_downtime", { sessionId, correctionReason, enteredRole: role, startedAt: startAtIso, endedAt: endAtIso, reasonCode: reason, reasonName: selectedDowntimeReason?.label, ...settingFix })
@@ -944,9 +947,17 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
     : text(target.status) === "closed" && correctedTotal < number(target.rejectedPieces)
     ? "Start count cannot exceed the end count minus recorded rejected pieces."
     : ""
+  const correctedWeight = Math.round(Number(correctWeight) * 1000) / 1000
+  const netKg = text(target.netWeightKg) ? number(target.netWeightKg) : null
+  const reweighedTotal = netKg !== null && correctedWeight > 0 ? Math.floor((Math.round(netKg * 1000) * 1000) / Math.round(correctedWeight * 1000)) : 0
+  const weightError = !(correctedWeight > 0) || !Number.isFinite(correctedWeight) ? "Enter the correct weight of one piece in grams."
+    : correctedWeight === number(target.pieceWeightGrams) ? "This is the weight already saved in this session."
+    : netKg !== null && reweighedTotal < number(target.rejectedPieces) ? "This weight gives fewer pieces than the recorded rejected pieces."
+    : ""
   const valid = action === "start" ? Boolean(signedInStarter && operator && startAtIso && method && pieceWeight > 0 && (method === "weight" || startCount || text(plan.carriedStartCount)))
     : action === "correctStart" ? Boolean(role && correctionReason.trim() && startAtIso)
     : action === "correctStartCount" ? Boolean(role && correctionReason.trim() && method === "counter" && !countError && correctedStartCount !== number(target.startCount))
+    : action === "correctPieceWeight" ? Boolean(role && correctionReason.trim() && !weightError)
     : action === "end" ? Boolean(role && endAtIso && endReason && (method === "counter" ? endCount : weightCloseIsValid))
     : action === "correctClose" ? Boolean(role && correctionReason && endAtIso && endReason && (method === "counter" ? endCount : (hasWeight || (endReason !== "awaiting_material" && outputPending(target) && downtimeCorrection && weightBlank))) && (downtimeChange === "none" || (selectedDowntime && (downtimeChange === "reverse" || (istDateTimeInputToIso(downtimeStart) && istDateTimeInputToIso(downtimeEnd) && correctedDowntimeReason)))))
     : action === "downtime" ? Boolean(reason && startAtIso && role)
@@ -959,6 +970,7 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
   const sheetTitle = action === "downtime" ? "Start downtime"
     : action === "correctStart" ? "Correct start date / time"
     : action === "correctStartCount" ? "Correct start count"
+    : action === "correctPieceWeight" ? "Correct piece weight"
     : action === "accident" ? "Record accident"
     : action === "lateDowntime" ? "Add missed downtime"
     : action === "downtimeEnd" ? "Close downtime"
@@ -967,7 +979,7 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
     : action === "correctClose" ? outputPending(target) ? downtimeCorrection ? "Correct downtime" : "Complete session weight" : "Correct closed session"
     : `${titleCase(action)} production session`
   const saveLabel = action === "downtime" ? "Start downtime"
-    : action === "correctStart" || action === "correctStartCount" ? "Save correction"
+    : action === "correctStart" || action === "correctStartCount" || action === "correctPieceWeight" ? "Save correction"
     : action === "accident" ? "Record accident and start downtime"
     : action === "lateDowntime" ? "Add downtime"
     : action === "downtimeEnd" ? "Close downtime"
@@ -997,6 +1009,20 @@ function ActionSheet({ action, target, floor, breakSchedule, signedInPerson, sig
       {text(target.carriedFromSessionId) ? <p className="text-sm text-muted-foreground">This replaces the carried start count for this session only.</p> : null}
       <EntryRoleField label="Entry role" roles={allowedRoles} value={role} onChange={setSelectedRole} />
       <Field label="Correction reason"><Textarea value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} placeholder="Explain why the start count was wrong" /></Field>
+    </FieldGroup> : null}
+    {action === "correctPieceWeight" ? <FieldGroup>
+      <Field label="Piece weight saved in this session (g)"><Input readOnly value={text(target.pieceWeightGrams)} /></Field>
+      <Field label="Correct piece weight (g)">
+        <Input type="number" inputMode="decimal" min="0.001" step="0.001" value={correctWeight} aria-invalid={Boolean(correctWeight && weightError)} aria-describedby="piece-weight-preview" onChange={(event) => setCorrectWeight(event.target.value)} />
+      </Field>
+      <p id="piece-weight-preview" className="text-sm text-muted-foreground" role="status">
+        {weightError || (netKg === null
+          ? "Pieces will be calculated from this weight when the output weight is entered."
+          : `${netKg} kg ÷ ${correctedWeight} g = ${reweighedTotal.toLocaleString("en-IN")} produced. Good pieces change from ${number(target.goodPieces).toLocaleString("en-IN")} to ${(reweighedTotal - number(target.rejectedPieces)).toLocaleString("en-IN")}.`)}
+      </p>
+      <p className="text-sm text-muted-foreground">Only this session changes; the weight on the scale stays as recorded. If earlier setups also need it, correct them first.</p>
+      <EntryRoleField label="Entry role" roles={allowedRoles} value={role} onChange={setSelectedRole} />
+      <Field label="Correction reason"><Textarea value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} placeholder="Explain why the piece weight was wrong" /></Field>
     </FieldGroup> : null}
     {action === "start" ? <>
       <Field label="Started by">
