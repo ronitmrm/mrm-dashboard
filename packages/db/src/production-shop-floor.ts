@@ -63,6 +63,7 @@ import {
 import { calculateCasting } from "./pricing-calculation"
 import { finalSetupJoinSql } from "./finished-goods"
 import { readFinishedShortJobCards } from "./finished-short"
+import { readToolingShortages } from "./tooling-shortage"
 import { weightBatchCycleTimeSeconds } from "./production-cycle"
 
 const firstReworkReleaseBlockedReason = "The first rework setup cannot wait for fresh RM. Use Move Setup to change machines, or Rework Rejected if the batch cannot be reworked."
@@ -6337,6 +6338,10 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
 
     readFinishedShort(input: { organizationId: string; floor: string | null; oldest: string }) {
       return readFinishedShortJobCards(pool, input)
+    },
+
+    readToolingShortages(input: { organizationId: string; floor: ProductionFloorCode }) {
+      return readToolingShortages(pool, input)
     },
 
     /** Planner's reason for a Job Card that finished with fewer good pieces than ordered. */
