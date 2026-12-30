@@ -229,13 +229,13 @@ function PersonFields({ stay, idPrefix }: { stay?: Partial<QuartersStay>; idPref
   </FormGrid>
 }
 
-/** The buttons in front of each flagged person: confirm in one click, or go to the room when the leaving entry is not made yet. */
+/** The buttons on each flagged person's line: confirm in one click, or go to the room when the leaving entry is not made yet. */
 function PendingButtons({ stay, reason }: Pending[number]) {
   if (reason === "Left Company") {
     return <Button asChild size="xs" variant="outline"><Link href={roomHref(stay.roomNo)}><LogOut data-icon="inline-start" /> Mark Leaving</Link></Button>
   }
   const joining = reason === "Waiting to Join"
-  return <form action={joining ? confirmJoinedAction : confirmLeftAction} className="flex gap-2">
+  return <form action={joining ? confirmJoinedAction : confirmLeftAction} className="flex justify-end gap-2">
     <input name="stayId" type="hidden" value={stay.id} />
     <Button aria-label={`Confirm ${stay.personName} ${joining ? "Joined" : "Left"}`} size="xs" type="submit">
       {joining ? <><UserCheck data-icon="inline-start" /> Confirm Joined</> : <><LogOut data-icon="inline-start" /> Confirm Left</>}
@@ -246,34 +246,46 @@ function PendingButtons({ stay, reason }: Pending[number]) {
   </form>
 }
 
-/**
- * One row per person with every detail HR needs. In a room each has a tick box. Pending Actions gives each one's flag:
- * their own buttons come first, then the room, and Reason and Date in place of Joined and Leaving.
- */
-function StayingPeopleTable({ people, directory, storageKey, flags }: { people: QuartersStay[]; directory: Directory; storageKey: string; flags?: Map<string, Pending[number]> }) {
+/** Only what HR needs to confirm someone. The buttons stay in view on the right, however wide the table is. */
+function PendingTable({ pending, directory }: { pending: Pending; directory: Directory }) {
+  return <OperationalTable containerClassName="rounded-md border" filterStorageKey="hr-quarters-pending" key={pending.map(({ stay }) => `${stay.id}${stay.updatedAt}`).join("|")}>
+    <TableHeader><TableRow>
+      <TableHead>Room</TableHead><TableHead>Name</TableHead><TableHead>Reason</TableHead><TableHead>Date</TableHead><TableHead>Emp Code</TableHead>
+      <TableHead>Family Of</TableHead><TableHead>Department</TableHead><TableHead>Mobile</TableHead><TableHead>Slips</TableHead>
+      <TableHead className="sticky right-0 bg-muted text-right">Action</TableHead>
+    </TableRow></TableHeader>
+    <TableBody>{pending.map(({ stay, reason, date }) => <TableRow key={stay.id}>
+      <TableCell><Link className="font-medium text-primary underline underline-offset-4" href={roomHref(stay.roomNo)}>{stay.roomNo}</Link></TableCell>
+      <TableCell className="font-medium">{stay.personName}</TableCell>
+      <TableCell><StatusBadge tone={reason === "Left Company" ? "danger" : "warning"}>{reason}</StatusBadge></TableCell>
+      <TableCell>{formatCalendarDate(date)}{reason === "Waiting to Leave" && stay.outTime ? `, ${stay.outTime}` : ""}</TableCell>
+      <TableCell>{stay.employeeCode ?? "—"}</TableCell>
+      <TableCell>{familyOf(stay, directory) || "—"}</TableCell>
+      <TableCell>{stay.workLocation}</TableCell>
+      <TableCell className="tabular-nums">{stay.mobile}</TableCell>
+      <TableCell><span className="flex gap-2"><SlipLink date={stay.inDate} direction="in" roomNo={stay.roomNo} /><OutSlipLink stay={stay} /></span></TableCell>
+      <TableCell className="sticky right-0 border-l bg-card text-right"><PendingButtons date={date} reason={reason} stay={stay} /></TableCell>
+    </TableRow>)}</TableBody>
+  </OperationalTable>
+}
+
+/** Who is in the room now, one row each, with every detail HR needs and a tick box for confirming, leaving or moving. */
+function StayingNowTable({ people, directory }: { people: QuartersStay[]; directory: Directory }) {
   const version = people.map((stay) => `${stay.id}${stay.updatedAt}`).join("|")
   const today = istDateValue()
-  return <OperationalTable containerClassName="rounded-md border" filteredSelection={flags ? undefined : { checkboxName: "stayId", label: "Select All" }}
-    filterStorageKey={storageKey} key={version}>
+  return <OperationalTable containerClassName="rounded-md border" filteredSelection={{ checkboxName: "stayId", label: "Select All" }}
+    filterStorageKey="hr-quarters-staying-now" key={version}>
     <TableHeader><TableRow>
-      {flags ? <><TableHead>Action</TableHead><TableHead>Room</TableHead></> : <TableHead>Select</TableHead>}<TableHead>Name</TableHead>
-      {flags ? <><TableHead>Reason</TableHead><TableHead>Date</TableHead></> : <><TableHead>Joined</TableHead><TableHead>Leaving</TableHead></>}<TableHead>Type</TableHead><TableHead>Emp Code</TableHead>
+      <TableHead>Select</TableHead><TableHead>Name</TableHead><TableHead>Joined</TableHead><TableHead>Leaving</TableHead><TableHead>Type</TableHead><TableHead>Emp Code</TableHead>
       <TableHead>Family Of</TableHead><TableHead>Department</TableHead><TableHead>Designation</TableHead><TableHead>Gender</TableHead><TableHead>Birth Date</TableHead><TableHead>Age</TableHead>
       <TableHead>Mobile</TableHead><TableHead>In Date</TableHead><TableHead>Slips</TableHead><TableHead className="text-right">Actions</TableHead>
     </TableRow></TableHeader>
-    <TableBody>{people.map((stay) => ({ stay, flag: flags?.get(stay.id) })).map(({ stay, flag }) => <TableRow key={stay.id}>
-      <TableCell>{flag ? <PendingButtons {...flag} />
-        : <input aria-label={`Select ${stay.personName}`} className="size-4 accent-primary" name="stayId" type="checkbox" value={stay.id} />}</TableCell>
-      {flags ? <TableCell><Link className="font-medium text-primary underline underline-offset-4" href={roomHref(stay.roomNo)}>{stay.roomNo}</Link></TableCell> : null}
-      <TableCell className="font-medium">{stay.personName}{!flag && leftCompanyOn(stay, directory)
+    <TableBody>{people.map((stay) => <TableRow key={stay.id}>
+      <TableCell><input aria-label={`Select ${stay.personName}`} className="size-4 accent-primary" name="stayId" type="checkbox" value={stay.id} /></TableCell>
+      <TableCell className="font-medium">{stay.personName}{leftCompanyOn(stay, directory)
         ? <div><StatusBadge tone="danger">Left Company · {formatCalendarDate(leftCompanyOn(stay, directory))}</StatusBadge></div> : null}</TableCell>
-      {flag ? <>
-        <TableCell><StatusBadge tone={flag.reason === "Left Company" ? "danger" : "warning"}>{flag.reason}</StatusBadge></TableCell>
-        <TableCell>{formatCalendarDate(flag.date)}{flag.reason === "Waiting to Leave" && stay.outTime ? `, ${stay.outTime}` : ""}</TableCell>
-      </> : <>
-        <TableCell>{stay.joinedOn ? formatCalendarDate(stay.joinedOn) : <WaitingBadge />}</TableCell>
-        <TableCell>{stay.leavingDate ? <><LeavingBadge stay={stay} /><div className="text-xs text-muted-foreground">{stay.leavingReason}</div></> : "—"}</TableCell>
-      </>}
+      <TableCell>{stay.joinedOn ? formatCalendarDate(stay.joinedOn) : <WaitingBadge />}</TableCell>
+      <TableCell>{stay.leavingDate ? <><LeavingBadge stay={stay} /><div className="text-xs text-muted-foreground">{stay.leavingReason}</div></> : "—"}</TableCell>
       <TableCell>{stay.employeeCode ? <StatusBadge tone="information">Employee</StatusBadge>
         : stay.familyOfCode ? <StatusBadge tone="accent">Family</StatusBadge>
           : <StatusBadge tone="neutral">No Emp Code</StatusBadge>}</TableCell>
@@ -339,7 +351,7 @@ function PendingView({ pending, directory }: { pending: Pending; directory: Dire
       </CardDescription>
     </CardHeader>
     <CardContent className="min-w-0">
-      <StayingPeopleTable directory={directory} flags={new Map(pending.map((flag) => [flag.stay.id, flag]))} people={pending.map((flag) => flag.stay)} storageKey="hr-quarters-pending" />
+      <PendingTable directory={directory} pending={pending} />
     </CardContent>
   </SectionCard>
 }
@@ -405,7 +417,7 @@ function RoomView({ entry, occupancy, stays, directory, edit, adding, date, tab 
           <CardContent className="min-w-0">
             {people.length ? <form action={markLeavingAction} className="grid gap-4">
               <input name="roomNo" type="hidden" value={room.roomNo} />
-              <StayingPeopleTable directory={directory} people={people} storageKey="hr-quarters-staying-now" />
+              <StayingNowTable directory={directory} people={people} />
               <div className="grid gap-4 border-t pt-4">
                 <p className="font-medium">Leaving or Moving</p>
                 <LeavingFields rooms={occupancy.filter((other) => other.room.roomNo !== room.roomNo)} />
