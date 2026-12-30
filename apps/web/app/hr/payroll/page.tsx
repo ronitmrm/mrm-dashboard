@@ -84,6 +84,7 @@ export default async function PayrollPage({ searchParams }: {
         <CardTitle>Salary Months</CardTitle>
         <CardDescription>
           Uploading again replaces that month&apos;s Draft. In March, and in a staff member&apos;s leaving month, the app adds the yearly bonus.
+          A bonus already paid, in the Excel&apos;s Yrly Bonus column, is kept and no second one is added.
           Employees see a month in Salary Record only once it is Final.
         </CardDescription>
       </CardHeader>

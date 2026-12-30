@@ -44,7 +44,7 @@ export type SalaryFigures = {
   [Column in SalarySheetColumn as Column["key"]]: Column["kind"] extends "hours" ? string : number
 } & { details?: SalarySlipDetails }
 
-/** Shown on the slip only; read from the monthly Excel when its columns are there. */
+/** Shown on the slip and used for the bonus; read from the monthly Excel when its columns are there. */
 export type SalarySlipDetails = {
   joinedOn?: string | null
   totalWorkingHours?: string
@@ -52,6 +52,7 @@ export type SalarySlipDetails = {
   earlyLeaveHours?: string
   otherDeductionHours?: string
   perHourRate?: number
+  perDaySalary?: number
   bankName?: string
   /** Only the last 4 digits are ever stored. */
   accountLast4?: string
