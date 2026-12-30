@@ -3319,7 +3319,29 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
         const removedPostIds = [...existingPostIds].filter(
           (postId) => !postIds.includes(postId)
         )
+        let releasedPostCodes: string[] = []
         if (removedPostIds.length > 0) {
+          // One person holds one job: a post taken out of an occupied combined job
+          // becomes vacant, and its history line closes as Role Changed.
+          if (combinedAssignment?.employeeCode) {
+            await setEmployeeLifecycleContext(client, {
+              ...input,
+              employeeEvent: "Role Changed",
+              exitNote: `Taken out of combined job ${vacancyCode}`,
+              lastWorkingDate: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()),
+              postId: removedPostIds[0]!,
+            })
+            const released = await client.query<{ post_code: string }>(
+              `UPDATE recruitment.posts
+               SET employee_name = NULL, employee_code = NULL, joining_date = NULL,
+                 appointed_application_id = NULL, last_working_date = NULL, status = 'Vacant'
+               WHERE organization_id = $1 AND combined_role_id = $2 AND id = ANY($3::uuid[])
+                 AND status IN ('Appointed', 'Occupied') AND employee_code = $4
+               RETURNING post_code`,
+              [input.organizationId, combinedRoleId, removedPostIds, combinedAssignment.employeeCode]
+            )
+            releasedPostCodes = released.rows.map((post) => post.post_code)
+          }
           await client.query(
             `
               UPDATE recruitment.posts
@@ -3422,6 +3444,7 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
               (post) => post.id === primaryPostId
             )?.post_code,
             requirementTemplateCode: templateCode,
+            releasedPostCodes,
           },
           targetId: combinedRoleId,
           targetTable: "combined_roles",
