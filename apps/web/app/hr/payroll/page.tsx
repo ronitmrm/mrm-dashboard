@@ -64,7 +64,7 @@ export default async function PayrollPage({ searchParams }: {
     {settingsView === "rates" ? <YearSettingsView
       action={saveCtcRatesAction} canManage={canManage} defaults={DEFAULT_CTC_INPUTS} saved={savedCtcInputs(settings)} view="rates" year={params.year}
       title="CTC Rates"
-      description="Company costs added to every CTC. Company PF is worked out on Gross Salary up to the PF Basic Cap, only for employees with PF On. The salary split divides the salary for days worked on every slip; Net Salary does not change."
+      description="Company costs added to every CTC. Company PF is worked out on Gross Salary up to the PF Basic Cap, only for employees with PF On. The salary split divides the monthly salary on the CTC letter only; salary slips show one Gross Salary line."
       fields={ctcRateFields} columns={[
         { label: "Basic / H.R.A. / Conveyance / Medical / Misc.", value: (rates) => `${salarySplitParts.map(({ key }) => money(rates[key])).join(" / ")} %` },
         { label: "Meal Price Charged", value: (rates) => money(rates.mealPricePerPlate) },
@@ -157,7 +157,7 @@ const ctcRateFields = [
   { key: "employerPfPercent", label: "Company PF (%)", hint: "EPS 8.33% + EPF 3.67% = 12%.", max: 100 },
   { key: "edliPercent", label: "EDLI Insurance (%)", hint: "Paid fully by the company.", max: 100 },
   { key: "adminPercent", label: "PF Admin Charges (%)", hint: "Paid fully by the company.", max: 100 },
-  ...salarySplitParts.map(({ key, label }) => ({ key, label: `${label} (%)`, hint: "Part of the salary on slips. These five must add up to 100.", max: 100 })),
+  ...salarySplitParts.map(({ key, label }) => ({ key, label: `${label} (%)`, hint: "Part of the salary on the CTC letter. These five must add up to 100.", max: 100 })),
 ] as const
 
 /** Settings saved per April–March year. A year not saved uses the latest earlier year's, else the defaults. */
@@ -187,7 +187,7 @@ function YearSettingsView<T extends Record<string, number>>({ action, canManage,
         <CardTitle>{title}</CardTitle>
         <CardDescription>
           {description}{" "}One set for each April–March year; a year without its own uses the year before.
-          Changing a year changes that year&apos;s CTC, letters and Draft salary slips. CTC starts from {bonusYear(FIRST_CTC_MONTH).label}.
+          Changing a year changes that year&apos;s CTC and letters, not salary slips. CTC starts from {bonusYear(FIRST_CTC_MONTH).label}.
         </CardDescription>
       </CardHeader>
       <CardContent className="min-w-0">
@@ -219,7 +219,7 @@ function YearSettingsView<T extends Record<string, number>>({ action, canManage,
       </CardContent>
     </SectionCard>
     {canManage ? <FormSection title={`Change ${title} for ${label(editing)}`}
-      description={`Used for CTCs and salary slips of April ${editing} to March ${editing + 1}. Click Change on another year above to set that year.`}>
+      description={`Used for CTCs of April ${editing} to March ${editing + 1}. Click Change on another year above to set that year.`}>
       <form action={action} className="grid gap-4" key={editing}>
         <input name="year" type="hidden" value={editing} />
         <FormGrid>{fields.map((field) => <Field key={field.key}>
