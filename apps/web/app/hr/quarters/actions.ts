@@ -106,61 +106,71 @@ export async function addPersonInAction(formData: FormData) {
   })
 }
 
-const peopleCount = (stayIds: string[]) => `${stayIds.length} ${stayIds.length === 1 ? "person" : "people"}`
+/** Blank, or HH:MM (24 hour) from the time box. */
+function outTimeFrom(formData: FormData) {
+  const value = field(formData, "outTime", 5)
+  if (value && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) throw new Error("Check the Leaving Time.")
+  return value || null
+}
+
+/**
+ * Changes for ticked people, sent from a room or, without a room, from the Pending Actions tab; returns to where it came from.
+ * `who` reads like "2 people in Room 5".
+ */
+async function changeTicked(formData: FormData, change: (context: Context & { stayIds: string[]; roomNo: string; who: string }) => Promise<string>) {
+  const roomNo = field(formData, "roomNo", 20)
+  await withFeedback(roomNo ? { room: roomNo } : { view: "pending" }, (context) => {
+    const stayIds = formData.getAll("stayId").map(String)
+    const who = `${stayIds.length} ${stayIds.length === 1 ? "person" : "people"}${roomNo ? ` in Room ${roomNo}` : ""}`
+    return change({ ...context, stayIds, roomNo, who })
+  })
+}
 
 /** Leaving: on the Out Slip as Waiting to Leave until Confirm Left. With a room to move to, they shift at once. */
 export async function markLeavingAction(formData: FormData) {
-  const roomNo = field(formData, "roomNo", 20)
-  const toRoom = field(formData, "toRoom", 20)
-  await withFeedback({ room: roomNo }, async ({ session, quarters, organizationId }) => {
-    const stayIds = formData.getAll("stayId").map(String)
+  await changeTicked(formData, async ({ session, quarters, organizationId, stayIds, roomNo, who }) => {
+    const toRoom = field(formData, "toRoom", 20)
     const outDate = dateFrom(formData, "outDate", toRoom ? "move date" : "leaving date")
     const outRemark = field(formData, "outRemark", 500) || (toRoom ? `Shifted to Room ${toRoom}` : "")
     if (!toRoom && !outRemark) throw new Error("Enter the reason for leaving.")
-    await quarters.markLeaving({ organizationId, stayIds, outDate, outRemark, toRoom: toRoom || undefined, actorUserId: session.user.id })
-    return toRoom ? `${peopleCount(stayIds)} moved from Room ${roomNo} to Room ${toRoom}.`
-      : `${peopleCount(stayIds)} in Room ${roomNo} marked as Waiting to Leave, on Out Slip ${quartersSlipNumber("out", roomNo, outDate)}. ` +
+    await quarters.markLeaving({
+      organizationId, stayIds, outDate, outTime: outTimeFrom(formData), outRemark, toRoom: toRoom || undefined, actorUserId: session.user.id,
+    })
+    return toRoom ? `${who} moved to Room ${toRoom}.`
+      : `${who} marked as Waiting to Leave${roomNo ? `, on Out Slip ${quartersSlipNumber("out", roomNo, outDate)}` : ""}. ` +
         "Print the Out Slip from the list. Click Confirm Left when they have really gone."
   })
 }
 
 /** People on an Out Slip who have now really gone. */
 export async function confirmLeftAction(formData: FormData) {
-  const roomNo = field(formData, "roomNo", 20)
-  await withFeedback({ room: roomNo }, async ({ session, quarters, organizationId }) => {
-    const stayIds = formData.getAll("stayId").map(String)
-    await quarters.confirmLeft({ organizationId, stayIds, actorUserId: session.user.id })
-    return `${peopleCount(stayIds)} confirmed as left from Room ${roomNo}. The History tab shows them.`
+  await changeTicked(formData, async ({ session, quarters, organizationId, stayIds, who }) => {
+    await quarters.confirmLeft({ organizationId, stayIds, outTime: outTimeFrom(formData), actorUserId: session.user.id })
+    return `${who} confirmed as left. History shows them.`
   })
 }
 
 /** People marked as leaving who are staying after all. */
 export async function cancelLeavingAction(formData: FormData) {
-  const roomNo = field(formData, "roomNo", 20)
-  await withFeedback({ room: roomNo }, async ({ session, quarters, organizationId }) => {
-    const stayIds = formData.getAll("stayId").map(String)
+  await changeTicked(formData, async ({ session, quarters, organizationId, stayIds, who }) => {
     await quarters.cancelLeaving({ organizationId, stayIds, actorUserId: session.user.id })
-    return `${peopleCount(stayIds)} in Room ${roomNo} no longer leaving, and off the Out Slip.`
+    return `${who} no longer leaving, and off the Out Slip.`
   })
 }
 
 /** People on an In Slip who have now really come. */
 export async function confirmJoinedAction(formData: FormData) {
-  const roomNo = field(formData, "roomNo", 20)
-  await withFeedback({ room: roomNo }, async ({ session, quarters, organizationId }) => {
-    const stayIds = formData.getAll("stayId").map(String)
+  await changeTicked(formData, async ({ session, quarters, organizationId, stayIds, who }) => {
     await quarters.confirmJoined({ organizationId, stayIds, actorUserId: session.user.id })
-    return `${peopleCount(stayIds)} confirmed as joined in Room ${roomNo}.`
+    return `${who} confirmed as joined.`
   })
 }
 
 /** People given a room (and an In Slip) who never came. */
 export async function cancelStaysAction(formData: FormData) {
-  const roomNo = field(formData, "roomNo", 20)
-  await withFeedback({ room: roomNo }, async ({ session, quarters, organizationId }) => {
-    const stayIds = formData.getAll("stayId").map(String)
+  await changeTicked(formData, async ({ session, quarters, organizationId, stayIds, who }) => {
     await quarters.cancelStays({ organizationId, stayIds, reason: field(formData, "outRemark", 500), actorUserId: session.user.id })
-    return `${peopleCount(stayIds)} cancelled as Did Not Come. They are off Room ${roomNo} and its In Slip; History still shows them.`
+    return `${who} cancelled as Did Not Come. They are off the room and its In Slip; History still shows them.`
   })
 }
 

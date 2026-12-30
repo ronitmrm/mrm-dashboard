@@ -64,10 +64,12 @@ export async function buildQuartersSlipPdf(input: {
   direction: Direction
   roomNo: string
   date: string
+  /** Leaving time already entered by HR; blank leaves the box for the guard. */
+  time: string | null
   members: QuartersStay[]
   roomEmptied: boolean
 }) {
-  const { direction, roomNo, date, members } = input
+  const { direction, roomNo, date, time, members } = input
   if (!members.length) throw new Error("No one is recorded for this slip.")
   const slipNumber = quartersSlipNumber(direction, roomNo, date)
   const doc = new PDFDocument({
@@ -122,9 +124,9 @@ export async function buildQuartersSlipPdf(input: {
   write(roomNo, "Outfit-800", 28, BLACK, MARGIN, y + 18, { width: BODY - 14, align: "right" })
   y += panelHeight + 8
 
-  // 3 · Date (filled) and Time (written by the guard).
+  // 3 · Date (filled) and Time (filled when HR entered it, else written by the guard).
   const half = (BODY - 8) / 2
-  ;([[labels.date, formatCalendarDate(date)], [labels.time, ""]] as const).forEach(([text, value], index) => {
+  ;([[labels.date, formatCalendarDate(date)], [labels.time, time ?? ""]] as const).forEach(([text, value], index) => {
     const x = MARGIN + index * (half + 8)
     card(x, y, half, 40)
     label(text, x + 10, y + 6)

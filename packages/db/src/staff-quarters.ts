@@ -43,6 +43,8 @@ export type QuartersStay = QuartersStayInput & {
   /** Set while the person is Waiting to Leave: on the Out Slip, but still inside until HR confirms they left. */
   leavingDate: string | null
   leavingReason: string
+  /** HH:MM, 24 hour. Entered with the leaving date or at confirming; stays with the Out date. */
+  outTime: string | null
   /** Set when the person never came: the entry no longer counts anywhere. */
   cancelledOn: string | null
   cancelReason: string
@@ -67,6 +69,7 @@ const stayColumns = `stay.id, stay.room_no AS "roomNo", stay.employee_code AS "e
   COALESCE(NULLIF(stay.aadhaar, ''), profile.details->>'aadhaarCardNo', '') AS aadhaar, stay.family_of_code AS "familyOfCode",
   stay.in_date::text AS "inDate", stay.in_remark AS "inRemark", stay.out_date::text AS "outDate", stay.out_remark AS "outRemark",
   stay.leaving_date::text AS "leavingDate", stay.leaving_reason AS "leavingReason",
+  to_char(stay.out_time, 'HH24:MI') AS "outTime",
   stay.updated_at::text AS "updatedAt", COALESCE(updater.name, updater.email) AS "updatedBy",
   stay.joined_on::text AS "joinedOn", stay.cancelled_on::text AS "cancelledOn", stay.cancel_reason AS "cancelReason"`
 
@@ -246,7 +249,7 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
      * People leave together: they go on the Out Slip as Waiting to Leave until confirmLeft. Doing it again changes the date or reason.
      * With toRoom, they move at once: each stay ends and a new one starts in the other room the same day.
      */
-    async markLeaving(input: { organizationId: string; stayIds: string[]; outDate: string; outRemark: string; toRoom?: string; actorUserId: string | null }) {
+    async markLeaving(input: { organizationId: string; stayIds: string[]; outDate: string; outTime: string | null; outRemark: string; toRoom?: string; actorUserId: string | null }) {
       checkDate(input.outDate, "leaving date")
       if (!input.stayIds.length) throw new Error("Tick the people who are leaving.")
       await withTransaction(pool, async (client) => {
@@ -268,11 +271,11 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
         await client.query(
           input.toRoom
             ? `UPDATE recruitment.quarters_stays SET out_date = $3, out_remark = $4, leaving_date = NULL, leaving_reason = '',
-                 updated_by = $5, updated_at = now()
+                 out_time = $6::time, updated_by = $5, updated_at = now()
                WHERE organization_id = $1 AND id = ANY($2::uuid[])`
-            : `UPDATE recruitment.quarters_stays SET leaving_date = $3, leaving_reason = $4, updated_by = $5, updated_at = now()
+            : `UPDATE recruitment.quarters_stays SET leaving_date = $3, leaving_reason = $4, out_time = $6::time, updated_by = $5, updated_at = now()
                WHERE organization_id = $1 AND id = ANY($2::uuid[])`,
-          [input.organizationId, input.stayIds, input.outDate, input.outRemark, input.actorUserId]
+          [input.organizationId, input.stayIds, input.outDate, input.outRemark, input.actorUserId, input.toRoom ? null : input.outTime]
         )
         if (input.toRoom) {
           await insertStays(client, input.organizationId, result.rows.map((stay) => ({
@@ -283,16 +286,17 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
           null, input.actorUserId, { stayIds: input.stayIds, toRoom: input.toRoom ?? null, outDate: input.outDate, outRemark: input.outRemark })
       })
     },
-    /** People Waiting to Leave who have really gone: their leaving date becomes the Out date and the bed is free. */
-    async confirmLeft(input: { organizationId: string; stayIds: string[]; actorUserId: string | null }) {
+    /** People Waiting to Leave who have really gone: their leaving date becomes the Out date and the bed is free. A time given now replaces the one entered before. */
+    async confirmLeft(input: { organizationId: string; stayIds: string[]; outTime: string | null; actorUserId: string | null }) {
       if (!input.stayIds.length) throw new Error("Tick the people who have left.")
       await withTransaction(pool, async (client) => {
         const left = await client.query<{ early: boolean }>(
           `UPDATE recruitment.quarters_stays
-           SET out_date = leaving_date, out_remark = leaving_reason, leaving_date = NULL, leaving_reason = '', updated_by = $3, updated_at = now()
+           SET out_date = leaving_date, out_remark = leaving_reason, leaving_date = NULL, leaving_reason = '',
+             out_time = COALESCE($4::time, out_time), updated_by = $3, updated_at = now()
            WHERE organization_id = $1 AND id = ANY($2::uuid[]) AND out_date IS NULL AND cancelled_on IS NULL AND leaving_date IS NOT NULL
            RETURNING out_date > (now() AT TIME ZONE 'Asia/Kolkata')::date AS early`,
-          [input.organizationId, input.stayIds, input.actorUserId]
+          [input.organizationId, input.stayIds, input.actorUserId, input.outTime]
         )
         if (left.rowCount !== new Set(input.stayIds).size) throw new Error("Tick only people marked Waiting to Leave. Refresh the page if this looks wrong.")
         if (left.rows.some((row) => row.early)) throw new Error("The leaving date has not come yet. If they left earlier, enter the correct date with Mark Leaving first.")
@@ -304,7 +308,7 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
       if (!input.stayIds.length) throw new Error("Tick the people who did not leave.")
       await withTransaction(pool, async (client) => {
         const kept = await client.query(
-          `UPDATE recruitment.quarters_stays SET leaving_date = NULL, leaving_reason = '', updated_by = $3, updated_at = now()
+          `UPDATE recruitment.quarters_stays SET leaving_date = NULL, leaving_reason = '', out_time = NULL, updated_by = $3, updated_at = now()
            WHERE organization_id = $1 AND id = ANY($2::uuid[]) AND out_date IS NULL AND leaving_date IS NOT NULL`,
           [input.organizationId, input.stayIds, input.actorUserId]
         )

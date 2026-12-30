@@ -39,6 +39,16 @@ export function uploadedCodeProblems(stays: readonly QuartersStayInput[], direct
 export const leftCompanyOn = (stay: QuartersStay, directory: ReturnType<typeof employeeDirectory>) =>
   directory.get(stay.employeeCode ?? stay.familyOfCode ?? "")?.leftOn ?? null
 
+/** Everyone HR still has to act on, each in one list only: joining and leaving come before a left company flag. */
+export function pendingActions(inside: readonly QuartersStay[], directory: ReturnType<typeof employeeDirectory>) {
+  const joined = inside.filter((stay) => stay.joinedOn)
+  return {
+    joining: inside.filter((stay) => !stay.joinedOn),
+    leaving: joined.filter((stay) => stay.leavingDate),
+    leftCompany: joined.filter((stay) => !stay.leavingDate && leftCompanyOn(stay, directory)),
+  }
+}
+
 /** Age today from a yyyy-mm-dd birth date: whole years, or months under one year. Blank when unknown or in the future. */
 export function ageFromBirthDate(dateOfBirth: string | null, today: string) {
   if (!dateOfBirth || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth) || dateOfBirth > today) return ""
