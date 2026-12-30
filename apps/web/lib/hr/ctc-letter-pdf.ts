@@ -25,7 +25,7 @@ export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches & {
   const year = bonusYear(slip.month)
   const staff = slip.userType === "Employee"
 
-  // Same split as the slip this CTC is based on.
+  // The split its month was finalised with, else the one saved now.
   const earnings = splitSalary(ctc.monthlyGross, slip.salarySplit ?? rates).map(({ key, amount }): Line =>
     ({ label: salarySplitParts.find((part) => part.key === key)!.label, monthly: amount, yearly: Math.round(amount * 1200) / 100 }))
   const payments = [

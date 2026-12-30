@@ -1,8 +1,8 @@
-import { salarySheetColumns, salarySplitParts, type SalarySlip } from "@workspace/db"
+import { salarySheetColumns, type SalarySlip } from "@workspace/db"
 
 import { createEmploymentLetterPdf, LETTER_GREEN, LETTER_HEIGHT, LETTER_WIDTH } from "./employment-letter-layout"
 import { amountColumns, earnedSalary } from "./payroll-sheet"
-import { bonusYear, DEFAULT_SALARY_SPLIT, monthLabel, rupees, splitSalary } from "./payroll-rules"
+import { bonusYear, monthLabel, rupees } from "./payroll-rules"
 
 const ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve",
   "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"]
@@ -96,7 +96,7 @@ export function drawSlipDetails(doc: LetterPdf["doc"], details: ReadonlyArray<re
   })
 }
 
-/** The company's own payslip format (supplied 2026-12-28). Lines with no amount are left out. */
+/** The company's own payslip format (supplied 2026-12-28), with the salary for days worked as one line. Lines with no amount are left out. */
 export async function buildSalarySlipPdf(slip: SalarySlip) {
   const { doc, finish, header } = await createEmploymentLetterPdf("salary", slip.employeeName)
   const { figures } = slip
@@ -107,10 +107,8 @@ export async function buildSalarySlipPdf(slip: SalarySlip) {
   drawSlipDetails(doc, details, tall ? 207 : 226, tall ? 38 : 45)
 
   // Earnings and deductions
-  const partLabel = new Map<string, string>(salarySplitParts.map(({ key, label }) => [key, label]))
   const earnings: Array<[string, number]> = [
-    ...splitSalary(earnedSalary(figures), slip.salarySplit ?? DEFAULT_SALARY_SPLIT)
-      .map(({ key, amount }): [string, number] => [partLabel.get(key)!, amount]),
+    ["Gross Salary", earnedSalary(figures)],
     ...(["overtimeAmount", "extraHoursAmount", "leaveEncashment", "travelExpenses"] as const)
       .filter((key) => figures[key] !== 0).map((key): [string, number] => [columnLabel(key), figures[key]]),
     ...(slip.bonus > 0 ? [[`Bonus ${bonusYear(slip.month).label} (8.33%)`, slip.bonus] as [string, number]] : []),

@@ -58,7 +58,7 @@ export type SalarySlipDetails = {
   accountLast4?: string
 }
 
-/** The parts the salary for days worked is divided into on slips. */
+/** The parts the monthly salary is divided into on the CTC letter. */
 export const salarySplitParts = [
   { key: "basic", label: "Basic Salary" },
   { key: "hra", label: "H.R.A." },
@@ -248,12 +248,10 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
              finalized_by = CASE WHEN $3 = 'FINAL' THEN $4::uuid END,
              finalized_at = CASE WHEN $3 = 'FINAL' THEN now() END,
              salary_split = CASE WHEN $3 = 'FINAL' THEN ${splitForMonth("$1", "$2::date")} END
-           WHERE organization_id = $1 AND month = $2 AND status <> $3
-           RETURNING salary_split`,
+           WHERE organization_id = $1 AND month = $2 AND status <> $3`,
           [input.organizationId, month, input.status, input.actorUserId]
         )
         if (!updated.rowCount) throw new Error(`This month is not uploaded or is already ${input.status === "FINAL" ? "Final" : "open"}.`)
-        if (input.status === "FINAL" && !updated.rows[0]?.salary_split) throw new Error("Save the Basic, H.R.A. and allowance percentages on the CTC Rates tab first.")
         await audit(client, input.organizationId,
           input.status === "FINAL" ? "recruitment.salary.month_finalized" : "recruitment.salary.month_reopened",
           input.month, input.actorUserId, {})
