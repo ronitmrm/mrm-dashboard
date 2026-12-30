@@ -21,9 +21,7 @@ const labels = {
   name: ["નામ", "नाम", "Name"],
   date: ["તારીખ", "तारीख", "Date"],
   time: ["સમય", "समय", "Time"],
-  sign: ["સહી", "हस्ताक्षर", "Sign"],
   empCode: ["કોડ", "कोड", "Emp Code"],
-  department: ["વિભાગ", "विभाग", "Department"],
   familyOf: ["પરિવાર", "परिवार", "Family of"],
   check: ["રૂમ ચેક", "कमरे की जाँच", "Room check"],
 } as const satisfies Record<string, Label>
@@ -59,7 +57,7 @@ export const quartersSlipNumber = (direction: Direction, roomNo: string, date: s
 
 /**
  * A5 entry or exit slip for everyone moving into or out of one room on one day, in the brand's operational register:
- * block logo and title, a green panel with the room, then cards. HR prints it, the people sign it, and the guard lets
+ * block logo and title, a green panel with the room, then cards. HR prints it, and the guard lets
  * them through only against it and writes the time. The room check points print only when the room is left empty.
  */
 export async function buildQuartersSlipPdf(input: {
@@ -146,11 +144,9 @@ export async function buildQuartersSlipPdf(input: {
   // 4 · People: one card, rules only between rows.
   const columns: Array<{ title: Label | string; width: number }> = [
     { title: "#", width: 18 },
-    { title: labels.name, width: 110 },
-    { title: labels.empCode, width: 50 },
-    { title: labels.department, width: 92 },
-    { title: labels.familyOf, width: 50 },
-    { title: labels.sign, width: BODY - 18 - 110 - 50 - 92 - 50 },
+    { title: labels.name, width: BODY - 18 - 80 - 80 },
+    { title: labels.empCode, width: 80 },
+    { title: labels.familyOf, width: 80 },
   ]
   const tableHeight = tableHeadHeight + members.length * rowHeight
   card(MARGIN, y, BODY, tableHeight)
@@ -164,18 +160,10 @@ export async function buildQuartersSlipPdf(input: {
   members.forEach((member, index) => {
     const rowY = y + tableHeadHeight + index * rowHeight
     hairline(MARGIN, rowY, BODY)
-    const cells = [String(index + 1), member.personName, member.employeeCode ?? "—", member.workLocation || "—", member.familyOfCode ?? "—", ""]
+    const cells = [String(index + 1), member.personName, member.employeeCode ?? "—", member.familyOfCode ?? "—"]
     let cellX = MARGIN
     cells.forEach((cell, cellIndex) => {
       const width = columns[cellIndex]!.width
-      // A long department name takes two smaller lines instead of being cut.
-      if (cellIndex === 3 && doc.font("Outfit-400").fontSize(8).widthOfString(cell) > width - 10) {
-        const size = Math.min(7, rowHeight / 2.7)
-        const height = Math.min(2 * doc.fontSize(size).currentLineHeight(), doc.heightOfString(cell, { width: width - 8 }))
-        write(cell, "Outfit-400", size, BLACK, cellX + 7, rowY + (rowHeight - height) / 2, { width: width - 8, height, ellipsis: true, lineBreak: true })
-        cellX += width
-        return
-      }
       write(cell, cellIndex === 1 ? "Outfit-500" : "Outfit-400", 8, BLACK, cellX + (cellIndex === 0 ? 5 : 7), rowY + (rowHeight - 8) / 2 - 1,
         cellIndex === 0 ? {} : { width: width - 10, height: 10, ellipsis: true })
       cellX += width

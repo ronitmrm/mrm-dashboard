@@ -1,10 +1,13 @@
-import { createRecruitmentRepository, createStaffQuartersRepository } from "@workspace/db"
+import { createRecruitmentRepository, createStaffQuartersRepository, type QuartersStay } from "@workspace/db"
 
 import { attachmentContentDisposition } from "@/lib/attachment-viewer"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { requireCapability } from "@/lib/auth/require-capability"
 import { employeeDirectory, withEmployeeRecord } from "@/lib/hr/quarters"
 import { buildQuartersSlipPdf, quartersSlipNumber } from "@/lib/hr/quarters-slip-pdf"
+
+/** The Out Slip is printed before they go, so people Waiting to Leave are on it too. */
+const leavesOn = (stay: QuartersStay) => stay.outDate ?? stay.leavingDate
 
 /** Entry or exit slip for everyone who came into or left one room on one day. */
 export async function GET(request: Request) {
@@ -25,11 +28,11 @@ export async function GET(request: Request) {
     ])
     const roomStays = withEmployeeRecord(stays.filter((stay) => stay.roomNo === roomNo), directory)
     const members = roomStays
-      .filter((stay) => direction === "in" ? stay.inDate === date : stay.outDate === date)
+      .filter((stay) => direction === "in" ? stay.inDate === date : leavesOn(stay) === date)
       .sort((left, right) => Number(!left.employeeCode) - Number(!right.employeeCode) || left.personName.localeCompare(right.personName))
     if (!members.length) return new Response("Slip not found.", { status: 404 })
     // Nobody is left in the room after that day: the out slip then carries the room check points.
-    const roomEmptied = !roomStays.some((stay) => stay.inDate <= date && (!stay.outDate || stay.outDate > date))
+    const roomEmptied = !roomStays.some((stay) => stay.inDate <= date && (leavesOn(stay) ?? "9999") > date)
     const bytes = await buildQuartersSlipPdf({ direction, roomNo, date, members, roomEmptied })
     return new Response(new Uint8Array(bytes), {
       headers: {

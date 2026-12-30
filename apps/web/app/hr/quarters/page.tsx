@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ArrowLeft, DoorOpen, LogOut, Pencil, Printer, UserCheck, UserPlus, UserX } from "lucide-react"
+import { ArrowLeft, DoorOpen, LogOut, Pencil, Printer, Undo2, UserCheck, UserPlus, UserX } from "lucide-react"
 
 import {
   createRecruitmentRepository, createStaffQuartersRepository, type QuartersRoom, type QuartersStay,
@@ -24,18 +24,18 @@ import { istDateValue } from "@/lib/date-time"
 import { ageFromBirthDate, employeeDirectory, leftCompanyOn, quartersRoomsMasterHref, roomOccupancy, withEmployeeRecord } from "@/lib/hr/quarters"
 import { quartersSlipNumber } from "@/lib/hr/quarters-slip-pdf"
 
-import { addPersonInAction, cancelStaysAction, confirmJoinedAction, markOutAction, updateStayAction, uploadQuartersRegisterAction } from "./actions"
+import {
+  addPersonInAction, cancelLeavingAction, cancelStaysAction, confirmJoinedAction, confirmLeftAction, markLeavingAction, updateStayAction,
+  uploadQuartersRegisterAction,
+} from "./actions"
 
 export const dynamic = "force-dynamic"
 
 type Occupancy = ReturnType<typeof roomOccupancy>[number]
 type Directory = ReturnType<typeof employeeDirectory>
 
-const statusTone: Record<Occupancy["status"], SemanticTone> = {
-  Empty: "inactive", Space: "positive", Full: "information", Over: "warning",
-}
-const statusLabel = ({ status, space }: Occupancy) =>
-  status === "Space" ? `${space} Free` : status === "Over" ? `Over by ${-space}` : status
+const statusTone: Record<Occupancy["status"], SemanticTone> = { Available: "positive", Occupied: "information" }
+const RoomStatus = ({ status }: { status: Occupancy["status"] }) => <StatusBadge tone={statusTone[status]}>{status}</StatusBadge>
 const leavingReasons = ["Native Place", "Went Out for Vacation", "Did Not Want To Work With Us", "Terminated", "Left the Company"]
 const roomHref = (roomNo: string, extra = "") => `/hr/quarters?room=${encodeURIComponent(roomNo)}${extra}`
 const tableTitle = (title: string) => <span className="font-medium">{title}</span>
@@ -68,8 +68,9 @@ export default async function StaffQuartersPage({ searchParams }: {
   const view = params.view === "people" || params.view === "history" ? params.view : "rooms"
   const employees = inside.filter((stay) => stay.employeeCode).length
   const waiting = inside.filter((stay) => !stay.joinedOn).length
+  const leaving = inside.filter((stay) => stay.leavingDate).length
   const withSpace = occupancy.filter((entry) => entry.space > 0)
-  const over = occupancy.filter((entry) => entry.status === "Over")
+  const over = occupancy.filter((entry) => entry.space < 0)
   const leftCompany = inside.filter((stay) => leftCompanyOn(stay, directory))
 
   return <main className="grid min-w-0 gap-4">
@@ -81,7 +82,7 @@ export default async function StaffQuartersPage({ searchParams }: {
     {params.error ? <Alert variant="destructive"><AlertDescription>{params.error}</AlertDescription></Alert> : null}
     {params.success ? <Alert><AlertDescription>{params.success}</AlertDescription></Alert> : null}
     {leftCompany.length ? <Alert variant="destructive"><AlertDescription>
-      <p className="font-medium">Left the company but still in a room. Open the room and mark them out, or move the family.</p>
+      <p className="font-medium">Left the company but still in a room. Open the room and mark them as leaving, or move the family.</p>
       <ul>{leftCompany.map((stay) => <li key={stay.id}>
         <Link className="font-medium underline underline-offset-4" href={roomHref(stay.roomNo)}>Room {stay.roomNo}</Link>
         {": "}{stay.personName}{stay.employeeCode ? ` (${stay.employeeCode})` : ` (family of ${familyOf(stay, directory)})`}, left on {formatCalendarDate(leftCompanyOn(stay, directory)!)}
@@ -93,7 +94,7 @@ export default async function StaffQuartersPage({ searchParams }: {
       : room ? <RoomView adding={params.add === "1"} date={params.date} directory={directory} edit={params.edit} entry={room} occupancy={occupancy} stays={stays} tab={params.tab} />
         : <>
           <MetricSummary scope="Staying in the quarters now" items={[
-            { label: "People Inside", value: inside.length, tone: "brand", description: `${employees} employees · ${inside.length - employees} family / others${waiting ? ` · ${waiting} waiting to join` : ""}` },
+            { label: "People Inside", value: inside.length, tone: "brand", description: `${employees} employees · ${inside.length - employees} family / others${waiting ? ` · ${waiting} waiting to join` : ""}${leaving ? ` · ${leaving} waiting to leave` : ""}` },
             { label: "Rooms with Space", value: withSpace.length, tone: "positive", description: `${withSpace.reduce((sum, entry) => sum + entry.space, 0)} beds free` },
             { label: "Rooms Over Capacity", value: over.length, tone: "warning", description: `${over.reduce((sum, entry) => sum - entry.space, 0)} people more than capacity` },
           ]} />
@@ -114,7 +115,7 @@ function RoomsTable({ occupancy }: { occupancy: Occupancy[] }) {
     <TableHeader><TableRow>
       <TableHead>Room</TableHead><TableHead>Floor</TableHead><TableHead>Category</TableHead>
       <TableHead className="text-right">Capacity</TableHead><TableHead className="text-right">Inside</TableHead>
-      <TableHead>Status</TableHead><TableHead>People</TableHead>
+      <TableHead className="text-right">Free Beds</TableHead><TableHead>Status</TableHead><TableHead>People</TableHead>
     </TableRow></TableHeader>
     <TableBody>{occupancy.map((entry) => <TableRow key={entry.room.roomNo}>
       <TableCell>
@@ -126,7 +127,8 @@ function RoomsTable({ occupancy }: { occupancy: Occupancy[] }) {
       <TableCell>{entry.room.category}</TableCell>
       <TableCell className="text-right tabular-nums">{entry.room.capacity}</TableCell>
       <TableCell className="text-right tabular-nums">{entry.people.length}</TableCell>
-      <TableCell><StatusBadge tone={statusTone[entry.status]}>{statusLabel(entry)}</StatusBadge></TableCell>
+      <TableCell className="text-right tabular-nums">{entry.space < 0 ? `Over by ${-entry.space}` : entry.space}</TableCell>
+      <TableCell><RoomStatus status={entry.status} /></TableCell>
       <TableCell className="min-w-64 whitespace-normal text-muted-foreground">{entry.people.map((stay) => stay.personName).join(", ")}</TableCell>
     </TableRow>)}</TableBody>
   </OperationalTable>
@@ -162,17 +164,18 @@ function StaysTable({ stays, directory, title, storageKey, history = false, show
         <Link className="font-medium text-primary underline underline-offset-4" href={roomHref(stay.roomNo)}>{stay.roomNo}</Link>
       </TableCell> : null}
       <TableCell className="font-medium">{stay.personName}{stay.joinedOn || stay.cancelledOn ? null : <div><WaitingBadge /></div>}
+        {stay.leavingDate && !history ? <div><LeavingBadge date={stay.leavingDate} /></div> : null}
         {!stay.outDate && !stay.cancelledOn && leftCompanyOn(stay, directory) ? <div><LeftCompanyBadge /></div> : null}</TableCell>
       <TableCell>{formatCalendarDate(stay.inDate)}{stay.inRemark ? <div className="text-xs text-muted-foreground">{stay.inRemark}</div> : null}</TableCell>
       {history ? <>
         <TableCell>{stay.cancelledOn ? <StatusBadge tone="warning">Did Not Come</StatusBadge>
-          : stay.outDate ? formatCalendarDate(stay.outDate) : <StatusBadge tone="positive">Inside</StatusBadge>}</TableCell>
-        <TableCell>{stay.cancelledOn ? `Cancelled on ${formatCalendarDate(stay.cancelledOn)}${stay.cancelReason ? `: ${stay.cancelReason}` : ""}` : stay.outRemark}</TableCell>
+          : stay.outDate ? formatCalendarDate(stay.outDate) : stay.leavingDate ? <LeavingBadge date={stay.leavingDate} /> : <StatusBadge tone="positive">Inside</StatusBadge>}</TableCell>
+        <TableCell>{stay.cancelledOn ? `Cancelled on ${formatCalendarDate(stay.cancelledOn)}${stay.cancelReason ? `: ${stay.cancelReason}` : ""}` : stay.outRemark || stay.leavingReason}</TableCell>
       </> : null}
       <TableCell>
         {stay.cancelledOn ? "—" : <span className="flex gap-2">
           <SlipLink date={stay.inDate} direction="in" roomNo={stay.roomNo} />
-          {stay.outDate ? <SlipLink date={stay.outDate} direction="out" roomNo={stay.roomNo} /> : null}
+          <OutSlipLink stay={stay} />
         </span>}
       </TableCell>
       <TableCell>{stay.employeeCode ?? "—"}</TableCell>
@@ -188,9 +191,15 @@ function StaysTable({ stays, directory, title, storageKey, history = false, show
 }
 
 const WaitingBadge = () => <StatusBadge tone="warning">Waiting to Join</StatusBadge>
+const LeavingBadge = ({ date }: { date: string }) => <StatusBadge tone="warning">Waiting to Leave · {formatCalendarDate(date)}</StatusBadge>
+/** The Out Slip, once a leaving date is entered. */
+function OutSlipLink({ stay }: { stay: QuartersStay }) {
+  const date = stay.outDate ?? stay.leavingDate
+  return date ? <SlipLink date={date} direction="out" roomNo={stay.roomNo} /> : null
+}
 const LeftCompanyBadge = () => <StatusBadge tone="danger">Left Company</StatusBadge>
 
-function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<QuartersStay>; withOut?: boolean; idPrefix: string }) {
+function PersonFields({ stay, idPrefix }: { stay?: Partial<QuartersStay>; idPrefix: string }) {
   const id = (name: string) => `${idPrefix}-${name}`
   return <FormGrid className="max-w-none 2xl:grid-cols-4">
     <Field>
@@ -217,32 +226,28 @@ function PersonFields({ stay, withOut = false, idPrefix }: { stay?: Partial<Quar
       {stay?.age && !stay.dateOfBirth ? <><input name="age" type="hidden" value={stay.age} /><FieldDescription>Old record says age {stay.age}. Enter the birth date to replace it.</FieldDescription></> : null}
     </Field>
     <Field><FieldLabel htmlFor={id("mobile")}>Mobile No.</FieldLabel><Input defaultValue={stay?.mobile ?? ""} id={id("mobile")} maxLength={20} name="mobile" /></Field>
-    <Field><FieldLabel htmlFor={id("workLocation")}>Department</FieldLabel><Input defaultValue={stay?.workLocation ?? ""} id={id("workLocation")} maxLength={200} name="workLocation" placeholder="Not Working until they join" /></Field>
     <Field><FieldLabel htmlFor={id("aadhaar")}>Aadhaar Card No</FieldLabel><Input defaultValue={stay?.aadhaar ?? ""} id={id("aadhaar")} maxLength={20} name="aadhaar" /></Field>
     <Field><FieldLabel htmlFor={id("inDate")}>In Date</FieldLabel><Input defaultValue={stay?.inDate ?? istDateValue()} id={id("inDate")} name="inDate" required type="date" /></Field>
     <Field><FieldLabel htmlFor={id("inRemark")}>In Remark</FieldLabel><Input defaultValue={stay?.inRemark ?? ""} id={id("inRemark")} maxLength={500} name="inRemark" /></Field>
-    {withOut ? <>
-      <Field><FieldLabel htmlFor={id("outDate")}>Out Date</FieldLabel><Input defaultValue={stay?.outDate ?? ""} id={id("outDate")} name="outDate" type="date" /></Field>
-      <Field><FieldLabel htmlFor={id("outRemark")}>Out Reason</FieldLabel><Input defaultValue={stay?.outRemark ?? ""} id={id("outRemark")} maxLength={500} name="outRemark" /></Field>
-    </> : null}
   </FormGrid>
 }
 
-/** Who is in the room now, one row each, with every detail HR needs and a tick box for Mark Out / Move. */
+/** Who is in the room now, one row each, with every detail HR needs and a tick box for confirming, leaving or moving. */
 function StayingNowTable({ people, directory, roomNo }: { people: QuartersStay[]; directory: Directory; roomNo: string }) {
   const version = people.map((stay) => `${stay.id}${stay.updatedAt}`).join("|")
   const today = istDateValue()
   return <OperationalTable containerClassName="rounded-md border" filteredSelection={{ checkboxName: "stayId", label: "Select All" }}
     filterStorageKey="hr-quarters-staying-now" key={version}>
     <TableHeader><TableRow>
-      <TableHead>Select</TableHead><TableHead>Name</TableHead><TableHead>Joined</TableHead><TableHead>Type</TableHead><TableHead>Emp Code</TableHead>
+      <TableHead>Select</TableHead><TableHead>Name</TableHead><TableHead>Joined</TableHead><TableHead>Leaving</TableHead><TableHead>Type</TableHead><TableHead>Emp Code</TableHead>
       <TableHead>Family Of</TableHead><TableHead>Department</TableHead><TableHead>Designation</TableHead><TableHead>Gender</TableHead><TableHead>Birth Date</TableHead><TableHead>Age</TableHead>
-      <TableHead>Mobile</TableHead><TableHead>In Date</TableHead><TableHead>In Slip</TableHead><TableHead className="text-right">Actions</TableHead>
+      <TableHead>Mobile</TableHead><TableHead>In Date</TableHead><TableHead>Slips</TableHead><TableHead className="text-right">Actions</TableHead>
     </TableRow></TableHeader>
     <TableBody>{people.map((stay) => <TableRow key={stay.id}>
       <TableCell><input aria-label={`Select ${stay.personName}`} className="size-4 accent-primary" name="stayId" type="checkbox" value={stay.id} /></TableCell>
       <TableCell className="font-medium">{stay.personName}{leftCompanyOn(stay, directory) ? <div><LeftCompanyBadge /></div> : null}</TableCell>
       <TableCell>{stay.joinedOn ? formatCalendarDate(stay.joinedOn) : <WaitingBadge />}</TableCell>
+      <TableCell>{stay.leavingDate ? <><LeavingBadge date={stay.leavingDate} /><div className="text-xs text-muted-foreground">{stay.leavingReason}</div></> : "—"}</TableCell>
       <TableCell>{stay.employeeCode ? <StatusBadge tone="information">Employee</StatusBadge>
         : stay.familyOfCode ? <StatusBadge tone="accent">Family</StatusBadge>
           : <StatusBadge tone="neutral">No Emp Code</StatusBadge>}</TableCell>
@@ -255,7 +260,7 @@ function StayingNowTable({ people, directory, roomNo }: { people: QuartersStay[]
       <TableCell>{ageFromBirthDate(stay.dateOfBirth, today) || stay.age}</TableCell>
       <TableCell className="tabular-nums">{stay.mobile}</TableCell>
       <TableCell>{formatCalendarDate(stay.inDate)}{stay.inRemark ? <div className="text-xs text-muted-foreground">{stay.inRemark}</div> : null}</TableCell>
-      <TableCell><SlipLink date={stay.inDate} direction="in" roomNo={roomNo} /></TableCell>
+      <TableCell><span className="flex gap-2"><SlipLink date={stay.inDate} direction="in" roomNo={roomNo} /><OutSlipLink stay={stay} /></span></TableCell>
       <TableCell className="text-right">
         <Button asChild size="xs" variant="outline">
           <Link href={roomHref(roomNo, `&edit=${stay.id}`)} scroll={false}><Pencil data-icon="inline-start" /> Correct</Link>
@@ -277,16 +282,18 @@ function RoomView({ entry, occupancy, stays, directory, edit, adding, date, tab 
 }) {
   const { room, people, space, status } = entry
   const roomStays = stays.filter((stay) => stay.roomNo === room.roomNo)
-  const editing = roomStays.find((stay) => stay.id === edit)
+  const editing = people.find((stay) => stay.id === edit)
+  const anyWaiting = people.some((stay) => !stay.joinedOn)
+  const anyLeaving = people.some((stay) => stay.leavingDate)
   const showHistory = tab === "history"
   return <>
     <Button asChild className="w-fit" size="sm" variant="ghost">
       <Link href="/hr/quarters"><ArrowLeft data-icon="inline-start" /> All Rooms</Link>
     </Button>
     <MetricSummary scope={[`Room ${room.roomNo}`, room.category, room.floor ? `Floor ${room.floor}` : ""].filter(Boolean).join(" · ")} items={[
-      { label: "Staying Now", value: people.length, tone: "brand", description: <StatusBadge tone={statusTone[status]}>{statusLabel(entry)}</StatusBadge> },
+      { label: "Staying Now", value: people.length, tone: "brand", description: <RoomStatus status={status} /> },
       { label: "Capacity", value: room.capacity, tone: "information" },
-      status === "Over"
+      space < 0
         ? { label: "Over Capacity By", value: -space, tone: "warning" }
         : { label: "Free Beds", value: space, tone: space > 0 ? "positive" : "information" },
     ]} />
@@ -313,7 +320,8 @@ function RoomView({ entry, occupancy, stays, directory, edit, adding, date, tab 
             <CardTitle>Staying Now</CardTitle>
             <CardDescription>
               Waiting to Join: tick them and click Confirm Joined when they really come, or Did Not Come if they never come.
-              Leaving or shifting: tick them, fill in the date below and click Mark Out / Move. People who come in to one room on the same day share one In Slip.
+              Leaving: tick them, enter the date and reason below and click Mark Leaving, then print the Out Slip. They show as Waiting to Leave until you tick them and click Confirm Left, or Did Not Leave if they stay.
+              Shifting: choose the room under Move To Room as well; they move at once. People who come in or leave on the same day share one slip.
               Use Correct to fix details or add an Emp Code after joining.
             </CardDescription>
             {adding ? null : <CardAction>
@@ -321,13 +329,13 @@ function RoomView({ entry, occupancy, stays, directory, edit, adding, date, tab 
             </CardAction>}
           </CardHeader>
           <CardContent className="min-w-0">
-            {people.length ? <form action={markOutAction} className="grid gap-4">
+            {people.length ? <form action={markLeavingAction} className="grid gap-4">
               <input name="roomNo" type="hidden" value={room.roomNo} />
               <StayingNowTable directory={directory} people={people} roomNo={room.roomNo} />
               <div className="grid gap-4 border-t pt-4">
-                <p className="font-medium">Confirm, Mark Out or Move</p>
+                <p className="font-medium">Leaving or Moving</p>
                 <FormGrid>
-                  <Field><FieldLabel htmlFor="outDate">Out / Move Date</FieldLabel><Input defaultValue={istDateValue()} id="outDate" name="outDate" required type="date" /></Field>
+                  <Field><FieldLabel htmlFor="outDate">Leaving / Move Date</FieldLabel><Input defaultValue={istDateValue()} id="outDate" name="outDate" required type="date" /></Field>
                   <Field>
                     <FieldLabel htmlFor="outRemark">Reason</FieldLabel>
                     <Input id="outRemark" list="quarters-leaving-reasons" maxLength={500} name="outRemark" placeholder="e.g. Native Place" />
@@ -345,19 +353,31 @@ function RoomView({ entry, occupancy, stays, directory, edit, adding, date, tab 
                   </Field>
                 </FormGrid>
                 <div className="flex flex-wrap gap-2">
-                  <Button formAction={confirmJoinedAction} formNoValidate type="submit" variant="outline"><UserCheck data-icon="inline-start" /> Confirm Joined</Button>
-                  <Button type="submit"><LogOut data-icon="inline-start" /> Mark Out / Move Ticked People</Button>
-                  <Button formAction={cancelStaysAction} formNoValidate type="submit" variant="outline"><UserX data-icon="inline-start" /> Did Not Come</Button>
+                  <Button type="submit"><LogOut data-icon="inline-start" /> Mark Leaving / Move Ticked People</Button>
                 </div>
+                {/* After the main button: Enter in a box above must never confirm anyone. */}
+                {anyWaiting || anyLeaving ? <div className="grid gap-2 border-t pt-4">
+                  <p className="font-medium">Confirm Ticked People</p>
+                  <div className="flex flex-wrap gap-2">
+                    {anyWaiting ? <>
+                      <Button formAction={confirmJoinedAction} formNoValidate type="submit" variant="outline"><UserCheck data-icon="inline-start" /> Confirm Joined</Button>
+                      <Button formAction={cancelStaysAction} formNoValidate type="submit" variant="outline"><UserX data-icon="inline-start" /> Did Not Come</Button>
+                    </> : null}
+                    {anyLeaving ? <>
+                      <Button formAction={confirmLeftAction} formNoValidate type="submit" variant="outline"><LogOut data-icon="inline-start" /> Confirm Left</Button>
+                      <Button formAction={cancelLeavingAction} formNoValidate type="submit" variant="outline"><Undo2 data-icon="inline-start" /> Did Not Leave</Button>
+                    </> : null}
+                  </div>
+                </div> : null}
               </div>
             </form> : <StandardState title="Room Is Empty" description="Use Add Person to put someone in this room." />}
           </CardContent>
         </SectionCard>
-        {editing ? <FormSection title={`Correct ${editing.personName}`} width="full" description="Fix details or dates. When this person has joined, enter their Emp Code here: their details are then taken from the joining record. To record someone leaving, use Mark Out above so the Out Slip is right.">
+        {editing ? <FormSection title={`Correct ${editing.personName}`} width="full" description="Fix details or the In Date. When this person has joined, enter their Emp Code here: their details are then taken from the joining record. To record someone leaving, use Mark Leaving above.">
           <form action={updateStayAction} className="grid gap-4" key={editing.id}>
             <input name="roomNo" type="hidden" value={room.roomNo} />
             <input name="stayId" type="hidden" value={editing.id} />
-            <PersonFields idPrefix="correct" stay={editing} withOut />
+            <PersonFields idPrefix="correct" stay={editing} />
             <div className="flex flex-wrap gap-2">
               <Button type="submit">Save Correction</Button>
               <Button asChild variant="outline"><Link href={roomHref(room.roomNo)} scroll={false}>Cancel</Link></Button>

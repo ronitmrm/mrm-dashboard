@@ -40,6 +40,9 @@ export type QuartersStay = QuartersStayInput & {
   updatedBy: string | null
   /** Blank while the person is still to come: the bed is held and they are on the In Slip, but nothing counts in salary. */
   joinedOn: string | null
+  /** Set while the person is Waiting to Leave: on the Out Slip, but still inside until HR confirms they left. */
+  leavingDate: string | null
+  leavingReason: string
   /** Set when the person never came: the entry no longer counts anywhere. */
   cancelledOn: string | null
   cancelReason: string
@@ -63,6 +66,7 @@ const stayColumns = `stay.id, stay.room_no AS "roomNo", stay.employee_code AS "e
   stay.gender, stay.age, stay.date_of_birth::text AS "dateOfBirth", stay.work_location AS "workLocation", stay.mobile,
   COALESCE(NULLIF(stay.aadhaar, ''), profile.details->>'aadhaarCardNo', '') AS aadhaar, stay.family_of_code AS "familyOfCode",
   stay.in_date::text AS "inDate", stay.in_remark AS "inRemark", stay.out_date::text AS "outDate", stay.out_remark AS "outRemark",
+  stay.leaving_date::text AS "leavingDate", stay.leaving_reason AS "leavingReason",
   stay.updated_at::text AS "updatedAt", COALESCE(updater.name, updater.email) AS "updatedBy",
   stay.joined_on::text AS "joinedOn", stay.cancelled_on::text AS "cancelledOn", stay.cancel_reason AS "cancelReason"`
 
@@ -205,40 +209,45 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
       await withTransaction(pool, async (client) => {
         if (stay.employeeCode) {
           const room = await openStayOf(client, input.organizationId, stay.employeeCode)
-          if (room) throw new Error(`Emp Code ${stay.employeeCode} is already in Room ${room}. Use Move Room or Mark Out.`)
+          if (room) throw new Error(`Emp Code ${stay.employeeCode} is already in Room ${room}. Move them, or mark them as leaving and confirm they left.`)
         }
         await insertStays(client, input.organizationId, [{ ...stay, joinedOn: null }], input.actorUserId)
         await audit(client, input.organizationId, "recruitment.quarters.person_in", null, input.actorUserId,
           { roomNo: stay.roomNo, employeeCode: stay.employeeCode, personName: stay.personName, inDate: stay.inDate })
       })
     },
-    /** Corrects a person's details or dates. */
-    async updateStay(input: { organizationId: string; stayId: string; stay: QuartersStayInput; actorUserId: string | null }) {
+    /**
+     * Corrects the details or In date of someone still inside. Leaving goes through markLeaving and confirmLeft.
+     * Without an Emp Code before or after, the work location already recorded (from the HR Excel) is kept.
+     */
+    async updateStay(input: { organizationId: string; stayId: string; stay: QuartersPerson & { roomNo: string; inDate: string; inRemark: string }; actorUserId: string | null }) {
       const { stay } = input
       checkDate(stay.inDate, "In date")
-      if (stay.outDate) checkDate(stay.outDate, "Out date")
       await withTransaction(pool, async (client) => {
-        if (stay.employeeCode && !stay.outDate) {
+        if (stay.employeeCode) {
           const room = await openStayOf(client, input.organizationId, stay.employeeCode, input.stayId)
           if (room) throw new Error(`Emp Code ${stay.employeeCode} is already in Room ${room}.`)
         }
         const updated = await client.query(
           `UPDATE recruitment.quarters_stays SET room_no = $3, employee_code = NULLIF(btrim($4), ''), person_name = btrim($5),
-             gender = $6, age = $7, work_location = $8, mobile = $9, family_of_code = NULLIF(btrim($10), ''),
-             in_date = $11, in_remark = $12, out_date = $13, out_remark = $14, updated_by = $15, updated_at = now(), aadhaar = $16,
-             date_of_birth = $17
-           WHERE organization_id = $1 AND id = $2`,
+             gender = $6, age = $7, mobile = $9, family_of_code = NULLIF(btrim($10), ''),
+             work_location = CASE WHEN btrim($4) = '' AND employee_code IS NULL AND work_location <> '' THEN work_location ELSE $8 END,
+             in_date = $11, in_remark = $12, updated_by = $13, updated_at = now(), aadhaar = $14, date_of_birth = $15
+           WHERE organization_id = $1 AND id = $2 AND out_date IS NULL AND (leaving_date IS NULL OR leaving_date >= $11)`,
           [input.organizationId, input.stayId, stay.roomNo, stay.employeeCode ?? "", stay.personName, stay.gender, stay.age,
-            stay.workLocation, stay.mobile, stay.familyOfCode ?? "", stay.inDate, stay.inRemark, stay.outDate, stay.outRemark,
+            stay.workLocation, stay.mobile, stay.familyOfCode ?? "", stay.inDate, stay.inRemark,
             input.actorUserId, stay.aadhaar, stay.dateOfBirth]
         )
-        if (!updated.rowCount) throw new Error("This entry no longer exists.")
+        if (!updated.rowCount) throw new Error("Nothing was saved. The person has already left, or the In Date is after their leaving date.")
         await audit(client, input.organizationId, "recruitment.quarters.stay_corrected", input.stayId, input.actorUserId, stay)
       })
     },
-    /** People leave together. With toRoom, they move: each stay ends and a new one starts in the other room the same day. */
-    async markOut(input: { organizationId: string; stayIds: string[]; outDate: string; outRemark: string; toRoom?: string; actorUserId: string | null }) {
-      checkDate(input.outDate, "Out date")
+    /**
+     * People leave together: they go on the Out Slip as Waiting to Leave until confirmLeft. Doing it again changes the date or reason.
+     * With toRoom, they move at once: each stay ends and a new one starts in the other room the same day.
+     */
+    async markLeaving(input: { organizationId: string; stayIds: string[]; outDate: string; outRemark: string; toRoom?: string; actorUserId: string | null }) {
+      checkDate(input.outDate, "leaving date")
       if (!input.stayIds.length) throw new Error("Tick the people who are leaving.")
       await withTransaction(pool, async (client) => {
         const result = await client.query<QuartersStay>(
@@ -250,15 +259,19 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
            FOR UPDATE OF stay`,
           [input.organizationId, input.stayIds]
         )
-        if (result.rows.length !== new Set(input.stayIds).size) throw new Error("Someone ticked is already marked out. Refresh the page.")
+        if (result.rows.length !== new Set(input.stayIds).size) throw new Error("Someone ticked has already left. Refresh the page.")
         const waiting = result.rows.find((stay) => !stay.joinedOn)
         if (waiting && !input.toRoom) throw new Error(`${waiting.personName} has not joined yet. Use Confirm Joined or Did Not Come.`)
         const early = result.rows.find((stay) => input.outDate < stay.inDate)
-        if (early) throw new Error(`${early.personName} came in on ${early.inDate.split("-").reverse().join("/")}; the Out date cannot be earlier.`)
+        if (early) throw new Error(`${early.personName} came in on ${early.inDate.split("-").reverse().join("/")}; the leaving date cannot be earlier.`)
         if (input.toRoom && result.rows.some((stay) => stay.roomNo === input.toRoom)) throw new Error("Choose a different room to move to.")
         await client.query(
-          `UPDATE recruitment.quarters_stays SET out_date = $3, out_remark = $4, updated_by = $5, updated_at = now()
-           WHERE organization_id = $1 AND id = ANY($2::uuid[])`,
+          input.toRoom
+            ? `UPDATE recruitment.quarters_stays SET out_date = $3, out_remark = $4, leaving_date = NULL, leaving_reason = '',
+                 updated_by = $5, updated_at = now()
+               WHERE organization_id = $1 AND id = ANY($2::uuid[])`
+            : `UPDATE recruitment.quarters_stays SET leaving_date = $3, leaving_reason = $4, updated_by = $5, updated_at = now()
+               WHERE organization_id = $1 AND id = ANY($2::uuid[])`,
           [input.organizationId, input.stayIds, input.outDate, input.outRemark, input.actorUserId]
         )
         if (input.toRoom) {
@@ -266,8 +279,37 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
             ...stay, roomNo: input.toRoom!, inDate: input.outDate, inRemark: `Moved from Room ${stay.roomNo}`, outDate: null, outRemark: "",
           })), input.actorUserId)
         }
-        await audit(client, input.organizationId, input.toRoom ? "recruitment.quarters.people_moved" : "recruitment.quarters.people_out",
+        await audit(client, input.organizationId, input.toRoom ? "recruitment.quarters.people_moved" : "recruitment.quarters.people_leaving",
           null, input.actorUserId, { stayIds: input.stayIds, toRoom: input.toRoom ?? null, outDate: input.outDate, outRemark: input.outRemark })
+      })
+    },
+    /** People Waiting to Leave who have really gone: their leaving date becomes the Out date and the bed is free. */
+    async confirmLeft(input: { organizationId: string; stayIds: string[]; actorUserId: string | null }) {
+      if (!input.stayIds.length) throw new Error("Tick the people who have left.")
+      await withTransaction(pool, async (client) => {
+        const left = await client.query<{ early: boolean }>(
+          `UPDATE recruitment.quarters_stays
+           SET out_date = leaving_date, out_remark = leaving_reason, leaving_date = NULL, leaving_reason = '', updated_by = $3, updated_at = now()
+           WHERE organization_id = $1 AND id = ANY($2::uuid[]) AND out_date IS NULL AND cancelled_on IS NULL AND leaving_date IS NOT NULL
+           RETURNING out_date > (now() AT TIME ZONE 'Asia/Kolkata')::date AS early`,
+          [input.organizationId, input.stayIds, input.actorUserId]
+        )
+        if (left.rowCount !== new Set(input.stayIds).size) throw new Error("Tick only people marked Waiting to Leave. Refresh the page if this looks wrong.")
+        if (left.rows.some((row) => row.early)) throw new Error("The leaving date has not come yet. If they left earlier, enter the correct date with Mark Leaving first.")
+        await audit(client, input.organizationId, "recruitment.quarters.people_out", null, input.actorUserId, { stayIds: input.stayIds })
+      })
+    },
+    /** People Waiting to Leave who are staying after all: they come off the Out Slip. */
+    async cancelLeaving(input: { organizationId: string; stayIds: string[]; actorUserId: string | null }) {
+      if (!input.stayIds.length) throw new Error("Tick the people who did not leave.")
+      await withTransaction(pool, async (client) => {
+        const kept = await client.query(
+          `UPDATE recruitment.quarters_stays SET leaving_date = NULL, leaving_reason = '', updated_by = $3, updated_at = now()
+           WHERE organization_id = $1 AND id = ANY($2::uuid[]) AND out_date IS NULL AND leaving_date IS NOT NULL`,
+          [input.organizationId, input.stayIds, input.actorUserId]
+        )
+        if (kept.rowCount !== new Set(input.stayIds).size) throw new Error("Did Not Leave is only for people Waiting to Leave. Refresh the page if this looks wrong.")
+        await audit(client, input.organizationId, "recruitment.quarters.leaving_cancelled", null, input.actorUserId, { stayIds: input.stayIds })
       })
     },
     /** People still to come who have now really joined. */
@@ -294,7 +336,7 @@ export function createStaffQuartersRepository(options: RepositoryPoolOptions) {
            WHERE organization_id = $1 AND id = ANY($2::uuid[]) AND out_date IS NULL AND cancelled_on IS NULL AND joined_on IS NULL`,
           [input.organizationId, input.stayIds, input.reason, input.actorUserId]
         )
-        if (cancelled.rowCount !== new Set(input.stayIds).size) throw new Error("Did Not Come is only for people Waiting to Join. Use Mark Out for people who have joined.")
+        if (cancelled.rowCount !== new Set(input.stayIds).size) throw new Error("Did Not Come is only for people Waiting to Join. Use Mark Leaving for people who have joined.")
         await audit(client, input.organizationId, "recruitment.quarters.stays_cancelled", null, input.actorUserId,
           { stayIds: input.stayIds, reason: input.reason })
       })
