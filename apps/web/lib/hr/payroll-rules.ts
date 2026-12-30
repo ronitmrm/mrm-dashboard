@@ -2,6 +2,8 @@ import type { CtcInputs, CtcRates, CtcSettings, PfBasicCap, PfPercentages, Salar
 
 export const BONUS_RATE = 0.0833
 export const WORKER_BONUS_MIN_PRESENT_DAYS = 180
+/** Staff who leave sooner than this after joining get no bonus. */
+export const STAFF_BONUS_MIN_MONTHS = 6
 /** Used until HR saves a year's rates on Salary → CTC Rates. */
 export const DEFAULT_CTC_RATES: CtcRates = {
   mealPricePerPlate: 20, mealCostPerPlate: 70, uniformYearly: 4000, accommodationMonthly: 0, leaveEncashmentDays: 18, tripYearly: 5000,
@@ -45,11 +47,35 @@ export function termForMonth<T extends EmploymentTerm>(terms: readonly T[], mont
     null
 }
 
-type BonusFigures = Pick<SalaryFigures, "grossEarning" | "overtimeAmount" | "extraHoursAmount" | "presentDays">
+/** "9:30" or "9.5" → 9.5 */
+function hoursValue(text: string | undefined) {
+  const [hours = 0, minutes = 0] = (text ?? "").split(":").map(Number)
+  return (hours || 0) + (minutes || 0) / 60
+}
 
-/** 8.33% applies to Gross Earning without Overtime and Extra Hours amounts. */
-export const bonusBase = (figures: BonusFigures) =>
-  Math.max(0, figures.grossEarning - figures.overtimeAmount - figures.extraHoursAmount)
+/**
+ * The month's amount that earns 8.33% (rule confirmed by HR 2026-12-30):
+ * Net Pay + PF + ESIC + Advance + Loan EMI − Overtime − Extra Hours − Paid Leave − Leave Encashment − Travel.
+ * Extra leave and uniform recoveries are added back too: they are the part of Other Deduction that is not for hours missed.
+ */
+export function bonusBase(figures: SalaryFigures) {
+  const { details } = figures
+  const paidExtras = figures.overtimeAmount + figures.extraHoursAmount + figures.leaveEncashment + figures.travelExpenses
+  const perDay = details?.perDaySalary ?? (figures.totalPayDays ? (figures.grossEarning - paidExtras) / figures.totalPayDays : 0)
+  const recoveries = details?.perHourRate
+    ? Math.max(0, figures.otherDeduction - hoursValue(details.otherDeductionHours) * details.perHourRate)
+    : 0
+  return Math.max(0, figures.netPay + figures.pf + figures.esic + figures.advanceDeduction + figures.loanDeduction + recoveries
+    - paidExtras - figures.paidLeave * perDay)
+}
+
+/** Staff who left before completing 6 months from their joining date. */
+export function leftWithinSixMonths(term: EmploymentTerm | null, month: string) {
+  if (!term?.joinedOn || !term.endedOn || term.endedOn > `${month}-31`) return false
+  const [year = 0, monthNumber = 0] = term.joinedOn.split("-").map(Number)
+  const months = year * 12 + monthNumber - 1 + STAFF_BONUS_MIN_MONTHS
+  return term.endedOn < `${Math.floor(months / 12)}-${String(months % 12 + 1).padStart(2, "0")}${term.joinedOn.slice(7)}`
+}
 
 /** Everyone is paid with March salary; staff who leave are paid with their leaving month's salary. */
 export function isBonusPayMonth(userType: SalaryUserType, term: EmploymentTerm | null, month: string) {
@@ -60,10 +86,10 @@ export function isBonusPayMonth(userType: SalaryUserType, term: EmploymentTerm |
 /**
  * Bonus for one employee from the slips of one bonus year (up to the month assessed).
  * Workers need 180 present days; staff must have joined by 30 September of the bonus year.
- * Anyone who left without process gets none.
+ * Anyone who left without process gets none, nor do staff who left within 6 months of joining.
  * Months already paid (staff who left and rejoined in the same year) keep their present days but earn no second bonus.
  */
-export function assessBonus(input: { userType: SalaryUserType; term: EmploymentTerm | null; leftWithoutProcess?: boolean; month: string; slips: readonly { figures: BonusFigures; bonusPaid?: boolean }[] }) {
+export function assessBonus(input: { userType: SalaryUserType; term: EmploymentTerm | null; leftWithoutProcess?: boolean; month: string; slips: readonly { figures: SalaryFigures; bonusPaid?: boolean }[] }) {
   const base = input.slips.reduce((total, slip) => total + (slip.bonusPaid ? 0 : bonusBase(slip.figures)), 0)
   const presentDays = input.slips.reduce((total, slip) => total + slip.figures.presentDays, 0)
   const amount = Math.round(base * BONUS_RATE)
@@ -76,6 +102,7 @@ export function assessBonus(input: { userType: SalaryUserType; term: EmploymentT
   }
   const joinedOn = input.term?.joinedOn
   if (!joinedOn) return result(false, "Joining date not recorded in Employee Master")
+  if (leftWithinSixMonths(input.term, input.month)) return result(false, `Left before completing ${STAFF_BONUS_MIN_MONTHS} months`)
   return joinedOn <= bonusYear(input.month).staffJoinCutoff
     ? result(true, "Joined by 30 Sep")
     : result(false, "Joined after 30 Sep")

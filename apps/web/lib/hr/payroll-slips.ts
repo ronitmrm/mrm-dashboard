@@ -1,6 +1,6 @@
-import { groupEmployeeTerms, type RecruitmentEmployeeAssignmentRow, type SalarySlip, type SalarySlipInput } from "@workspace/db"
+import { groupEmployeeTerms, type RecruitmentEmployeeAssignmentRow, type SalarySlip, type SalarySlipInput, type SalaryUserType } from "@workspace/db"
 
-import { assessBonus, groupBy, isBonusPayMonth, termForMonth, type CtcSwitches } from "./payroll-rules"
+import { assessBonus, groupBy, isBonusPayMonth, leftWithinSixMonths, termForMonth, type CtcSwitches } from "./payroll-rules"
 import type { SalarySheetRow } from "./payroll-sheet"
 
 type Term = ReturnType<typeof groupEmployeeTerms<RecruitmentEmployeeAssignmentRow>>[number]
@@ -12,9 +12,9 @@ export const salaryTerms = (assignments: readonly RecruitmentEmployeeAssignmentR
 const leftWithoutProcessBy = (term: Term | null, month: string) => Boolean(term?.endedOn && term.endedOn <= `${month}-31` &&
   term.assignments.some((assignment) => assignment.endedOn === term.endedOn && assignment.exitType === "Left Without Process"))
 
-/** First month that counts for the bonus: the rejoining month after someone last left without process, else every month. */
-function bonusCountsFrom(terms: readonly Term[], month: string) {
-  const lastLeft = terms.filter((term) => leftWithoutProcessBy(term, month)).map((term) => term.endedOn!).sort().at(-1)
+/** First month that counts for the bonus: the rejoining month after someone last left without a right to it, else every month. */
+function bonusCountsFrom(terms: readonly Term[], month: string, userType: SalaryUserType) {
+  const lastLeft = terms.filter((term) => leftWithoutProcessBy(term, month) || (userType === "Employee" && leftWithinSixMonths(term, month))).map((term) => term.endedOn!).sort().at(-1)
   if (!lastLeft) return ""
   return terms.flatMap((term) => term.joinedOn && term.joinedOn >= lastLeft ? [term.joinedOn.slice(0, 7)] : []).sort()[0] ?? ""
 }
@@ -22,6 +22,7 @@ function bonusCountsFrom(terms: readonly Term[], month: string) {
 /**
  * Turns one month's sheet rows into slips: names and posts come from Employee Master,
  * and the yearly bonus is added in March or in a staff member's leaving month.
+ * A bonus HR already paid in the sheet is kept as it is; no other is added that month.
  * `earlierSlips` are the same bonus year's slips before this month.
  * Rows with PF or ESIC for someone switched off in Employee Data are refused.
  */
@@ -59,8 +60,9 @@ export function buildMonthSlips(input: {
       bonus: 0,
       bonusNote: "",
     }
+    if (row.paidBonus) return { ...slip, bonus: row.paidBonus, bonusNote: "Bonus from the salary Excel" }
     if (!isBonusPayMonth(row.userType, term, input.month)) return slip
-    const countsFrom = bonusCountsFrom(terms, input.month)
+    const countsFrom = bonusCountsFrom(terms, input.month, row.userType)
     const earlier = (earlierByCode.get(row.employeeCode) ?? []).filter((slip) => slip.month >= countsFrom)
     // A bonus covers every month of the year up to the month it was paid in.
     const paidThrough = earlier.filter((slip) => slip.bonus > 0).map((slip) => slip.month).sort().at(-1) ?? ""
