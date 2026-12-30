@@ -69,7 +69,8 @@ async function personFrom(formData: FormData, { recruitment, quarters, organizat
     // The old Excel age is kept only until a birth date is known.
     age: dateOfBirth ? "" : field(formData, "age", 20),
     dateOfBirth,
-    workLocation: known?.department || field(formData, "workLocation") || (employeeCode ? "" : "Not Working"),
+    // The department is never typed: it comes with the Emp Code.
+    workLocation: known?.department || (employeeCode ? "" : "Not Working"),
     mobile: joined?.mobile || field(formData, "mobile", 20),
     aadhaar: joined?.aadhaar || field(formData, "aadhaar", 20),
     familyOfCode,
@@ -105,18 +106,41 @@ export async function addPersonInAction(formData: FormData) {
   })
 }
 
-export async function markOutAction(formData: FormData) {
+const peopleCount = (stayIds: string[]) => `${stayIds.length} ${stayIds.length === 1 ? "person" : "people"}`
+
+/** Leaving: on the Out Slip as Waiting to Leave until Confirm Left. With a room to move to, they shift at once. */
+export async function markLeavingAction(formData: FormData) {
   const roomNo = field(formData, "roomNo", 20)
   const toRoom = field(formData, "toRoom", 20)
   await withFeedback({ room: roomNo }, async ({ session, quarters, organizationId }) => {
     const stayIds = formData.getAll("stayId").map(String)
-    const outDate = dateFrom(formData, "outDate", toRoom ? "move date" : "Out date")
+    const outDate = dateFrom(formData, "outDate", toRoom ? "move date" : "leaving date")
     const outRemark = field(formData, "outRemark", 500) || (toRoom ? `Shifted to Room ${toRoom}` : "")
     if (!toRoom && !outRemark) throw new Error("Enter the reason for leaving.")
-    await quarters.markOut({ organizationId, stayIds, outDate, outRemark, toRoom: toRoom || undefined, actorUserId: session.user.id })
-    const people = `${stayIds.length} ${stayIds.length === 1 ? "person" : "people"}`
-    return toRoom ? `${people} moved from Room ${roomNo} to Room ${toRoom}.`
-      : `${people} marked out of Room ${roomNo} on Out Slip ${quartersSlipNumber("out", roomNo, outDate)}. Print it from the History tab.`
+    await quarters.markLeaving({ organizationId, stayIds, outDate, outRemark, toRoom: toRoom || undefined, actorUserId: session.user.id })
+    return toRoom ? `${peopleCount(stayIds)} moved from Room ${roomNo} to Room ${toRoom}.`
+      : `${peopleCount(stayIds)} in Room ${roomNo} marked as Waiting to Leave, on Out Slip ${quartersSlipNumber("out", roomNo, outDate)}. ` +
+        "Print the Out Slip from the list. Click Confirm Left when they have really gone."
+  })
+}
+
+/** People on an Out Slip who have now really gone. */
+export async function confirmLeftAction(formData: FormData) {
+  const roomNo = field(formData, "roomNo", 20)
+  await withFeedback({ room: roomNo }, async ({ session, quarters, organizationId }) => {
+    const stayIds = formData.getAll("stayId").map(String)
+    await quarters.confirmLeft({ organizationId, stayIds, actorUserId: session.user.id })
+    return `${peopleCount(stayIds)} confirmed as left from Room ${roomNo}. The History tab shows them.`
+  })
+}
+
+/** People marked as leaving who are staying after all. */
+export async function cancelLeavingAction(formData: FormData) {
+  const roomNo = field(formData, "roomNo", 20)
+  await withFeedback({ room: roomNo }, async ({ session, quarters, organizationId }) => {
+    const stayIds = formData.getAll("stayId").map(String)
+    await quarters.cancelLeaving({ organizationId, stayIds, actorUserId: session.user.id })
+    return `${peopleCount(stayIds)} in Room ${roomNo} no longer leaving, and off the Out Slip.`
   })
 }
 
@@ -126,7 +150,7 @@ export async function confirmJoinedAction(formData: FormData) {
   await withFeedback({ room: roomNo }, async ({ session, quarters, organizationId }) => {
     const stayIds = formData.getAll("stayId").map(String)
     await quarters.confirmJoined({ organizationId, stayIds, actorUserId: session.user.id })
-    return `${stayIds.length} ${stayIds.length === 1 ? "person" : "people"} confirmed as joined in Room ${roomNo}.`
+    return `${peopleCount(stayIds)} confirmed as joined in Room ${roomNo}.`
   })
 }
 
@@ -136,7 +160,7 @@ export async function cancelStaysAction(formData: FormData) {
   await withFeedback({ room: roomNo }, async ({ session, quarters, organizationId }) => {
     const stayIds = formData.getAll("stayId").map(String)
     await quarters.cancelStays({ organizationId, stayIds, reason: field(formData, "outRemark", 500), actorUserId: session.user.id })
-    return `${stayIds.length} ${stayIds.length === 1 ? "person" : "people"} cancelled as Did Not Come. They are off Room ${roomNo} and its In Slip; History still shows them.`
+    return `${peopleCount(stayIds)} cancelled as Did Not Come. They are off Room ${roomNo} and its In Slip; History still shows them.`
   })
 }
 
@@ -144,16 +168,12 @@ export async function updateStayAction(formData: FormData) {
   const roomNo = field(formData, "roomNo", 20)
   await withFeedback({ room: roomNo }, async (context) => {
     const { session, quarters, organizationId } = context
-    const outDate = field(formData, "outDate", 10) ? dateFrom(formData, "outDate", "Out date") : ""
-    const stay: QuartersStayInput = {
+    const stay = {
       ...(await personFrom(formData, context)),
       roomNo,
       inDate: dateFrom(formData, "inDate", "In date"),
       inRemark: field(formData, "inRemark", 500),
-      outDate: outDate || null,
-      outRemark: field(formData, "outRemark", 500),
     }
-    if (stay.outDate && stay.outDate < stay.inDate) throw new Error("Out date cannot be before the In date.")
     await quarters.updateStay({ organizationId, stayId: field(formData, "stayId", 40), stay, actorUserId: session.user.id })
     return `${stay.personName}'s entry is corrected.`
   })

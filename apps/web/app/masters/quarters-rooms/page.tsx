@@ -1,8 +1,9 @@
 import Link from "next/link"
 import { Pencil, Plus, Trash2 } from "lucide-react"
 
-import { createRecruitmentRepository, createStaffQuartersRepository, quartersRoomCategories, type QuartersRoom } from "@workspace/db"
+import { createRecruitmentRepository, createStaffQuartersRepository, quartersRoomCategories, type QuartersRoom, type QuartersStay } from "@workspace/db"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
+import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
@@ -15,7 +16,7 @@ import { FormGrid, FormSection, StandardState } from "@/components/ui/golden-pat
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { masterCapability } from "@/lib/auth/master-capabilities"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
-import { quartersRoomsCsvColumns, quartersRoomsMasterHref } from "@/lib/hr/quarters"
+import { quartersRoomsCsvColumns, quartersRoomsMasterHref, roomOccupancy } from "@/lib/hr/quarters"
 
 import { deleteQuartersRoomAction, importQuartersRoomsCsvAction, saveQuartersRoomAction } from "./actions"
 
@@ -33,12 +34,16 @@ export default async function QuartersRoomsMasterPage({ searchParams }: {
   const quarters = createStaffQuartersRepository({ connectionString })
   let rooms: QuartersRoom[] = []
   let used = new Set<string>()
+  let inside: QuartersStay[] = []
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
-    ;[rooms, used] = await Promise.all([quarters.listRooms(organizationId), quarters.usedRoomNumbers(organizationId)])
+    ;[rooms, used, inside] = await Promise.all([
+      quarters.listRooms(organizationId), quarters.usedRoomNumbers(organizationId), quarters.listStays(organizationId, { insideOnly: true, withWaiting: true }),
+    ])
   } finally {
     await Promise.all([recruitment.close(), quarters.close()])
   }
+  const statuses = new Map(roomOccupancy(rooms, inside).map(({ room, status }) => [room.roomNo, status]))
   const editing = canSave && view === "masterTables" ? rooms.find((room) => room.roomNo === params.edit) : undefined
 
   return <section className="grid gap-4">
@@ -55,13 +60,14 @@ export default async function QuartersRoomsMasterPage({ searchParams }: {
           toolbarStart={<span className="font-medium">Quarters Rooms</span>}>
           <TableHeader><TableRow>
             <TableHead>Room No.</TableHead><TableHead>Floor No.</TableHead><TableHead>Category</TableHead>
-            <TableHead className="text-right">People / Room</TableHead>{canSave || canDelete ? <TableHead className="text-right">Actions</TableHead> : null}
+            <TableHead className="text-right">People / Room</TableHead><TableHead>Status</TableHead>{canSave || canDelete ? <TableHead className="text-right">Actions</TableHead> : null}
           </TableRow></TableHeader>
           <TableBody>{rooms.map((room) => <TableRow key={room.roomNo}>
             <TableCell className="font-medium">{room.roomNo}</TableCell>
             <TableCell>{room.floor}</TableCell>
             <TableCell>{room.category}</TableCell>
             <TableCell className="text-right tabular-nums">{room.capacity}</TableCell>
+            <TableCell><StatusBadge tone={statuses.get(room.roomNo) === "Occupied" ? "information" : "positive"}>{statuses.get(room.roomNo)}</StatusBadge></TableCell>
             {canSave || canDelete ? <TableCell className="text-right">
               <span className="inline-flex gap-1">
                 {canSave ? <Button asChild size="sm" variant="outline">

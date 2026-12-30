@@ -47,12 +47,13 @@ export function ageFromBirthDate(dateOfBirth: string | null, today: string) {
   return months >= 12 ? String(Math.floor(months / 12)) : `${months} ${months === 1 ? "month" : "months"}`
 }
 
-/** People inside each room now, and how full each room is against its capacity. */
+/** People inside each room now, whether the room is taken, and its free beds (below zero when over capacity). */
 export function roomOccupancy(rooms: readonly QuartersRoom[], inside: readonly QuartersStay[]) {
   return rooms.map((room) => {
     const people = inside.filter((stay) => stay.roomNo === room.roomNo)
     const space = room.capacity - people.length
-    const status = !people.length ? "Empty" as const : space > 0 ? "Space" as const : space === 0 ? "Full" as const : "Over" as const
+    // One person is enough to make a room Occupied, even one still Waiting to Join or Leave.
+    const status = people.length ? "Occupied" as const : "Available" as const
     return { room, people, space, status }
   })
 }
