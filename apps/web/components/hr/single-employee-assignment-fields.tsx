@@ -203,8 +203,9 @@ export function SingleEmployeeAssignmentFields({
       post.employeeCode === selected?.post.employeeCode
     )
   )
-  const canMoveAssignment = Boolean(selected?.post.status === "Occupied" &&
-    !selected.post.combinedRoleId && selected.post.employeeCode && selectedAssignment && !pendingReplacement)
+  const canTransfer = Boolean(selected?.post.status === "Occupied" &&
+    selected.post.employeeCode && selectedAssignment && !pendingReplacement)
+  const canCorrectDesignation = canTransfer && !selected?.post.combinedRoleId
   const designationTargets = individualTargets.filter(({ post }) =>
     post.id !== postId && post.status === "Vacant" && !post.combinedRoleId &&
     post.departmentCode === selected?.post.departmentCode &&
@@ -293,7 +294,7 @@ export function SingleEmployeeAssignmentFields({
       {selected?.combinedRole ? (
         <FieldDescription>
           Combined job {selected.combinedRole.vacancyCode} includes {selected.combinedRole.postCodes.join(", ")}.
-          Employee actions here update all included posts. Split the combined job before correcting one designation.
+          Employee actions here update all included posts. Transfer Employee frees all of them and keeps the combined job.
         </FieldDescription>
       ) : null}
       {canCorrectIdentity ? (
@@ -452,11 +453,11 @@ export function SingleEmployeeAssignmentFields({
                   Role Changed — Release This Post Only
                 </NativeSelectOption>
               ) : null}
-              {canMoveAssignment ? (
-                <>
-                  <NativeSelectOption value="Designation Corrected">Designation Correction</NativeSelectOption>
-                  <NativeSelectOption value="Transferred">Transfer Employee</NativeSelectOption>
-                </>
+              {canCorrectDesignation ? (
+                <NativeSelectOption value="Designation Corrected">Designation Correction</NativeSelectOption>
+              ) : null}
+              {canTransfer ? (
+                <NativeSelectOption value="Transferred">Transfer Employee</NativeSelectOption>
               ) : null}
               {selected?.post.status === "Occupied" && selectedAssignment?.postChangedOn ? (
                 <NativeSelectOption value="Post Change Updated">Update Post Change Date & Probation</NativeSelectOption>

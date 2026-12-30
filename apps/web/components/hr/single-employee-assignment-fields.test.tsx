@@ -36,6 +36,14 @@ test("prefills the probation end date saved when the employee joined", () => {
   expect(html).not.toContain("Remove Assignment")
 })
 
+test("an employee in a combined job can be transferred but not designation-corrected", () => {
+  const html = renderToStaticMarkup(<SingleEmployeeAssignmentFields
+    allowIdentityCorrection combinedRoles={[]} employeeAssignments={[assignment]}
+    initialPostId={post.id} posts={[{ ...post, combinedRoleId: "combined" }]} showTargetSelector={false} />)
+  expect(html).toContain('value="Transferred"')
+  expect(html).not.toContain('value="Designation Corrected"')
+})
+
 test("offers resignation withdrawal for the retained employee and shows the history", () => {
   const resigned = { ...post, status: "Resigned", employeeName: null, employeeCode: null, lastWorkingDate: "2099-09-15" }
   const history: RecruitmentEmployeeAssignmentRow["resignationHistory"] = [
