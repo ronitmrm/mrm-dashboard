@@ -33,6 +33,7 @@ export const dynamic = "force-dynamic"
 
 type Occupancy = ReturnType<typeof roomOccupancy>[number]
 type Directory = ReturnType<typeof employeeDirectory>
+type Pending = ReturnType<typeof pendingActions>
 
 const statusTone: Record<Occupancy["status"], SemanticTone> = { Available: "positive", Occupied: "information" }
 const RoomStatus = ({ status }: { status: Occupancy["status"] }) => <StatusBadge tone={statusTone[status]}>{status}</StatusBadge>
@@ -94,7 +95,7 @@ export default async function StaffQuartersPage({ searchParams }: {
           <ViewTabs active={view} label="Staff Quarters view" views={[
             { key: "rooms", label: "Rooms", href: "/hr/quarters", count: rooms.length },
             { key: "people", label: "People Inside", href: "/hr/quarters?view=people", count: inside.length },
-            { key: "pending", label: "Pending Actions", href: "/hr/quarters?view=pending", count: pending.joining.length + pending.leaving.length + pending.leftCompany.length },
+            { key: "pending", label: "Pending Actions", href: "/hr/quarters?view=pending", count: pending.length },
             { key: "history", label: "In / Out History", href: "/hr/quarters?view=history", count: stays.length },
           ]} />
           {view === "rooms" ? <RoomsTable occupancy={occupancy} />
@@ -228,24 +229,30 @@ function PersonFields({ stay, idPrefix }: { stay?: Partial<QuartersStay>; idPref
   </FormGrid>
 }
 
-/** One row per person with every detail HR needs and a tick box for confirming, leaving or moving. */
-function TickPeopleTable({ people, directory, storageKey, showRoom = false }: { people: QuartersStay[]; directory: Directory; storageKey: string; showRoom?: boolean }) {
+/** One row per person with every detail HR needs and a tick box. Pending Actions gives each one's flag, shown with the room in place of Joined and Leaving. */
+function TickPeopleTable({ people, directory, storageKey, flags }: { people: QuartersStay[]; directory: Directory; storageKey: string; flags?: Map<string, Pending[number]> }) {
   const version = people.map((stay) => `${stay.id}${stay.updatedAt}`).join("|")
   const today = istDateValue()
   return <OperationalTable containerClassName="rounded-md border" filteredSelection={{ checkboxName: "stayId", label: "Select All" }}
     filterStorageKey={storageKey} key={version}>
     <TableHeader><TableRow>
-      <TableHead>Select</TableHead>{showRoom ? <TableHead>Room</TableHead> : null}<TableHead>Name</TableHead><TableHead>Joined</TableHead><TableHead>Leaving</TableHead><TableHead>Type</TableHead><TableHead>Emp Code</TableHead>
+      <TableHead>Select</TableHead>{flags ? <TableHead>Room</TableHead> : null}<TableHead>Name</TableHead>
+      {flags ? <><TableHead>Reason</TableHead><TableHead>Date</TableHead></> : <><TableHead>Joined</TableHead><TableHead>Leaving</TableHead></>}<TableHead>Type</TableHead><TableHead>Emp Code</TableHead>
       <TableHead>Family Of</TableHead><TableHead>Department</TableHead><TableHead>Designation</TableHead><TableHead>Gender</TableHead><TableHead>Birth Date</TableHead><TableHead>Age</TableHead>
       <TableHead>Mobile</TableHead><TableHead>In Date</TableHead><TableHead>Slips</TableHead><TableHead className="text-right">Actions</TableHead>
     </TableRow></TableHeader>
-    <TableBody>{people.map((stay) => <TableRow key={stay.id}>
+    <TableBody>{people.map((stay) => ({ stay, flag: flags?.get(stay.id) })).map(({ stay, flag }) => <TableRow key={stay.id}>
       <TableCell><input aria-label={`Select ${stay.personName}`} className="size-4 accent-primary" name="stayId" type="checkbox" value={stay.id} /></TableCell>
-      {showRoom ? <TableCell><Link className="font-medium text-primary underline underline-offset-4" href={roomHref(stay.roomNo)}>{stay.roomNo}</Link></TableCell> : null}
-      <TableCell className="font-medium">{stay.personName}{leftCompanyOn(stay, directory)
+      {flags ? <TableCell><Link className="font-medium text-primary underline underline-offset-4" href={roomHref(stay.roomNo)}>{stay.roomNo}</Link></TableCell> : null}
+      <TableCell className="font-medium">{stay.personName}{!flag && leftCompanyOn(stay, directory)
         ? <div><StatusBadge tone="danger">Left Company · {formatCalendarDate(leftCompanyOn(stay, directory))}</StatusBadge></div> : null}</TableCell>
-      <TableCell>{stay.joinedOn ? formatCalendarDate(stay.joinedOn) : <WaitingBadge />}</TableCell>
-      <TableCell>{stay.leavingDate ? <><LeavingBadge stay={stay} /><div className="text-xs text-muted-foreground">{stay.leavingReason}</div></> : "—"}</TableCell>
+      {flag ? <>
+        <TableCell><StatusBadge tone={flag.reason === "Left Company" ? "danger" : "warning"}>{flag.reason}</StatusBadge></TableCell>
+        <TableCell>{formatCalendarDate(flag.date)}{flag.reason === "Waiting to Leave" && stay.outTime ? `, ${stay.outTime}` : ""}</TableCell>
+      </> : <>
+        <TableCell>{stay.joinedOn ? formatCalendarDate(stay.joinedOn) : <WaitingBadge />}</TableCell>
+        <TableCell>{stay.leavingDate ? <><LeavingBadge stay={stay} /><div className="text-xs text-muted-foreground">{stay.leavingReason}</div></> : "—"}</TableCell>
+      </>}
       <TableCell>{stay.employeeCode ? <StatusBadge tone="information">Employee</StatusBadge>
         : stay.familyOfCode ? <StatusBadge tone="accent">Family</StatusBadge>
           : <StatusBadge tone="neutral">No Emp Code</StatusBadge>}</TableCell>
@@ -268,17 +275,15 @@ function TickPeopleTable({ people, directory, storageKey, showRoom = false }: { 
   </OperationalTable>
 }
 
-const LeavingTimeField = ({ id }: { id: string }) => <Field>
-  <FieldLabel htmlFor={id}>Leaving Time</FieldLabel>
-  <Input id={id} name="outTime" type="time" />
-  <FieldDescription>Enter it now, or when you click Confirm Left. If blank, the guard writes it on the Out Slip.</FieldDescription>
-</Field>
-
 function LeavingFields({ idPrefix, rooms }: { idPrefix: string; rooms: Occupancy[] }) {
   const id = (name: string) => `${idPrefix}-${name}`
   return <FormGrid className="max-w-none 2xl:grid-cols-4">
     <Field><FieldLabel htmlFor={id("outDate")}>Leaving / Move Date</FieldLabel><Input defaultValue={istDateValue()} id={id("outDate")} name="outDate" required type="date" /></Field>
-    <LeavingTimeField id={id("outTime")} />
+    <Field>
+      <FieldLabel htmlFor={id("outTime")}>Leaving Time</FieldLabel>
+      <Input id={id("outTime")} name="outTime" type="time" />
+      <FieldDescription>Enter it now, or when you click Confirm Left. If blank, the guard writes it on the Out Slip.</FieldDescription>
+    </Field>
     <Field>
       <FieldLabel htmlFor={id("outRemark")}>Reason</FieldLabel>
       <Input id={id("outRemark")} list={id("leaving-reasons")} maxLength={500} name="outRemark" placeholder="e.g. Native Place" />
@@ -297,56 +302,51 @@ function LeavingFields({ idPrefix, rooms }: { idPrefix: string; rooms: Occupancy
   </FormGrid>
 }
 
-const MarkLeavingButton = () => <Button type="submit"><LogOut data-icon="inline-start" /> Mark Leaving / Move Ticked People</Button>
-const JoinButtons = () => <>
-  <Button formAction={confirmJoinedAction} formNoValidate type="submit" variant="outline"><UserCheck data-icon="inline-start" /> Confirm Joined</Button>
-  <Button formAction={cancelStaysAction} formNoValidate type="submit" variant="outline"><UserX data-icon="inline-start" /> Did Not Come</Button>
-</>
-const LeaveButtons = () => <>
-  <Button formAction={confirmLeftAction} formNoValidate type="submit" variant="outline"><LogOut data-icon="inline-start" /> Confirm Left</Button>
-  <Button formAction={cancelLeavingAction} formNoValidate type="submit" variant="outline"><Undo2 data-icon="inline-start" /> Did Not Leave</Button>
-</>
+/** Boxes and buttons for the ticked people. Leaving comes first so that Enter in a box never confirms anyone. */
+function TickedPeopleActions({ idPrefix, rooms, joining, leaving, canMarkLeaving = true }: {
+  idPrefix: string; rooms: Occupancy[]; joining: boolean; leaving: boolean; canMarkLeaving?: boolean
+}) {
+  return <div className="grid gap-4 border-t pt-4">
+    {canMarkLeaving ? <>
+      <p className="font-medium">Leaving or Moving</p>
+      <LeavingFields idPrefix={idPrefix} rooms={rooms} />
+      <div><Button type="submit"><LogOut data-icon="inline-start" /> Mark Leaving / Move Ticked People</Button></div>
+    </> : null}
+    {joining || leaving ? <div className={canMarkLeaving ? "grid gap-2 border-t pt-4" : "grid gap-2"}>
+      <p className="font-medium">Confirm Ticked People</p>
+      <div className="flex flex-wrap gap-2">
+        {joining ? <>
+          <Button formAction={confirmJoinedAction} formNoValidate type="submit" variant="outline"><UserCheck data-icon="inline-start" /> Confirm Joined</Button>
+          <Button formAction={cancelStaysAction} formNoValidate type="submit" variant="outline"><UserX data-icon="inline-start" /> Did Not Come</Button>
+        </> : null}
+        {leaving ? <>
+          <Button formAction={confirmLeftAction} formNoValidate type="submit" variant="outline"><LogOut data-icon="inline-start" /> Confirm Left</Button>
+          <Button formAction={cancelLeavingAction} formNoValidate type="submit" variant="outline"><Undo2 data-icon="inline-start" /> Did Not Leave</Button>
+        </> : null}
+      </div>
+    </div> : null}
+  </div>
+}
 
-/** Everyone in any room HR still has to act on, handled here without opening each room. */
-function PendingView({ pending, directory, occupancy }: { pending: ReturnType<typeof pendingActions>; directory: Directory; occupancy: Occupancy[] }) {
-  const { joining, leaving, leftCompany } = pending
-  if (!joining.length && !leaving.length && !leftCompany.length) {
+/** Everyone in any room HR still has to act on, in one list, handled here without opening each room. */
+function PendingView({ pending, directory, occupancy }: { pending: Pending; directory: Directory; occupancy: Occupancy[] }) {
+  const has = (reason: Pending[number]["reason"]) => pending.some((flag) => flag.reason === reason)
+  if (!pending.length) {
     return <StandardState title="Nothing Pending" description="No one is waiting to join or leave, and no one who left the company is still in a room." />
   }
-  return <>
-    {joining.length ? <SectionCard>
-      <CardHeader>
-        <CardTitle>Waiting to Join ({joining.length})</CardTitle>
-        <CardDescription>Tick them and click Confirm Joined when they really come, or Did Not Come if they never come.</CardDescription>
-      </CardHeader>
-      <CardContent className="min-w-0"><form action={confirmJoinedAction} className="grid gap-4">
-        <TickPeopleTable directory={directory} people={joining} showRoom storageKey="hr-quarters-pending-joining" />
-        <div className="flex flex-wrap gap-2"><JoinButtons /></div>
-      </form></CardContent>
-    </SectionCard> : null}
-    {leaving.length ? <SectionCard>
-      <CardHeader>
-        <CardTitle>Waiting to Leave ({leaving.length})</CardTitle>
-        <CardDescription>Tick them and click Confirm Left when they have really gone, or Did Not Leave if they stay. To change the leaving date or reason, open the room.</CardDescription>
-      </CardHeader>
-      <CardContent className="min-w-0"><form action={confirmLeftAction} className="grid gap-4">
-        <TickPeopleTable directory={directory} people={leaving} showRoom storageKey="hr-quarters-pending-leaving" />
-        <FormGrid><LeavingTimeField id="pending-leaving-outTime" /></FormGrid>
-        <div className="flex flex-wrap gap-2"><LeaveButtons /></div>
-      </form></CardContent>
-    </SectionCard> : null}
-    {leftCompany.length ? <SectionCard>
-      <CardHeader>
-        <CardTitle>Left the Company but Still in a Room ({leftCompany.length})</CardTitle>
-        <CardDescription>Tick them, enter the leaving date and reason and click Mark Leaving; they then go to Waiting to Leave. To shift family to another room, choose Move To Room.</CardDescription>
-      </CardHeader>
-      <CardContent className="min-w-0"><form action={markLeavingAction} className="grid gap-4">
-        <TickPeopleTable directory={directory} people={leftCompany} showRoom storageKey="hr-quarters-pending-left-company" />
-        <LeavingFields idPrefix="left-company" rooms={occupancy} />
-        <div className="flex flex-wrap gap-2"><MarkLeavingButton /></div>
-      </form></CardContent>
-    </SectionCard> : null}
-  </>
+  return <SectionCard>
+    <CardHeader>
+      <CardTitle>Pending Actions</CardTitle>
+      <CardDescription>
+        Tick people with the same Reason, then use the button for it. Waiting to Join: Confirm Joined or Did Not Come.
+        Waiting to Leave: Confirm Left or Did Not Leave. Left Company (still in a room): enter the date and reason and click Mark Leaving, or move them to another room.
+      </CardDescription>
+    </CardHeader>
+    <CardContent className="min-w-0"><form action={markLeavingAction} className="grid gap-4">
+      <TickPeopleTable directory={directory} flags={new Map(pending.map((flag) => [flag.stay.id, flag]))} people={pending.map((flag) => flag.stay)} storageKey="hr-quarters-pending" />
+      <TickedPeopleActions canMarkLeaving={has("Waiting to Leave") || has("Left Company")} idPrefix="pending" joining={has("Waiting to Join")} leaving={has("Waiting to Leave")} rooms={occupancy} />
+    </form></CardContent>
+  </SectionCard>
 }
 
 function RoomView({ entry, occupancy, stays, directory, edit, adding, date, tab }: {
@@ -362,8 +362,6 @@ function RoomView({ entry, occupancy, stays, directory, edit, adding, date, tab 
   const { room, people, space, status } = entry
   const roomStays = stays.filter((stay) => stay.roomNo === room.roomNo)
   const editing = people.find((stay) => stay.id === edit)
-  const anyWaiting = people.some((stay) => !stay.joinedOn)
-  const anyLeaving = people.some((stay) => stay.leavingDate)
   const showHistory = tab === "history"
   return <>
     <Button asChild className="w-fit" size="sm" variant="ghost">
@@ -411,21 +409,8 @@ function RoomView({ entry, occupancy, stays, directory, edit, adding, date, tab 
             {people.length ? <form action={markLeavingAction} className="grid gap-4">
               <input name="roomNo" type="hidden" value={room.roomNo} />
               <TickPeopleTable directory={directory} people={people} storageKey="hr-quarters-staying-now" />
-              <div className="grid gap-4 border-t pt-4">
-                <p className="font-medium">Leaving or Moving</p>
-                <LeavingFields idPrefix="room" rooms={occupancy.filter((other) => other.room.roomNo !== room.roomNo)} />
-                <div className="flex flex-wrap gap-2">
-                  <MarkLeavingButton />
-                </div>
-                {/* After the main button: Enter in a box above must never confirm anyone. */}
-                {anyWaiting || anyLeaving ? <div className="grid gap-2 border-t pt-4">
-                  <p className="font-medium">Confirm Ticked People</p>
-                  <div className="flex flex-wrap gap-2">
-                    {anyWaiting ? <JoinButtons /> : null}
-                    {anyLeaving ? <LeaveButtons /> : null}
-                  </div>
-                </div> : null}
-              </div>
+              <TickedPeopleActions idPrefix="room" joining={people.some((stay) => !stay.joinedOn)} leaving={people.some((stay) => stay.leavingDate)}
+                rooms={occupancy.filter((other) => other.room.roomNo !== room.roomNo)} />
             </form> : <StandardState title="Room Is Empty" description="Use Add Person to put someone in this room." />}
           </CardContent>
         </SectionCard>
