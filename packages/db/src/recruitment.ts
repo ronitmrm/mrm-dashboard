@@ -4266,19 +4266,25 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
              AND role.organization_id = $1 AND role.status = 'Active'
            LEFT JOIN recruitment.combined_role_posts member ON member.combined_role_id = role.id
              AND member.post_id = post.id
-           WHERE post.organization_id = $1 AND (post.id IN ($2, $3) OR member.post_id IS NOT NULL)
+           WHERE post.organization_id = $1 AND (post.id IN ($2, $3) OR member.post_id IS NOT NULL
+             OR post.combined_role_id = (SELECT combined_role_id FROM recruitment.posts
+               WHERE organization_id = $1 AND id = $2))
            ORDER BY post.id FOR UPDATE OF post`,
           [input.organizationId, postId, destinationPostId]
         )
         const source = posts.find((post) => post.id === postId)
         const destination = posts.find((post) => post.id === destinationPostId)
-        if (!source || source.status !== "Occupied" || source.combined_role_id || source.employee_code !== employeeCode) {
-          throw new Error("Refresh and select this employee's occupied standalone post.")
+        // Leaving a combined job frees every post in it; the combined job itself stays for the next person.
+        const sources = posts.filter((post) => post.id === postId ||
+          (source?.combined_role_id && post.combined_role_id === source.combined_role_id))
+        if (!source || sources.some((post) => post.status !== "Occupied" || post.employee_code !== employeeCode)) {
+          throw new Error("Refresh and select this employee's occupied post.")
         }
         if (!destination || (destination.combined_role_id && !destination.is_primary)) {
           throw new Error("Choose an approved post or the primary post of an active combined job.")
         }
-        const destinations = posts.filter((post) => post.id !== postId)
+        if (sources.includes(destination)) throw new Error("Choose a post outside this employee's combined job.")
+        const destinations = posts.filter((post) => !sources.includes(post))
         if (destinations.some((post) =>
           post.combined_role_id !== destination.combined_role_id ||
           (destination.combined_role_id && !post.active_role_member) ||
@@ -4292,7 +4298,7 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
         const replacements = await client.query(
           `SELECT id FROM recruitment.post_replacements
            WHERE organization_id = $1 AND post_id = ANY($2::uuid[]) AND status = 'Pending'
-           ORDER BY post_id FOR UPDATE`, [input.organizationId, [postId, ...destinationIds]]
+           ORDER BY post_id FOR UPDATE`, [input.organizationId, [...sources.map((post) => post.id), ...destinationIds]]
         )
         if (replacements.rows.length) throw new Error("Resolve the pending replacement before transferring this employee.")
 
@@ -4363,12 +4369,26 @@ export function createRecruitmentRepository(options: RepositoryPoolOptions) {
           [actor, postId, input.organizationId]
         )
         await client.query("SELECT set_config('mrm.designation_correction', 'false', true)")
+        // The other posts of a combined job each close their own history line.
+        const releasedIds = sources.filter((post) => post.id !== postId).map((post) => post.id)
+        if (releasedIds.length) {
+          await setEmployeeLifecycleContext(client, {
+            ...input, employeeEvent: "Role Changed", exitNote: reason, lastWorkingDate: postChangedOn,
+          })
+          await client.query(
+            `UPDATE recruitment.posts SET employee_name = NULL, employee_code = NULL, joining_date = NULL,
+               appointed_application_id = NULL, status = 'Vacant', last_working_date = NULL,
+               updated_by_user_id = $1, updated_at = now(), row_version = row_version + 1
+             WHERE id = ANY($2::uuid[]) AND organization_id = $3`,
+            [actor, releasedIds, input.organizationId]
+          )
+        }
         await closeOpenJobsForManualAssignment(client, { ...input, employeeEvent: "Transferred" }, destinationIds)
         await audit(client, {
           ...input, eventType: "recruitment.employee.transferred", reason,
           beforeState: { ...assignment.snapshot, designation: source.designation },
           afterState: { ...transferred.rows[0]!.snapshot, designation: destination.designation },
-          metadata: { sourcePostId: postId, destinationPostIds: destinationIds, vacancyCode: destination.vacancy_code },
+          metadata: { sourcePostId: postId, releasedPostIds: releasedIds, destinationPostIds: destinationIds, vacancyCode: destination.vacancy_code },
           targetId: assignment.id, targetTable: "employee_post_assignments",
         })
         return { id: destination.id }
