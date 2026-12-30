@@ -71,6 +71,7 @@ export default async function StaffQuartersPage({ searchParams }: {
   const waiting = inside.filter((stay) => !stay.joinedOn).length
   const leaving = inside.filter((stay) => stay.leavingDate).length
   const withSpace = occupancy.filter((entry) => entry.space > 0)
+  const available = occupancy.filter((entry) => entry.status === "Available")
   const over = occupancy.filter((entry) => entry.space < 0)
   const pending = pendingActions(inside, directory)
 
@@ -90,6 +91,7 @@ export default async function StaffQuartersPage({ searchParams }: {
           <MetricSummary scope="Staying in the quarters now" items={[
             { label: "People Inside", value: inside.length, tone: "brand", description: `${employees} employees · ${inside.length - employees} family / others${waiting ? ` · ${waiting} waiting to join` : ""}${leaving ? ` · ${leaving} waiting to leave` : ""}` },
             { label: "Rooms with Space", value: withSpace.length, tone: "positive", description: `${withSpace.reduce((sum, entry) => sum + entry.space, 0)} beds free` },
+            { label: "Available Rooms", value: available.length, tone: "information", description: "Rooms with no one in them" },
             { label: "Rooms Over Capacity", value: over.length, tone: "warning", description: `${over.reduce((sum, entry) => sum - entry.space, 0)} people more than capacity` },
           ]} />
           <ViewTabs active={view} label="Staff Quarters view" views={[
@@ -235,7 +237,7 @@ function PendingButtons({ stay, reason }: Pending[number]) {
     return <Button asChild size="xs" variant="outline"><Link href={roomHref(stay.roomNo)}><LogOut data-icon="inline-start" /> Mark Leaving</Link></Button>
   }
   const joining = reason === "Waiting to Join"
-  return <form action={joining ? confirmJoinedAction : confirmLeftAction} className="flex justify-end gap-2">
+  return <form action={joining ? confirmJoinedAction : confirmLeftAction} className="flex flex-wrap justify-end gap-2">
     <input name="stayId" type="hidden" value={stay.id} />
     <Button aria-label={`Confirm ${stay.personName} ${joining ? "Joined" : "Left"}`} size="xs" type="submit">
       {joining ? <><UserCheck data-icon="inline-start" /> Confirm Joined</> : <><LogOut data-icon="inline-start" /> Confirm Left</>}
@@ -246,25 +248,21 @@ function PendingButtons({ stay, reason }: Pending[number]) {
   </form>
 }
 
-/** Only what HR needs to confirm someone. The buttons stay in view on the right, however wide the table is. */
+/** Only what HR needs to confirm someone, so that the table fits the page with the buttons in view on the right. */
 function PendingTable({ pending, directory }: { pending: Pending; directory: Directory }) {
   return <OperationalTable containerClassName="rounded-md border" filterStorageKey="hr-quarters-pending" key={pending.map(({ stay }) => `${stay.id}${stay.updatedAt}`).join("|")}>
     <TableHeader><TableRow>
       <TableHead>Room</TableHead><TableHead>Name</TableHead><TableHead>Reason</TableHead><TableHead>Date</TableHead><TableHead>Emp Code</TableHead>
-      <TableHead>Family Of</TableHead><TableHead>Department</TableHead><TableHead>Mobile</TableHead><TableHead>Slips</TableHead>
-      <TableHead className="sticky right-0 bg-muted text-right">Action</TableHead>
+      <TableHead className="text-right">Action</TableHead>
     </TableRow></TableHeader>
     <TableBody>{pending.map(({ stay, reason, date }) => <TableRow key={stay.id}>
       <TableCell><Link className="font-medium text-primary underline underline-offset-4" href={roomHref(stay.roomNo)}>{stay.roomNo}</Link></TableCell>
-      <TableCell className="font-medium">{stay.personName}</TableCell>
+      <TableCell className="whitespace-normal font-medium">{stay.personName}
+        {stay.familyOfCode ? <div className="text-xs font-normal text-muted-foreground">Family of {familyOf(stay, directory)}</div> : null}</TableCell>
       <TableCell><StatusBadge tone={reason === "Left Company" ? "danger" : "warning"}>{reason}</StatusBadge></TableCell>
       <TableCell>{formatCalendarDate(date)}{reason === "Waiting to Leave" && stay.outTime ? `, ${stay.outTime}` : ""}</TableCell>
       <TableCell>{stay.employeeCode ?? "—"}</TableCell>
-      <TableCell>{familyOf(stay, directory) || "—"}</TableCell>
-      <TableCell>{stay.workLocation}</TableCell>
-      <TableCell className="tabular-nums">{stay.mobile}</TableCell>
-      <TableCell><span className="flex gap-2"><SlipLink date={stay.inDate} direction="in" roomNo={stay.roomNo} /><OutSlipLink stay={stay} /></span></TableCell>
-      <TableCell className="sticky right-0 border-l bg-card text-right"><PendingButtons date={date} reason={reason} stay={stay} /></TableCell>
+      <TableCell className="text-right"><PendingButtons date={date} reason={reason} stay={stay} /></TableCell>
     </TableRow>)}</TableBody>
   </OperationalTable>
 }
