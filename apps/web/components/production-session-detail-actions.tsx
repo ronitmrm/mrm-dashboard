@@ -9,6 +9,7 @@ export type ProductionSessionDetailAction =
   | "correctClose"
   | "correctStart"
   | "correctStartCount"
+  | "correctPieceWeight"
   | "rejection"
   | "lateDowntime"
   | "lateRejection"
@@ -28,12 +29,17 @@ export function ProductionSessionDetailActions({
       .toLowerCase() === "closed"
   const hasOpenDowntime = session.hasOpenDowntime === true
   const hasOpenBreakdownDowntime = session.hasOpenBreakdownDowntime === true
-  const countCorrection = String(session.measurementMethod).toLowerCase() === "counter" ? (
+  const outputCorrection = String(session.measurementMethod).toLowerCase() === "counter" ? (
     <Button variant="outline" onClick={() => onAction("correctStartCount")}>
       <Pencil data-icon="inline-start" />
       Correct start count
     </Button>
-  ) : null
+  ) : (
+    <Button variant="outline" onClick={() => onAction("correctPieceWeight")}>
+      <Pencil data-icon="inline-start" />
+      Correct piece weight
+    </Button>
+  )
 
   if (closed) {
     return (
@@ -42,7 +48,7 @@ export function ProductionSessionDetailActions({
           <Pencil />
           Correct start date / time
         </Button>
-        {countCorrection}
+        {outputCorrection}
         <Button onClick={() => onAction("correctClose")}>
           <Pencil />
           {session.outputPending === true
@@ -68,7 +74,7 @@ export function ProductionSessionDetailActions({
           <Pencil />
           Correct start date / time
         </Button>
-        {countCorrection}
+        {outputCorrection}
         <Button
           disabled={hasOpenDowntime && !hasOpenBreakdownDowntime}
           title={

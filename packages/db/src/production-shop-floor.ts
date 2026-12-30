@@ -3376,6 +3376,125 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
       })
     },
 
+    // The session keeps the piece weight it started with; a master correction never
+    // changes it. This recounts the saved net weight at the weight the user enters.
+    async correctProductionSessionPieceWeight(input: {
+      actorUserId?: string | null
+      organizationId: string
+      productionFloorCode: string
+      sessionId: string
+      pieceWeightGrams: number
+      expectedRowVersion: number
+      correctionReason: string
+      enteredRole?: string
+    }) {
+      const pieceWeightGrams = Math.round(input.pieceWeightGrams * 1000) / 1000
+      if (!(pieceWeightGrams > 0) || !Number.isFinite(pieceWeightGrams)) {
+        throw new Error("Piece weight must be greater than zero.")
+      }
+      const reason = requiredText(input.correctionReason, "Correction reason")
+      const enteredRole = productionEntryRole(input.enteredRole ?? "authorized_staff")
+      if (enteredRole === "machinist") throw new Error("Machinist cannot correct a production session.")
+      return transaction(pool, async client => {
+        await lockProductionSessionMachine(client, input)
+        const result = await client.query<{
+          work_order_id: string; operation_setup_id: string; machine_id: string
+          production_entry_id: string; measurement_method: ProductionMeasurementMethod
+          started_at: Date; ended_at: Date | null; net_weight_kg: string | null
+          piece_weight_grams: string; cycle_time_seconds: string; row_version: string
+          total_pieces: string; quantity_good: string; quantity_rejected: string
+          source_payload: Record<string, unknown>; snapshot: Record<string, unknown>
+        }>(`SELECT session.work_order_id, session.operation_setup_id, session.machine_id,
+            session.production_entry_id, session.measurement_method, session.started_at, session.ended_at,
+            session.net_weight_kg, session.piece_weight_grams, session.cycle_time_seconds, session.row_version,
+            session.total_pieces, session.quantity_good, session.quantity_rejected,
+            session.source_payload, to_jsonb(session) AS snapshot
+          FROM manufacturing.production_sessions session
+          JOIN catalog.machines machine ON machine.id = session.machine_id
+          JOIN manufacturing.production_floors floor ON floor.id = machine.production_floor_id
+          WHERE session.id = $1 AND session.organization_id = $2 AND floor.code = $3
+            AND session.reversed_at IS NULL
+          FOR UPDATE OF session`,
+          [input.sessionId, input.organizationId, normalizeProductionFloorCode(input.productionFloorCode)])
+        const current = result.rows[0]
+        if (!current || Number(current.row_version) !== input.expectedRowVersion) {
+          throw new ShopFloorConflictError("Production session changed. Refresh it before correcting the piece weight.")
+        }
+        if (current.measurement_method !== "weight") {
+          throw new Error("Piece weight can be corrected only for a session recorded by weight.")
+        }
+        if (pieceWeightGrams === Number(current.piece_weight_grams)) {
+          throw new Error("Enter a different piece weight to save a correction.")
+        }
+        // Net weight is already without crates. It is blank while the weight is pending.
+        const output = current.net_weight_kg === null ? null : calculateProductionSessionOutput({
+          measurementMethod: "weight", grossWeightKg: Number(current.net_weight_kg),
+          crateCount: 0, crateWeightKg: 0, pieceWeightGrams,
+          rejectedPieces: Number(current.quantity_rejected),
+        })
+        if (output) {
+          await assertEarlyDownstreamWip(client, {
+            workOrderId: current.work_order_id, operationSetupId: current.operation_setup_id,
+            machineId: current.machine_id, excludeProductionEntryId: current.production_entry_id,
+            requestedTotalPieces: output.totalPieces,
+          })
+        }
+        // A weight batch (blasting) takes its time per piece from the piece weight.
+        const weightBatch = current.source_payload.cycleBasis === "weight_batch"
+        const cycleTimeSeconds = weightBatch
+          ? weightBatchCycleTimeSeconds({
+              batchWeightKg: current.source_payload.batchWeightKg,
+              batchTimeMinutes: current.source_payload.batchTimeMinutes,
+              pieceWeightGrams,
+            })
+          : Number(current.cycle_time_seconds)
+        let targetQty: number | undefined
+        if (weightBatch && current.ended_at) {
+          const downtime = await client.query<{ minutes: string }>(`
+            SELECT COALESCE(sum(duration_minutes), 0)::text AS minutes
+            FROM manufacturing.production_session_downtime_events
+            WHERE production_session_id = $1 AND reversed_at IS NULL`, [input.sessionId])
+          targetQty = productionSessionTiming({
+            breaks: savedBreaks(current.source_payload) ?? [], cycleTimeSeconds,
+            downtime: await readSessionDowntime(client, input.sessionId),
+            downtimeMinutes: Number(downtime.rows[0]!.minutes),
+            endedAt: current.ended_at, startedAt: current.started_at,
+          }).targetPieces
+        }
+        const sourcePayload = {
+          ...current.source_payload, pieceWeightGrams,
+          correctionReason: reason, correctedAt: new Date().toISOString(),
+          ...(weightBatch ? { cycleTime: cycleTimeSeconds } : {}),
+          ...(targetQty === undefined ? {} : { targetQty }),
+          ...(output ? {
+            actualQty: output.goodPieces, outputQty: output.goodPieces,
+            rejectQty: output.rejectedPieces, totalPieces: output.totalPieces,
+          } : {}),
+        }
+        await client.query(`UPDATE manufacturing.production_entries
+          SET quantity_good = $1, source_payload = $2
+          WHERE id = $3 AND organization_id = $4`,
+          [output?.goodPieces ?? current.quantity_good, sourcePayload,
+            current.production_entry_id, input.organizationId])
+        const updated = await client.query<{ snapshot: Record<string, unknown> }>(`
+          UPDATE manufacturing.production_sessions
+          SET piece_weight_grams = $1, cycle_time_seconds = $2, total_pieces = $3,
+            quantity_good = $4, source_payload = $5, updated_at = now(), row_version = row_version + 1
+          WHERE id = $6 RETURNING to_jsonb(production_sessions) AS snapshot`,
+          [pieceWeightGrams, cycleTimeSeconds, output?.totalPieces ?? current.total_pieces,
+            output?.goodPieces ?? current.quantity_good, sourcePayload, input.sessionId])
+        await client.query(`INSERT INTO audit.events (organization_id, event_type, target_schema, target_table,
+          target_id, actor_user_id, reason, before_state, after_state, metadata, source_system, source_table, source_id)
+          VALUES ($1, 'production.session.corrected', 'manufacturing', 'production_sessions', $2, $3, $4, $5, $6,
+            jsonb_build_object('correctionType', 'piece_weight', 'enteredRole', $7::text),
+            'mrm-dashboard', 'production_session_correction', $8)`,
+          [input.organizationId, input.sessionId, input.actorUserId ?? null, reason,
+            current.snapshot, updated.rows[0]!.snapshot, enteredRole, randomUUID()])
+        await queueDashboardRefresh(client, input.organizationId)
+        return { id: input.sessionId, ok: true }
+      })
+    },
+
     async correctProductionSessionStart(input: {
       actorUserId?: string | null
       organizationId: string

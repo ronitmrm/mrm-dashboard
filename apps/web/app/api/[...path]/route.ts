@@ -2020,6 +2020,16 @@ async function post(request: NextRequest, context: RouteContext) {
                 correctionReason: text(payload.correctionReason),
               })
             }
+            if (text(payload.correctionType).toLowerCase() === "piece_weight") {
+              return repository.correctProductionSessionPieceWeight({
+                actorUserId, organizationId, enteredRole,
+                productionFloorCode: requiredProductionFloor(payload.productionFloorCode),
+                sessionId: requiredDashboardText(payload.sessionId, "Production session"),
+                pieceWeightGrams: Number(requiredDashboardText(String(payload.pieceWeightGrams ?? ""), "Piece weight")),
+                expectedRowVersion: numeric(payload.expectedRowVersion),
+                correctionReason: text(payload.correctionReason),
+              })
+            }
             if (text(payload.correctionType).toLowerCase() === "start") {
               return repository.correctProductionSessionStart({
                 actorUserId, organizationId, enteredRole,
