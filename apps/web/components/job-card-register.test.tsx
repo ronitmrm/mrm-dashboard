@@ -43,7 +43,7 @@ test("shows the saved finish and changing current forecast for the matching Job 
       routeRows={[]} productionRows={[]}
       rows={[{ jcNo: "P2132", partCode: "R131", poDate: "10/17/26", committedDispatchDate: "2026-10-05" }]}
       finishDateRows={[
-        { jcNo: "P2132", partCode: "R131", rmReceivedDate: "20-Sept-26", plannedDispatchDateAtRmReceipt: "25-Sept-26", currentProbableDispatchDate, actualFinishDate: "24-Sept-26" },
+        { jcNo: "P2132", partCode: "R131", rmReceivedDate: "20-Sept-26", plannedDispatchDateAtRmReceipt: "25-Sept-26", currentProbableDispatchDate, actualFinishDate: "24-Sept-26", dispatchedDate: "26/09/2026" },
         { jcNo: "P2132", partCode: "OTHER", plannedDispatchDateAtRmReceipt: "1-Nov-26", currentProbableDispatchDate: "2-Nov-26", actualFinishDate: "4-Nov-26" },
       ]} />
   )
@@ -60,6 +60,7 @@ test("shows the saved finish and changing current forecast for the matching Job 
   expect(initial).toContain("25/09/2026")
   expect(initial).toContain("28/09/2026")
   expect(initial).toContain("24/09/2026")
+  expect(initial).toContain("26/09/2026")
   const refreshed = render("30-Sept-26")
   expect(refreshed).toContain("05/10/2026")
   expect(refreshed).toContain("25/09/2026")
