@@ -1,13 +1,21 @@
 import { groupEmployeeTerms, type RecruitmentEmployeeAssignmentRow, type SalarySlip, type SalarySlipInput, type SalaryUserType } from "@workspace/db"
 
-import { assessBonus, groupBy, isBonusPayMonth, leftWithinSixMonths, termForMonth, type CtcSwitches } from "./payroll-rules"
+import { assessBonus, groupBy, isBonusPayMonth, leftWithinSixMonths, moveDate, termForMonth, type CtcSwitches } from "./payroll-rules"
 import type { SalarySheetRow } from "./payroll-sheet"
 
 type Term = ReturnType<typeof groupEmployeeTerms<RecruitmentEmployeeAssignmentRow>>[number]
 
-/** Employment terms for salary: a resigned person's last working day counts even while their post is not yet refilled. */
+/**
+ * Employment terms for salary: a resigned person's last working day counts even while their post is not yet refilled.
+ * HR often records the relieving date, the day after; a term ending on the 1st therefore ends with the month before.
+ */
 export const salaryTerms = (assignments: readonly RecruitmentEmployeeAssignmentRow[]) =>
   groupEmployeeTerms(assignments.map((assignment) => ({ ...assignment, endedOn: assignment.endedOn ?? assignment.plannedEndOn })))
+    .map((term) => {
+      if (!term.endedOn?.endsWith("-01") || term.joinedOn === term.endedOn) return term
+      const endedOn = moveDate(term.endedOn, -1)
+      return { ...term, endedOn, assignments: term.assignments.map((assignment) => assignment.endedOn === term.endedOn ? { ...assignment, endedOn } : assignment) }
+    })
 
 const leftWithoutProcessBy = (term: Term | null, month: string) => Boolean(term?.endedOn && term.endedOn <= `${month}-31` &&
   term.assignments.some((assignment) => assignment.endedOn === term.endedOn && assignment.exitType === "Left Without Process"))
@@ -20,7 +28,8 @@ function bonusCountsFrom(terms: readonly Term[], month: string, userType: Salary
 }
 
 /**
- * Turns one month's sheet rows into slips: names and posts come from Employee Master,
+ * Turns one month's sheet rows into slips: names and posts come from Employee Master
+ * (from the sheet for months before the joining date saved there),
  * and the yearly bonus is added in March or in a staff member's leaving month.
  * A bonus HR already paid in the sheet is kept as it is; no other is added that month.
  * `earlierSlips` are the same bonus year's slips before this month.
@@ -53,8 +62,8 @@ export function buildMonthSlips(input: {
     const slip = {
       employeeCode: row.employeeCode,
       employeeName: assignment?.employeeName ?? row.employeeName,
-      department: assignment?.department ?? null,
-      designation: assignment?.designation ?? null,
+      department: assignment ? assignment.department ?? null : row.department ?? null,
+      designation: assignment ? assignment.designation ?? null : row.designation ?? null,
       userType: row.userType,
       figures: { ...row.figures, details: { ...row.figures.details, joinedOn: term?.joinedOn ?? null } },
       bonus: 0,

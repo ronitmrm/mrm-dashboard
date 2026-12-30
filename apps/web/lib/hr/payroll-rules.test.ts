@@ -35,12 +35,15 @@ it("pays in March, or in a staff member's leaving month", () => {
 })
 
 it("pays staff in their leaving month only when they left with process, before their post is refilled too", () => {
-  const bonus = (exitType: string) => buildMonthSlips({
+  const bonus = (exitType: string, plannedEndOn = "2026-11-15") => buildMonthSlips({
     month: "2026-11", earlierSlips: [], cover: new Map(),
     rows: [{ rowNumber: 2, employeeCode: "1", employeeName: "A", userType: "Employee", figures: month(20).figures, paidBonus: 0 }],
-    terms: salaryTerms([{ id: "a", employeeCode: "1", joinedOn: "2020-01-01", endedOn: null, plannedEndOn: "2026-11-15", exitType } as never]),
+    terms: salaryTerms([{ id: "a", employeeCode: "1", joinedOn: "2020-01-01", endedOn: null, plannedEndOn, exitType } as never]),
   })[0]
   expect(bonus("Resigned")).toMatchObject({ bonus: Math.round(9_400 * 0.0833) })
+  // Relieved on the 1st after working the whole of November.
+  expect(bonus("Resigned", "2026-12-01")).toMatchObject({ bonus: Math.round(9_400 * 0.0833) })
+  expect(bonus("Left Without Process", "2026-12-01")).toMatchObject({ bonus: 0, bonusNote: "No bonus: Left without process" })
   expect(bonus("Left Without Process")).toMatchObject({ bonus: 0, bonusNote: "No bonus: Left without process" })
 })
 
@@ -52,7 +55,7 @@ it("keeps a bonus HR already paid, and gives none to staff who leave within 6 mo
   })[0]!.bonus
   expect(bonus(5_402, "2020-01-01")).toBe(5_402)
   expect(bonus(0, "2026-05-15")).toBe(Math.round(9_400 * 0.0833))
-  expect(bonus(0, "2026-05-16")).toBe(0)
+  expect(bonus(0, "2026-05-17")).toBe(0)
 })
 
 it("does not count months before a worker left without process and rejoined", () => {

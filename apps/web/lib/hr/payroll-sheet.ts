@@ -17,6 +17,9 @@ export type SalarySheetRow = {
   employeeCode: string
   employeeName: string
   userType: SalaryUserType
+  /** From the sheet's optional columns; for months before the joining date in Employee Master. */
+  department?: string
+  designation?: string
   /** Without the bonus: Gross Earning and Net Pay have it taken out. */
   figures: SalaryFigures
   paidBonus: number
@@ -88,6 +91,9 @@ export function readSalarySheet(data: Buffer): SalarySheetRow[] {
     }
   }
 
+  const textAt = (row: number, heading: string) =>
+    columnOf.has(headingKey(heading)) ? String(at(row, heading)?.v ?? "").trim() || undefined : undefined
+
   const errors: string[] = []
   const rows: SalarySheetRow[] = []
   const seen = new Set<string>()
@@ -128,7 +134,8 @@ export function readSalarySheet(data: Buffer): SalarySheetRow[] {
       typed.details = detailsAt(row)
       typed.grossEarning = round2(typed.grossEarning - (paidBonus ?? 0))
       typed.netPay = round2(typed.netPay - (paidBonus ?? 0))
-      rows.push({ rowNumber, employeeCode, employeeName: String(at(row, "Emp Name")?.v ?? "").trim(), userType, figures: typed, paidBonus: paidBonus ?? 0 })
+      rows.push({ rowNumber, employeeCode, employeeName: String(at(row, "Emp Name")?.v ?? "").trim(), userType,
+        department: textAt(row, "Department"), designation: textAt(row, "Designation"), figures: typed, paidBonus: paidBonus ?? 0 })
     }
   }
   if (errors.length) {
