@@ -69,12 +69,16 @@ export function bonusBase(figures: SalaryFigures) {
     - paidExtras - figures.paidLeave * perDay)
 }
 
+/** A YYYY-MM-DD date moved by whole days. */
+export const moveDate = (date: string, days: number) => new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10)
+
 /** Staff who left before completing 6 months from their joining date. */
 export function leftWithinSixMonths(term: EmploymentTerm | null, month: string) {
   if (!term?.joinedOn || !term.endedOn || term.endedOn > `${month}-31`) return false
   const [year = 0, monthNumber = 0] = term.joinedOn.split("-").map(Number)
   const months = year * 12 + monthNumber - 1 + STAFF_BONUS_MIN_MONTHS
-  return term.endedOn < `${Math.floor(months / 12)}-${String(months % 12 + 1).padStart(2, "0")}${term.joinedOn.slice(7)}`
+  // The last working day is worked, so 1 June to 30 November is 6 months.
+  return moveDate(term.endedOn, 1) < `${Math.floor(months / 12)}-${String(months % 12 + 1).padStart(2, "0")}${term.joinedOn.slice(7)}`
 }
 
 /** Everyone is paid with March salary; staff who leave are paid with their leaving month's salary. */
