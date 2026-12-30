@@ -39,14 +39,19 @@ export function uploadedCodeProblems(stays: readonly QuartersStayInput[], direct
 export const leftCompanyOn = (stay: QuartersStay, directory: ReturnType<typeof employeeDirectory>) =>
   directory.get(stay.employeeCode ?? stay.familyOfCode ?? "")?.leftOn ?? null
 
-/** Everyone HR still has to act on, each in one list only: joining and leaving come before a left company flag. */
+const pendingReasons = ["Waiting to Join", "Waiting to Leave", "Left Company"] as const
+type PendingAction = { stay: QuartersStay; reason: (typeof pendingReasons)[number]; date: string }
+
+/** Everyone HR still has to act on, once each, with why and the date. Joining and leaving come before the left company flag. */
 export function pendingActions(inside: readonly QuartersStay[], directory: ReturnType<typeof employeeDirectory>) {
-  const joined = inside.filter((stay) => stay.joinedOn)
-  return {
-    joining: inside.filter((stay) => !stay.joinedOn),
-    leaving: joined.filter((stay) => stay.leavingDate),
-    leftCompany: joined.filter((stay) => !stay.leavingDate && leftCompanyOn(stay, directory)),
+  const flagged: PendingAction[] = []
+  for (const stay of inside) {
+    const leftOn = leftCompanyOn(stay, directory)
+    if (!stay.joinedOn) flagged.push({ stay, reason: "Waiting to Join", date: stay.inDate })
+    else if (stay.leavingDate) flagged.push({ stay, reason: "Waiting to Leave", date: stay.leavingDate })
+    else if (leftOn) flagged.push({ stay, reason: "Left Company", date: leftOn })
   }
+  return flagged.sort((left, right) => pendingReasons.indexOf(left.reason) - pendingReasons.indexOf(right.reason))
 }
 
 /** Age today from a yyyy-mm-dd birth date: whole years, or months under one year. Blank when unknown or in the future. */
