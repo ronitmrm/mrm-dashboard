@@ -33,7 +33,10 @@ export async function GET(request: Request) {
     if (!members.length) return new Response("Slip not found.", { status: 404 })
     // Nobody is left in the room after that day: the out slip then carries the room check points.
     const roomEmptied = !roomStays.some((stay) => stay.inDate <= date && (leavesOn(stay) ?? "9999") > date)
-    const bytes = await buildQuartersSlipPdf({ direction, roomNo, date, members, roomEmptied })
+    // Printed only when everyone on the slip has the same leaving time; otherwise the guard writes it.
+    const times = new Set(members.map((member) => member.outTime))
+    const time = direction === "out" && times.size === 1 ? members[0]!.outTime : null
+    const bytes = await buildQuartersSlipPdf({ direction, roomNo, date, time, members, roomEmptied })
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Cache-Control": "private, no-store",
