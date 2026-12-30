@@ -130,6 +130,9 @@ export function CombinedRolesTable({
       (editingMemberCodes.has(post.postCode) ||
         !otherActiveMemberCodes.has(post.postCode))
   )
+  const releasedPosts = posts.filter((post) =>
+    editingMemberCodes.has(post.postCode) && !selectedPostIds.has(post.id) &&
+    post.employeeCode && (post.status === "Occupied" || post.status === "Appointed"))
   const canSubmit =
     selectedPostIds.size >= 2 && selectedPostIds.has(primaryPostId)
   const roleValues = useMemo(
@@ -298,7 +301,7 @@ export function CombinedRolesTable({
                               <ConfirmSubmitButton
                                 aria-label={`Delete ${role.vacancyCode ?? role.name}`}
                                 confirmTitle={`Delete combined role ${role.vacancyCode ?? role.name}?`}
-                                confirmDescription="Individual approved posts and employee assignments will be retained. This cannot be undone."
+                                confirmDescription="The approved posts will be retained. If someone is working in this combined job, use Edit to take a post out or Transfer Employee to move them first. This cannot be undone."
                                 confirmLabel="Delete"
                                 size="sm"
                                 variant="destructive"
@@ -415,6 +418,12 @@ export function CombinedRolesTable({
                     : "Choose One Primary Post"}
                 </span>
               </div>
+              {releasedPosts.length ? (
+                <p className="text-sm font-medium" role="status">
+                  Saving makes {releasedPosts.map((post) => post.postCode).join(", ")} vacant.{" "}
+                  {releasedPosts[0]!.employeeName} ({releasedPosts[0]!.employeeCode}) stays on the selected posts.
+                </p>
+              ) : null}
               <CombinedPostPicker
                 idPrefix="edit-combine-post"
                 onPostSelected={setPostSelected}
