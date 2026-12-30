@@ -8739,14 +8739,17 @@ function RoleTaskPanel({
                       <TableCell className="align-middle">
                         {onStartFirstPieceInspection &&
                         nextShopFloorStage(row.next)?.id === "quality_approval" ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() => onStartFirstPieceInspection()}
-                          >
-                            <CheckCircle2 className="size-4" />
-                            Open First Piece Report
-                          </Button>
+                          <div className="grid justify-items-start gap-2">
+                            <LastStepDone row={row.next} />
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => onStartFirstPieceInspection()}
+                            >
+                              <CheckCircle2 className="size-4" />
+                              Open First Piece Report
+                            </Button>
+                          </div>
                         ) : (
                           <ShopFloorRowAction
                             next={row.next}
@@ -10186,6 +10189,7 @@ function ShopFloorRowAction({
           activeIndex={stageIndex}
           machineType={row?.machineType}
         />
+        <LastStepDone row={next} />
         <StatusBadge value="Task not ready" />
         <div className="text-sm text-muted-foreground">
           {displayValue(next.shopFloorTaskBlocker).replace(
@@ -10203,6 +10207,7 @@ function ShopFloorRowAction({
         activeIndex={stageIndex}
         machineType={row?.machineType}
       />
+      <LastStepDone row={next} />
       {nextStage ? (
         <>
           <div className="text-sm font-medium">{nextStage.label}</div>
@@ -10827,6 +10832,25 @@ function ShopFloorProgress({
           </Badge>
         )
       })}
+    </div>
+  )
+}
+
+// The last finished step with its date and time, e.g. RM at the machine.
+function LastStepDone({ row }: { row: DashboardPayload }) {
+  const stage = shopFloorStages[shopFloorStageIndex(str(row.shopFloorStage))]
+  const doneAt = str(row.shopFloorUpdatedAt)
+  if (!stage || !doneAt) return null
+  const label =
+    str(row.shopFloorStageLabel) === sentBackForResettingLabel
+      ? sentBackForResettingLabel
+      : stage.label
+  return (
+    <div className="text-xs text-muted-foreground">
+      Last done: {label} ·{" "}
+      <span className="font-medium text-foreground tabular-nums">
+        {formatIstDateTime(doneAt)}
+      </span>
     </div>
   )
 }
