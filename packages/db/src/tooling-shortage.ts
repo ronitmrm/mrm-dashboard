@@ -1,0 +1,128 @@
+import type { Pool, PoolClient } from "pg"
+import { finalSetupJoinSql } from "./finished-goods"
+import type { ProductionFloorCode } from "./production-floors"
+import { readToolingAllocations, requiredToolingCodes } from "./tooling-availability"
+import { hasToolingToMake } from "./tooling-requirement"
+
+export type ToolingShortageRow = {
+  jobCard: string
+  partCode: string
+  optionNumber: string
+  setup: number
+  setupName: string
+  rmReceived: boolean
+  /** Store code of the tool; null when Tooling Master still says TO MAKE. */
+  tool: string | null
+  size: string
+  state: "elsewhere" | "ordered" | "not_ordered" | "to_make"
+  /** Stores or units holding the usable pieces that are not in this unit. */
+  places: string[]
+  orders: string[]
+  /** Pieces that exist but cannot be used: broken, or at repair, renewal or sample check. */
+  unusable: number
+}
+
+type Setup = Pick<ToolingShortageRow, "jobCard" | "partCode" | "optionNumber" | "setup" | "setupName" | "rmReceived"> & {
+  tooling: Record<string, unknown>
+  remainingSetups: Array<Record<string, unknown>> | null
+}
+
+/**
+ * Every tool an open Job Card of this unit still needs and the unit has no usable piece of.
+ * Finished setups, setups already on a machine (their tool is there) and tools
+ * lying with an outside vendor (the vendor does that work) are left out.
+ */
+export async function readToolingShortages(
+  executor: Pick<Pool | PoolClient, "query">,
+  input: { organizationId: string; floor: ProductionFloorCode }
+): Promise<ToolingShortageRow[]> {
+  const setups = (await executor.query<Setup>(
+    `WITH open_orders AS (
+       SELECT work_order.id, work_order.organization_id, work_order.job_card_number, work_order.item_id,
+         work_order.ordered_quantity, current_route.id AS route_id
+       FROM manufacturing.work_orders work_order
+       ${finalSetupJoinSql("work_order", "$2")}
+       WHERE work_order.organization_id = $1 AND work_order.status NOT IN ('Cancelled', 'Rejected')
+         AND final_setup.id IS NOT NULL
+         AND NOT COALESCE((SELECT bool_and(state.stage = 'item_complete')
+           FROM manufacturing.shop_floor_setup_state state
+           WHERE state.work_order_id = work_order.id AND state.operation_setup_id = final_setup.id), false)
+         -- Nothing is left to make once the order is dispatched (old Job Cards have no pieces recorded).
+         AND NOT EXISTS (SELECT 1 FROM manufacturing.dispatch_approval_events dispatch
+           WHERE dispatch.work_order_id = work_order.id AND dispatch.decision = 'approved' AND dispatch.reversed_at IS NULL
+           HAVING count(*) > 0 AND (bool_or(dispatch.quantity IS NULL) OR sum(dispatch.quantity) >= work_order.ordered_quantity))
+     )
+     SELECT open_orders.job_card_number AS "jobCard", item.uid AS "partCode", route.route_code AS "optionNumber",
+       setup.setup_number AS "setup", COALESCE(setup.operation_name, '') AS "setupName",
+       EXISTS (SELECT 1 FROM manufacturing.raw_material_receipts receipt
+         WHERE receipt.organization_id = $1 AND receipt.reversed_at IS NULL
+           AND lower(receipt.job_card_number) = lower(open_orders.job_card_number)) AS "rmReceived",
+       tooling.source_payload AS "tooling",
+       (SELECT change.source_payload->'remainingSetups' FROM manufacturing.route_change_events change
+         WHERE change.work_order_id = open_orders.id AND change.reversed_at IS NULL
+         ORDER BY change.occurred_at DESC, change.id DESC LIMIT 1) AS "remainingSetups"
+     FROM open_orders
+     JOIN catalog.items item ON item.id = open_orders.item_id
+     JOIN manufacturing.route_options route ON route.id = open_orders.route_id
+     JOIN manufacturing.operation_setups setup ON setup.route_option_id = open_orders.route_id AND setup.active
+     JOIN LATERAL (SELECT tool.source_payload FROM manufacturing.operation_tooling tool
+       WHERE tool.operation_setup_id = setup.id AND tool.active AND tool.source_payload IS NOT NULL
+       ORDER BY tool.updated_at DESC, tool.id DESC LIMIT 1) tooling ON true
+     WHERE NOT COALESCE((SELECT bool_and(state.stage = 'item_complete') OR bool_or(state.active AND state.stage IN
+           ('presetting', 'setting', 'quality_approval', 'trial_pieces', 'trial_approval', 'operator_started'))
+         FROM manufacturing.shop_floor_setup_state state
+         WHERE state.work_order_id = open_orders.id AND state.operation_setup_id = setup.id), false)
+       AND COALESCE((SELECT sum(entry.quantity_good) FROM manufacturing.production_entries entry
+         WHERE entry.work_order_id = open_orders.id AND entry.operation_setup_id = setup.id
+           AND entry.reversed_at IS NULL), 0) < open_orders.ordered_quantity
+     ORDER BY "rmReceived" DESC, open_orders.job_card_number, setup.sequence`,
+    [input.organizationId, input.floor]
+  )).rows.filter(({ setup, remainingSetups }) => {
+    // After a route change only the setups the planner kept are still to be made.
+    if (!Array.isArray(remainingSetups) || !remainingSetups.length) return true
+    return remainingSetups.some((row) => Number(row.setupNumber ?? row.setupNo) === setup
+      && row.plan !== false && Number(row.quantity ?? row.qty ?? row.remainingQty) > 0)
+  })
+
+  const allocations = await readToolingAllocations(executor, input.organizationId)
+  const missing = (code: string) => !allocations.get(code)?.floors.get(input.floor)
+  const codes = [...new Set(setups.flatMap(({ tooling }) => requiredToolingCodes(tooling)).filter(missing))]
+  const tools = new Map((await executor.query<{
+    code: string; size: string; places: string[]; withVendor: boolean; unusable: number; orders: string[]
+  }>(
+    `SELECT upper(trim(item.type_code)) AS "code", make_model.name AS "size",
+       COALESCE((SELECT array_agg(DISTINCT CASE WHEN asset.current_holder_type = 'STORE' THEN store.name
+             ELSE COALESCE(asset.current_holder_name, asset.current_holder_reference, store.name) END)
+           FILTER (WHERE asset.status IN ('AVAILABLE', 'ASSIGNED') AND asset.current_holder_type <> 'VENDOR')
+         FROM store.assets asset LEFT JOIN store.accountable_stores store ON store.id = asset.accountable_store_id
+         WHERE asset.item_type_id = item.id), '{}') AS "places",
+       EXISTS (SELECT 1 FROM store.assets asset WHERE asset.item_type_id = item.id
+         AND asset.status IN ('AVAILABLE', 'ASSIGNED') AND asset.current_holder_type = 'VENDOR') AS "withVendor",
+       (SELECT count(*) FROM store.assets asset WHERE asset.item_type_id = item.id
+         AND asset.status IN ('UNDER_MAINTENANCE', 'BROKEN'))::int AS "unusable",
+       COALESCE((SELECT array_agg(DISTINCT purchase_order.order_number)
+         FROM store.purchase_order_lines line
+         JOIN store.purchase_orders purchase_order ON purchase_order.id = line.purchase_order_id
+         WHERE line.item_type_id = item.id AND purchase_order.order_type = 'GOODS'
+           AND purchase_order.status IN ('Open', 'Partially Received') AND purchase_order.issuance_state = 'issued'
+           AND line.ordered_quantity > line.received_quantity + line.cancelled_quantity), '{}') AS "orders"
+     FROM store.item_types item JOIN store.make_models make_model ON make_model.id = item.make_model_id
+     WHERE item.organization_id = $1 AND upper(trim(item.type_code)) = ANY($2::text[])`,
+    [input.organizationId, codes]
+  )).rows.map((row) => [row.code, row]))
+
+  return setups.flatMap(({ tooling, jobCard, partCode, optionNumber, setup, setupName, rmReceived }) => {
+    const base = { jobCard, partCode, optionNumber, setup, setupName, rmReceived }
+    const rows = requiredToolingCodes(tooling).filter(missing).flatMap((code): ToolingShortageRow[] => {
+      const tool = tools.get(code)
+      if (tool?.withVendor && !tool.places.length) return []
+      const places = tool?.places ?? []
+      const orders = tool?.orders ?? []
+      return [{ ...base, tool: code, size: tool?.size ?? "", places, orders, unusable: tool?.unusable ?? 0,
+        state: places.length ? "elsewhere" : orders.length ? "ordered" : "not_ordered" }]
+    })
+    if (hasToolingToMake(tooling))
+      rows.push({ ...base, tool: null, size: "", places: [], orders: [], unusable: 0, state: "to_make" })
+    return rows
+  })
+}

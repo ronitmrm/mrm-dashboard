@@ -5,7 +5,7 @@ import { formatCalendarDate, isIsoCalendarDate } from "@workspace/ui/lib/calenda
 import { useState, type FormEvent, type ReactNode } from "react"
 import Link from "next/link"
 import { CheckCircle2, RefreshCw } from "lucide-react"
-import type { createProductionShopFloorRepository, FinishedShortRepeat, FinishedShortRow } from "@workspace/db"
+import type { createProductionShopFloorRepository, FinishedShortRepeat, FinishedShortRow, ToolingShortageRow } from "@workspace/db"
 import { productionSessionEfficiency } from "@workspace/db/production-session-domain"
 import type { ProductionFloorCode } from "@workspace/db/production-floors"
 import { StatusBadge } from "@workspace/ui/components/badge"
@@ -39,12 +39,25 @@ const kg = (value: number | null) => value === null ? "Blank weight required" : 
 const queues = [
   ["production", "Production"],
   ["material", "Material"],
+  ["tooling", "Tools Missing"],
   ["dispatch", "Dispatch"],
   ["shift-coverage", "Machine Review"],
   ["fg-short", "FG Short"],
   ["completed", "Completed"],
 ] as const
 type Queue = (typeof queues)[number][0]
+
+function toolingShortage(row: ToolingShortageRow) {
+  if (row.state === "to_make") return { label: "To be made", tone: "danger" as const,
+    next: "Make or buy the tool, then enter its number in Tooling Master." }
+  if (row.state === "elsewhere") return { label: "Not in this unit", tone: "warning" as const,
+    next: `Store: transfer 1 piece from ${row.places.join(", ")}.` }
+  if (row.state === "ordered") return { label: "Ordered, not received", tone: "information" as const,
+    next: `Follow up ${row.orders.join(", ")}.` }
+  return { label: "No stock, not ordered", tone: "danger" as const,
+    next: row.unusable ? "Store: follow up the repair, or order a new one."
+      : "Store: order it. If it is made in-house, add 1 piece in stock." }
+}
 
 function ReviewRow({ id, floor, job, part, machine, setup, summary, details, action }: {
   id: string
@@ -91,6 +104,7 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
   )
   const materialDelivery = useConditionalRecords(`/api/raw-material-review?floor=${encodeURIComponent(floor)}`)
   const shortDelivery = useConditionalRecords(`/api/finished-short?floor=${encodeURIComponent(floor)}`)
+  const toolingDelivery = useConditionalRecords(`/api/tooling-shortage?floor=${encodeURIComponent(floor)}`)
   const [shortReasons, setShortReasons] = useState<string[]>([])
   const availableQueues = queues.filter(([key]) => key !== "shift-coverage" || floor === "cnc")
   const [queue, setQueue] = useState<Queue>(() => availableQueues.find(([key]) => key === defaultQueue)?.[0] ?? "production")
@@ -111,6 +125,7 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
   const materialFlowReviews = (materialDelivery.data?.materialFlowReviews ?? []) as MaterialFlowReview[]
   const finishedShort = ((shortDelivery.data?.rows ?? []) as FinishedShortRow[])
     .filter(row => !row.reason && !shortReasons.includes(row.jobCard))
+  const missingTools = (toolingDelivery.data?.shortages ?? []) as ToolingShortageRow[]
   const workflows = workflowRows.filter(row => !resolvedKeys.includes(workflowKey(row)))
   const commitments = dispatchRows.filter(row => typeof row.committedDispatchDate === "string"
     && isIsoCalendarDate(row.committedDispatchDate) && row.status !== "Dispatched")
@@ -119,18 +134,20 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
   const counts = {
     production: sessions.length + workflows.length,
     material: materials.length + materialFlowReviews.length + reworkRows.length,
+    tooling: missingTools.length,
     dispatch: commitments.length,
     "shift-coverage": null,
     "fg-short": finishedShort.length,
     completed: null,
   }
-  const loading = queue === "production" ? delivery.loading : queue === "material" ? materialDelivery.loading : queue === "fg-short" && shortDelivery.loading
-  const loadError = queue === "production" ? delivery.error : queue === "material" ? materialDelivery.error : queue === "fg-short" ? shortDelivery.error : ""
+  const loading = queue === "production" ? delivery.loading : queue === "material" ? materialDelivery.loading : queue === "tooling" ? toolingDelivery.loading : queue === "fg-short" && shortDelivery.loading
+  const loadError = queue === "production" ? delivery.error : queue === "material" ? materialDelivery.error : queue === "tooling" ? toolingDelivery.error : queue === "fg-short" ? shortDelivery.error : ""
 
   function refresh() {
     delivery.refresh()
     materialDelivery.refresh()
     shortDelivery.refresh()
+    toolingDelivery.refresh()
   }
 
   async function closeFlag(event: FormEvent<HTMLFormElement>, session: Session) {
@@ -218,14 +235,29 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
               </p>
               <FinishedShortTable rows={finishedShort} repeats={(shortDelivery.data?.repeats ?? []) as FinishedShortRepeat[]} onSaved={row => setShortReasons(current => [...current, row.jobCard])} />
             </> : null}
+            {queue === "tooling" && missingTools.length ? <p className="text-sm text-muted-foreground">
+              Open Job Cards that need a tool this unit has no usable piece of. The setup cannot start until the tool is here. A line goes away by itself when the piece reaches this unit.
+            </p> : null}
             {counts[queue] && queue !== "fg-short" ? (
               <OperationalTable key={queue} filterStorageKey={`planning-control-flags-${floor}-${queue}`} containerClassName="max-h-[70vh] rounded-lg border">
                 <TableHeader><TableRow>
                   <PlanningRecordHeaders />
-                  <TableHead>{queue === "dispatch" ? "Dispatch commitment" : "What needs review"}</TableHead>
-                  <TableHead>Action</TableHead>
+                  <TableHead>{queue === "dispatch" ? "Dispatch commitment" : queue === "tooling" ? "Missing tool" : "What needs review"}</TableHead>
+                  <TableHead>{queue === "tooling" ? "What to do" : "Action"}</TableHead>
                 </TableRow></TableHeader>
                 <TableBody>
+                  {queue === "tooling" ? missingTools.map(row => {
+                    const { label, tone, next } = toolingShortage(row)
+                    const id = `tooling:${row.jobCard}:${row.setup}:${row.tool ?? "to-make"}`
+                    return <ReviewRow key={id} id={id} floor={floor} job={row.jobCard} part={row.partCode} setup={row.setup}
+                      summary={<>
+                        <StatusBadge tone={tone} value={label} />
+                        <div>{row.tool ? [row.tool, row.size].filter(Boolean).join(" · ") : "No tool number yet"}</div>
+                        {row.unusable ? <div>{row.unusable} {row.unusable === 1 ? "piece" : "pieces"} broken, or away for repair, renewal or sample check</div> : null}
+                      </>}
+                      details={<div>Option {row.optionNumber}{row.setupName ? ` · ${row.setupName}` : ""} · {row.rmReceived ? "RM received" : "RM not received yet"}</div>}
+                      action={next} />
+                  }) : null}
                   {queue === "dispatch" ? commitments.map(row => {
                     const date = String(row.committedDispatchDate)
                     const status = date < today ? "Overdue" : date === today ? "Due today" : "Upcoming"
