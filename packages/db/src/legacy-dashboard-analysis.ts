@@ -4432,6 +4432,7 @@ function applyToolingTaskReadiness(rows: Array<Record<string, unknown>>, availab
     row.toolingAvailability = codes.map(code => {
       const stock = availability.find(item => canonicalKey(item.assetCode) === canonicalKey(code));
       const allocated = toolingCapacity(row, code), occupied = busy.get(code) ?? 0;
+      if (stock?.beingMade) return `${code}: being made in-house, no piece in stock yet${occupied ? " / in use on a machine" : ""}`;
       return `${code}: ${safeNumber(stock?.totalQuantity)} usable total / ${safeNumber(stock?.storeQuantity)} in Store / ${allocated} allocated / ${occupied} occupied / ${Math.max(0, allocated-occupied)} free`;
     }).join("; ");
     row.toolingItems = codes.map(assetCode => {
@@ -4443,7 +4444,9 @@ function applyToolingTaskReadiness(rows: Array<Record<string, unknown>>, availab
         // Old-marked tools with several pieces: the machinist can name another one at Setting done.
         ...(!toolingHeld(row) && !shopFloorRowIsComplete(row) && all.length > 1 && all.some(item => item.oldCode)
           ? { options: all.map(toolingPieceLabel) } : {}),
-        allInUse: !piece && !shopFloorRowIsComplete(row) && safeNumber(stock.allocatedQuantity) > 0 };
+        // Ordered in-house: the machinist makes it during this setting instead of looking for it.
+        ...(stock.beingMade && !shopFloorRowIsComplete(row) ? { beingMade: true } : {}),
+        allInUse: !stock.beingMade && !piece && !shopFloorRowIsComplete(row) && safeNumber(stock.allocatedQuantity) > 0 };
     });
     row.toolingPlanStatus = blocked ? (shortages.length ? `Awaiting Store allocation: ${shortages.join(", ")}` : unavailable.length ? `Waiting for active tooling release: ${unavailable.join(", ")}` : "Previous setup awaiting tooling allocation")
       : unavailable.length && !shopFloorRowIsComplete(row) ? `Waiting for tooling release: ${unavailable.join(", ")}`

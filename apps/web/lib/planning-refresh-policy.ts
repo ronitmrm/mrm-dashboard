@@ -9,6 +9,7 @@ const autoRefreshActionPaths = new Set([
   "setup-reopen",
   "setup-release",
   "raw-material-short-accept",
+  "in-house-tool",
   "quality-parameter-set",
   "raw-material-rejection",
   "work-order-cancellation",

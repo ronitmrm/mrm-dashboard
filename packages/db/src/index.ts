@@ -365,7 +365,7 @@ export { createQualityReportRepository } from "./quality-reports"
 export type { ParallelMachineReview, ParallelWipDecision } from "./parallel-machine-planning"
 export { readFinishedGoods, type FinishedGoodsRow } from "./finished-goods"
 export type { FinishedShortRepeat, FinishedShortRow } from "./finished-short"
-export type { ToolingShortageRow } from "./tooling-shortage"
+export type { InHouseToolOrder, ToolingShortageRow } from "./tooling-shortage"
 export {
   checkRoom as checkQuartersRoom,
   createStaffQuartersRepository,

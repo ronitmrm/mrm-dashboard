@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from "pg"
 import { finalSetupJoinSql } from "./finished-goods"
 import type { ProductionFloorCode } from "./production-floors"
-import { readToolingAllocations, requiredToolingCodes } from "./tooling-availability"
+import { readToolingAllocations, requiredToolingCodes, toolingCapacityOnFloor } from "./tooling-availability"
 import { hasToolingToMake } from "./tooling-requirement"
 
 export type ToolingShortageRow = {
@@ -22,20 +22,36 @@ export type ToolingShortageRow = {
   unusable: number
 }
 
+/** A tool this unit is making itself. It stays listed until the planner confirms it is made. */
+export type InHouseToolOrder = {
+  id: string
+  tool: string
+  size: string
+  orderedAt: string
+  orderedBy: string
+  /** A job with this tool has passed Setting done since the order, so the tool should exist now. */
+  settingDone: boolean
+  /** A usable piece reached the unit some other way; the order is no longer needed. */
+  inUnit: boolean
+  jobs: Array<Pick<ToolingShortageRow, "jobCard" | "partCode" | "setup"> & { onMachine: boolean }>
+}
+
 type Setup = Pick<ToolingShortageRow, "jobCard" | "partCode" | "optionNumber" | "setup" | "setupName" | "rmReceived"> & {
+  onMachine: boolean
   tooling: Record<string, unknown>
   remainingSetups: Array<Record<string, unknown>> | null
 }
 
 /**
- * Every tool an open Job Card of this unit still needs and the unit has no usable piece of.
- * Finished setups, setups already on a machine (their tool is there) and tools
+ * Every tool an open Job Card of this unit still needs and the unit has no usable piece of,
+ * and the tools the unit is making itself.
+ * In the missing list, finished setups, setups already on a machine (their tool is there) and tools
  * lying with an outside vendor (the vendor does that work) are left out.
  */
 export async function readToolingShortages(
   executor: Pick<Pool | PoolClient, "query">,
   input: { organizationId: string; floor: ProductionFloorCode }
-): Promise<ToolingShortageRow[]> {
+): Promise<{ shortages: ToolingShortageRow[]; inHouse: InHouseToolOrder[]; racks: Array<{ id: string; name: string }> }> {
   const setups = (await executor.query<Setup>(
     `WITH open_orders AS (
        SELECT work_order.id, work_order.organization_id, work_order.job_card_number, work_order.item_id,
@@ -52,7 +68,7 @@ export async function readToolingShortages(
            WHERE dispatch.work_order_id = work_order.id AND dispatch.decision = 'approved' AND dispatch.reversed_at IS NULL
            HAVING count(*) > 0 AND (bool_or(dispatch.quantity IS NULL) OR sum(dispatch.quantity) >= work_order.ordered_quantity))
      )
-     SELECT open_orders.job_card_number AS "jobCard", item.uid AS "partCode", route.route_code AS "optionNumber",
+     SELECT COALESCE(progress.on_machine, false) AS "onMachine", open_orders.job_card_number AS "jobCard", item.uid AS "partCode", route.route_code AS "optionNumber",
        setup.setup_number AS "setup", COALESCE(setup.operation_name, '') AS "setupName",
        EXISTS (SELECT 1 FROM manufacturing.raw_material_receipts receipt
          WHERE receipt.organization_id = $1 AND receipt.reversed_at IS NULL
@@ -68,10 +84,11 @@ export async function readToolingShortages(
      JOIN LATERAL (SELECT tool.source_payload FROM manufacturing.operation_tooling tool
        WHERE tool.operation_setup_id = setup.id AND tool.active AND tool.source_payload IS NOT NULL
        ORDER BY tool.updated_at DESC, tool.id DESC LIMIT 1) tooling ON true
-     WHERE NOT COALESCE((SELECT bool_and(state.stage = 'item_complete') OR bool_or(state.active AND state.stage IN
-           ('presetting', 'setting', 'quality_approval', 'trial_pieces', 'trial_approval', 'operator_started'))
+     LEFT JOIN LATERAL (SELECT bool_and(state.stage = 'item_complete') AS finished, bool_or(state.active AND state.stage IN
+           ('presetting', 'setting', 'quality_approval', 'trial_pieces', 'trial_approval', 'operator_started')) AS on_machine
          FROM manufacturing.shop_floor_setup_state state
-         WHERE state.work_order_id = open_orders.id AND state.operation_setup_id = setup.id), false)
+         WHERE state.work_order_id = open_orders.id AND state.operation_setup_id = setup.id) progress ON true
+     WHERE NOT COALESCE(progress.finished, false)
        AND COALESCE((SELECT sum(entry.quantity_good) FROM manufacturing.production_entries entry
          WHERE entry.work_order_id = open_orders.id AND entry.operation_setup_id = setup.id
            AND entry.reversed_at IS NULL), 0) < open_orders.ordered_quantity
@@ -85,8 +102,9 @@ export async function readToolingShortages(
   })
 
   const allocations = await readToolingAllocations(executor, input.organizationId)
-  const missing = (code: string) => !allocations.get(code)?.floors.get(input.floor)
-  const codes = [...new Set(setups.flatMap(({ tooling }) => requiredToolingCodes(tooling)).filter(missing))]
+  const missing = (code: string) => !toolingCapacityOnFloor(allocations.get(code), input.floor)
+  const waiting = setups.filter(({ onMachine }) => !onMachine)
+  const codes = [...new Set(waiting.flatMap(({ tooling }) => requiredToolingCodes(tooling)).filter(missing))]
   const tools = new Map((await executor.query<{
     code: string; size: string; places: string[]; withVendor: boolean; unusable: number; orders: string[]
   }>(
@@ -111,7 +129,39 @@ export async function readToolingShortages(
     [input.organizationId, codes]
   )).rows.map((row) => [row.code, row]))
 
-  return setups.flatMap(({ tooling, jobCard, partCode, optionNumber, setup, setupName, rmReceived }) => {
+  const orders = (await executor.query<Omit<InHouseToolOrder, "inUnit" | "jobs">>(
+    `SELECT tool_order.id, upper(trim(item.type_code)) AS "tool", make_model.name AS "size",
+       tool_order.ordered_at::text AS "orderedAt", COALESCE(actor.name, '') AS "orderedBy",
+       EXISTS (SELECT 1 FROM manufacturing.shop_floor_setup_state state
+         JOIN manufacturing.operation_tooling tool ON tool.operation_setup_id = state.operation_setup_id AND tool.active
+           AND upper(trim(tool.tool_code)) = upper(trim(item.type_code))
+         JOIN catalog.machines machine ON machine.id = state.machine_id
+         JOIN manufacturing.production_floors floor ON floor.id = machine.production_floor_id AND floor.code = $2
+         WHERE state.organization_id = $1 AND state.updated_at >= tool_order.ordered_at AND state.stage IN
+           ('setting', 'quality_approval', 'trial_pieces', 'trial_approval', 'operator_started', 'item_complete')) AS "settingDone"
+     FROM store.in_house_tool_orders tool_order
+     JOIN store.item_types item ON item.id = tool_order.item_type_id
+     JOIN store.make_models make_model ON make_model.id = item.make_model_id
+     LEFT JOIN identity.users actor ON actor.id = tool_order.ordered_by_user_id
+     WHERE tool_order.organization_id = $1 AND tool_order.production_floor_code = $2 AND tool_order.status = 'OPEN'
+     ORDER BY tool_order.ordered_at`,
+    [input.organizationId, input.floor]
+  )).rows
+  const inHouse = orders.map((order): InHouseToolOrder => ({ ...order,
+    inUnit: Boolean(allocations.get(order.tool)?.floors.get(input.floor)),
+    jobs: setups.filter(({ tooling }) => requiredToolingCodes(tooling).includes(order.tool))
+      .map(({ jobCard, partCode, setup, onMachine }) => ({ jobCard, partCode, setup, onMachine })),
+  }))
+  const racks = orders.length ? (await executor.query<{ id: string; name: string }>(
+    `SELECT location.id, location.name FROM store.locations location
+     JOIN store.accountable_stores unit ON unit.id = location.accountable_store_id
+     WHERE unit.organization_id = $1 AND unit.kind = 'PRODUCTION' AND unit.production_floor_code = $2
+       AND location.active AND location.location_type = 'STORE' AND location.id <> unit.default_location_id
+     ORDER BY location.name`,
+    [input.organizationId, input.floor]
+  )).rows : []
+
+  const shortages = waiting.flatMap(({ tooling, jobCard, partCode, optionNumber, setup, setupName, rmReceived }) => {
     const base = { jobCard, partCode, optionNumber, setup, setupName, rmReceived }
     const rows = requiredToolingCodes(tooling).filter(missing).flatMap((code): ToolingShortageRow[] => {
       const tool = tools.get(code)
@@ -125,4 +175,5 @@ export async function readToolingShortages(
       rows.push({ ...base, tool: null, size: "", places: [], orders: [], unusable: 0, state: "to_make" })
     return rows
   })
+  return { shortages, inHouse, racks }
 }
