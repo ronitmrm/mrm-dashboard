@@ -35,7 +35,7 @@ export async function assertToolingTransferAvailable(client: PoolClient, organiz
   if (!code) return
   const allocations = await readToolingAllocations(client, organizationId)
   const usage = await readToolingOccupancy(client, organizationId)
-  if (usage.some(row => row.assetCode === code && row.occupiedQuantity > (allocations.get(code)?.floors.get(row.floorCode) ?? 0))) {
+  if (usage.some(row => row.assetCode === code && row.occupiedQuantity > toolingCapacityOnFloor(allocations.get(code), row.floorCode))) {
     throw new Error(`Tooling ${code} is still required by active setups. Stop or complete them before transferring its allocated units.`)
   }
 }
@@ -44,6 +44,18 @@ export async function assertToolingTransferAvailable(client: PoolClient, organiz
 // belongs to that machine's production department, not to every department.
 // A unit in a production unit's own store (e.g. PPAC Forging Store) is
 // allocated to that unit.
+export type ToolingAllocation = {
+  assetCode: string; makeModel: string; totalQuantity: number; storeQuantity: number
+  floors: Map<ProductionFloorCode, number>; pieces: Map<ProductionFloorCode, ToolingPiece[]>
+  /** Units with an open in-house order for this tool (Planning Control > Tools Missing). */
+  making: Set<ProductionFloorCode>
+}
+
+/** Pieces a unit can plan with: its real ones, or the one it is making itself. */
+export function toolingCapacityOnFloor(tool: ToolingAllocation | undefined, floor: ProductionFloorCode) {
+  return tool?.floors.get(floor) || (tool?.making.has(floor) ? 1 : 0)
+}
+
 export type ToolingPiece = { unitId: string; oldCode: string; rack: string; itemCodes: string }
 
 export async function readToolingAllocations(client: Pick<PoolClient, "query">, organizationId: string) {
@@ -81,10 +93,12 @@ export async function readToolingAllocations(client: Pick<PoolClient, "query">, 
       AND item.tracking_mode = 'SERIALIZED'
     ORDER BY (asset.current_holder_type = 'STORE') DESC, asset.asset_code
   `, [organizationId])
-  const totals = new Map<string, { assetCode: string; makeModel: string; totalQuantity: number; storeQuantity: number; floors: Map<ProductionFloorCode, number>; pieces: Map<ProductionFloorCode, ToolingPiece[]> }>()
+  const totals = new Map<string, ToolingAllocation>()
+  const newTotal = (assetCode: string, makeModel: string): ToolingAllocation =>
+    ({ assetCode, makeModel, totalQuantity: 0, storeQuantity: 0, floors: new Map(), pieces: new Map(), making: new Set() })
   for (const asset of result.rows) {
     const assetCode = asset.assetCode.trim().toUpperCase()
-    const total = totals.get(assetCode) ?? { assetCode, makeModel: asset.makeModel, totalQuantity: 0, storeQuantity: 0, floors: new Map(), pieces: new Map() }
+    const total = totals.get(assetCode) ?? newTotal(assetCode, asset.makeModel)
     total.totalQuantity++
     if (asset.holderType === "STORE" && !asset.storeFloorCode) total.storeQuantity++
     const floor = asset.holderType === "MACHINE" ? asset.floorCode
@@ -98,6 +112,18 @@ export async function readToolingAllocations(client: Pick<PoolClient, "query">, 
       total.pieces.set(floor, [...(total.pieces.get(floor) ?? []),
         { unitId: asset.unitId, oldCode: asset.oldCode ?? "", rack: asset.racks?.[floor] ?? "", itemCodes: asset.itemCodes ?? "" }])
     }
+    totals.set(assetCode, total)
+  }
+  const making = await client.query<{ assetCode: string; makeModel: string; floorCode: ProductionFloorCode }>(`
+    SELECT upper(trim(item.type_code)) AS "assetCode", make_model.name AS "makeModel", tool_order.production_floor_code AS "floorCode"
+    FROM store.in_house_tool_orders tool_order
+    JOIN store.item_types item ON item.id = tool_order.item_type_id
+    JOIN store.make_models make_model ON make_model.id = item.make_model_id
+    WHERE tool_order.organization_id = $1 AND tool_order.status = 'OPEN'
+  `, [organizationId])
+  for (const { assetCode, makeModel, floorCode } of making.rows) {
+    const total = totals.get(assetCode) ?? newTotal(assetCode, makeModel)
+    total.making.add(floorCode)
     totals.set(assetCode, total)
   }
   return totals
@@ -126,7 +152,7 @@ export async function assertToolingAvailable(client: PoolClient, input: {
     GROUP BY upper(trim(tool.tool_code))
   `, [input.organizationId, input.floorCode, input.workOrderId, input.setupId, input.machineId])
   for (const { code } of required.rows) {
-    const quantity = allocations.get(code)?.floors.get(input.floorCode) ?? 0
+    const quantity = toolingCapacityOnFloor(allocations.get(code), input.floorCode)
     const busy = Number(occupied.rows.find(row => row.code === code)?.quantity ?? 0)
     if (quantity <= busy) throw new Error(`Tooling ${code}: ${quantity} allocated to this department, ${busy} occupied. Stop/complete the holding setup or request another usable unit from Store.`)
   }

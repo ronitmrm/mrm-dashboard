@@ -1492,6 +1492,27 @@ async function post(request: NextRequest, context: RouteContext) {
         message: path === "setup-release" ? "Machine released. Remaining work waits for more RM or WIP." : "Short RM accepted. Item Complete is allowed for this Job Card." }))
     }
 
+    if (path === "in-house-tool") {
+      const result = await withProductionRepository(request, "planning.override.write",
+        async ({ actorUserId, organizationId, repository }) => {
+          const scope = { actorUserId, organizationId, floor: requiredProductionFloor(body.productionFloorCode) }
+          const action = text(body.action).toLowerCase()
+          if (action === "order") {
+            const { tool } = await repository.orderToolInHouse({ ...scope, tool: requiredDashboardText(body.toolCode, "Tool") })
+            return { message: `Tool ${tool} ordered in-house. The plan will not stop for it.` }
+          }
+          const orderId = requiredDashboardText(body.orderId, "In-house order")
+          if (action === "made") {
+            const { tool, unitId } = await repository.confirmToolMade({ ...scope, orderId, rackId: optionalText(body.rackId) })
+            return { message: `Tool ${tool} is in stock as Unit ID ${unitId}. Mark this number on the tool.` }
+          }
+          if (action !== "cancel") throw new RouteError(400, "Choose what to do with this tool.")
+          const { tool } = await repository.cancelInHouseTool({ ...scope, orderId, reason: requiredDashboardText(body.reason, "Reason") })
+          return { message: `In-house order for tool ${tool} cancelled.` }
+        })
+      return json(await withPlanningRefresh(request, path, body, { ...result, rowsUpdated: 1 }))
+    }
+
     if (path === "finished-short-reason") {
       const result = await withProductionRepository(request, "planning.override.write",
         ({ actorUserId, organizationId, repository }) => repository.saveFinishedShortReason({
@@ -3044,6 +3065,7 @@ const knownDashboardApiPaths = new Set([
   "raw-material-review",
   "raw-material-short-accept",
   "finished-short-reason",
+  "in-house-tool",
   "production-session-efficiency-flag-close",
   "planner-priority",
   "raw-material-rejection",

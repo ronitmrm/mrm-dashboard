@@ -63,6 +63,7 @@ import {
 import { calculateCasting } from "./pricing-calculation"
 import { finalSetupJoinSql } from "./finished-goods"
 import { readFinishedShortJobCards } from "./finished-short"
+import { cancelInHouseTool, confirmToolMade, orderToolInHouse } from "./in-house-tool-orders"
 import { readToolingShortages } from "./tooling-shortage"
 import { weightBatchCycleTimeSeconds } from "./production-cycle"
 
@@ -6342,6 +6343,18 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
 
     readToolingShortages(input: { organizationId: string; floor: ProductionFloorCode }) {
       return readToolingShortages(pool, input)
+    },
+
+    orderToolInHouse(input: Parameters<typeof orderToolInHouse>[1]) {
+      return transaction(pool, client => orderToolInHouse(client, input))
+    },
+
+    confirmToolMade(input: Parameters<typeof confirmToolMade>[2]) {
+      return transaction(pool, client => confirmToolMade(pool, client, input))
+    },
+
+    cancelInHouseTool(input: Parameters<typeof cancelInHouseTool>[1]) {
+      return transaction(pool, client => cancelInHouseTool(client, input))
     },
 
     /** Planner's reason for a Job Card that finished with fewer good pieces than ordered. */

@@ -9604,6 +9604,10 @@ function shopFloorToolingLines(row: DashboardPayload) {
   const items = asArray(row.toolingItems)
   if (!items.length) return [shopFloorToolingLabel(row)]
   return items.map((item) => {
+    if (item.beingMade)
+      return [str(item.assetCode), str(item.makeModel), "MAKE THIS TOOL during this setting, it is not in stock"]
+        .filter(Boolean)
+        .join(" · ")
     const pieces = asArray(item.pieces)
     const rack = (piece: DashboardPayload) =>
       str(piece.rack) ? `Rack ${str(piece.rack)}` : "Rack not entered"
@@ -17856,6 +17860,7 @@ function PlanningControlPanel({
         onAcceptMaterial={(row, reason) =>
           submitAction("raw-material-short-accept", { jobCardNumber: row.jobCardNumber,
             expectedRowVersion: row.rowVersion, productionFloorCode, reason }, { throwOnError: true })}
+        onInHouseTool={(action) => submitAction("in-house-tool", { ...action, productionFloorCode }, { throwOnError: true })}
         onClose={(session, comment) =>
           submitAction("production-session-efficiency-flag-close", {
             productionFloorCode,

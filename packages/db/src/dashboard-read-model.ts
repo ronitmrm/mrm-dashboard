@@ -1,7 +1,7 @@
 import { channel } from "node:diagnostics_channel"
 import { performance } from "node:perf_hooks"
 import { currentPartSourceJoins, currentPartSourcePayload } from "./part-code-projection"
-import { readToolingAllocations, readToolingOccupancy } from "./tooling-availability"
+import { readToolingAllocations, readToolingOccupancy, toolingCapacityOnFloor } from "./tooling-availability"
 import { dashboardSegmentBuilderVersion, floorSourceFingerprint, persistFloorSegments, readPublishedFloorSegments } from "./dashboard-floor-segments"
 import type { PoolClient } from "pg"
 
@@ -980,7 +980,8 @@ export async function readCanonicalPlanningInputs(
       dataEntries: [...floorDataEntries, ...[...toolingAllocations.values()].map(asset => ({
         entryType: "tooling_availability", createdAt: "",
         payload: { assetCode: asset.assetCode, makeModel: asset.makeModel, totalQuantity: asset.totalQuantity,
-          storeQuantity: asset.storeQuantity, allocatedQuantity: asset.floors.get(floorCode) ?? 0,
+          storeQuantity: asset.storeQuantity, allocatedQuantity: toolingCapacityOnFloor(asset, floorCode),
+          ...(asset.making.has(floorCode) && !asset.floors.get(floorCode) ? { beingMade: true } : {}),
           pieces: asset.pieces.get(floorCode) ?? [],
           occupiedQuantity: toolingOccupancy.find(row => row.assetCode === asset.assetCode && row.floorCode === floorCode)?.occupiedQuantity ?? 0 },
       }))],
