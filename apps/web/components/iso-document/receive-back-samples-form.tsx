@@ -33,10 +33,6 @@ export function ReceiveBackSamplesForm({ challanId, items }: {
         </Field>
       ))}
       <Field>
-        <FieldLabel htmlFor="party-challan-number">Their challan number (if any)</FieldLabel>
-        <Input id="party-challan-number" maxLength={100} name="party_challan_number" />
-      </Field>
-      <Field>
         <FieldLabel htmlFor="receive-remark">Remark (if any)</FieldLabel>
         <Input id="receive-remark" maxLength={500} name="remark" />
       </Field>

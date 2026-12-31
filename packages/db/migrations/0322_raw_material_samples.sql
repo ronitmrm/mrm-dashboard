@@ -46,8 +46,6 @@ CREATE TABLE store.material_sample_movements (
   quantity integer NOT NULL CHECK (quantity <> 0),
   challan_id uuid REFERENCES store.material_sample_challans(id),
   party_name text NOT NULL DEFAULT '',
-  -- The other party's own challan, when they send one.
-  party_challan_number text NOT NULL DEFAULT '',
   remark text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by_user_id uuid REFERENCES identity.users(id) ON DELETE SET NULL,

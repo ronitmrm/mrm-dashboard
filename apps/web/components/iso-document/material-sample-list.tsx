@@ -226,7 +226,6 @@ function ReceiveNewSample({ onClose, row }: { onClose: () => void; row: Material
       <TextField defaultValue={1} label="Quantity received" min={1} name="quantity" required type="number" />
       <TextField defaultValue={row.location} label="Location" name="location" required />
       <TextField label="Received from" name="party_name" />
-      <TextField label="Their challan number (if any)" name="party_challan_number" />
     </SampleDialog>
   )
 }

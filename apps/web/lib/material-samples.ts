@@ -72,15 +72,11 @@ export function sampleMovementLines(movements: Movement[]): SampleMovementLine[]
         id: receipt.id,
         text: [
           `${receipt.quantity} on ${day(receipt)}`,
-          receipt.partyChallanNumber && `challan ${receipt.partyChallanNumber}`,
           receipt.remark,
           receipt.by,
         ].filter(Boolean).join(" · "),
       })),
-      remark: [
-        movement.remark,
-        !givenOut && movement.partyChallanNumber && `Their challan ${movement.partyChallanNumber}`,
-      ].filter(Boolean).join(" · "),
+      remark: movement.remark,
       sampleId: movement.sampleId,
       status: !givenOut
         ? { label: sampleMovementLabels[movement.type], tone: "neutral" }

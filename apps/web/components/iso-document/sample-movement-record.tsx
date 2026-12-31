@@ -129,17 +129,10 @@ function ReceiveLine({ line }: { line: SampleMovementLine }) {
         required
         type="number"
       />
-      <Input
-        aria-label={`Their challan number for ${name}`}
-        className="order-last col-span-2 h-8"
-        maxLength={100}
-        name="party_challan_number"
-        placeholder="Their challan no."
-      />
       <Button aria-label={`Receive ${name}`} disabled={saving} size="sm" type="submit">
         {saving ? "Saving…" : "Receive"}
       </Button>
-      {state.error ? <p className="order-last col-span-2 text-sm text-destructive" role="alert">{state.error}</p> : null}
+      {state.error ? <p className="col-span-2 text-sm text-destructive" role="alert">{state.error}</p> : null}
     </form>
   )
 }
