@@ -79,8 +79,8 @@ JOIN identity.permissions permission
 WHERE role.key IN ('administrator', 'administrative')
 ON CONFLICT DO NOTHING;
 
--- The list as supplied on 31/12/2026. CE01 was written twice (with and without patri), so it
--- is one line with quantity 2.
+-- The list as supplied on 31/12/2026. CE01 was written twice by mistake (with and without
+-- patri); it is one line each with quantity 1.
 WITH supplied (list_order, code, sample_type, description, quantity, location) AS (
   VALUES
     (1, 'FE01', 'FORGING', 'WITH PATRI', 1, 'F2'),
@@ -170,7 +170,7 @@ WITH supplied (list_order, code, sample_type, description, quantity, location) A
     (85, 'HE45', 'FORGING', 'WITH PATRI', 1, 'F10'),
     (86, 'HE46', 'FORGING', 'WITH PATRI', 1, 'F10'),
     (87, 'HE47', 'FORGING', 'WITH PATRI', 1, 'F10'),
-    (88, 'CE01', 'FORGING', 'WITH PATRI', 2, 'F1'),
+    (88, 'CE01', 'FORGING', 'WITH PATRI', 1, 'F1'),
     (89, 'CE02', 'FORGING', 'WITH PATRI', 1, 'F1'),
     (90, 'CE03', 'FORGING', 'WITH PATRI', 1, 'F1'),
     (91, 'CE04', 'FORGING', 'WITH PATRI', 1, 'F1'),
@@ -410,7 +410,7 @@ WITH supplied (list_order, code, sample_type, description, quantity, location) A
     (325, 'HE45', 'FORGING', 'WITHOUT PATRI', 1, 'F10'),
     (326, 'HE46', 'FORGING', 'WITHOUT PATRI', 1, 'F10'),
     (327, 'HE47', 'FORGING', 'WITHOUT PATRI', 1, 'F10'),
-    (328, 'CE01', 'FORGING', 'WITHOUT PATRI', 2, 'F1'),
+    (328, 'CE01', 'FORGING', 'WITHOUT PATRI', 1, 'F1'),
     (329, 'CE03', 'FORGING', 'WITHOUT PATRI', 1, 'F1'),
     (330, 'CE04', 'FORGING', 'WITHOUT PATRI', 1, 'F1'),
     (331, 'CE05', 'FORGING', 'WITHOUT PATRI', 1, 'F1'),
