@@ -96,9 +96,6 @@ async function rejectDuplicate<T>(save: Promise<T>) {
   }
 }
 
-const challanColumns = `challan.id, challan.challan_number AS number,
-  challan.challan_date::text AS "challanDate", challan.party_name AS "partyName", challan.purpose`
-
 export function createMaterialSampleRepository(options: RepositoryPoolOptions & { organizationId: string }) {
   const { pool } = repositoryPool(options)
   const { organizationId } = options
@@ -334,31 +331,6 @@ export function createMaterialSampleRepository(options: RepositoryPoolOptions & 
       })
     },
 
-    async listChallans() {
-      const result = await pool.query<{
-        challanDate: string
-        codes: string
-        given: number
-        id: string
-        number: string
-        partyName: string
-        purpose: string
-        received: number
-      }>(
-        `SELECT ${challanColumns},
-           string_agg(DISTINCT sample.code, ', ') AS codes,
-           (-sum(movement.quantity) FILTER (WHERE movement.quantity < 0))::int AS given,
-           COALESCE(sum(movement.quantity) FILTER (WHERE movement.quantity > 0), 0)::int AS received
-         FROM store.material_sample_challans challan
-         JOIN store.material_sample_movements movement ON movement.challan_id = challan.id
-         JOIN store.material_samples sample ON sample.id = movement.sample_id
-         WHERE challan.organization_id = $1
-         GROUP BY challan.id ORDER BY challan.created_at DESC`,
-        [organizationId]
-      )
-      return result.rows
-    },
-
     async getChallan(challanId: string) {
       const challan = await pool.query<{
         challanDate: string
@@ -370,7 +342,9 @@ export function createMaterialSampleRepository(options: RepositoryPoolOptions & 
         partyType: "SUPPLIER" | "VENDOR" | "OTHER"
         purpose: string
       }>(
-        `SELECT ${challanColumns}, challan.party_type AS "partyType",
+        `SELECT challan.id, challan.challan_number AS number, challan.purpose,
+           challan.challan_date::text AS "challanDate", challan.party_name AS "partyName",
+           challan.party_type AS "partyType",
            challan.party_address AS "partyAddress", challan.party_gst_number AS "partyGstNumber"
          FROM store.material_sample_challans challan
          WHERE challan.organization_id = $1 AND challan.id::text = $2`,
@@ -409,16 +383,18 @@ export function createMaterialSampleRepository(options: RepositoryPoolOptions & 
         createdAt: Date
         description: string
         id: string
+        location: string
         partyChallanNumber: string
         partyName: string
         quantity: number
         remark: string
+        sampleId: string
         type: MaterialSampleMovementType
       }>(
         `SELECT movement.id, movement.created_at AS "createdAt", movement.movement_type AS type,
            movement.quantity, movement.party_name AS "partyName", movement.remark,
            movement.party_challan_number AS "partyChallanNumber", sample.code, sample.description,
-           challan.id AS "challanId", challan.challan_number AS "challanNumber",
+           sample.id AS "sampleId", sample.location, challan.id AS "challanId", challan.challan_number AS "challanNumber",
            COALESCE(actor.name, actor.email) AS by
          FROM store.material_sample_movements movement
          JOIN store.material_samples sample ON sample.id = movement.sample_id
