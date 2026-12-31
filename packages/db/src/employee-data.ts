@@ -62,6 +62,9 @@ export type PastEmploymentRow = {
 /** A blank Assignment ID adds a row; a downloaded one corrects that uploaded row. */
 export type PastEmploymentInput = Omit<PastEmploymentRow, "assignmentId"> & { assignmentId: string | null; rowNumber: number }
 
+/** PF and ESIC as HR set them in HR Tasks for one April–March year. */
+export type PfEsicCheck = { employeeCode: string; yearStart: number; pf: boolean; esic: boolean; checkedOn: string; checkedBy: string | null }
+
 type EmployeeDataSaveInput = {
   actorUserId: string | null
   organizationId: string
@@ -251,6 +254,45 @@ export function createEmployeeDataRepository(options: RepositoryPoolOptions) {
     },
     async save(input: EmployeeDataSaveInput) {
       await saveMany([input])
+    },
+    /** Every year's PF and ESIC answers, for one Employee ID or all. */
+    async listPfEsicChecks(organizationId: string, employeeCode?: string) {
+      const result = await pool.query<PfEsicCheck>(
+        `SELECT saved.employee_code AS "employeeCode", saved.year_start::int AS "yearStart", saved.pf, saved.esic,
+           to_char(saved.checked_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS "checkedOn",
+           COALESCE(users.name, users.email) AS "checkedBy"
+         FROM recruitment.pf_esic_checks saved
+         LEFT JOIN identity.users users ON users.id = saved.checked_by
+         WHERE saved.organization_id = $1 AND ($2::text IS NULL OR saved.employee_code = btrim($2))`,
+        [organizationId, employeeCode ?? null]
+      )
+      return result.rows
+    },
+    async savePfEsicChecks(input: {
+      actorUserId: string | null; organizationId: string; yearStart: number
+      rows: { employeeCode: string; pf: boolean; esic: boolean }[]
+    }) {
+      await withTransaction(pool, async (client) => {
+        const saved = await client.query(
+          `INSERT INTO recruitment.pf_esic_checks (organization_id, employee_code, year_start, pf, esic, checked_by)
+           SELECT $1, given."employeeCode", $2, given.pf, given.esic, $3
+           FROM jsonb_to_recordset($4::jsonb) AS given("employeeCode" text, pf boolean, esic boolean)
+           WHERE EXISTS (SELECT 1 FROM recruitment.employee_post_assignments assignment
+             WHERE assignment.organization_id = $1 AND btrim(assignment.employee_code) = given."employeeCode")
+           ON CONFLICT (organization_id, employee_code, year_start) DO UPDATE SET
+             pf = EXCLUDED.pf, esic = EXCLUDED.esic, checked_by = EXCLUDED.checked_by, checked_at = now()`,
+          [input.organizationId, input.yearStart, input.actorUserId, JSON.stringify(input.rows)]
+        )
+        if (saved.rowCount !== input.rows.length) throw new Error("An Employee ID in the list was not found. Nothing was saved. Refresh the page and try again.")
+        await client.query(
+          `INSERT INTO audit.events (
+             organization_id, event_type, target_schema, target_table, target_id,
+             actor_user_id, metadata, source_system, source_table, source_id
+           ) VALUES ($1, 'recruitment.employee.pf_esic_checked', 'recruitment',
+             'pf_esic_checks', $1, $2, $3::jsonb, 'mrm-dashboard', 'pf_esic_checks', gen_random_uuid()::text)`,
+          [input.organizationId, input.actorUserId, JSON.stringify({ yearStart: input.yearStart, rows: input.rows })]
+        )
+      })
     },
     async listIncrements(organizationId: string, employeeCode: string) {
       const result = await pool.query<EmployeeIncrement>(

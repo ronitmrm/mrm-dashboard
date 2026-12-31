@@ -209,6 +209,7 @@ export {
   type EmployeeTermDetails,
   type PastEmploymentInput,
   type PastEmploymentRow,
+  type PfEsicCheck,
 } from "./employee-data"
 export { groupEmployeeTerms } from "./employee-terms"
 export {
@@ -380,6 +381,7 @@ export {
   type CtcInputs,
   type CtcRates,
   type CtcSettings,
+  type LatestSalary,
   type PfBasicCap,
   type PfPercentages,
   salarySplitParts,

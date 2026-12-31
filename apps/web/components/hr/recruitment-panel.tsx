@@ -78,6 +78,7 @@ import { ConversationLogsTable } from "@/components/hr/conversation-logs-table"
 import { EmployeeAssignmentUpload } from "@/components/hr/employee-assignment-upload"
 import { EmployeeDataRegister } from "@/components/hr/employee-data-register"
 import { EmployeeAssignmentHistory, ProbationEndReminders } from "@/components/hr/employee-lifecycle-registers"
+import type { PfEsicTaskData } from "@/components/hr/pf-esic-tasks"
 import {
   InterviewResultsWorkspace,
   InterviewScheduleBoard,
@@ -127,6 +128,9 @@ type RecruitmentPanelProps = {
   returnJobId?: string
   selectedAppointmentApplicationId?: string
   selectedProbationAppointmentAssignmentId?: string
+  pfEsic?: PfEsicTaskData
+  pfEsicFirst: boolean
+  showSalary: boolean
   selectedJobId?: string
   selectedTemplateCode?: string
   templates: RecruitmentTemplateRow[]
@@ -1220,6 +1224,9 @@ function RecruitmentPanelContent(props: RecruitmentPanelProps) {
           appointmentAssignmentId={
             props.selectedProbationAppointmentAssignmentId
           }
+          pfEsic={props.pfEsic}
+          pfEsicFirst={props.pfEsicFirst}
+          showSalary={props.showSalary}
         />
       )
     case "employeeAssignmentHistoryPanel":

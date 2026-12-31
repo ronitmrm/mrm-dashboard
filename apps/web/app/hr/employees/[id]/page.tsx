@@ -5,13 +5,12 @@ import { ArrowLeft } from "lucide-react"
 
 import {
   createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, createStaffQuartersRepository,
-  type EmployeeDataRecord, type EmployeeIncrement, type QuartersStay, type SalarySlip, type CtcSettings,
+  type EmployeeDataRecord, type EmployeeIncrement, type PfEsicCheck, type QuartersStay, type SalarySlip, type CtcSettings,
 } from "@workspace/db"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import { Field, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
-import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 import { Textarea } from "@workspace/ui/components/textarea"
 import { Trash2 } from "lucide-react"
@@ -23,7 +22,8 @@ import { FormGrid, FormSection, PageHeader, StandardState } from "@/components/u
 import { istDateValue } from "@/lib/date-time"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
-import { FIRST_SALARY_MONTH, ctcSwitches, yearlyCtcs, NO_CTC_SETTINGS } from "@/lib/hr/payroll-rules"
+import { FIRST_SALARY_MONTH, ctcSwitches, PF_ESIC_FIRST, yearlyCtcs, yearStartOf, NO_CTC_SETTINGS } from "@/lib/hr/payroll-rules"
+import { pfEsicCheckFor } from "@/lib/hr/pf-esic"
 import { masterCapability } from "@/lib/auth/master-capabilities"
 
 export const dynamic = "force-dynamic"
@@ -96,10 +96,14 @@ export default async function EmployeeDataPage({ params, searchParams }: {
   let slips: SalarySlip[] = []
   let ctcSettings: CtcSettings = NO_CTC_SETTINGS
   let quartersStays: QuartersStay[] = []
+  let pfEsicChecks: PfEsicCheck[] = []
   try {
     const organizationId = await recruitment.organizationIdForCode("MRMPL")
     record = await employeeData.get(organizationId, id)
-    if (record) increments = await employeeData.listIncrements(organizationId, record.employeeCode)
+    if (record) {
+      increments = await employeeData.listIncrements(organizationId, record.employeeCode)
+      pfEsicChecks = await employeeData.listPfEsicChecks(organizationId, record.employeeCode)
+    }
     if (record && canViewSalary) {
       slips = await payroll.listSlips(organizationId, { fromMonth: FIRST_SALARY_MONTH, toMonth: "9999-12", employeeCode: record.employeeCode, finalOnly: true })
       ctcSettings = await payroll.listCtcSettings(organizationId)
@@ -109,8 +113,8 @@ export default async function EmployeeDataPage({ params, searchParams }: {
     await Promise.all([recruitment.close(), employeeData.close(), payroll.close(), quarters.close()])
   }
   if (!record) notFound()
-  const cover = ctcSwitches(record.term, record.designation)
-  const ctcs = yearlyCtcs(slips, cover, ctcSettings, quartersStays)
+  const cover = pfEsicCheckFor(pfEsicChecks, yearStartOf(istDateValue().slice(0, 7))) ?? ctcSwitches(record.term, record.designation)
+  const { ctcs, waiting } = yearlyCtcs(slips, pfEsicChecks, ctcSettings, quartersStays)
   return <main className="grid min-w-0 gap-6">
     <Link className="inline-flex w-fit items-center gap-2 text-sm font-medium" href="/hr?panel=employeeDataPanel">
       <ArrowLeft className="size-4" /> Back to Employee Data
@@ -130,23 +134,22 @@ export default async function EmployeeDataPage({ params, searchParams }: {
       <FormSection title="Statutory Identifiers">
         <DetailFields fields={statutoryFields} record={record} section="personal" />
       </FormSection>
-      <FormSection title="This Employment Term" description="Shift, pay and coverage status may differ on a later join. PF and ESIC are On for staff and Off for workers unless changed here; when Off, employer PF/ESIC is left out of CTC and the salary upload refuses PF/ESIC amounts for this employee.">
+      <FormSection title="This Employment Term" description="Shift and pay may differ on a later join. PF and ESIC are set in HR Tasks → PF and ESIC. When Off, employer PF/ESIC is left out of CTC and the salary upload refuses PF/ESIC amounts for this employee.">
         <DetailFields fields={termFields} record={record} section="term">
-          {([["pfStatus", "PF", cover.pf], ["esicStatus", "ESIC", cover.esic]] as const).map(([key, label, on]) => <Field key={key}>
-            <FieldLabel htmlFor={key}>{label}</FieldLabel>
-            <NativeSelect className="w-full" defaultValue={on ? "On" : "Off"} id={key} name={key}>
-              <NativeSelectOption value="On">On</NativeSelectOption>
-              <NativeSelectOption value="Off">Off</NativeSelectOption>
-            </NativeSelect>
-          </Field>)}
+          <input name="pfStatus" type="hidden" value={record.term.pfStatus} />
+          <input name="esicStatus" type="hidden" value={record.term.esicStatus} />
         </DetailFields>
+        <p className="mt-4 text-sm">PF: <strong>{cover.pf ? "On" : "Off"}</strong> · ESIC: <strong>{cover.esic ? "On" : "Off"}</strong>{" "}
+          <Link className="ml-2 font-medium text-primary underline underline-offset-4" href="/hr?panel=probationRemindersPanel&taskView=pfEsic">Change in HR Tasks</Link>
+        </p>
       </FormSection>
       <Button className="w-fit" type="submit">Save Employee Data</Button>
     </form>
     <IncrementsSection assignmentId={record.assignmentId} increments={increments} />
     {canViewSalary ? <FormSection title="CTC" description="One CTC for each April–March year from 2027-28, worked out from the Final April salary after the increment (or the first month for someone who joined later). Accommodation is added for a year when the employee stayed in the Staff Quarters in that CTC month. Open the letter to print and give it to the employee.">
+      {waiting.length ? <Alert className="mb-4"><AlertDescription>{waiting.join(", ")}: {PF_ESIC_FIRST}</AlertDescription></Alert> : null}
       {ctcs.length ? <CtcTable ctcs={ctcs} storageKey="hr-employee-ctc" />
-        : <StandardState title="No CTC Yet" description="CTC starts from April 2027. It appears once this employee's April salary month is uploaded and Final." />}
+        : <StandardState title="No CTC Yet" description="CTC starts from April 2027. It appears once this employee's April salary month is uploaded and Final, and PF and ESIC are set in HR Tasks." />}
     </FormSection> : null}
   </main>
 }

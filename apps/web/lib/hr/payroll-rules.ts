@@ -1,4 +1,4 @@
-import type { CtcInputs, CtcRates, CtcSettings, PfBasicCap, PfPercentages, SalaryFigures, SalarySplit, SalarySplitKey, SalaryUserType } from "@workspace/db"
+import type { CtcInputs, CtcRates, CtcSettings, PfBasicCap, PfEsicCheck, PfPercentages, SalaryFigures, SalarySplit, SalarySplitKey, SalaryUserType } from "@workspace/db"
 
 export const BONUS_RATE = 0.0833
 export const WORKER_BONUS_MIN_PRESENT_DAYS = 180
@@ -164,7 +164,7 @@ export type CtcSwitches = { pf: boolean; esic: boolean }
 const switchedOn = /^(on|yes|y|active|applicable|true)$/i
 const switchedOff = /^(off|no|n|inactive|not active|not applicable|na|n\/a|false)$/i
 
-/** PF/ESIC switches from Employee Data ("On"/"Off"). Blank follows the designation: on for staff, off for Worker. */
+/** PF/ESIC switches from Employee Data ("On"/"Off"), used until HR sets them in HR Tasks. Blank follows the designation: on for staff, off for Worker. */
 export function ctcSwitches(term: { pfStatus: string; esicStatus: string }, designation: string | null): CtcSwitches {
   const fallback = !/\bworker\b/i.test(designation ?? "")
   const read = (value: string) => switchedOn.test(value.trim()) ? true : switchedOff.test(value.trim()) ? false : fallback
@@ -203,7 +203,7 @@ export function edliAndAdmin(employerPf: number, rates: PfPercentages) {
 
 /** Yearly CTC from one month's slip. Employer PF/ESIC count only when switched on; leave encashment and the trip are for staff only. */
 export function annualCtc(
-  slip: { userType: SalaryUserType; figures: Pick<SalaryFigures, "grossSalary" | "employerEsic" | "workingDays" | "mealDeduction"> },
+  slip: { userType: SalaryUserType; figures: Pick<SalaryFigures, "grossSalary" | "workingDays" | "mealDeduction"> },
   cover: CtcSwitches & { accommodation: boolean },
   rates: CtcInputs,
 ) {
@@ -217,7 +217,7 @@ export function annualCtc(
     employerEps: cover.pf ? pf.eps * 12 : 0,
     employerEpf: cover.pf ? pf.epf * 12 : 0,
     pfEdliAndAdmin: cover.pf ? pf.edliAndAdmin * 12 : 0,
-    employerEsic: cover.esic ? figures.employerEsic * 12 : 0,
+    employerEsic: cover.esic ? percentOf(figures.grossSalary, rates.employerEsicPercent) * 12 : 0,
     bonus: Math.round(yearlySalary * BONUS_RATE),
     leaveEncashment: staff && figures.workingDays > 0
       ? Math.round((figures.grossSalary / figures.workingDays) * rates.leaveEncashmentDays)
@@ -237,10 +237,13 @@ export function annualCtc(
 /** CTC starts with the 2027-28 year: HR's records for 2026-27 are not complete enough for a correct CTC. */
 export const FIRST_CTC_MONTH = "2027-04"
 
-/** One CTC per April–March year (2027-28 onwards), from that year's first slip (April after the increment, or the joining month). Latest year first. */
+/** Shown wherever a year has no PF and ESIC answer yet. */
+export const PF_ESIC_FIRST = "Set PF and ESIC first in HR Tasks → PF and ESIC. The CTC is made after that."
+
+/** One CTC per April–March year (2027-28 onwards) for which HR set PF and ESIC, from that year's first slip (April after the increment, or the joining month). Latest year first. */
 export function yearlyCtcs<T extends { month: string } & Parameters<typeof annualCtc>[0]>(
   slips: readonly T[],
-  cover: CtcSwitches,
+  checks: readonly PfEsicCheck[],
   settings: CtcSettings,
   quartersStays: Parameters<typeof stayedInMonth>[0],
 ) {
@@ -250,11 +253,19 @@ export function yearlyCtcs<T extends { month: string } & Parameters<typeof annua
     const { fromMonth } = bonusYear(slip.month)
     if (!firstSlipByYear.has(fromMonth)) firstSlipByYear.set(fromMonth, slip)
   }
-  return [...firstSlipByYear.values()].reverse().map((slip) => ({
-    year: bonusYear(slip.month), slip, ctc: annualCtc(
-      slip, { ...cover, accommodation: stayedInMonth(quartersStays, slip.month) }, ctcInputsForYear(settings, yearStartOf(slip.month)),
-    ),
-  }))
+  const years = [...firstSlipByYear.values()].reverse().map((slip) => {
+    const yearStart = yearStartOf(slip.month)
+    return { year: bonusYear(slip.month), slip, yearStart, cover: checks.find((check) => check.yearStart === yearStart) }
+  })
+  return {
+    ctcs: years.flatMap(({ cover, slip, year, yearStart }) => cover ? [{
+      year, slip, ctc: annualCtc(
+        slip, { pf: cover.pf, esic: cover.esic, accommodation: stayedInMonth(quartersStays, slip.month) }, ctcInputsForYear(settings, yearStart),
+      ),
+    }] : []),
+    /** Years with an April salary but no PF and ESIC answer. */
+    waiting: years.filter(({ cover }) => !cover).map(({ year }) => year.label),
+  }
 }
 
 /** Every month from April 2026 to the given month, latest first. */

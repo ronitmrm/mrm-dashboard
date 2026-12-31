@@ -23,6 +23,7 @@ import { useRouter } from "next/navigation"
 import { relieveEmployeeAction, updateEmployeeProbationAction } from "@/app/hr/actions"
 import { AttachmentViewerLink } from "@/components/attachment-viewer-link"
 import { EmployeeLetterDialog, EmployeeLetterForm } from "@/components/hr/employee-letter-dialog"
+import { PfEsicTasks, type PfEsicTaskData } from "@/components/hr/pf-esic-tasks"
 import { EmployeeAppointmentLetters } from "@/components/hr/employee-appointment-letters"
 import { formatIstDateTime } from "@/lib/date-time"
 import { probationReminderStatus, splitProbationAssignments } from "@/lib/hr/probation-reminder"
@@ -234,6 +235,9 @@ export function ProbationEndReminders({
   canViewOfferLetters,
   appointmentAssignmentId,
   employmentLetters,
+  pfEsic,
+  pfEsicFirst = false,
+  showSalary = false,
 }: {
   assignments: RecruitmentEmployeeAssignmentRow[]
   posts: RecruitmentPostRow[]
@@ -241,6 +245,9 @@ export function ProbationEndReminders({
   canViewOfferLetters: boolean
   appointmentAssignmentId?: string
   employmentLetters: RecruitmentEmploymentLetterRow[]
+  pfEsic?: PfEsicTaskData
+  pfEsicFirst?: boolean
+  showSalary?: boolean
 }) {
   const router = useRouter()
   const today = new Intl.DateTimeFormat("en-CA", {
@@ -302,9 +309,10 @@ export function ProbationEndReminders({
           { label: "Completed Log", value: completed.length, tone: "positive" },
         ]}
       />
-      <Tabs className="min-w-0 gap-4" defaultValue="pending">
-        <TabsList aria-label="Probation records">
-          <TabsTrigger value="pending">Pending Tasks ({open.length})</TabsTrigger>
+      <Tabs className="min-w-0 gap-4" defaultValue={pfEsic && pfEsicFirst ? "pfEsic" : "pending"}>
+        <TabsList aria-label="HR tasks">
+          <TabsTrigger value="pending">Probation Tasks ({open.length})</TabsTrigger>
+          {pfEsic ? <TabsTrigger value="pfEsic">PF and ESIC ({pfEsic.pending.length})</TabsTrigger> : null}
           <TabsTrigger value="completed">Completion Log ({completed.length})</TabsTrigger>
         </TabsList>
         <TabsContent className="min-w-0" value="pending">
@@ -368,6 +376,9 @@ export function ProbationEndReminders({
             </CardContent>
           </SectionCard>
         </TabsContent>
+        {pfEsic ? <TabsContent className="min-w-0" value="pfEsic">
+          <PfEsicTasks canManage={canManageEmployees} showSalary={showSalary} tasks={pfEsic} />
+        </TabsContent> : null}
         <TabsContent className="min-w-0" value="completed">
           <SectionCard>
             <CardHeader>

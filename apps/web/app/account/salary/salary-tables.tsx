@@ -51,7 +51,7 @@ export function SalarySlipsTable({ slips, storageKey }: { slips: SalarySlip[]; s
 }
 
 /** One CTC per April–March year with its printable letter. */
-export function CtcTable({ ctcs, storageKey }: { ctcs: ReturnType<typeof yearlyCtcs<SalarySlip>>; storageKey: string }) {
+export function CtcTable({ ctcs, storageKey }: { ctcs: ReturnType<typeof yearlyCtcs<SalarySlip>>["ctcs"]; storageKey: string }) {
   return <OperationalTable containerClassName="rounded-md border" filterStorageKey={storageKey}>
     <TableHeader><TableRow>
       <TableHead>Year</TableHead><TableHead>Based On</TableHead><TableHead className="text-right">Monthly Gross</TableHead>

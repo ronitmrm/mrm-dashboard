@@ -1,13 +1,12 @@
 import {
-  createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, createStaffQuartersRepository, groupEmployeeTerms,
+  createEmployeeDataRepository, createPayrollRepository, createRecruitmentRepository, createStaffQuartersRepository,
 } from "@workspace/db"
 
 import { attachmentContentDisposition } from "@/lib/attachment-viewer"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireSalarySession } from "@/lib/auth/require-capability"
 import { buildCtcLetterPdf } from "@/lib/hr/ctc-letter-pdf"
-import { ctcSwitchesForMonth } from "@/lib/hr/payroll-cover"
-import { ctcInputsForYear, ctcSwitches, FIRST_CTC_MONTH, stayedInMonth } from "@/lib/hr/payroll-rules"
+import { ctcInputsForYear, FIRST_CTC_MONTH, PF_ESIC_FIRST, stayedInMonth } from "@/lib/hr/payroll-rules"
 
 /** CTC letter for one April–March year. HR with View Salary opens anyone's; an employee opens only their own. */
 export async function GET(request: Request, { params }: { params: Promise<{ code: string; year: string }> }) {
@@ -33,13 +32,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     // Slips come latest month first, so the last one is the first slip of the year: the CTC basis.
     const basis = slips.at(-1)
     if (!basis) return new Response("CTC letter not found.", { status: 404 })
-    const terms = groupEmployeeTerms(await recruitment.listEmployeeAssignments(organizationId))
-      .filter((term) => term.employeeCode.trim() === employeeCode)
-    const cover = (await ctcSwitchesForMonth({ employeeData, organizationId, terms, month: basis.month })).get(employeeCode) ??
-      ctcSwitches({ pfStatus: "", esicStatus: "" }, basis.designation)
+    const cover = (await employeeData.listPfEsicChecks(organizationId, employeeCode)).find((check) => check.yearStart === Number(year))
+    if (!cover) return new Response(PF_ESIC_FIRST, { status: 409 })
     const accommodation = stayedInMonth(await quarters.listStays(organizationId, { employeeCode }), basis.month)
     const rates = ctcInputsForYear(await payroll.listCtcSettings(organizationId), Number(year))
-    const bytes = await buildCtcLetterPdf(basis, { ...cover, accommodation }, rates)
+    const bytes = await buildCtcLetterPdf(basis, { pf: cover.pf, esic: cover.esic, accommodation }, rates)
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Cache-Control": "private, no-store",

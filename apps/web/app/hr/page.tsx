@@ -1,6 +1,9 @@
 import {
+  createEmployeeDataRepository,
+  createPayrollRepository,
   createRecruitmentEmploymentLetterRepository,
   createRecruitmentRepository,
+  groupEmployeeTerms,
   type RecruitmentCandidateEventRow,
   type RecruitmentCandidateRow,
   type RecruitmentCombinedRoleRow,
@@ -30,6 +33,9 @@ import { requireHrPage } from "@/lib/auth/require-hr-page"
 import { hrTaskCapabilities } from "@/lib/auth/task-capabilities"
 import { hrMasterNavigation, hrNavigation } from "@/lib/unified-navigation"
 import { normalizeRecruitmentMasterKind } from "@/lib/recruitment-master-navigation"
+import type { PfEsicTaskData } from "@/components/hr/pf-esic-tasks"
+import { istDateValue } from "@/lib/date-time"
+import { pfEsicTasks } from "@/lib/hr/pf-esic"
 import { hrMasterControls } from "./master-access"
 
 export const dynamic = "force-dynamic"
@@ -47,6 +53,7 @@ export default async function HrRecruitmentPage({
     probationAppointment?: string
     returnJob?: string
     success?: string
+    taskView?: string
     template?: string
   }>
 }) {
@@ -65,7 +72,7 @@ export default async function HrRecruitmentPage({
   )
   const rawGrants = await listGrantedCapabilities(
     session.user.id,
-    [...Object.values(hrTaskCapabilities), ...masterPermissionOptions.map(({ key }) => key)]
+    ["hr.payroll.read", ...Object.values(hrTaskCapabilities), ...masterPermissionOptions.map(({ key }) => key)]
   )
   const replacedActions = new Set(scopedMasters.filter(({ main }) => main === "hr_masters").flatMap((master) => supportedMasterActions(master).filter((action) => action !== "read").flatMap((action) => previousMasterCapabilities(master, action))))
   const grants = [...rawGrants.filter((key) => !replacedActions.has(key) && !key.startsWith("masters.")), ...(selectedMaster ? masterComponentActions(selectedMaster, rawGrants) : [])]
@@ -99,6 +106,7 @@ export default async function HrRecruitmentPage({
     departments: [],
     designations: [],
   }
+  let pfEsic: PfEsicTaskData | undefined
   let stats
   try {
     const organizationId = await repository.organizationIdForCode("MRMPL")
@@ -208,6 +216,25 @@ export default async function HrRecruitmentPage({
     candidateEvents = loadedCandidateEvents
     employmentLetters = loadedEmploymentLetters
     employeeAssignments = loadedEmployeeAssignments
+    if (panelId === "probationRemindersPanel") {
+      const connectionString = readAuthEnvironment().connectionString
+      const employeeData = createEmployeeDataRepository({ connectionString })
+      const payroll = createPayrollRepository({ connectionString })
+      try {
+        const today = istDateValue()
+        const terms = groupEmployeeTerms(employeeAssignments).filter((term) => !term.endedOn || term.endedOn >= today)
+        const [checks, salaries, details] = await Promise.all([
+          employeeData.listPfEsicChecks(organizationId),
+          payroll.listLatestSalaries(organizationId),
+          employeeData.listDetails(organizationId, terms.map((term) => term.anchorId)),
+        ])
+        pfEsic = pfEsicTasks({ terms, checks, salaries, today, details: new Map(details.map((record) => [record.assignmentId, record.term])) })
+        // Salary amounts leave the server only for people who may see Salary.
+        if (!rawGrants.includes("hr.payroll.read")) for (const row of [...pfEsic.pending, ...pfEsic.rest]) row.salary = null
+      } finally {
+        await Promise.all([employeeData.close(), payroll.close()])
+      }
+    }
   } finally {
     await Promise.all([repository.close(), letterRepository.close()])
   }
@@ -345,6 +372,9 @@ export default async function HrRecruitmentPage({
             : undefined
         }
         panelId={activeItem.panelId}
+        pfEsic={pfEsic}
+        pfEsicFirst={feedback.taskView === "pfEsic"}
+        showSalary={rawGrants.includes("hr.payroll.read")}
         posts={posts}
         returnJobId={feedback.returnJob}
         selectedAppointmentApplicationId={

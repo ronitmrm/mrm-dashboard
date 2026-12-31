@@ -9,9 +9,11 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 
 import { readAuthEnvironment } from "@/lib/auth/auth"
+import { istDateValue } from "@/lib/date-time"
 import { requireCapability } from "@/lib/auth/require-capability"
 import { masterCapability } from "@/lib/auth/master-capabilities"
 import { withCsvImportFeedback } from "@/lib/csv-import-action-feedback"
+import { yearStartOf } from "@/lib/hr/payroll-rules"
 import { employeeDataInputFromCsvRow } from "@/lib/employee-data-csv"
 import { readMasterCsv } from "@/lib/master-data-csv"
 import { pastEmploymentInputFromCsvRow } from "@/lib/past-employment-csv"
@@ -107,6 +109,36 @@ export async function importPastEmploymentCsvAction(formData: FormData) {
     revalidatePath("/hr")
     redirect(`${returnPath}&success=${encodeURIComponent(`${rows.length} past employment row${rows.length === 1 ? "" : "s"} saved.`)}`)
   }, "Past Employment CSV was not imported.")
+}
+
+export async function savePfEsicAction(formData: FormData) {
+  const returnPath = "/hr?panel=probationRemindersPanel&taskView=pfEsic"
+  const session = await requireCapability(masterCapability("employee_assignments", "save"), returnPath)
+  const connectionString = readAuthEnvironment().connectionString
+  const recruitment = createRecruitmentRepository({ connectionString })
+  const employeeData = createEmployeeDataRepository({ connectionString })
+  let outcome: { error?: string; success?: string }
+  try {
+    const codes = [...new Set((formData.get("codes")?.toString() ?? "").split(",").filter(Boolean))]
+    const rows = codes.map((employeeCode) => {
+      const [pf, esic] = [formData.get(`pf:${employeeCode}`), formData.get(`esic:${employeeCode}`)]
+      if (![pf, esic].every((value) => value === "On" || value === "Off")) throw new Error(`Choose On or Off for both PF and ESIC for Employee ID ${employeeCode}. Nothing was saved.`)
+      return { employeeCode, pf: pf === "On", esic: esic === "On" }
+    })
+    if (!rows.length) throw new Error("Choose PF and ESIC for at least one employee.")
+    await employeeData.savePfEsicChecks({
+      actorUserId: session.user.id, organizationId: await recruitment.organizationIdForCode("MRMPL"),
+      yearStart: yearStartOf(istDateValue().slice(0, 7)), rows,
+    })
+    outcome = { success: rows.length === 1 ? `PF and ESIC saved for Employee ID ${rows[0]!.employeeCode}.` : `PF and ESIC saved for ${rows.length} employees.` }
+  } catch (error) {
+    outcome = { error: error instanceof Error ? error.message : "PF and ESIC were not saved." }
+  } finally {
+    await Promise.all([recruitment.close(), employeeData.close()])
+  }
+  revalidatePath("/hr")
+  revalidatePath("/hr/employees/[id]", "page")
+  redirect(`${returnPath}&${new URLSearchParams(outcome)}`)
 }
 
 async function withIncrementFeedback(

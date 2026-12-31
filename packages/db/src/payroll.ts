@@ -119,6 +119,8 @@ export type CtcRates = {
 
 /** PF basic = Gross Salary, at most this. */
 export type PfBasicCap = { basicCap: number }
+/** Figures of an employee's newest uploaded month. */
+export type LatestSalary = { employeeCode: string; month: string; grossSalary: number; pf: number; esic: number }
 
 /** Employer PF (pension EPS and the balance EPF) and its charges as % of PF basic, and employer ESIC as % of ESIC wages. */
 export type PfPercentages = { employerEpsPercent: number; employerEpfPercent: number; edliPercent: number; adminPercent: number; employerEsicPercent: number }
@@ -197,6 +199,17 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
            AND (NOT $5 OR salary_month.status = 'FINAL')
          ORDER BY slip.month DESC, slip.employee_code`,
         [organizationId, monthDate(filter.fromMonth), monthDate(filter.toMonth), filter.employeeCode ?? null, filter.finalOnly ?? false]
+      )
+      return result.rows
+    },
+    async listLatestSalaries(organizationId: string) {
+      const result = await pool.query<LatestSalary>(
+        `SELECT DISTINCT ON (slip.employee_code) slip.employee_code AS "employeeCode", to_char(slip.month, 'YYYY-MM') AS month,
+           (slip.figures->>'grossSalary')::float8 AS "grossSalary", (slip.figures->>'pf')::float8 AS pf, (slip.figures->>'esic')::float8 AS esic
+         FROM recruitment.salary_slips slip
+         WHERE slip.organization_id = $1
+         ORDER BY slip.employee_code, slip.month DESC`,
+        [organizationId]
       )
       return result.rows
     },
