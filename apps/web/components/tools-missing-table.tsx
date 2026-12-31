@@ -22,24 +22,20 @@ export type InHouseToolAction =
   | { action: "made"; orderId: string; rackId: string }
   | { action: "cancel"; orderId: string; reason: string }
 
+// Five statuses in all: Tool number needed, Not ordered, Waiting for Store, Being made in-house, Mark and confirm.
 function orderStatus({ inUnit, madeIn, onMachine }: InHouseToolOrder) {
-  if (inUnit) return { value: "Already in this unit", tone: "warning" as const, note: "A piece came in another way. Cancel this order." }
-  if (madeIn && onMachine) return { value: "Tool in use on the machine", tone: "information" as const, note: "Mark and confirm it when it comes back." }
-  if (madeIn) return { value: "Tool is back: mark it and confirm", tone: "warning" as const, note: "Press Tool made to get the Unit ID to mark." }
-  if (onMachine) return { value: "Being made on the machine", tone: "information" as const, note: "" }
-  return { value: "To be made in-house", tone: "information" as const, note: "The plan does not stop for this tool." }
+  if (madeIn && !onMachine && !inUnit) return { label: "Mark and confirm", tone: "warning" as const, next: "Press Tool made, then mark the Unit ID on the tool." }
+  return { label: "Being made in-house", tone: "information" as const,
+    next: inUnit ? "Not needed now, a piece came another way. Cancel this order."
+      : madeIn ? "In use on the machine. Press Tool made when it comes back." : "Nothing to do now." }
 }
 
 function toolingShortage(row: ToolingShortageRow) {
-  if (row.state === "to_make") return { label: "To be made", tone: "danger" as const,
-    next: "Enter a tool number in Tooling Master. Then order it from the Store, or make it in-house from here." }
-  if (row.state === "elsewhere") return { label: "Not in this unit", tone: "warning" as const,
-    next: `Store: transfer 1 piece from ${row.places.join(", ")}.` }
-  if (row.state === "ordered") return { label: "Ordered, not received", tone: "information" as const,
-    next: `Follow up ${row.orders.join(", ")}.` }
-  return { label: "No stock, not ordered", tone: "danger" as const,
-    next: row.unusable ? "Store: follow up the repair, or order a new one."
-      : "Store: order it. If this unit makes it, press Make in-house." }
+  if (row.state === "to_make") return { label: "Tool number needed", tone: "danger" as const, next: "Enter the tool number in Tooling Master." }
+  if (row.state === "elsewhere") return { label: "Waiting for Store", tone: "warning" as const, next: `Store: send 1 piece from ${row.places.join(", ")}.` }
+  if (row.state === "ordered") return { label: "Waiting for Store", tone: "warning" as const, next: `Ordered. Follow up ${row.orders.join(", ")}.` }
+  return { label: "Not ordered", tone: "danger" as const,
+    next: row.unusable ? "Store: order it or follow up the repair. Or make it in-house." : "Store: order it. Or make it in-house." }
 }
 
 /** The one line of each tool that carries the Make in-house button; one order covers every Job Card. */
@@ -149,7 +145,7 @@ export function ToolsMissingTable({ floor, missing, orders, racks, disabled, onA
 
   return <>
     <p className="text-sm text-muted-foreground">
-      Open Job Cards whose tool is not in this unit&apos;s stock. A tool being made in-house does not stop the plan; press Tool made when it comes back. For every other line the setup cannot start until the tool is here.
+      Open Job Cards whose tool is not in this unit&apos;s stock. The setup cannot start without it, unless the tool is being made in-house.
     </p>
     {changeError ? <StandardState variant="error" title="Could not save" description={changeError} /> : null}
     <OperationalTable filterStorageKey={`planning-control-flags-${floor}-tooling-2`} containerClassName="max-h-[70vh] rounded-lg border">
@@ -160,20 +156,19 @@ export function ToolsMissingTable({ floor, missing, orders, racks, disabled, onA
       </TableRow></TableHeader>
       <TableBody>
         {toolsMissingLines(orders).map(({ key, order, job, jobCard, partCode, setup, main }, _index, lines) => {
-          const { value: label, tone, note } = orderStatus(order)
+          const { label, tone, next } = orderStatus(order)
           const { madeIn } = order
           const canChange = job && (job.canHaveOwn || (order.canShare && main))
           const mainJobCard = lines.find(line => line.main && line.order === order)?.jobCard
           return <TableRow key={key} data-row-id={key}>
             <PlanningRecordCells floor={floor} machine={main ? madeIn?.machine : undefined} part={partCode} setup={setup} job={jobCard} />
             <ToolCells tool={order.tool} category={order.category} subcategory={order.subcategory} size={order.size} />
-            <StatusCell label={main || !madeIn ? label : "Made in-house, not marked yet"} tone={main ? tone : "information"}
+            <StatusCell label={main ? label : "Being made in-house"} tone={main ? tone : "information"}
               details={<div>Ordered in-house {formatIstDate(order.orderedAt)}{order.orderedBy ? ` by ${order.orderedBy}` : ""}</div>}>
               {order.forJobCard ? <div>Another piece, only for this Job Card</div> : null}
-              {madeIn ? <div>Made in {main ? "this Job Card" : `Job Card ${madeIn.jobCard}, Setup ${madeIn.setup}`}</div> : null}
             </StatusCell>
             <TableCell className="w-full min-w-64 whitespace-normal align-top"><div className="grid justify-items-start gap-2">
-              <div>{main ? note : `Same tool as Job Card ${mainJobCard}. Confirm it there once.`}</div>
+              <div>{main ? next : `Same tool as Job Card ${mainJobCard}.`}</div>
               {canChange ? <NativeSelect aria-label={`Tool ${order.tool} for Job Card ${jobCard}`}
                 value={(changing === key) === Boolean(order.forJobCard) ? "share" : "own"}
                 disabled={disabled || Boolean(changing)}
@@ -184,7 +179,7 @@ export function ToolsMissingTable({ floor, missing, orders, racks, disabled, onA
                 <NativeSelectOption value="own">Make another piece</NativeSelectOption>
               </NativeSelect> : null}
               {main ? <div className="flex flex-wrap gap-2">
-                {order.inUnit ? null : <Button type="button" size="sm" disabled={disabled} onClick={() => open(order, "made")}>Tool made</Button>}
+                {order.inUnit ? null : <Button type="button" size="sm" variant={tone === "warning" ? "default" : "outline"} disabled={disabled} onClick={() => open(order, "made")}>Tool made</Button>}
                 <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => open(order, "cancel")}>Cancel order</Button>
               </div> : null}
             </div></TableCell>
@@ -199,11 +194,11 @@ export function ToolsMissingTable({ floor, missing, orders, racks, disabled, onA
             <ToolCells tool={row.tool ?? "No tool number yet"} category={row.category} subcategory={row.subcategory} size={row.size} />
             <StatusCell label={label} tone={tone}
               details={<div>Option {row.optionNumber}{row.setupName ? ` · ${row.setupName}` : ""} · {row.rmReceived ? "RM received" : "RM not received yet"}</div>}>
-              {row.unusable ? <div>{row.unusable} {row.unusable === 1 ? "piece" : "pieces"} broken, or away for repair, renewal or sample check</div> : null}
+              {row.unusable ? <div>{row.unusable} {row.unusable === 1 ? "piece" : "pieces"} broken or away</div> : null}
             </StatusCell>
             <TableCell className="w-full min-w-64 whitespace-normal align-top"><div className="grid justify-items-start gap-2">
               <div>{orderFrom && orderFrom !== row
-                ? `Same tool as Job Card ${orderFrom.jobCard}, Setup ${orderFrom.setup}. Order it there once; it covers this Job Card too.` : next}</div>
+                ? `Same tool as Job Card ${orderFrom.jobCard}.` : next}</div>
               {row.tool && orderFrom === row ? <Button type="button" size="sm" variant="outline" disabled={disabled || Boolean(changing)}
                 onClick={() => void change(key, { action: "order", toolCode: orderFrom.tool! })}>{changing === key ? "Saving…" : "Make in-house"}</Button> : null}
             </div></TableCell>
