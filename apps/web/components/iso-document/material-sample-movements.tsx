@@ -20,6 +20,8 @@ export function MaterialSampleMovements({ movements }: { movements: Movement[] }
   return (
     <OperationalTable
       filterStorageKey="material-sample-movements"
+      // The table keeps the order it first showed; a new movement must come on top.
+      key={movements[0]?.id}
       state={movements.length ? "ready" : "empty"}
       stateTitle="No movements yet"
       stateDescription="Samples given out or received appear here by themselves."

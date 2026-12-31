@@ -1,7 +1,13 @@
 import Link from "next/link"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
-import { CardContent, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
+import {
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  SectionCard,
+} from "@workspace/ui/components/card"
 import {
   OperationalTable,
   TableBody,
@@ -13,13 +19,25 @@ import {
 import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 
 import { MaterialSampleMovements } from "@/components/iso-document/material-sample-movements"
+import { SamplesStillOut } from "@/components/iso-document/samples-still-out"
 import { PageHeader } from "@/components/ui/golden-patterns"
 import { rawMaterialSampleList } from "@/lib/iso-documents"
 import { openMaterialSamples, sampleChallanHref, sampleChallanStatus } from "@/lib/material-samples"
 
 export default async function SampleMovementPage() {
-  const { samples } = await openMaterialSamples()
-  const [challans, movements] = await Promise.all([samples.listChallans(), samples.listMovements()])
+  const { canUpdate, samples } = await openMaterialSamples()
+  const [challans, movements, rows] = await Promise.all([
+    samples.listChallans(),
+    samples.listMovements(),
+    samples.list(),
+  ])
+  const stillOut = rows.flatMap((row) => row.out.map((out) => ({
+    ...out,
+    code: row.code,
+    description: row.description,
+    location: row.location,
+    sampleId: row.id,
+  })))
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -32,6 +50,15 @@ export default async function SampleMovementPage() {
           </Button>
         }
       />
+      <SectionCard>
+        <CardHeader>
+          <CardTitle>Samples still out</CardTitle>
+          {canUpdate ? (
+            <CardDescription>Press Receive on a line when that sample comes back. It goes on the list by itself.</CardDescription>
+          ) : null}
+        </CardHeader>
+        <CardContent className="min-w-0"><SamplesStillOut canUpdate={canUpdate} lines={stillOut} /></CardContent>
+      </SectionCard>
       <SectionCard>
         <CardHeader><CardTitle>Challans</CardTitle></CardHeader>
         <CardContent className="min-w-0">
