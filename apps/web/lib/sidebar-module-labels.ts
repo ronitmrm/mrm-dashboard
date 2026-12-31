@@ -56,6 +56,7 @@ export function sidebarModuleForPermission(
     return sidebarModuleLabels.branding
   if (
     permissionKey.startsWith("iso.calibration_plan.") ||
+    permissionKey.startsWith("iso.material_samples.") ||
     permissionKey.startsWith("pricing.drawing_history.")
   )
     return sidebarModuleLabels.isoDocument
@@ -124,6 +125,7 @@ export function sidebarSubmoduleForPermission(
 
   const mappings = [
     ["iso.calibration_plan.", "Calibration Plan"],
+    ["iso.material_samples.", "Raw Material Sample List"],
     ["quality.control.calibration.", "Calibration"],
     ["quality.store.", "Quality Store"],
     ["iso.documents.", "All Document Types"],

@@ -24,18 +24,22 @@ import {
 
 export type StoreChallanDocument = {
   challanDate: string
+  /** Headings of the first two item columns, for items that are not Unit IDs. */
+  codeHeadings?: [string, string]
   items: Array<{
     assetCode: string
     assetName: string
     makeModel: string
     purpose: string | null
+    /** Left out for a Unit ID, which is always one piece. */
+    quantity?: number
     typeCode: string
   }>
   number: string
   partyAddress: string | null
   partyGstNumber: string | null
   partyName: string
-  partyType: "SUPPLIER" | "VENDOR"
+  partyType: "SUPPLIER" | "VENDOR" | "OTHER"
   storeName: string
 }
 
@@ -108,7 +112,8 @@ export async function buildStoreChallanPdf(challan: StoreChallanDocument) {
   const [fonts, stamp] = await Promise.all([registerPdfKitBrandFonts(doc), loadSignatureStamp()])
   const ctx = { doc, fonts }
   const addPage = () => doc.addPage({ margin: 0, size: [PAGE_WIDTH, PAGE_HEIGHT] })
-  const headings = columns.map((column) => column.label)
+  const headings: string[] = columns.map((column) => column.label)
+  if (challan.codeHeadings) headings.splice(1, 2, ...challan.codeHeadings)
 
   addPage()
   drawBrandHeader(ctx, TITLE)
@@ -128,7 +133,7 @@ export async function buildStoreChallanPdf(challan: StoreChallanDocument) {
   drawParty(doc, PARTY_RIGHT_X, {
     address: challan.partyAddress || "Address not recorded",
     gstNumber: challan.partyGstNumber || "-",
-    heading: challan.partyType === "SUPPLIER" ? "To Supplier" : "To Vendor",
+    heading: { OTHER: "To", SUPPLIER: "To Supplier", VENDOR: "To Vendor" }[challan.partyType],
     name: challan.partyName,
   })
 
@@ -138,9 +143,9 @@ export async function buildStoreChallanPdf(challan: StoreChallanDocument) {
       String(index + 1),
       cleanText(item.assetCode),
       cleanText(item.typeCode),
-      cleanText(`${item.assetName} - ${item.makeModel}`),
+      cleanText([item.assetName, item.makeModel].filter(Boolean).join(" - ")),
       cleanText(item.purpose || "-"),
-      "1",
+      String(item.quantity ?? 1),
     ]
     const height = rowHeight(doc, values)
     if (y + height > PAGE_BOTTOM) {
@@ -161,7 +166,7 @@ export async function buildStoreChallanPdf(challan: StoreChallanDocument) {
   doc.rect(MARGIN + CONTENT_WIDTH - total, y, total, 27).fillAndStroke(CREAM, BORDER)
   doc.font("Outfit-600").fontSize(9.7).fillColor(BLACK)
     .text("TOTAL", MARGIN + 6, y + 8, { align: "right", lineBreak: false, width: CONTENT_WIDTH - total - 14 })
-    .text(String(challan.items.length), MARGIN + CONTENT_WIDTH - total, y + 8, { align: "center", lineBreak: false, width: total })
+    .text(String(challan.items.reduce((sum, item) => sum + (item.quantity ?? 1), 0)), MARGIN + CONTENT_WIDTH - total, y + 8, { align: "center", lineBreak: false, width: total })
   y += 27 + 14
   doc.font("Outfit-400").fontSize(9).fillColor(BLACK)
     .text("Returnable. Not for sale. Write this challan number on your bill and when sending the items back.", MARGIN, y, { lineBreak: false })

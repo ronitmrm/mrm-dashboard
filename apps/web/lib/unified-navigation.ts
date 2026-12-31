@@ -44,7 +44,7 @@ import {
 import { uploadedDocumentTypes } from "@workspace/db/branding-domain"
 import type { ProductionFloorCode } from "@workspace/db/production-floors"
 import { customerCertificateDefinitions } from "./customer-certificates/definitions"
-import { appointmentLetterRegister, calibrationPlan, documentRequests, machineMaintenancePlan, machineMaintenanceRegister, masterListOfDrawings, measuringInstrumentRegister, offerLetterRegister } from "./iso-documents"
+import { appointmentLetterRegister, calibrationPlan, documentRequests, machineMaintenancePlan, machineMaintenanceRegister, masterListOfDrawings, measuringInstrumentRegister, offerLetterRegister, rawMaterialSampleList } from "./iso-documents"
 
 export type DashboardTabId =
   | "productionDashboardTab"
@@ -141,6 +141,7 @@ export const isoDocumentNavigation = [
     label: measuringInstrumentRegister.title,
   },
   { href: masterListOfDrawings.href, icon: DraftingCompass, label: masterListOfDrawings.title },
+  { href: rawMaterialSampleList.href, icon: Boxes, label: rawMaterialSampleList.title },
   { href: documentRequests.href, icon: FilePlus2, label: documentRequests.title },
   ...publishedRegisterNavigation,
   { href: machineMaintenanceRegister.href, icon: Wrench, label: machineMaintenanceRegister.title },

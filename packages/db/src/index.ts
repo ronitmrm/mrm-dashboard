@@ -190,6 +190,13 @@ export {
   type ChallanListRow,
 } from "./store-challans"
 export {
+  createMaterialSampleRepository,
+  MaterialSampleError,
+  type MaterialSampleMovementType,
+  type MaterialSampleRow,
+  type MaterialSampleType,
+} from "./material-samples"
+export {
   createStoreRenewalRepository,
   renewalAwaitsCheck,
   renewalSamples,

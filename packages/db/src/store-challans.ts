@@ -40,6 +40,21 @@ export async function recordChallanItem(
   return challanId
 }
 
+/** The company has one challan series per financial year (April to March), whatever is sent. */
+export async function nextChallanNumber(client: PoolClient, organizationId: string) {
+  const counter = await client.query<{ value: number; year: number }>(
+    `INSERT INTO store.number_counters (organization_id, counter_key, counter_year, current_value)
+     VALUES ($1, 'CHALLAN',
+       extract(year FROM (now() AT TIME ZONE 'Asia/Kolkata') - interval '3 months')::integer, 1)
+     ON CONFLICT (organization_id, counter_key, counter_year)
+     DO UPDATE SET current_value = store.number_counters.current_value + 1
+     RETURNING current_value AS value, counter_year AS year`,
+    [organizationId]
+  )
+  const { value, year } = counter.rows[0]!
+  return `DC/${String(year).slice(2)}-${String(year + 1).slice(2)}/${String(value).padStart(4, "0")}`
+}
+
 async function createChallan(
   client: PoolClient,
   input: {
@@ -50,18 +65,7 @@ async function createChallan(
     vendorId: string | null
   }
 ) {
-  // The financial year runs April to March.
-  const counter = await client.query<{ value: number; year: number }>(
-    `INSERT INTO store.number_counters (organization_id, counter_key, counter_year, current_value)
-     VALUES ($1, 'CHALLAN',
-       extract(year FROM (now() AT TIME ZONE 'Asia/Kolkata') - interval '3 months')::integer, 1)
-     ON CONFLICT (organization_id, counter_key, counter_year)
-     DO UPDATE SET current_value = store.number_counters.current_value + 1
-     RETURNING current_value AS value, counter_year AS year`,
-    [input.organizationId]
-  )
-  const { value, year } = counter.rows[0]!
-  const number = `DC/${String(year).slice(2)}-${String(year + 1).slice(2)}/${String(value).padStart(4, "0")}`
+  const number = await nextChallanNumber(client, input.organizationId)
   const created = await client.query<{ id: string }>(
     `INSERT INTO store.challans (organization_id, challan_number, store_id, supplier_id,
        vendor_id, challan_date, created_by_user_id)
