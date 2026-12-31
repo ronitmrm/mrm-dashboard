@@ -5,6 +5,7 @@ import { documentControlCapabilities } from "./document-control-capabilities"
 import { qualityControlPageAccess } from "./quality-control-capabilities"
 import { departmentStoreCapability } from "./department-store-capabilities"
 import { isoCalibrationPlanPageAccess } from "./iso-calibration-plan-capabilities"
+import { materialSamplePageAccess } from "./material-sample-capabilities"
 import { customerCertificatePageAccess } from "./customer-certificate-capabilities"
 import {
   hrMasterForPanel,
@@ -38,6 +39,7 @@ export type UnifiedNavigationAccess = {
   qualityControlHrefs?: string[]
   isoCalibrationPlan?: boolean
   isoCustomerCertificates?: boolean
+  isoRawMaterialSamples?: boolean
   documentRequests?: boolean
   productionStoreFloorCodes?: ProductionFloorCode[]
   brandKitHrefs?: string[]
@@ -65,6 +67,7 @@ async function readUnifiedNavigationAccess(
     "store.receipts.receive", "store.purchase_register.write", "store.manage",
     ...qualityControlPageAccess.map(({ readPermissionKey }) => readPermissionKey),
     isoCalibrationPlanPageAccess.readPermissionKey,
+    materialSamplePageAccess.readPermissionKey,
     customerCertificatePageAccess.readPermissionKey,
     ...brandKitPageAccess.map(({ readPermissionKey }) => readPermissionKey),
     ...brandingPageAccess.map(({ readPermissionKey }) => readPermissionKey),
@@ -138,6 +141,7 @@ async function readUnifiedNavigationAccess(
     existingStockEntry: grantedCapabilities.has("store.stock.read") && resolveStoreActionCapabilities([...grantedCapabilities]).has("store.receipts.receive"),
     qualityControlHrefs: qualityControlPageAccess.filter(({ readPermissionKey }) => grantedCapabilities.has(readPermissionKey)).map(({ href }) => href),
     isoCustomerCertificates: grantedCapabilities.has(customerCertificatePageAccess.readPermissionKey),
+    isoRawMaterialSamples: grantedCapabilities.has(materialSamplePageAccess.readPermissionKey),
     documentRequests:
       ownDepartments.length > 0 ||
       Object.values(documentControlCapabilities).some((key) =>

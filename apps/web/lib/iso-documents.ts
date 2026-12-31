@@ -11,6 +11,12 @@ export const masterListOfDrawings = {
   href: "/iso-document/master-list-of-drawings",
 } as const
 
+export const rawMaterialSampleList = {
+  title: "Raw Material Sample List",
+  number: "MRM-QA-012",
+  href: "/iso-document/raw-material-samples",
+} as const
+
 export const machineMaintenanceRegister = {
   title: "Maintenance Register",
   href: "/iso-document/machine-maintenance-register",

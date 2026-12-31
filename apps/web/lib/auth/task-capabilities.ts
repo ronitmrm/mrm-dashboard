@@ -235,6 +235,7 @@ const additionalTaskCapabilityLabels: Readonly<Record<string, string>> = {
   "operations.corrections.write": "Reverse Existing / Reverse",
   "operations.training.write": "Record Training",
   "planning.plan.read": "View Production Plans",
+  "iso.material_samples.update": "Add Sample / Give Out / Receive / Edit",
   "iso.documents.manage": "Create Revision / Submit for Approval / Save Draft / Save Control Details",
   "iso.documents.approve": "Approve and Release / Reject",
   "store.asset_lifecycle.write": "Update Status",

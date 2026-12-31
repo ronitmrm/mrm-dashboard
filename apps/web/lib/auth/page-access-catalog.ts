@@ -4,6 +4,7 @@ import { brandingPageAccess } from "./branding-capabilities"
 import { qualityControlPageAccess } from "./quality-control-capabilities"
 import { departmentStorePageAccess } from "./department-store-capabilities"
 import { isoCalibrationPlanPageAccess } from "./iso-calibration-plan-capabilities"
+import { materialSamplePageAccess } from "./material-sample-capabilities"
 import { customerCertificatePageAccess } from "./customer-certificate-capabilities"
 import { commercialPageAccess } from "./commercial-capabilities"
 import { storePageAccess } from "./store-capabilities"
@@ -49,6 +50,7 @@ export const pageAccessCatalog: readonly PageAccessDefinition[] = [
   ...qualityControlPageAccess,
   ...departmentStorePageAccess,
   isoCalibrationPlanPageAccess,
+  materialSamplePageAccess,
   customerCertificatePageAccess,
   ...administrationPageAccess,
   ...commercialPageAccess,
