@@ -389,12 +389,14 @@ export function createMaterialSampleRepository(options: RepositoryPoolOptions & 
         quantity: number
         remark: string
         sampleId: string
+        sampleType: MaterialSampleType
         type: MaterialSampleMovementType
       }>(
         `SELECT movement.id, movement.created_at AS "createdAt", movement.movement_type AS type,
            movement.quantity, movement.party_name AS "partyName", movement.remark,
            movement.party_challan_number AS "partyChallanNumber", sample.code, sample.description,
-           sample.id AS "sampleId", sample.location, challan.id AS "challanId", challan.challan_number AS "challanNumber",
+           sample.id AS "sampleId",
+           sample.sample_type AS "sampleType", sample.location, challan.id AS "challanId", challan.challan_number AS "challanNumber",
            COALESCE(actor.name, actor.email) AS by
          FROM store.material_sample_movements movement
          JOIN store.material_samples sample ON sample.id = movement.sample_id

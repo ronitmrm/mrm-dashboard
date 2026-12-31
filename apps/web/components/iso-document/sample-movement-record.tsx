@@ -1,5 +1,6 @@
 "use client"
 
+import type { MaterialSampleType } from "@workspace/db"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
@@ -22,7 +23,9 @@ import { rawMaterialSampleList } from "@/lib/iso-documents"
 export type SampleMovementLine = {
   by: string
   challan: { id: string; number: string } | null
+  code: string
   date: string
+  description: string
   id: string
   location: string
   partyName: string
@@ -30,8 +33,8 @@ export type SampleMovementLine = {
   quantity: number
   receipts: { id: string; text: string }[]
   remark: string
-  sample: string
   sampleId: string
+  sampleType: MaterialSampleType
   status: { label: string; tone: SemanticTone }
 }
 
@@ -49,13 +52,15 @@ export function SampleMovementRecord({ canUpdate, lines }: {
     >
       <TableHeader>
         <TableRow>
-          <TableHead>Date</TableHead>
-          <TableHead>Sample</TableHead>
+          <TableHead>Code</TableHead>
+          <TableHead>Type</TableHead>
+          <TableHead>Description</TableHead>
+          <TableHead>Qty</TableHead>
           <TableHead>Given To / From</TableHead>
           <TableHead>Challan No.</TableHead>
-          <TableHead>Qty</TableHead>
           <TableHead>Status</TableHead>
           <TableHead data-filterable="false">Received Back</TableHead>
+          <TableHead>Date</TableHead>
           <TableHead>Purpose / Remark</TableHead>
           <TableHead>By</TableHead>
         </TableRow>
@@ -63,11 +68,13 @@ export function SampleMovementRecord({ canUpdate, lines }: {
       <TableBody>
         {lines.map((line) => (
           <TableRow key={line.id}>
-            <TableCell>{line.date}</TableCell>
-            <TableCell data-filter-value={line.sample}>
-              <span className="font-medium">{line.sample}</span>
+            <TableCell data-filter-value={line.code}>
+              <span className="font-medium">{line.code}</span>
               {line.location ? <span className="block text-xs text-muted-foreground">Location {line.location}</span> : null}
             </TableCell>
+            <TableCell>{line.sampleType}</TableCell>
+            <TableCell>{line.description}</TableCell>
+            <TableCell>{line.quantity}</TableCell>
             <TableCell>{line.partyName || "—"}</TableCell>
             <TableCell>
               {line.challan ? (
@@ -80,15 +87,15 @@ export function SampleMovementRecord({ canUpdate, lines }: {
                 </Link>
               ) : "—"}
             </TableCell>
-            <TableCell>{line.quantity}</TableCell>
             <TableCell><StatusBadge tone={line.status.tone} value={line.status.label} /></TableCell>
-            <TableCell>
+            <TableCell className="max-w-56 whitespace-normal">
               <div className="grid gap-1">
                 {line.receipts.map((receipt) => <span key={receipt.id}>{receipt.text}</span>)}
                 {line.pending && canUpdate ? <ReceiveLine key={line.pending} line={line} /> : null}
                 {!line.receipts.length && !(line.pending && canUpdate) ? "—" : null}
               </div>
             </TableCell>
+            <TableCell>{line.date}</TableCell>
             <TableCell className="max-w-72 min-w-32 whitespace-normal">{line.remark || "—"}</TableCell>
             <TableCell>{line.by}</TableCell>
           </TableRow>
@@ -99,10 +106,11 @@ export function SampleMovementRecord({ canUpdate, lines }: {
 }
 
 function ReceiveLine({ line }: { line: SampleMovementLine }) {
+  const name = `${line.code} ${line.description === "-" ? "" : line.description}`.trim()
   const [state, action, saving] = useActionState(receiveBackSamplesAction, { error: "" })
   return (
     <form
-      className="flex items-center gap-2"
+      className="grid w-40 grid-cols-[1fr_auto] items-center gap-2"
       // Submitted by hand so a problem does not clear what was typed.
       onSubmit={(event) => {
         event.preventDefault()
@@ -112,8 +120,8 @@ function ReceiveLine({ line }: { line: SampleMovementLine }) {
     >
       <input name="challan_id" type="hidden" value={line.challan?.id} />
       <Input
-        aria-label={`Quantity received of ${line.sample}`}
-        className="h-8 w-16"
+        aria-label={`Quantity received of ${name}`}
+        className="h-8"
         defaultValue={line.pending}
         max={line.pending}
         min={1}
@@ -122,16 +130,16 @@ function ReceiveLine({ line }: { line: SampleMovementLine }) {
         type="number"
       />
       <Input
-        aria-label={`Their challan number for ${line.sample}`}
-        className="h-8 w-32"
+        aria-label={`Their challan number for ${name}`}
+        className="order-last col-span-2 h-8"
         maxLength={100}
         name="party_challan_number"
-        placeholder="Their challan"
+        placeholder="Their challan no."
       />
-      <Button aria-label={`Receive ${line.sample}`} disabled={saving} size="sm" type="submit">
+      <Button aria-label={`Receive ${name}`} disabled={saving} size="sm" type="submit">
         {saving ? "Saving…" : "Receive"}
       </Button>
-      {state.error ? <p className="text-sm text-destructive" role="alert">{state.error}</p> : null}
+      {state.error ? <p className="order-last col-span-2 text-sm text-destructive" role="alert">{state.error}</p> : null}
     </form>
   )
 }
