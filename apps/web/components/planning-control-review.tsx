@@ -21,7 +21,7 @@ import { Textarea } from "@workspace/ui/components/textarea"
 import { StandardDialogContent } from "@/components/ui/golden-patterns"
 import { ShiftIdleReviewPanel } from "./shift-idle-review"
 import { FinishedShortTable } from "./dashboard/finished-short"
-import { InHouseTools, type InHouseToolAction } from "./in-house-tools"
+import { InHouseTools, ToolCells, type InHouseToolAction } from "./in-house-tools"
 import { PlanningControlCompleted } from "./planning-control-completed"
 import { PlanningRecordCells, PlanningRecordHeaders } from "./planning-record-columns"
 import { useConditionalRecords } from "@/hooks/use-conditional-records"
@@ -67,13 +67,14 @@ function firstLinePerTool(rows: ToolingShortageRow[]) {
   return first
 }
 
-function ReviewRow({ id, floor, job, part, machine, setup, summary, details, action }: {
+function ReviewRow({ id, floor, job, part, machine, setup, cells, summary, details, action }: {
   id: string
   floor: ProductionFloorCode
   job: unknown
   part: unknown
   machine?: unknown
   setup?: unknown
+  cells?: ReactNode
   summary: ReactNode
   details?: ReactNode
   action: ReactNode
@@ -81,6 +82,7 @@ function ReviewRow({ id, floor, job, part, machine, setup, summary, details, act
   return (
     <TableRow data-row-id={id}>
       <PlanningRecordCells floor={floor} machine={machine} part={part} setup={setup} job={job} />
+      {cells}
       <TableCell className="w-full min-w-52 whitespace-normal align-top">
         <div className="grid justify-items-start gap-1">{summary}</div>
         {details ? (
@@ -267,10 +269,11 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
               Open Job Cards that need a tool this unit has no usable piece of. The setup cannot start until the tool is here. A line goes away by itself when the piece reaches this unit.
             </p> : null}
             {counts[queue] && queue !== "fg-short" && (queue !== "tooling" || missingTools.length) ? (
-              <OperationalTable key={queue} filterStorageKey={`planning-control-flags-${floor}-${queue}`} containerClassName="max-h-[70vh] rounded-lg border">
+              <OperationalTable key={queue} filterStorageKey={`planning-control-flags-${floor}-${queue}${queue === "tooling" ? "-2" : ""}`} containerClassName="max-h-[70vh] rounded-lg border">
                 <TableHeader><TableRow>
                   <PlanningRecordHeaders />
-                  <TableHead>{queue === "dispatch" ? "Dispatch commitment" : queue === "tooling" ? "Missing tool" : "What needs review"}</TableHead>
+                  {queue === "tooling" ? <><TableHead>Asset Code</TableHead><TableHead>Category</TableHead><TableHead>Sub Category</TableHead><TableHead>Make/Model</TableHead></> : null}
+                  <TableHead>{queue === "dispatch" ? "Dispatch commitment" : queue === "tooling" ? "Status" : "What needs review"}</TableHead>
                   <TableHead>{queue === "tooling" ? "What to do" : "Action"}</TableHead>
                 </TableRow></TableHeader>
                 <TableBody>
@@ -279,9 +282,9 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
                     const orderFrom = row.state === "not_ordered" && row.tool ? toolLines.get(row.tool) : undefined
                     const id = `tooling:${row.jobCard}:${row.setup}:${row.tool ?? "to-make"}`
                     return <ReviewRow key={id} id={id} floor={floor} job={row.jobCard} part={row.partCode} setup={row.setup}
+                      cells={<ToolCells tool={row.tool ?? "No tool number yet"} category={row.category} subcategory={row.subcategory} size={row.size} />}
                       summary={<>
                         <StatusBadge tone={tone} value={label} />
-                        <div>{row.tool ? [row.tool, row.size].filter(Boolean).join(" · ") : "No tool number yet"}</div>
                         {row.unusable ? <div>{row.unusable} {row.unusable === 1 ? "piece" : "pieces"} broken, or away for repair, renewal or sample check</div> : null}
                       </>}
                       details={<div>Option {row.optionNumber}{row.setupName ? ` · ${row.setupName}` : ""} · {row.rmReceived ? "RM received" : "RM not received yet"}</div>}

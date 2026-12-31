@@ -13,6 +13,8 @@ export type ToolingShortageRow = {
   rmReceived: boolean
   /** Store code of the tool; null when Tooling Master still says TO MAKE. */
   tool: string | null
+  category: string
+  subcategory: string
   size: string
   state: "elsewhere" | "ordered" | "not_ordered" | "to_make"
   /** Stores or units holding the usable pieces that are not in this unit. */
@@ -26,6 +28,8 @@ export type ToolingShortageRow = {
 export type InHouseToolOrder = {
   id: string
   tool: string
+  category: string
+  subcategory: string
   size: string
   orderedAt: string
   orderedBy: string
@@ -122,9 +126,10 @@ export async function readToolingShortages(
   const codes = [...new Set(waiting.flatMap(({ tooling, workOrderId }) =>
     requiredToolingCodes(tooling).filter(code => missing(code, workOrderId))))]
   const tools = new Map((await executor.query<{
-    code: string; size: string; places: string[]; withVendor: boolean; unusable: number; orders: string[]
+    code: string; category: string; subcategory: string; size: string; places: string[]; withVendor: boolean; unusable: number; orders: string[]
   }>(
-    `SELECT upper(trim(item.type_code)) AS "code", make_model.name AS "size",
+    `SELECT upper(trim(item.type_code)) AS "code", item.asset_category AS "category", item.asset_subcategory AS "subcategory",
+       make_model.name AS "size",
        COALESCE((SELECT array_agg(DISTINCT CASE WHEN asset.current_holder_type = 'STORE' THEN store.name
              ELSE COALESCE(asset.current_holder_name, asset.current_holder_reference, store.name) END)
            FILTER (WHERE asset.status IN ('AVAILABLE', 'ASSIGNED') AND asset.current_holder_type <> 'VENDOR')
@@ -145,8 +150,9 @@ export async function readToolingShortages(
     [input.organizationId, codes]
   )).rows.map((row) => [row.code, row]))
 
-  const orders = (await executor.query<Pick<InHouseToolOrder, "id" | "tool" | "size" | "orderedAt" | "orderedBy" | "forJobCard"> & { workOrderId: string | null }>(
-    `SELECT tool_order.id, upper(trim(item.type_code)) AS "tool", make_model.name AS "size",
+  const orders = (await executor.query<Pick<InHouseToolOrder, "id" | "tool" | "category" | "subcategory" | "size" | "orderedAt" | "orderedBy" | "forJobCard"> & { workOrderId: string | null }>(
+    `SELECT tool_order.id, upper(trim(item.type_code)) AS "tool", item.asset_category AS "category",
+       item.asset_subcategory AS "subcategory", make_model.name AS "size",
        tool_order.ordered_at::text AS "orderedAt", COALESCE(actor.name, '') AS "orderedBy",
        tool_order.work_order_id AS "workOrderId", own_job.job_card_number AS "forJobCard"
      FROM store.in_house_tool_orders tool_order
@@ -195,11 +201,11 @@ export async function readToolingShortages(
       if (tool?.withVendor && !tool.places.length) return []
       const places = tool?.places ?? []
       const orders = tool?.orders ?? []
-      return [{ ...base, tool: code, size: tool?.size ?? "", places, orders, unusable: tool?.unusable ?? 0,
+      return [{ ...base, tool: code, category: tool?.category ?? "", subcategory: tool?.subcategory ?? "", size: tool?.size ?? "", places, orders, unusable: tool?.unusable ?? 0,
         state: places.length ? "elsewhere" : orders.length ? "ordered" : "not_ordered" }]
     })
     if (hasToolingToMake(tooling))
-      rows.push({ ...base, tool: null, size: "", places: [], orders: [], unusable: 0, state: "to_make" })
+      rows.push({ ...base, tool: null, category: "", subcategory: "", size: "", places: [], orders: [], unusable: 0, state: "to_make" })
     return rows
   })
   return { shortages, inHouse, racks }
