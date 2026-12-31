@@ -28,6 +28,15 @@ function orderStatus({ inUnit, madeIn, onMachine }: InHouseToolOrder) {
   return { value: "To be made in-house", tone: "information" as const, note: "The plan does not stop for this tool." }
 }
 
+export function ToolCells({ tool, category, subcategory, size }: { tool: string; category: string; subcategory: string; size: string }) {
+  return <>
+    <TableCell className="align-top font-medium">{tool}</TableCell>
+    <TableCell className="whitespace-normal align-top">{category || "—"}</TableCell>
+    <TableCell className="whitespace-normal align-top">{subcategory || "—"}</TableCell>
+    <TableCell className="whitespace-normal align-top">{size || "—"}</TableCell>
+  </>
+}
+
 /** Tools the unit makes itself: listed until the planner confirms the tool is made. */
 export function InHouseTools({ orders, racks, disabled, onAction }: {
   orders: InHouseToolOrder[]
@@ -77,18 +86,19 @@ export function InHouseTools({ orders, racks, disabled, onAction }: {
   return <>
     <h3 className="text-sm font-semibold">Being made in-house</h3>
     {changeError ? <StandardState variant="error" title="Could not save" description={changeError} /> : null}
-    <OperationalTable filterStorageKey="planning-control-in-house-tools" containerClassName="max-h-[50vh] rounded-lg border">
+    <OperationalTable filterStorageKey="planning-control-in-house-tools-2" containerClassName="max-h-[50vh] rounded-lg border">
       <TableHeader><TableRow>
-        <TableHead>Tool</TableHead><TableHead>Made in</TableHead><TableHead>Needed for</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead>
+        <TableHead>Asset Code</TableHead><TableHead>Category</TableHead><TableHead>Sub Category</TableHead><TableHead>Make/Model</TableHead><TableHead>Ordered</TableHead>
+        <TableHead>Made in</TableHead><TableHead>Needed for</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead>
       </TableRow></TableHeader>
       <TableBody>{orders.map(order => {
         const { value: label, tone, note } = orderStatus(order)
         return <TableRow key={order.id} data-row-id={`in-house:${order.id}`}>
-          <TableCell className="align-top">
-            <div className="font-medium">{order.tool}</div>
-            <div>{order.size}</div>
+          <ToolCells tool={order.tool} category={order.category} subcategory={order.subcategory} size={order.size} />
+          <TableCell className="whitespace-normal align-top">
+            <div>{formatIstDate(order.orderedAt)}</div>
+            {order.orderedBy ? <div className="text-xs text-muted-foreground">by {order.orderedBy}</div> : null}
             {order.forJobCard ? <div>Another piece, only for Job Card {order.forJobCard}</div> : null}
-            <div className="text-xs text-muted-foreground">Ordered {formatIstDate(order.orderedAt)}{order.orderedBy ? ` by ${order.orderedBy}` : ""}</div>
           </TableCell>
           <TableCell className="whitespace-normal align-top">
             {order.madeIn ? <>
