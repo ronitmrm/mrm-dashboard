@@ -34,9 +34,10 @@ export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches & {
     line("Yearly Trip", ctc.trip),
   ]
   const costs = [
-    line("PF Employer Contribution", ctc.employerPf, cover.pf ? `${plain(rates.employerPfPercent)}%, with pension` : ""),
-    line("PF Insurance (EDLI) and Admin", ctc.pfEdliAndAdmin, cover.pf ? `${plain(rates.edliPercent)}% + ${plain(rates.adminPercent)}%` : ""),
-    line("ESIC Employer Contribution", ctc.employerEsic, ctc.employerEsic ? `${plain(rates.employerEsicPercent)}%` : ""),
+    line("Employer EPS (Pension)", ctc.employerEps, cover.pf ? `${plain(rates.employerEpsPercent)}%` : ""),
+    line("Employer EPF", ctc.employerEpf, cover.pf ? `${plain(rates.employerEpfPercent)}%` : ""),
+    line("Employer EDLI and PF Admin", ctc.pfEdliAndAdmin, cover.pf ? `${plain(rates.edliPercent)}% + ${plain(rates.adminPercent)}%` : ""),
+    line("Employer ESIC", ctc.employerEsic, ctc.employerEsic ? `${plain(rates.employerEsicPercent)}%` : ""),
     line("Uniform", ctc.uniform),
     line("Meal Subsidy", ctc.mealSubsidy, ctc.mealSubsidy ? `Rs. ${plain(rates.mealCostPerPlate - rates.mealPricePerPlate)} per plate` : ""),
     line("Accommodation", ctc.accommodation),
@@ -59,12 +60,12 @@ export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches & {
     doc.text(amounts[0], SLIP_LEFT + 165, y, { width: 95, align: "right", lineBreak: false })
     doc.text(amounts[1], SLIP_LEFT + 265, y, { width: 95, align: "right", lineBreak: false })
   }
-  const linePitch = 14.5
+  const linePitch = 13.5
   let top = 279
   for (const { title, lines, label, sum } of [
     { title: "Earnings", lines: earnings, label: "A. Gross Salary", sum: gross },
     { title: "Other Payments", lines: payments, label: "B. Other Payments", sum: otherPayments },
-    { title: "Company Contributions", lines: costs, label: "C. Other Cost to Company", sum: otherCosts },
+    { title: "Employer Contributions", lines: costs, label: "C. Other Cost to Company", sum: otherCosts },
   ]) {
     const height = 25 + lines.length * linePitch + 23
     doc.save()

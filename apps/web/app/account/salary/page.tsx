@@ -82,12 +82,12 @@ function AllSalary({ ctcSettings, months, selected, slips }: { ctcSettings: CtcS
   if (!selected) return <StandardState title="No Salary Uploaded" description="HR uploads each month's salary Excel from HR & Recruitment → Salary." />
   const netPay = slips.reduce((total, slip) => total + slip.figures.netPay, 0)
   const bonus = slips.reduce((total, slip) => total + slip.bonus, 0)
-  const companyTotal = (value: (figures: SalarySlip["figures"]) => number) => slips.reduce((total, { figures }) => total + value(figures), 0)
-  const employerPf = companyTotal((figures) => figures.employerPf)
+  const employerTotal = (value: (figures: SalarySlip["figures"]) => number) => slips.reduce((total, { figures }) => total + value(figures), 0)
+  const employerPf = employerTotal((figures) => figures.employerPf)
   const { edli, admin } = edliAndAdmin(employerPf, ctcInputsForYear(ctcSettings, yearStartOf(selected.month)))
-  const employerEsic = companyTotal((figures) => figures.employerEsic)
-  const eps = companyTotal((figures) => figures.details?.employerEps ?? 0)
-  const epf = companyTotal((figures) => figures.details?.employerEpf ?? 0)
+  const employerEsic = employerTotal((figures) => figures.employerEsic)
+  const eps = employerTotal((figures) => figures.details?.employerEps ?? 0)
+  const epf = employerTotal((figures) => figures.details?.employerEpf ?? 0)
   return <SectionCard>
     <CardHeader className="gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -123,14 +123,14 @@ function AllSalary({ ctcSettings, months, selected, slips }: { ctcSettings: CtcS
           { label: "Total to Pay", value: `Rs. ${rupees(netPay + bonus)}`, tone: "positive" as const },
         ] : []),
       ]} />
-      <MetricSummary className="sm:static" scope="Company's own PF and ESIC, not cut from salary" items={[
+      <MetricSummary className="sm:static" scope="Employer's own PF and ESIC, not cut from salary" items={[
         // Months uploaded with one Employer PF column have no split.
         ...(eps || epf ? [
           { label: "Employer EPS (8.33%)", value: `Rs. ${rupees(eps)}`, tone: "information" as const },
           { label: "Employer EPF (Balance)", value: `Rs. ${rupees(epf)}`, tone: "information" as const },
         ] : [{ label: "Employer PF", value: `Rs. ${rupees(employerPf)}`, tone: "information" as const }]),
-        { label: "EDLI", value: `Rs. ${rupees(edli)}`, tone: "information" },
-        { label: "PF Admin", value: `Rs. ${rupees(admin)}`, tone: "information" },
+        { label: "Employer EDLI", value: `Rs. ${rupees(edli)}`, tone: "information" },
+        { label: "Employer PF Admin", value: `Rs. ${rupees(admin)}`, tone: "information" },
         { label: "Employer ESIC", value: `Rs. ${rupees(employerEsic)}`, tone: "information" },
         { label: "Total", value: `Rs. ${rupees(employerPf + edli + admin + employerEsic)}`, tone: "brand" },
       ]} />

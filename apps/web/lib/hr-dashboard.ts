@@ -371,7 +371,7 @@ function salaryData(
         (row) => [row.overtimeHours, row.extraHours, row.overtimeAmount]
       ),
       cost: table(
-        ["Salary earned (Rs)", "Company PF, EDLI, Admin and ESIC (Rs)", "Bonus (Rs)", "Total cost (Rs)"],
+        ["Salary earned (Rs)", "Employer PF, EDLI, Admin and ESIC (Rs)", "Bonus (Rs)", "Total cost (Rs)"],
         "cost",
         (row) => [row.gross, row.company, row.bonus, row.cost]
       ),

@@ -10,8 +10,8 @@ export const DEFAULT_CTC_RATES: CtcRates = {
 }
 /** EPFO wage ceiling from 17 Sep 2026. Used until HR saves a year on Salary → PF Basic Cap. */
 export const DEFAULT_PF_BASIC_CAP: PfBasicCap = { basicCap: 25000 }
-/** Company PF 12% (EPS 8.33% + EPF 3.67%), EDLI 0.5%, admin 0.5%, company ESIC 3.25%. Used until HR saves a year on Salary → CTC Rates. */
-export const DEFAULT_PF_PERCENTAGES: PfPercentages = { employerPfPercent: 12, edliPercent: 0.5, adminPercent: 0.5, employerEsicPercent: 3.25 }
+/** Employer PF 12% (EPS 8.33% + EPF 3.67%), EDLI 0.5%, admin 0.5%, employer ESIC 3.25%. Used until HR saves a year on Salary → CTC Rates. */
+export const DEFAULT_PF_PERCENTAGES: PfPercentages = { employerEpsPercent: 8.33, employerEpfPercent: 3.67, edliPercent: 0.5, adminPercent: 0.5, employerEsicPercent: 3.25 }
 /** The employee's own ESIC, already cut in the salary sheet. */
 const EMPLOYEE_ESIC_PERCENT = 0.75
 export const NO_CTC_SETTINGS: CtcSettings = { rates: [], basicCaps: [], pfPercentages: [], salarySplits: [] }
@@ -153,7 +153,7 @@ export function ctcInputsForYear(settings: CtcSettings, yearStart: number): CtcI
     uniformYearly: rates.uniformYearly, accommodationMonthly: rates.accommodationMonthly,
     leaveEncashmentDays: rates.leaveEncashmentDays, tripYearly: rates.tripYearly,
     basicCap: cap.basicCap,
-    employerPfPercent: percentages.employerPfPercent, edliPercent: percentages.edliPercent, adminPercent: percentages.adminPercent,
+    employerEpsPercent: percentages.employerEpsPercent, employerEpfPercent: percentages.employerEpfPercent, edliPercent: percentages.edliPercent, adminPercent: percentages.adminPercent,
     employerEsicPercent: percentages.employerEsicPercent,
     basic: split.basic, hra: split.hra, conveyance: split.conveyance, medical: split.medical, misc: split.misc,
   }
@@ -175,27 +175,33 @@ export function ctcSwitches(term: { pfStatus: string; esicStatus: string }, desi
 export const stayedInMonth = (stays: readonly { inDate: string; outDate: string | null }[], month: string) =>
   stays.some((stay) => stay.inDate <= `${month}-31` && (!stay.outDate || stay.outDate >= `${month}-01`))
 
-/** Monthly company PF cost when PF is On: PF basic is Gross Salary up to the basic cap. */
-export function companyPf(grossSalary: number, rates: PfBasicCap & PfPercentages) {
+/** Percentage of an amount in whole rupees; toFixed so that 8.33% of 25,000 (2,082.50) rounds up as in the PF challan. */
+const percentOf = (amount: number, percent: number) => Math.round(Number((amount * percent / 100).toFixed(4)))
+
+/** Monthly employer PF cost when PF is On: PF basic is Gross Salary up to the basic cap. EPF is what is left of the total after EPS. */
+export function employerPfCost(grossSalary: number, rates: PfBasicCap & PfPercentages) {
   const pfBasic = Math.min(grossSalary, rates.basicCap)
+  const eps = percentOf(pfBasic, rates.employerEpsPercent)
   return {
     pfBasic,
-    employerPf: Math.round(pfBasic * rates.employerPfPercent / 100),
-    edliAndAdmin: Math.round(pfBasic * (rates.edliPercent + rates.adminPercent) / 100),
+    eps,
+    epf: percentOf(pfBasic, rates.employerEpsPercent + rates.employerEpfPercent) - eps,
+    edliAndAdmin: percentOf(pfBasic, rates.edliPercent + rates.adminPercent),
   }
 }
 
-/** Company ESIC from the employee's: both are a percentage of the same ESIC wages. Whole rupees. */
-export const companyEsic = (employeeEsic: number, rates: Pick<PfPercentages, "employerEsicPercent">) =>
+/** Employer ESIC from the employee's: both are a percentage of the same ESIC wages. Whole rupees. */
+export const employerEsicFrom = (employeeEsic: number, rates: Pick<PfPercentages, "employerEsicPercent">) =>
   Math.round(employeeEsic * rates.employerEsicPercent / EMPLOYEE_ESIC_PERCENT)
 
 /** EDLI and PF admin charges on a month's Employer PF; they are not in HR's sheet. PF wages = Employer PF ÷ its percentage. */
 export function edliAndAdmin(employerPf: number, rates: PfPercentages) {
-  const pfWages = rates.employerPfPercent ? employerPf / rates.employerPfPercent : 0
+  const percent = rates.employerEpsPercent + rates.employerEpfPercent
+  const pfWages = percent ? employerPf / percent : 0
   return { edli: pfWages * rates.edliPercent, admin: pfWages * rates.adminPercent }
 }
 
-/** Yearly CTC from one month's slip. Company PF/ESIC count only when switched on; leave encashment and the trip are for staff only. */
+/** Yearly CTC from one month's slip. Employer PF/ESIC count only when switched on; leave encashment and the trip are for staff only. */
 export function annualCtc(
   slip: { userType: SalaryUserType; figures: Pick<SalaryFigures, "grossSalary" | "employerEsic" | "workingDays" | "mealDeduction"> },
   cover: CtcSwitches & { accommodation: boolean },
@@ -204,11 +210,12 @@ export function annualCtc(
   const { figures } = slip
   const staff = slip.userType === "Employee"
   const yearlySalary = figures.grossSalary * 12
-  const pf = companyPf(figures.grossSalary, rates)
+  const pf = employerPfCost(figures.grossSalary, rates)
   const parts = {
     monthlyGross: figures.grossSalary,
     yearlySalary,
-    employerPf: cover.pf ? pf.employerPf * 12 : 0,
+    employerEps: cover.pf ? pf.eps * 12 : 0,
+    employerEpf: cover.pf ? pf.epf * 12 : 0,
     pfEdliAndAdmin: cover.pf ? pf.edliAndAdmin * 12 : 0,
     employerEsic: cover.esic ? figures.employerEsic * 12 : 0,
     bonus: Math.round(yearlySalary * BONUS_RATE),
@@ -223,7 +230,7 @@ export function annualCtc(
   }
   return {
     ...parts,
-    total: parts.yearlySalary + parts.employerPf + parts.pfEdliAndAdmin + parts.employerEsic + parts.bonus + parts.leaveEncashment + parts.trip + parts.mealSubsidy + parts.accommodation + parts.uniform,
+    total: parts.yearlySalary + parts.employerEps + parts.employerEpf + parts.pfEdliAndAdmin + parts.employerEsic + parts.bonus + parts.leaveEncashment + parts.trip + parts.mealSubsidy + parts.accommodation + parts.uniform,
   }
 }
 

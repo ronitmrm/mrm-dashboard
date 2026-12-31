@@ -64,21 +64,22 @@ export default async function PayrollPage({ searchParams }: {
     {settingsView === "rates" ? <YearSettingsView
       action={saveCtcRatesAction} canManage={canManage} defaults={DEFAULT_CTC_INPUTS} saved={savedCtcInputs(settings)} view="rates" year={params.year}
       title="CTC Rates"
-      description="Company costs added to every CTC. Company PF is worked out on Gross Salary up to the PF Basic Cap, only for employees with PF On. The salary split divides the monthly salary on the CTC letter only; salary slips show one Gross Salary line."
+      description="Employer costs added to every CTC. Employer PF is worked out on Gross Salary up to the PF Basic Cap, only for employees with PF On. The salary split divides the monthly salary on the CTC letter only; salary slips show one Gross Salary line."
       fields={ctcRateFields} columns={[
         { label: "Basic / H.R.A. / Conveyance / Medical / Misc.", value: (rates) => `${salarySplitParts.map(({ key }) => money(rates[key])).join(" / ")} %` },
         { label: "Meal Price Charged", value: (rates) => money(rates.mealPricePerPlate) },
-        { label: "Company Meal Cost", value: (rates) => money(rates.mealCostPerPlate) },
+        { label: "Employer Meal Cost", value: (rates) => money(rates.mealCostPerPlate) },
         { label: "Meal Subsidy per Plate", value: (rates) => money(rates.mealCostPerPlate - rates.mealPricePerPlate) },
         { label: "Uniform per Year", value: (rates) => money(rates.uniformYearly) },
         { label: "Room per Month", value: (rates) => rates.accommodationMonthly ? money(rates.accommodationMonthly) : "Not set" },
         { label: "Leave Encashment Days", value: (rates) => money(rates.leaveEncashmentDays) },
         { label: "Trip per Year", value: (rates) => money(rates.tripYearly) },
         { label: "PF Basic Cap", value: (rates) => money(rates.basicCap) },
-        { label: "Company PF", value: (rates) => `${money(rates.employerPfPercent)}%` },
-        { label: "EDLI", value: (rates) => `${money(rates.edliPercent)}%` },
-        { label: "PF Admin", value: (rates) => `${money(rates.adminPercent)}%` },
-        { label: "Company ESIC", value: (rates) => `${money(rates.employerEsicPercent)}%` },
+        { label: "Employer EPS", value: (rates) => `${money(rates.employerEpsPercent)}%` },
+        { label: "Employer EPF", value: (rates) => `${money(rates.employerEpfPercent)}%` },
+        { label: "Employer EDLI", value: (rates) => `${money(rates.edliPercent)}%` },
+        { label: "Employer PF Admin", value: (rates) => `${money(rates.adminPercent)}%` },
+        { label: "Employer ESIC", value: (rates) => `${money(rates.employerEsicPercent)}%` },
       ]} />
     : <SectionCard>
       <CardHeader>
@@ -86,7 +87,7 @@ export default async function PayrollPage({ searchParams }: {
         <CardDescription>
           Uploading again replaces that month&apos;s Draft. In March, and in a staff member&apos;s leaving month, the app adds the yearly bonus.
           A bonus already paid, in the Excel&apos;s Yrly Bonus column, is kept and no second one is added.
-          Give Employer PF as EPS (8.33%) and EPF (balance); the app works out company ESIC, EDLI and Admin from the percentages in CTC Rates.
+          Give Employer PF as EPS (8.33%) and EPF (balance); the app works out employer ESIC, EDLI and Admin from the percentages in CTC Rates.
           Employees see a month in Salary Record only once it is Final.
         </CardDescription>
       </CardHeader>
@@ -150,16 +151,17 @@ const money = (value: number) => value.toLocaleString("en-IN", { maximumFraction
 
 const ctcRateFields = [
   { key: "mealPricePerPlate", label: "Meal Price Charged per Plate (Rs.)", hint: "What the Meal Deduction in the salary Excel charges for one plate." },
-  { key: "mealCostPerPlate", label: "Company Meal Cost per Plate (Rs.)", hint: "What one plate costs the company. The difference is added to CTC." },
+  { key: "mealCostPerPlate", label: "Employer Meal Cost per Plate (Rs.)", hint: "What one plate costs the employer. The difference is added to CTC." },
   { key: "uniformYearly", label: "Uniform per Employee per Year (Rs.)", hint: "Added to everyone's CTC." },
   { key: "accommodationMonthly", label: "Room per Person per Month (Rs.)", hint: "Added for employees staying in Staff Quarters in the CTC month." },
   { key: "leaveEncashmentDays", label: "Leave Encashment Days per Year", hint: "Staff only. Each day is valued at Gross Salary ÷ Working Days." },
   { key: "tripYearly", label: "Trip per Staff per Year (Rs.)", hint: "Staff only." },
   { key: "basicCap", label: "PF Basic Cap per Month (Rs.)", hint: "PF is on Gross Salary up to this. EPFO limit is Rs. 25,000 from 17 Sep 2026." },
-  { key: "employerPfPercent", label: "Company PF (%)", hint: "EPS 8.33% + EPF 3.67% = 12%.", max: 100 },
-  { key: "edliPercent", label: "EDLI Insurance (%)", hint: "Paid fully by the company.", max: 100 },
-  { key: "adminPercent", label: "PF Admin Charges (%)", hint: "Paid fully by the company.", max: 100 },
-  { key: "employerEsicPercent", label: "Company ESIC (%)", hint: "Worked out each month from the employee's ESIC (0.75%). It is not needed in the salary Excel.", max: 100 },
+  { key: "employerEpsPercent", label: "Employer EPS (%)", hint: "Pension part of employer PF, 8.33%.", max: 100 },
+  { key: "employerEpfPercent", label: "Employer EPF (%)", hint: "The balance: 12% minus 8.33% = 3.67%.", max: 100 },
+  { key: "edliPercent", label: "Employer EDLI Insurance (%)", hint: "Paid fully by the employer.", max: 100 },
+  { key: "adminPercent", label: "Employer PF Admin Charges (%)", hint: "Paid fully by the employer.", max: 100 },
+  { key: "employerEsicPercent", label: "Employer ESIC (%)", hint: "Worked out each month from the employee's ESIC (0.75%). It is not needed in the salary Excel.", max: 100 },
   ...salarySplitParts.map(({ key, label }) => ({ key, label: `${label} (%)`, hint: "Part of the salary on the CTC letter. These five must add up to 100.", max: 100 })),
 ] as const
 
@@ -190,7 +192,7 @@ function YearSettingsView<T extends Record<string, number>>({ action, canManage,
         <CardTitle>{title}</CardTitle>
         <CardDescription>
           {description}{" "}One set for each April–March year; a year without its own uses the year before.
-          Changing a year changes that year&apos;s CTC and letters, not salary slips. Company ESIC changes for months uploaded afterwards. CTC starts from {bonusYear(FIRST_CTC_MONTH).label}.
+          Changing a year changes that year&apos;s CTC and letters, not salary slips. Employer ESIC changes for months uploaded afterwards. CTC starts from {bonusYear(FIRST_CTC_MONTH).label}.
         </CardDescription>
       </CardHeader>
       <CardContent className="min-w-0">
