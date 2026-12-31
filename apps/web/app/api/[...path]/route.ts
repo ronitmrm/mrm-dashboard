@@ -1502,6 +1502,11 @@ async function post(request: NextRequest, context: RouteContext) {
             return { message: `Tool ${tool} ordered in-house. The plan will not stop for it.` }
           }
           const orderId = requiredDashboardText(body.orderId, "In-house order")
+          if (action === "own-piece") {
+            const { tool, jobCard } = await repository.orderOwnPieceInHouse({ ...scope, orderId,
+              workOrderId: requiredDashboardText(body.workOrderId, "Job Card") })
+            return { message: `Another piece of ${tool} will be made for Job Card ${jobCard}. It does not wait for the first one.` }
+          }
           if (action === "made") {
             const { tool, unitId } = await repository.confirmToolMade({ ...scope, orderId, rackId: optionalText(body.rackId) })
             return { message: `Tool ${tool} is in stock as Unit ID ${unitId}. Mark this number on the tool.` }

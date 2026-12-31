@@ -5,13 +5,14 @@ import type { ProductionFloorCode } from "./production-floors"
 import { recordExistingStock } from "./store-existing-stock"
 import { saveAssetStorageLocation } from "./store-storage-locations"
 import { lockToolingAllocation, readToolingAllocations, readToolingOccupancy } from "./tooling-availability"
+import { readToolingShortages } from "./tooling-shortage"
 
 type Actor = { organizationId: string; actorUserId?: string | null; floor: ProductionFloorCode }
 
 async function openOrder(client: PoolClient, input: Actor & { orderId: string }) {
   await lockToolingAllocation(client, input.organizationId)
-  const order = (await client.query<{ id: string; itemTypeId: string; tool: string }>(
-    `SELECT tool_order.id, item.id AS "itemTypeId", upper(trim(item.type_code)) AS "tool"
+  const order = (await client.query<{ id: string; itemTypeId: string; tool: string; workOrderId: string | null }>(
+    `SELECT tool_order.id, tool_order.work_order_id AS "workOrderId", item.id AS "itemTypeId", upper(trim(item.type_code)) AS "tool"
      FROM store.in_house_tool_orders tool_order JOIN store.item_types item ON item.id = tool_order.item_type_id
      WHERE tool_order.organization_id = $1 AND tool_order.id::text = $2 AND tool_order.production_floor_code = $3
        AND tool_order.status = 'OPEN' FOR UPDATE OF tool_order`,
@@ -40,6 +41,21 @@ export async function orderToolInHouse(client: PoolClient, input: Actor & { tool
   )
   await queueDashboardRefresh(client, input.organizationId)
   return { tool: item.code }
+}
+
+/** A second piece of a tool the unit is making, for one Job Card, so that job does not wait for the first piece. */
+export async function orderOwnPieceInHouse(client: PoolClient, input: Actor & { orderId: string; workOrderId: string }) {
+  const order = await openOrder(client, input)
+  const job = (await readToolingShortages(client, input)).inHouse.find(({ id }) => id === order.id)
+    ?.jobs.find(({ workOrderId, canHaveOwn }) => canHaveOwn && workOrderId === input.workOrderId)
+  if (!job) throw new Error(`Another piece of ${order.tool} cannot be ordered for this Job Card now. Refresh the list.`)
+  await client.query(
+    `INSERT INTO store.in_house_tool_orders (organization_id, item_type_id, production_floor_code, ordered_by_user_id, work_order_id)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [input.organizationId, order.itemTypeId, input.floor, input.actorUserId ?? null, job.workOrderId]
+  )
+  await queueDashboardRefresh(client, input.organizationId)
+  return { tool: order.tool, jobCard: job.jobCard }
 }
 
 /** The tool is made: one real piece goes into the unit's store, on its rack when given. */
@@ -79,10 +95,12 @@ export async function confirmToolMade(pool: Pool, client: PoolClient, input: Act
 
 export async function cancelInHouseTool(client: PoolClient, input: Actor & { orderId: string; reason: string }) {
   const order = await openOrder(client, input)
-  const onMachine = (await readToolingOccupancy(client, input.organizationId))
-    .some(row => row.assetCode === order.tool && row.floorCode === input.floor && row.occupiedQuantity > 0)
-  const inUnit = (await readToolingAllocations(client, input.organizationId)).get(order.tool)?.floors.get(input.floor)
-  if (onMachine && !inUnit) throw new Error(`Tool ${order.tool} is in use on a machine now. Confirm it as made instead.`)
+  const occupied = (await readToolingOccupancy(client, input.organizationId)).find(row => row.assetCode === order.tool
+    && row.floorCode === input.floor && row.ownWorkOrderId === order.workOrderId)?.occupiedQuantity ?? 0
+  // Jobs on machines may be using real pieces; an extra piece is only ever this one.
+  const pieces = order.workOrderId ? 0
+    : (await readToolingAllocations(client, input.organizationId)).get(order.tool)?.floors.get(input.floor) ?? 0
+  if (occupied > pieces) throw new Error(`Tool ${order.tool} is in use on a machine now. Confirm it as made instead.`)
   await client.query(
     `UPDATE store.in_house_tool_orders SET status = 'CANCELLED', closed_at = now(), closed_by_user_id = $2, cancel_reason = $3 WHERE id = $1`,
     [order.id, input.actorUserId ?? null, input.reason]

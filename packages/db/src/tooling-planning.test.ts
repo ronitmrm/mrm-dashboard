@@ -53,11 +53,20 @@ test("department tooling capacity sequences shared resources and refreshes after
     expect(plans().every(row => !String(row.toolingPlanStatus).includes("Waiting for tooling release"))).toBe(true)
     // Ordered in-house: only the first planned job makes the tool; once made, no job makes it again.
     const makers = () => plans().map(row => [row.jcNo, ...(row.toolingItems as Array<Record<string, unknown>>).map(tool => [tool.makeHere, tool.madeInJobCard, tool.made])])
-    Object.assign(allocation, { beingMade: true, madeInJobCard: "" })
+    const { pieces } = allocation
+    Object.assign(allocation, { beingMade: true, madeInJobCard: "", pieces: [] })
     expect(makers()).toEqual([["A", [true, "A", false]], ["B", [false, "A", false]]])
     Object.assign(allocation, { madeInJobCard: "A" })
     expect(makers()).toEqual([["A", [false, "A", true]], ["B", [false, "A", true]]])
-    Object.assign(allocation, { beingMade: false })
+    // Another piece ordered for B: both jobs make their own and B no longer waits for A's.
+    Object.assign(allocation, { madeInJobCard: "" })
+    state.stage = "presetting"
+    input.dataEntries!.push(entry("tooling_availability", { assetCode: "F1 (B)", toolCode: "F1", forJobCard: "B", allocatedQuantity: 1, beingMade: true }))
+    expect(makers()).toEqual([["A", [true, "A", false]], ["B", [true, "B", false]]])
+    expect(plans().find(row => row.jcNo === "B")).toMatchObject({ machine: "CNC-02", toolingPlanStatus: "Ready" })
+    input.dataEntries!.pop()
+    state.stage = "planned"
+    Object.assign(allocation, { beingMade: false, pieces })
     allocation.allocatedQuantity = 0
     expect(plans().every(row => row.plannedProductionStartDate === "" && row.shopFloorTaskReady === false)).toBe(true)
     // An old stop must not reset the later workflow or release its tooling twice.

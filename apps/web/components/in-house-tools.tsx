@@ -16,6 +16,7 @@ import { formatIstDate } from "@/lib/date-time"
 
 export type InHouseToolAction =
   | { action: "order"; toolCode: string }
+  | { action: "own-piece"; orderId: string; workOrderId: string }
   | { action: "made"; orderId: string; rackId: string }
   | { action: "cancel"; orderId: string; reason: string }
 
@@ -38,7 +39,20 @@ export function InHouseTools({ orders, racks, disabled, onAction }: {
   const [value, setValue] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
+  const [changing, setChanging] = useState("")
+  const [changeError, setChangeError] = useState("")
   const made = closing?.as === "made"
+
+  async function change(key: string, action: InHouseToolAction) {
+    if (changing) return
+    setChanging(key)
+    setChangeError("")
+    try {
+      await onAction(action)
+    } catch (failure) {
+      setChangeError(failure instanceof Error ? failure.message : "Could not save. Try again.")
+    } finally { setChanging("") }
+  }
 
   function open(order: InHouseToolOrder, as: "made" | "cancel") {
     setClosing({ order, as })
@@ -62,6 +76,7 @@ export function InHouseTools({ orders, racks, disabled, onAction }: {
 
   return <>
     <h3 className="text-sm font-semibold">Being made in-house</h3>
+    {changeError ? <StandardState variant="error" title="Could not save" description={changeError} /> : null}
     <OperationalTable filterStorageKey="planning-control-in-house-tools" containerClassName="max-h-[50vh] rounded-lg border">
       <TableHeader><TableRow>
         <TableHead>Tool</TableHead><TableHead>Made in</TableHead><TableHead>Needed for</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead>
@@ -72,6 +87,7 @@ export function InHouseTools({ orders, racks, disabled, onAction }: {
           <TableCell className="align-top">
             <div className="font-medium">{order.tool}</div>
             <div>{order.size}</div>
+            {order.forJobCard ? <div>Another piece, only for Job Card {order.forJobCard}</div> : null}
             <div className="text-xs text-muted-foreground">Ordered {formatIstDate(order.orderedAt)}{order.orderedBy ? ` by ${order.orderedBy}` : ""}</div>
           </TableCell>
           <TableCell className="whitespace-normal align-top">
@@ -82,8 +98,22 @@ export function InHouseTools({ orders, racks, disabled, onAction }: {
             </> : "Not made yet"}
           </TableCell>
           <TableCell className="whitespace-normal align-top">
-            {order.jobs.length ? order.jobs.map(job => <div key={`${job.jobCard}:${job.setup}`}>{job.jobCard} · {job.partCode} · Setup {job.setup}</div>)
-              : "No open Job Card needs it now"}
+            {order.jobs.length ? order.jobs.map((job, index) => {
+              const key = `${order.id}:${job.jobCard}:${job.setup}`
+              const canChange = job.canHaveOwn || (order.canShare && index === 0)
+              return <div key={key} className="mb-2 last:mb-0">
+                <div>{job.jobCard} · {job.partCode} · Setup {job.setup}</div>
+                {canChange ? <NativeSelect className="mt-1" aria-label={`Tool ${order.tool} for Job Card ${job.jobCard}`}
+                  value={changing === key ? (order.forJobCard ? "share" : "own") : order.forJobCard ? "own" : "share"}
+                  disabled={disabled || Boolean(changing)}
+                  onChange={() => void change(key, order.forJobCard
+                    ? { action: "cancel", orderId: order.id, reason: "Uses the same tool" }
+                    : { action: "own-piece", orderId: order.id, workOrderId: job.workOrderId })}>
+                  <NativeSelectOption value="share">Use the same tool</NativeSelectOption>
+                  <NativeSelectOption value="own">Make another piece</NativeSelectOption>
+                </NativeSelect> : null}
+              </div>
+            }) : "No open Job Card needs it now"}
           </TableCell>
           <TableCell className="whitespace-normal align-top">
             <StatusBadge tone={tone} value={label} />
@@ -99,7 +129,8 @@ export function InHouseTools({ orders, racks, disabled, onAction }: {
     <Dialog open={closing !== null} onOpenChange={next => { if (!next && !saving) setClosing(null) }}>
       <StandardDialogContent title={made ? `Tool ${closing?.order.tool} is made` : `Cancel the order for tool ${closing?.order.tool ?? ""}`}
         description={made ? "One piece is added to this unit's stock with its own Unit ID. Mark that number on the tool."
-          : "The tool goes back to Tools Missing and the plan stops for it again until a piece is here."}>
+          : closing?.order.forJobCard ? `This extra piece will not be made. Job Card ${closing.order.forJobCard} uses the unit's other piece, or waits for it.`
+            : "The tool goes back to Tools Missing and the plan stops for it again until a piece is here."}>
         <form onSubmit={save} className="grid gap-4">
           <FieldGroup><Field>
             <FieldLabel htmlFor="in-house-tool-value">{made ? "Rack (can be set later in Store)" : "Reason"}</FieldLabel>

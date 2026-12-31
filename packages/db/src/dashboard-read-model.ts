@@ -1,7 +1,7 @@
 import { channel } from "node:diagnostics_channel"
 import { performance } from "node:perf_hooks"
 import { currentPartSourceJoins, currentPartSourcePayload } from "./part-code-projection"
-import { readToolingAllocations, readToolingOccupancy, toolingCapacityOnFloor } from "./tooling-availability"
+import { ownPieceCode, readToolingAllocations, readToolingOccupancy, toolingCapacityOnFloor } from "./tooling-availability"
 import { dashboardSegmentBuilderVersion, floorSourceFingerprint, persistFloorSegments, readPublishedFloorSegments } from "./dashboard-floor-segments"
 import type { PoolClient } from "pg"
 
@@ -977,15 +977,22 @@ export async function readCanonicalPlanningInputs(
         corrected(source.attendanceRecords, "attendanceRecords"),
         floorCode
       ) as never,
-      dataEntries: [...floorDataEntries, ...[...toolingAllocations.values()].map(asset => ({
+      dataEntries: [...floorDataEntries, ...[...toolingAllocations.values()].flatMap(asset => [{
         entryType: "tooling_availability", createdAt: "",
         payload: { assetCode: asset.assetCode, makeModel: asset.makeModel, totalQuantity: asset.totalQuantity,
           storeQuantity: asset.storeQuantity, allocatedQuantity: toolingCapacityOnFloor(asset, floorCode),
-          ...(asset.making.has(floorCode) && !asset.floors.get(floorCode)
-            ? { beingMade: true, madeInJobCard: asset.making.get(floorCode)?.jobCard ?? "" } : {}),
+          ...(asset.making.has(floorCode) && !asset.making.get(floorCode)!.inUnit
+            ? { beingMade: true, madeInJobCard: asset.making.get(floorCode)!.madeIn?.jobCard ?? "",
+              ownPieceJobCards: asset.making.get(floorCode)!.ownPieceJobCards } : {}),
           pieces: asset.pieces.get(floorCode) ?? [],
-          occupiedQuantity: toolingOccupancy.find(row => row.assetCode === asset.assetCode && row.floorCode === floorCode)?.occupiedQuantity ?? 0 },
-      }))],
+          occupiedQuantity: toolingOccupancy.find(row => row.assetCode === asset.assetCode && row.floorCode === floorCode && !row.ownWorkOrderId)?.occupiedQuantity ?? 0 },
+      // A piece being made for one Job Card is planned as that job's own tool.
+      }, ...(asset.ownPieces.get(floorCode) ?? []).map(({ jobCard, madeIn, workOrderId }) => ({
+        entryType: "tooling_availability", createdAt: "",
+        payload: { assetCode: ownPieceCode(asset.assetCode, jobCard), toolCode: asset.assetCode, forJobCard: jobCard, makeModel: asset.makeModel,
+          totalQuantity: 0, storeQuantity: 0, allocatedQuantity: 1, beingMade: true, madeInJobCard: madeIn?.jobCard ?? "", pieces: [],
+          occupiedQuantity: toolingOccupancy.find(row => row.assetCode === asset.assetCode && row.floorCode === floorCode && row.ownWorkOrderId === workOrderId)?.occupiedQuantity ?? 0 },
+      }))])],
       dispatchApprovals: floorRows(
         corrected(source.dispatchApprovals, "dispatchApprovals"),
         floorCode

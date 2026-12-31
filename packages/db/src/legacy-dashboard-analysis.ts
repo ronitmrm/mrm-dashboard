@@ -4,7 +4,7 @@ import { readRequiredRawMaterialKg } from "./job-card-workspace";
 import { serialize, deserialize } from "node:v8";
 import { brotliCompressSync, brotliDecompressSync, constants as compression } from "node:zlib";
 import { createBoundedMemo, createPlanningComputationCache } from "./planning-computation-cache";
-import { requiredToolingCodes, type ToolingPiece } from "./tooling-availability";
+import { ownPieceCode, requiredToolingCodes, type ToolingPiece } from "./tooling-availability";
 import { hasToolingToMake } from "./tooling-requirement";
 export { requiredToolingCodes } from "./tooling-availability";
 import { qualityParameterCode } from "./quality-parameter-code";
@@ -3606,6 +3606,7 @@ function initializeMachinePlanDetails(
   const cycleByKey = latestMasterRows(cycleRows);
   const toolingByKey = latestMasterRows(toolingRows);
   const toolingKeys = readyToolingKeys(toolingByKey);
+  const ownPieces = new Set(toolingAvailability.filter(row => row.forJobCard).map(row => rowText(row, "assetCode")));
   const allocatedTooling = new Map(toolingAvailability.map(row => [canonicalKey(row.assetCode), safeNumber(row.allocatedQuantity)]));
   const machineTypes = new Map(machineRows.map(row => [
     canonicalKey(rowText(row, "machine", "machineNo", "MACHINE NO", "M/C NO", "MACHINE NO.")),
@@ -3666,7 +3667,10 @@ function initializeMachinePlanDetails(
         : safeNumber(rowValue(row, "rmRejectedKg")) > 0
           ? Math.min(routeChangeQty, materialPlanPcs)
           : routeChangeQty;
-      const requiredTools = requiredToolingCodes(toolingByKey.get(masterKey(route)) ?? {});
+      const requiredTools = requiredToolingCodes(toolingByKey.get(masterKey(route)) ?? {}).map(code => {
+        const own = ownPieceCode(code, rowText(row, "jcNo"));
+        return ownPieces.has(own) ? own : code;
+      });
       const machineType = rowText(route, "MACHINE TYPE", "machineType");
       const overrideDecision = planOverrideDecisionForSetup(planOverrides, row, setupNo, displaySetupNo);
       const override = overrideDecision.override;
@@ -4410,11 +4414,13 @@ function toolingPieceLabel({ unitId, oldCode, rack }: ToolingPiece) {
 
 // Only one job makes a tool ordered in-house: the one whose setting has started, else the first
 // planned. Once a setting is finished with it, the tool exists and no job makes it again.
-function inHouseToolMaker(rows: Array<Record<string, unknown>>, code: string, madeInJobCard: string) {
+function inHouseToolMaker(rows: Array<Record<string, unknown>>, code: string, stock: Record<string, unknown>) {
+  const madeInJobCard = rowText(stock, "madeInJobCard");
+  const ownPieceJobs = new Set((Array.isArray(stock.ownPieceJobCards) ? stock.ownPieceJobCards : []).map(job => canonicalKey(job)));
   if (madeInJobCard) return { jobCard: madeInJobCard, made: true };
   const day = (row: Record<string, unknown>, field: string) => parseDate(rowText(row, field)) || "9999";
   const maker = rows.filter(row => !shopFloorRowIsComplete(row) && requiredToolingCodesFromPlan(row).includes(code)
-      && (toolingHeld(row) || safeNumber(row.pendingGoodQty) > 0))
+      && !ownPieceJobs.has(canonicalKey(row.jcNo)) && (toolingHeld(row) || safeNumber(row.pendingGoodQty) > 0))
     .sort((a, b) => Number(toolingHeld(b)) - Number(toolingHeld(a))
       || day(a, "plannedStartDate").localeCompare(day(b, "plannedStartDate"))
       || day(a, "plannedProductionEndDate").localeCompare(day(b, "plannedProductionEndDate")))[0];
@@ -4430,13 +4436,15 @@ function applyToolingTaskReadiness(rows: Array<Record<string, unknown>>, availab
     const code = rowText(stock,"assetCode").toUpperCase();
     busy.set(code, Math.max(busy.get(code) ?? 0, safeNumber(stock.occupiedQuantity)));
   }
-  const pieceByCode = new Map([...new Set(rows.flatMap(requiredToolingCodesFromPlan))].map(code => {
-    const pieces = availability.find(item => canonicalKey(item.assetCode) === canonicalKey(code))?.pieces;
-    return [code, toolingPieceByTask(rows, code, Array.isArray(pieces) ? pieces : [])];
-  }));
   const makerByCode = new Map(availability.filter(stock => stock.beingMade).map(stock => {
     const code = rowText(stock, "assetCode").toUpperCase();
-    return [code, inHouseToolMaker(rows, code, rowText(stock, "madeInJobCard"))];
+    return [code, inHouseToolMaker(rows, code, stock)];
+  }));
+  const pieceByCode = new Map([...new Set(rows.flatMap(requiredToolingCodesFromPlan))].map(code => {
+    const pieces = availability.find(item => canonicalKey(item.assetCode) === canonicalKey(code))?.pieces;
+    // The job making the tool uses that one, never a finished piece from stock.
+    const maker = makerByCode.get(code)?.jobCard;
+    return [code, toolingPieceByTask(maker ? rows.filter(row => rowText(row, "jcNo") !== maker) : rows, code, Array.isArray(pieces) ? pieces : [])];
   }));
   const blockedSetups = new Set<string>();
   for (const row of [...rows].sort((a,b) => numericSort(rowText(a,"setupNo"), rowText(b,"setupNo")))) {
@@ -4449,7 +4457,7 @@ function applyToolingTaskReadiness(rows: Array<Record<string, unknown>>, availab
     row.toolingAvailability = codes.map(code => {
       const stock = availability.find(item => canonicalKey(item.assetCode) === canonicalKey(code));
       const allocated = toolingCapacity(row, code), occupied = busy.get(code) ?? 0;
-      if (stock?.beingMade) return `${code}: being made in-house, no piece in stock yet${occupied ? " / in use on a machine" : ""}`;
+      if (stock?.beingMade && !(Array.isArray(stock.pieces) && stock.pieces.length)) return `${code}: being made in-house, no piece in stock yet${occupied ? " / in use on a machine" : ""}`;
       return `${code}: ${safeNumber(stock?.totalQuantity)} usable total / ${safeNumber(stock?.storeQuantity)} in Store / ${allocated} allocated / ${occupied} occupied / ${Math.max(0, allocated-occupied)} free`;
     }).join("; ");
     row.toolingItems = codes.map(assetCode => {
@@ -4457,15 +4465,16 @@ function applyToolingTaskReadiness(rows: Array<Record<string, unknown>>, availab
       const piece = pieceByCode.get(assetCode)?.get(row);
       const maker = makerByCode.get(assetCode);
       const all: ToolingPiece[] = Array.isArray(stock.pieces) ? stock.pieces : [];
-      return { assetCode, makeModel: rowText(stock, "makeModel"),
+      const beingMade = stock.beingMade && !piece;
+      return { assetCode: rowText(stock, "toolCode") || assetCode, makeModel: rowText(stock, "makeModel"),
         pieces: piece ? [toolingPieceLabel(piece)] : [],
         // Old-marked tools with several pieces: the machinist can name another one at Setting done.
         ...(!toolingHeld(row) && !shopFloorRowIsComplete(row) && all.length > 1 && all.some(item => item.oldCode)
           ? { options: all.map(toolingPieceLabel) } : {}),
         // Ordered in-house: one job makes it during its setting; the others are told which job that is.
-        ...(stock.beingMade && !shopFloorRowIsComplete(row) ? { beingMade: true, makeHere: maker?.row === row,
+        ...(beingMade && !shopFloorRowIsComplete(row) ? { beingMade: true, makeHere: maker?.row === row,
           madeInJobCard: maker?.jobCard ?? "", made: maker?.made ?? false } : {}),
-        allInUse: !stock.beingMade && !piece && !shopFloorRowIsComplete(row) && safeNumber(stock.allocatedQuantity) > 0 };
+        allInUse: !beingMade && !piece && !shopFloorRowIsComplete(row) && safeNumber(stock.allocatedQuantity) > 0 };
     });
     row.toolingPlanStatus = blocked ? (shortages.length ? `Awaiting Store allocation: ${shortages.join(", ")}` : unavailable.length ? `Waiting for active tooling release: ${unavailable.join(", ")}` : "Previous setup awaiting tooling allocation")
       : unavailable.length && !shopFloorRowIsComplete(row) ? `Waiting for tooling release: ${unavailable.join(", ")}`
