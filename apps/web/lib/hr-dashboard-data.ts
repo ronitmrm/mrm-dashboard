@@ -1,8 +1,9 @@
 import "server-only"
 
-import { createRecruitmentRepository } from "@workspace/db"
+import { createPayrollRepository, createRecruitmentRepository } from "@workspace/db"
 
 import { readAuthEnvironment } from "./auth/auth"
+import { ctcInputsForYear, edliAndAdmin, NO_CTC_SETTINGS, yearStartOf } from "./hr/payroll-rules"
 import {
   hrDashboardData,
   hrDashboardSalaryHref,
@@ -14,11 +15,12 @@ export async function loadHrDashboard(
   filters: HrDashboardFilters,
   hrHrefs: readonly string[]
 ) {
-  const repository = createRecruitmentRepository({
-    connectionString: readAuthEnvironment().connectionString,
-  })
+  const connectionString = readAuthEnvironment().connectionString
+  const repository = createRecruitmentRepository({ connectionString })
+  const payroll = createPayrollRepository({ connectionString })
   try {
     const organizationId = await repository.organizationIdForCode("MRMPL")
+    const salaryAllowed = hrHrefs.includes(hrDashboardSalaryHref)
     const [
       assignments,
       vacancies,
@@ -26,7 +28,8 @@ export async function loadHrDashboard(
       withoutHiring,
       notJoined,
       genders,
-      salary,
+      salaryTotals,
+      settings,
     ] = await Promise.all([
       repository.listEmployeeAssignments(organizationId),
       repository.listHrVacancies(organizationId),
@@ -34,15 +37,18 @@ export async function loadHrDashboard(
       repository.listPostsWithoutHiring(organizationId),
       repository.listSelectedNotJoined(organizationId),
       repository.listEmployeeGenders(organizationId),
-      hrHrefs.includes(hrDashboardSalaryHref)
-        ? repository.listSalaryTotals(organizationId)
-        : null,
+      salaryAllowed ? repository.listSalaryTotals(organizationId) : null,
+      salaryAllowed ? payroll.listCtcSettings(organizationId) : NO_CTC_SETTINGS,
     ])
+    const salary = salaryTotals?.map((row) => {
+      const { edli, admin } = edliAndAdmin(row.employerPf, ctcInputsForYear(settings, yearStartOf(row.month)))
+      return { ...row, edliAndAdmin: edli + admin }
+    }) ?? null
     return hrDashboardData(
       { assignments, vacancies, posts, withoutHiring, notJoined, genders, salary },
       filters
     )
   } finally {
-    await repository.close()
+    await Promise.all([repository.close(), payroll.close()])
   }
 }

@@ -9,7 +9,7 @@ import { requireCapability } from "@/lib/auth/require-capability"
 import { withCsvImportFeedback } from "@/lib/csv-import-action-feedback"
 import { ctcSwitchesForMonth } from "@/lib/hr/payroll-cover"
 import { istDateValue } from "@/lib/date-time"
-import { bonusYear, FIRST_SALARY_MONTH, monthLabel, yearStartOf } from "@/lib/hr/payroll-rules"
+import { bonusYear, ctcInputsForYear, FIRST_SALARY_MONTH, monthLabel, yearStartOf } from "@/lib/hr/payroll-rules"
 import { buildMonthSlips, salaryTerms } from "@/lib/hr/payroll-slips"
 import { readSalarySheet } from "@/lib/hr/payroll-sheet"
 
@@ -28,7 +28,7 @@ export async function uploadSalarySheetAction(formData: FormData) {
     const file = formData.get("salary_file")
     if (!(file instanceof File) || file.size === 0) throw new Error("Choose the salary Excel file.")
     if (!/\.xlsx?$/i.test(file.name)) throw new Error("Only Excel files (.xlsx) are accepted.")
-    const rows = readSalarySheet(Buffer.from(await file.arrayBuffer()))
+    const data = Buffer.from(await file.arrayBuffer())
 
     const connectionString = readAuthEnvironment().connectionString
     const recruitment = createRecruitmentRepository({ connectionString })
@@ -36,6 +36,7 @@ export async function uploadSalarySheetAction(formData: FormData) {
     const employeeData = createEmployeeDataRepository({ connectionString })
     try {
       const organizationId = await recruitment.organizationIdForCode("MRMPL")
+      const rows = readSalarySheet(data, ctcInputsForYear(await payroll.listCtcSettings(organizationId), yearStartOf(month)))
       const year = bonusYear(month)
       const assignments = await recruitment.listEmployeeAssignments(organizationId)
       const slips = buildMonthSlips({
@@ -134,12 +135,13 @@ export async function saveCtcRatesAction(formData: FormData) {
       employerPfPercent: amount("employerPfPercent", "Company PF %"),
       edliPercent: amount("edliPercent", "EDLI Insurance %"),
       adminPercent: amount("adminPercent", "PF Admin Charges %"),
+      employerEsicPercent: amount("employerEsicPercent", "Company ESIC %"),
       ...Object.fromEntries(salarySplitParts.map(({ key, label }) => [key, amount(key, `${label} %`)])) as SalarySplit,
     }
     const splitTotal = Math.round(salarySplitParts.reduce((total, { key }) => total + rates[key], 0) * 100) / 100
     if (splitTotal !== 100) throw new Error(`Basic Salary, H.R.A. and the allowances add up to ${splitTotal}%. They must add up to 100%. Nothing was saved.`)
     if (rates.basicCap <= 0) throw new Error("PF Basic Cap must be more than 0.")
-    if ([rates.employerPfPercent, rates.edliPercent, rates.adminPercent].some((percent) => percent > 100)) throw new Error("A PF percentage cannot be more than 100.")
+    if ([rates.employerPfPercent, rates.edliPercent, rates.adminPercent, rates.employerEsicPercent].some((percent) => percent > 100)) throw new Error("A PF or ESIC percentage cannot be more than 100.")
     if (rates.mealPricePerPlate <= 0) throw new Error("Meal Price Charged per Plate must be more than 0.")
     if (rates.mealCostPerPlate < rates.mealPricePerPlate) throw new Error("Company Meal Cost per Plate cannot be less than the price charged.")
     await payroll.saveCtcRates({ ...input, rates })
