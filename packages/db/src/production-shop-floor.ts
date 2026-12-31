@@ -63,7 +63,7 @@ import {
 import { calculateCasting } from "./pricing-calculation"
 import { finalSetupJoinSql } from "./finished-goods"
 import { readFinishedShortJobCards } from "./finished-short"
-import { cancelInHouseTool, confirmToolMade, orderToolInHouse } from "./in-house-tool-orders"
+import { cancelInHouseTool, confirmToolMade, orderOwnPieceInHouse, orderToolInHouse } from "./in-house-tool-orders"
 import { readToolingShortages } from "./tooling-shortage"
 import { weightBatchCycleTimeSeconds } from "./production-cycle"
 
@@ -6347,6 +6347,10 @@ export function createProductionShopFloorRepository(options: RepositoryPoolOptio
 
     orderToolInHouse(input: Parameters<typeof orderToolInHouse>[1]) {
       return transaction(pool, client => orderToolInHouse(client, input))
+    },
+
+    orderOwnPieceInHouse(input: Parameters<typeof orderOwnPieceInHouse>[1]) {
+      return transaction(pool, client => orderOwnPieceInHouse(client, input))
     },
 
     confirmToolMade(input: Parameters<typeof confirmToolMade>[2]) {

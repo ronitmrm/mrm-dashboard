@@ -36,10 +36,19 @@ export type InHouseToolOrder = {
   /** A usable piece reached the unit some other way; the order is no longer needed. */
   inUnit: boolean
   /** Open jobs that still need the tool. */
-  jobs: Array<Pick<ToolingShortageRow, "jobCard" | "partCode" | "setup">>
+  jobs: Array<Pick<ToolingShortageRow, "jobCard" | "partCode" | "setup"> & {
+    workOrderId: string
+    /** The planner can have a second piece made for this job, so it does not wait for this one. */
+    canHaveOwn: boolean
+  }>
+  /** Set when this is an extra piece for one Job Card only. */
+  forJobCard: string | null
+  /** An extra piece not started yet, while the shared tool is still being made: the job can go back to sharing. */
+  canShare: boolean
 }
 
 type Setup = Pick<ToolingShortageRow, "jobCard" | "partCode" | "optionNumber" | "setup" | "setupName" | "rmReceived"> & {
+  workOrderId: string
   onMachine: boolean
   tooling: Record<string, unknown>
   remainingSetups: Array<Record<string, unknown>> | null
@@ -71,7 +80,7 @@ export async function readToolingShortages(
            WHERE dispatch.work_order_id = work_order.id AND dispatch.decision = 'approved' AND dispatch.reversed_at IS NULL
            HAVING count(*) > 0 AND (bool_or(dispatch.quantity IS NULL) OR sum(dispatch.quantity) >= work_order.ordered_quantity))
      )
-     SELECT COALESCE(progress.on_machine, false) AS "onMachine", open_orders.job_card_number AS "jobCard", item.uid AS "partCode", route.route_code AS "optionNumber",
+     SELECT COALESCE(progress.on_machine, false) AS "onMachine", open_orders.id AS "workOrderId", open_orders.job_card_number AS "jobCard", item.uid AS "partCode", route.route_code AS "optionNumber",
        setup.setup_number AS "setup", COALESCE(setup.operation_name, '') AS "setupName",
        EXISTS (SELECT 1 FROM manufacturing.raw_material_receipts receipt
          WHERE receipt.organization_id = $1 AND receipt.reversed_at IS NULL
@@ -105,9 +114,13 @@ export async function readToolingShortages(
   })
 
   const allocations = await readToolingAllocations(executor, input.organizationId)
-  const missing = (code: string) => !toolingCapacityOnFloor(allocations.get(code), input.floor)
+  const ownPiece = (code: string, workOrderId: string | null) =>
+    allocations.get(code)?.ownPieces.get(input.floor)?.find(piece => piece.workOrderId === workOrderId)
+  const missing = (code: string, workOrderId: string) =>
+    !toolingCapacityOnFloor(allocations.get(code), input.floor) && !ownPiece(code, workOrderId)
   const waiting = setups.filter(({ onMachine }) => !onMachine)
-  const codes = [...new Set(waiting.flatMap(({ tooling }) => requiredToolingCodes(tooling)).filter(missing))]
+  const codes = [...new Set(waiting.flatMap(({ tooling, workOrderId }) =>
+    requiredToolingCodes(tooling).filter(code => missing(code, workOrderId))))]
   const tools = new Map((await executor.query<{
     code: string; size: string; places: string[]; withVendor: boolean; unusable: number; orders: string[]
   }>(
@@ -132,26 +145,40 @@ export async function readToolingShortages(
     [input.organizationId, codes]
   )).rows.map((row) => [row.code, row]))
 
-  const orders = (await executor.query<Pick<InHouseToolOrder, "id" | "tool" | "size" | "orderedAt" | "orderedBy">>(
+  const orders = (await executor.query<Pick<InHouseToolOrder, "id" | "tool" | "size" | "orderedAt" | "orderedBy" | "forJobCard"> & { workOrderId: string | null }>(
     `SELECT tool_order.id, upper(trim(item.type_code)) AS "tool", make_model.name AS "size",
-       tool_order.ordered_at::text AS "orderedAt", COALESCE(actor.name, '') AS "orderedBy"
+       tool_order.ordered_at::text AS "orderedAt", COALESCE(actor.name, '') AS "orderedBy",
+       tool_order.work_order_id AS "workOrderId", own_job.job_card_number AS "forJobCard"
      FROM store.in_house_tool_orders tool_order
      JOIN store.item_types item ON item.id = tool_order.item_type_id
      JOIN store.make_models make_model ON make_model.id = item.make_model_id
      LEFT JOIN identity.users actor ON actor.id = tool_order.ordered_by_user_id
+     LEFT JOIN manufacturing.work_orders own_job ON own_job.id = tool_order.work_order_id
      WHERE tool_order.organization_id = $1 AND tool_order.production_floor_code = $2 AND tool_order.status = 'OPEN'
-     ORDER BY tool_order.ordered_at`,
+     ORDER BY "tool", tool_order.work_order_id IS NOT NULL, tool_order.ordered_at`,
     [input.organizationId, input.floor]
   )).rows
   const occupancy = orders.length ? await readToolingOccupancy(executor, input.organizationId) : []
-  const inHouse = orders.map((order): InHouseToolOrder => ({ ...order,
-    madeIn: allocations.get(order.tool)?.making.get(input.floor) ?? null,
-    onMachine: occupancy.some(({ assetCode, floorCode, occupiedQuantity }) =>
-      assetCode === order.tool && floorCode === input.floor && occupiedQuantity > 0),
-    inUnit: Boolean(allocations.get(order.tool)?.floors.get(input.floor)),
-    jobs: setups.filter(({ tooling }) => requiredToolingCodes(tooling).includes(order.tool))
-      .map(({ jobCard, partCode, setup }) => ({ jobCard, partCode, setup })),
-  }))
+  const inHouse = orders.map(({ workOrderId: ownWorkOrderId, ...order }): InHouseToolOrder => {
+    const shared = allocations.get(order.tool)?.making.get(input.floor)
+    const madeIn = (ownWorkOrderId ? ownPiece(order.tool, ownWorkOrderId)?.madeIn : shared?.madeIn) ?? null
+    const holders = occupancy.filter(row => row.assetCode === order.tool && row.floorCode === input.floor
+      && row.ownWorkOrderId === ownWorkOrderId).flatMap(row => row.jobCards)
+    // Jobs that made their own piece hold that one, not the shared tool.
+    const onMachine = holders.some(job => ownWorkOrderId || !shared?.ownPieceJobCards.includes(job))
+    const users = setups.filter(({ tooling, workOrderId, jobCard }) => requiredToolingCodes(tooling).includes(order.tool)
+      && (ownWorkOrderId ? workOrderId === ownWorkOrderId : !shared?.ownPieceJobCards.includes(jobCard)))
+    const jobCount = new Set(users.map(({ workOrderId }) => workOrderId)).size
+    return { ...order, madeIn, onMachine,
+      inUnit: !ownWorkOrderId && Boolean(shared?.inUnit),
+      canShare: Boolean(ownWorkOrderId && shared && !shared.inUnit && !madeIn && !onMachine),
+      jobs: users.map(({ jobCard, partCode, setup, workOrderId }, index) => ({ jobCard, partCode, setup, workOrderId,
+        canHaveOwn: !ownWorkOrderId && !shared?.inUnit && madeIn?.jobCard !== jobCard && !holders.includes(jobCard)
+          // One job must be left to make the shared tool, unless that is already happening.
+          && (Boolean(madeIn) || onMachine || jobCount > 1)
+          && users.findIndex(user => user.workOrderId === workOrderId) === index })),
+    }
+  })
   const racks = orders.length ? (await executor.query<{ id: string; name: string }>(
     `SELECT location.id, location.name FROM store.locations location
      JOIN store.accountable_stores unit ON unit.id = location.accountable_store_id
@@ -161,9 +188,9 @@ export async function readToolingShortages(
     [input.organizationId, input.floor]
   )).rows : []
 
-  const shortages = waiting.flatMap(({ tooling, jobCard, partCode, optionNumber, setup, setupName, rmReceived }) => {
+  const shortages = waiting.flatMap(({ tooling, jobCard, partCode, optionNumber, setup, setupName, rmReceived, workOrderId }) => {
     const base = { jobCard, partCode, optionNumber, setup, setupName, rmReceived }
-    const rows = requiredToolingCodes(tooling).filter(missing).flatMap((code): ToolingShortageRow[] => {
+    const rows = requiredToolingCodes(tooling).filter(code => missing(code, workOrderId)).flatMap((code): ToolingShortageRow[] => {
       const tool = tools.get(code)
       if (tool?.withVendor && !tool.places.length) return []
       const places = tool?.places ?? []
