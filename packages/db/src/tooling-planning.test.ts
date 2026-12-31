@@ -51,6 +51,13 @@ test("department tooling capacity sequences shared resources and refreshes after
     state.stage = "planned"
     allocation.allocatedQuantity = 1
     expect(plans().every(row => !String(row.toolingPlanStatus).includes("Waiting for tooling release"))).toBe(true)
+    // Ordered in-house: only the first planned job makes the tool; once made, no job makes it again.
+    const makers = () => plans().map(row => [row.jcNo, ...(row.toolingItems as Array<Record<string, unknown>>).map(tool => [tool.makeHere, tool.madeInJobCard, tool.made])])
+    Object.assign(allocation, { beingMade: true, madeInJobCard: "" })
+    expect(makers()).toEqual([["A", [true, "A", false]], ["B", [false, "A", false]]])
+    Object.assign(allocation, { madeInJobCard: "A" })
+    expect(makers()).toEqual([["A", [false, "A", true]], ["B", [false, "A", true]]])
+    Object.assign(allocation, { beingMade: false })
     allocation.allocatedQuantity = 0
     expect(plans().every(row => row.plannedProductionStartDate === "" && row.shopFloorTaskReady === false)).toBe(true)
     // An old stop must not reset the later workflow or release its tooling twice.
