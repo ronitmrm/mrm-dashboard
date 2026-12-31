@@ -21,7 +21,7 @@ import { Textarea } from "@workspace/ui/components/textarea"
 import { StandardDialogContent } from "@/components/ui/golden-patterns"
 import { ShiftIdleReviewPanel } from "./shift-idle-review"
 import { FinishedShortTable } from "./dashboard/finished-short"
-import { InHouseTools, ToolCells, type InHouseToolAction } from "./in-house-tools"
+import { toolsMissingLines, ToolsMissingTable, type InHouseToolAction } from "./tools-missing-table"
 import { PlanningControlCompleted } from "./planning-control-completed"
 import { PlanningRecordCells, PlanningRecordHeaders } from "./planning-record-columns"
 import { useConditionalRecords } from "@/hooks/use-conditional-records"
@@ -48,33 +48,13 @@ const queues = [
 ] as const
 type Queue = (typeof queues)[number][0]
 
-function toolingShortage(row: ToolingShortageRow) {
-  if (row.state === "to_make") return { label: "To be made", tone: "danger" as const,
-    next: "Enter a tool number in Tooling Master. Then order it from the Store, or make it in-house from here." }
-  if (row.state === "elsewhere") return { label: "Not in this unit", tone: "warning" as const,
-    next: `Store: transfer 1 piece from ${row.places.join(", ")}.` }
-  if (row.state === "ordered") return { label: "Ordered, not received", tone: "information" as const,
-    next: `Follow up ${row.orders.join(", ")}.` }
-  return { label: "No stock, not ordered", tone: "danger" as const,
-    next: row.unusable ? "Store: follow up the repair, or order a new one."
-      : "Store: order it. If this unit makes it, press Make in-house." }
-}
-
-/** The one line of each tool that carries the Make in-house button; one order covers every Job Card. */
-function firstLinePerTool(rows: ToolingShortageRow[]) {
-  const first = new Map<string, ToolingShortageRow>()
-  for (const row of rows) if (row.tool && !first.has(row.tool)) first.set(row.tool, row)
-  return first
-}
-
-function ReviewRow({ id, floor, job, part, machine, setup, cells, summary, details, action }: {
+function ReviewRow({ id, floor, job, part, machine, setup, summary, details, action }: {
   id: string
   floor: ProductionFloorCode
   job: unknown
   part: unknown
   machine?: unknown
   setup?: unknown
-  cells?: ReactNode
   summary: ReactNode
   details?: ReactNode
   action: ReactNode
@@ -82,7 +62,6 @@ function ReviewRow({ id, floor, job, part, machine, setup, cells, summary, detai
   return (
     <TableRow data-row-id={id}>
       <PlanningRecordCells floor={floor} machine={machine} part={part} setup={setup} job={job} />
-      {cells}
       <TableCell className="w-full min-w-52 whitespace-normal align-top">
         <div className="grid justify-items-start gap-1">{summary}</div>
         {details ? (
@@ -137,7 +116,6 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
   const finishedShort = ((shortDelivery.data?.rows ?? []) as FinishedShortRow[])
     .filter(row => !row.reason && !shortReasons.includes(row.jobCard))
   const missingTools = (toolingDelivery.data?.shortages ?? []) as ToolingShortageRow[]
-  const toolLines = firstLinePerTool(missingTools)
   const inHouseTools = (toolingDelivery.data?.inHouse ?? []) as InHouseToolOrder[]
   const workflows = workflowRows.filter(row => !resolvedKeys.includes(workflowKey(row)))
   const commitments = dispatchRows.filter(row => typeof row.committedDispatchDate === "string"
@@ -147,7 +125,7 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
   const counts = {
     production: sessions.length + workflows.length,
     material: materials.length + materialFlowReviews.length + reworkRows.length,
-    tooling: missingTools.length + inHouseTools.length,
+    tooling: missingTools.length + toolsMissingLines(inHouseTools).length,
     dispatch: commitments.length,
     "shift-coverage": null,
     "fg-short": finishedShort.length,
@@ -187,17 +165,6 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
 
   async function saveInHouseTool(action: InHouseToolAction) {
     try { await onInHouseTool(action) } finally { toolingDelivery.refresh() }
-  }
-
-  async function makeInHouse(toolCode: string) {
-    if (savingId) return
-    setSavingId(`tool:${toolCode}`)
-    setError("")
-    try {
-      await saveInHouseTool({ action: "order", toolCode })
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not order the tool in-house.")
-    } finally { setSavingId("") }
   }
 
   async function resolveWorkflow(row: Workflow) {
@@ -263,38 +230,16 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
               </p>
               <FinishedShortTable rows={finishedShort} repeats={(shortDelivery.data?.repeats ?? []) as FinishedShortRepeat[]} onSaved={row => setShortReasons(current => [...current, row.jobCard])} />
             </> : null}
-            {queue === "tooling" && inHouseTools.length ? <InHouseTools orders={inHouseTools} disabled={Boolean(savingId)}
-              racks={(toolingDelivery.data?.racks ?? []) as Array<{ id: string; name: string }>} onAction={saveInHouseTool} /> : null}
-            {queue === "tooling" && missingTools.length ? <p className="text-sm text-muted-foreground">
-              Open Job Cards that need a tool this unit has no usable piece of. The setup cannot start until the tool is here. A line goes away by itself when the piece reaches this unit.
-            </p> : null}
-            {counts[queue] && queue !== "fg-short" && (queue !== "tooling" || missingTools.length) ? (
-              <OperationalTable key={queue} filterStorageKey={`planning-control-flags-${floor}-${queue}${queue === "tooling" ? "-2" : ""}`} containerClassName="max-h-[70vh] rounded-lg border">
+            {queue === "tooling" && counts.tooling ? <ToolsMissingTable floor={floor} missing={missingTools} orders={inHouseTools}
+              racks={(toolingDelivery.data?.racks ?? []) as Array<{ id: string; name: string }>} disabled={Boolean(savingId)} onAction={saveInHouseTool} /> : null}
+            {counts[queue] && queue !== "fg-short" && queue !== "tooling" ? (
+              <OperationalTable key={queue} filterStorageKey={`planning-control-flags-${floor}-${queue}`} containerClassName="max-h-[70vh] rounded-lg border">
                 <TableHeader><TableRow>
                   <PlanningRecordHeaders />
-                  {queue === "tooling" ? <><TableHead>Asset Code</TableHead><TableHead>Category</TableHead><TableHead>Sub Category</TableHead><TableHead>Make/Model</TableHead></> : null}
-                  <TableHead>{queue === "dispatch" ? "Dispatch commitment" : queue === "tooling" ? "Status" : "What needs review"}</TableHead>
-                  <TableHead>{queue === "tooling" ? "What to do" : "Action"}</TableHead>
+                  <TableHead>{queue === "dispatch" ? "Dispatch commitment" : "What needs review"}</TableHead>
+                  <TableHead>Action</TableHead>
                 </TableRow></TableHeader>
                 <TableBody>
-                  {queue === "tooling" ? missingTools.map(row => {
-                    const { label, tone, next } = toolingShortage(row)
-                    const orderFrom = row.state === "not_ordered" && row.tool ? toolLines.get(row.tool) : undefined
-                    const id = `tooling:${row.jobCard}:${row.setup}:${row.tool ?? "to-make"}`
-                    return <ReviewRow key={id} id={id} floor={floor} job={row.jobCard} part={row.partCode} setup={row.setup}
-                      cells={<ToolCells tool={row.tool ?? "No tool number yet"} category={row.category} subcategory={row.subcategory} size={row.size} />}
-                      summary={<>
-                        <StatusBadge tone={tone} value={label} />
-                        {row.unusable ? <div>{row.unusable} {row.unusable === 1 ? "piece" : "pieces"} broken, or away for repair, renewal or sample check</div> : null}
-                      </>}
-                      details={<div>Option {row.optionNumber}{row.setupName ? ` · ${row.setupName}` : ""} · {row.rmReceived ? "RM received" : "RM not received yet"}</div>}
-                      action={<div className="grid justify-items-start gap-2">
-                        <div>{orderFrom && orderFrom !== row
-                          ? `Same tool as Job Card ${orderFrom.jobCard}, Setup ${orderFrom.setup}. Order it there once; it covers this Job Card too.` : next}</div>
-                        {row.tool && orderFrom === row ? <Button type="button" size="sm" variant="outline" disabled={Boolean(savingId)}
-                          onClick={() => void makeInHouse(orderFrom.tool!)}>{savingId === `tool:${row.tool}` ? "Saving…" : "Make in-house"}</Button> : null}
-                      </div>} />
-                  }) : null}
                   {queue === "dispatch" ? commitments.map(row => {
                     const date = String(row.committedDispatchDate)
                     const status = date < today ? "Overdue" : date === today ? "Due today" : "Upcoming"
