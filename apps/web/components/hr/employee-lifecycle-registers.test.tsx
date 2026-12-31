@@ -5,6 +5,7 @@ import type { RecruitmentEmployeeAssignmentRow } from "@workspace/db"
 vi.mock("@/app/hr/actions", () => ({ updateEmployeeProbationAction: vi.fn() }))
 vi.mock("@/components/attachment-viewer-link", () => ({ AttachmentViewerLink: () => null }))
 vi.mock("@/components/hr/employee-letter-dialog", () => ({ EmployeeLetterForm: () => null }))
+vi.mock("@/components/hr/pf-esic-tasks", () => ({ PfEsicTasks: () => null }))
 vi.mock("@/components/hr/employee-appointment-letters", () => ({ EmployeeAppointmentLetters: () => null }))
 vi.mock("@/lib/date-time", () => import("../../lib/date-time"))
 vi.mock("@/lib/hr/probation-reminder", () => import("../../lib/hr/probation-reminder"))
