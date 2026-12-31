@@ -157,7 +157,8 @@ export function ToolsMissingTable({ floor, missing, orders, racks, disabled, onA
         {toolsMissingLines(orders).map(({ key, order, job, jobCard, partCode, setup, main }, _index, lines) => {
           const { label, tone, next } = orderStatus(order)
           const { madeIn } = order
-          const canChange = job && (job.canHaveOwn || (order.canShare && main))
+          // The job making the tool has no choice to make. While another job runs the setting, this one can still ask for its own.
+          const canChange = job && (main ? order.canShare || (job.canHaveOwn && order.onMachine) : job.canHaveOwn)
           const mainJobCard = lines.find(line => line.main && line.order === order)?.jobCard
           return <TableRow key={key} data-row-id={key}>
             <PlanningRecordCells floor={floor} machine={main ? madeIn?.machine : undefined} part={partCode} setup={setup} job={jobCard} />
