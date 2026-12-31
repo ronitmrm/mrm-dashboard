@@ -68,7 +68,6 @@ async function lockSamples(client: PoolClient, organizationId: string, sampleIds
 async function addMovement(client: PoolClient, movement: {
   actorUserId: string
   challanId?: string
-  partyChallanNumber?: string
   partyName?: string
   quantity: number
   remark?: string
@@ -77,11 +76,10 @@ async function addMovement(client: PoolClient, movement: {
 }) {
   await client.query(
     `INSERT INTO store.material_sample_movements (sample_id, movement_type, quantity,
-       challan_id, party_name, party_challan_number, remark, created_by_user_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+       challan_id, party_name, remark, created_by_user_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
     [movement.sampleId, movement.type, movement.quantity, movement.challanId ?? null,
-      movement.partyName?.trim() ?? "", movement.partyChallanNumber?.trim() ?? "",
-      movement.remark?.trim() ?? "", movement.actorUserId]
+      movement.partyName?.trim() ?? "", movement.remark?.trim() ?? "", movement.actorUserId]
   )
 }
 
@@ -218,7 +216,6 @@ export function createMaterialSampleRepository(options: RepositoryPoolOptions & 
     async receiveNew(input: {
       actorUserId: string
       location: string
-      partyChallanNumber: string
       partyName: string
       quantity: number
       sampleId: string
@@ -295,7 +292,6 @@ export function createMaterialSampleRepository(options: RepositoryPoolOptions & 
       actorUserId: string
       challanId: string
       items: { quantity: number; sampleId: string }[]
-      partyChallanNumber: string
       remark: string
     }) {
       const items = input.items.filter((item) => item.quantity !== 0)
@@ -324,7 +320,7 @@ export function createMaterialSampleRepository(options: RepositoryPoolOptions & 
           }
           await addMovement(client, {
             actorUserId: input.actorUserId, challanId: input.challanId,
-            partyChallanNumber: input.partyChallanNumber, partyName: challan.rows[0].partyName,
+            partyName: challan.rows[0].partyName,
             quantity: item.quantity, remark: input.remark, sampleId: item.sampleId, type: "RECEIVED_BACK",
           })
         }
@@ -384,7 +380,6 @@ export function createMaterialSampleRepository(options: RepositoryPoolOptions & 
         description: string
         id: string
         location: string
-        partyChallanNumber: string
         partyName: string
         quantity: number
         remark: string
@@ -394,7 +389,7 @@ export function createMaterialSampleRepository(options: RepositoryPoolOptions & 
       }>(
         `SELECT movement.id, movement.created_at AS "createdAt", movement.movement_type AS type,
            movement.quantity, movement.party_name AS "partyName", movement.remark,
-           movement.party_challan_number AS "partyChallanNumber", sample.code, sample.description,
+           sample.code, sample.description,
            sample.id AS "sampleId",
            sample.sample_type AS "sampleType", sample.location, challan.id AS "challanId", challan.challan_number AS "challanNumber",
            COALESCE(actor.name, actor.email) AS by

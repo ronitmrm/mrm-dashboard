@@ -36,7 +36,6 @@ export function MaterialSampleMovements({ movements }: { movements: Movement[] }
           <TableHead>Quantity</TableHead>
           <TableHead>Given To / Received From</TableHead>
           <TableHead>Challan No.</TableHead>
-          <TableHead>Their Challan No.</TableHead>
           <TableHead>Remark</TableHead>
           <TableHead>By</TableHead>
         </TableRow>
@@ -58,7 +57,6 @@ export function MaterialSampleMovements({ movements }: { movements: Movement[] }
                 </Link>
               ) : "—"}
             </TableCell>
-            <TableCell>{movement.partyChallanNumber || "—"}</TableCell>
             <TableCell className="max-w-72 whitespace-normal">{movement.remark || "—"}</TableCell>
             <TableCell>{movement.by || "—"}</TableCell>
           </TableRow>

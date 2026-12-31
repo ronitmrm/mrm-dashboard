@@ -54,7 +54,6 @@ export async function receiveNewSampleAction(_state: SampleFormState, data: Form
   return change(({ actorUserId, samples }) => samples.receiveNew({
     actorUserId,
     location: text(data, "location"),
-    partyChallanNumber: text(data, "party_challan_number"),
     partyName: text(data, "party_name"),
     quantity: quantity(data.get("quantity")),
     sampleId: text(data, "sample_id"),
@@ -92,7 +91,6 @@ export async function receiveBackSamplesAction(_state: SampleFormState, data: Fo
     actorUserId,
     challanId: text(data, "challan_id"),
     items: sampleQuantities(data),
-    partyChallanNumber: text(data, "party_challan_number"),
     remark: text(data, "remark"),
   }))
 }
