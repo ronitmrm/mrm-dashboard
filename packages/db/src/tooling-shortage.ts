@@ -2,7 +2,6 @@ import type { Pool, PoolClient } from "pg"
 import { finalSetupJoinSql } from "./finished-goods"
 import type { ProductionFloorCode } from "./production-floors"
 import { readToolingAllocations, readToolingOccupancy, requiredToolingCodes, toolingCapacityOnFloor, type InHouseToolMadeIn } from "./tooling-availability"
-import { hasToolingToMake } from "./tooling-requirement"
 
 export type ToolingShortageRow = {
   jobCard: string
@@ -11,12 +10,12 @@ export type ToolingShortageRow = {
   setup: number
   setupName: string
   rmReceived: boolean
-  /** Store code of the tool; null when Tooling Master still says TO MAKE. */
-  tool: string | null
+  /** Store code of the tool. */
+  tool: string
   category: string
   subcategory: string
   size: string
-  state: "elsewhere" | "ordered" | "not_ordered" | "to_make"
+  state: "elsewhere" | "ordered" | "not_ordered"
   /** Stores or units holding the usable pieces that are not in this unit. */
   places: string[]
   orders: string[]
@@ -62,7 +61,8 @@ type Setup = Pick<ToolingShortageRow, "jobCard" | "partCode" | "optionNumber" | 
  * Every tool an open Job Card of this unit still needs and the unit has no usable piece of,
  * and the tools the unit is making itself.
  * In the missing list, finished setups, setups already on a machine (their tool is there) and tools
- * lying with an outside vendor (the vendor does that work) are left out.
+ * lying with an outside vendor (the vendor does that work) are left out. So are setups still marked
+ * TO MAKE in Tooling Master: Part Readiness asks for their tool number.
  */
 export async function readToolingShortages(
   executor: Pick<Pool | PoolClient, "query">,
@@ -196,7 +196,7 @@ export async function readToolingShortages(
 
   const shortages = waiting.flatMap(({ tooling, jobCard, partCode, optionNumber, setup, setupName, rmReceived, workOrderId }) => {
     const base = { jobCard, partCode, optionNumber, setup, setupName, rmReceived }
-    const rows = requiredToolingCodes(tooling).filter(code => missing(code, workOrderId)).flatMap((code): ToolingShortageRow[] => {
+    return requiredToolingCodes(tooling).filter(code => missing(code, workOrderId)).flatMap((code): ToolingShortageRow[] => {
       const tool = tools.get(code)
       if (tool?.withVendor && !tool.places.length) return []
       const places = tool?.places ?? []
@@ -204,9 +204,6 @@ export async function readToolingShortages(
       return [{ ...base, tool: code, category: tool?.category ?? "", subcategory: tool?.subcategory ?? "", size: tool?.size ?? "", places, orders, unusable: tool?.unusable ?? 0,
         state: places.length ? "elsewhere" : orders.length ? "ordered" : "not_ordered" }]
     })
-    if (hasToolingToMake(tooling))
-      rows.push({ ...base, tool: null, category: "", subcategory: "", size: "", places: [], orders: [], unusable: 0, state: "to_make" })
-    return rows
   })
   return { shortages, inHouse, racks }
 }

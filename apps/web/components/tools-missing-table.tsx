@@ -22,7 +22,7 @@ export type InHouseToolAction =
   | { action: "made"; orderId: string; rackId: string }
   | { action: "cancel"; orderId: string; reason: string }
 
-// Five statuses in all: Tool number needed, Not ordered, Waiting for Store, Being made in-house, Mark and confirm.
+// Four statuses in all: Not ordered, Waiting for Store, Being made in-house, Mark and confirm.
 function orderStatus({ inUnit, madeIn, onMachine }: InHouseToolOrder) {
   if (madeIn && !onMachine && !inUnit) return { label: "Mark and confirm", tone: "warning" as const, next: "Press Tool made, then mark the Unit ID on the tool." }
   return { label: "Being made in-house", tone: "information" as const,
@@ -31,7 +31,6 @@ function orderStatus({ inUnit, madeIn, onMachine }: InHouseToolOrder) {
 }
 
 function toolingShortage(row: ToolingShortageRow) {
-  if (row.state === "to_make") return { label: "Tool number needed", tone: "danger" as const, next: "Enter the tool number in Tooling Master." }
   if (row.state === "elsewhere") return { label: "Waiting for Store", tone: "warning" as const, next: `Store: send 1 piece from ${row.places.join(", ")}.` }
   if (row.state === "ordered") return { label: "Waiting for Store", tone: "warning" as const, next: `Ordered. Follow up ${row.orders.join(", ")}.` }
   return { label: "Not ordered", tone: "danger" as const,
@@ -41,7 +40,7 @@ function toolingShortage(row: ToolingShortageRow) {
 /** The one line of each tool that carries the Make in-house button; one order covers every Job Card. */
 function firstLinePerTool(rows: ToolingShortageRow[]) {
   const first = new Map<string, ToolingShortageRow>()
-  for (const row of rows) if (row.tool && !first.has(row.tool)) first.set(row.tool, row)
+  for (const row of rows) if (!first.has(row.tool)) first.set(row.tool, row)
   return first
 }
 
@@ -187,11 +186,11 @@ export function ToolsMissingTable({ floor, missing, orders, racks, disabled, onA
         })}
         {missing.map(row => {
           const { label, tone, next } = toolingShortage(row)
-          const orderFrom = row.state === "not_ordered" && row.tool ? toolLines.get(row.tool) : undefined
-          const key = `tooling:${row.jobCard}:${row.setup}:${row.tool ?? "to-make"}`
+          const orderFrom = row.state === "not_ordered" ? toolLines.get(row.tool) : undefined
+          const key = `tooling:${row.jobCard}:${row.setup}:${row.tool}`
           return <TableRow key={key} data-row-id={key}>
             <PlanningRecordCells floor={floor} part={row.partCode} setup={row.setup} job={row.jobCard} />
-            <ToolCells tool={row.tool ?? "No tool number yet"} category={row.category} subcategory={row.subcategory} size={row.size} />
+            <ToolCells tool={row.tool} category={row.category} subcategory={row.subcategory} size={row.size} />
             <StatusCell label={label} tone={tone}
               details={<div>Option {row.optionNumber}{row.setupName ? ` · ${row.setupName}` : ""} · {row.rmReceived ? "RM received" : "RM not received yet"}</div>}>
               {row.unusable ? <div>{row.unusable} {row.unusable === 1 ? "piece" : "pieces"} broken or away</div> : null}
@@ -199,8 +198,8 @@ export function ToolsMissingTable({ floor, missing, orders, racks, disabled, onA
             <TableCell className="w-full min-w-64 whitespace-normal align-top"><div className="grid justify-items-start gap-2">
               <div>{orderFrom && orderFrom !== row
                 ? `Same tool as Job Card ${orderFrom.jobCard}.` : next}</div>
-              {row.tool && orderFrom === row ? <Button type="button" size="sm" variant="outline" disabled={disabled || Boolean(changing)}
-                onClick={() => void change(key, { action: "order", toolCode: orderFrom.tool! })}>{changing === key ? "Saving…" : "Make in-house"}</Button> : null}
+              {orderFrom === row ? <Button type="button" size="sm" variant="outline" disabled={disabled || Boolean(changing)}
+                onClick={() => void change(key, { action: "order", toolCode: row.tool })}>{changing === key ? "Saving…" : "Make in-house"}</Button> : null}
             </div></TableCell>
           </TableRow>
         })}
