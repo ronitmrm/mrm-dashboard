@@ -58,6 +58,9 @@ export function sampleMovementLines(movements: Movement[]): SampleMovementLine[]
     const quantity = givenOut ? -movement.quantity : movement.quantity
     return {
       by: movement.by ?? "—",
+      code: movement.code,
+      description: movement.description,
+      sampleType: movement.sampleType,
       challan: movement.challanId ? { id: movement.challanId, number: movement.challanNumber! } : null,
       date: day(movement),
       id: movement.id,
@@ -78,7 +81,6 @@ export function sampleMovementLines(movements: Movement[]): SampleMovementLine[]
         movement.remark,
         !givenOut && movement.partyChallanNumber && `Their challan ${movement.partyChallanNumber}`,
       ].filter(Boolean).join(" · "),
-      sample: [movement.code, movement.description === "-" ? "" : movement.description].filter(Boolean).join(" "),
       sampleId: movement.sampleId,
       status: !givenOut
         ? { label: sampleMovementLabels[movement.type], tone: "neutral" }

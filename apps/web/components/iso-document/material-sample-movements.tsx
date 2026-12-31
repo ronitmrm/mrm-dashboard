@@ -30,6 +30,7 @@ export function MaterialSampleMovements({ movements }: { movements: Movement[] }
         <TableRow>
           <TableHead>Date</TableHead>
           <TableHead>Code</TableHead>
+          <TableHead>Type</TableHead>
           <TableHead>Description</TableHead>
           <TableHead>Movement</TableHead>
           <TableHead>Quantity</TableHead>
@@ -45,6 +46,7 @@ export function MaterialSampleMovements({ movements }: { movements: Movement[] }
           <TableRow key={movement.id}>
             <TableCell>{formatIstDateTime(movement.createdAt)}</TableCell>
             <TableCell className="font-medium">{movement.code}</TableCell>
+            <TableCell>{movement.sampleType}</TableCell>
             <TableCell>{movement.description}</TableCell>
             <TableCell>{sampleMovementLabels[movement.type]}</TableCell>
             <TableCell>{movement.quantity > 0 ? `+${movement.quantity}` : movement.quantity}</TableCell>
