@@ -56,6 +56,9 @@ export type SalarySlipDetails = {
   bankName?: string
   /** Only the last 4 digits are ever stored. */
   accountLast4?: string
+  /** The two parts of Employer PF: pension (8.33%) and the balance. */
+  employerEps?: number
+  employerEpf?: number
 }
 
 /** The parts the monthly salary is divided into on the CTC letter. */
@@ -117,8 +120,8 @@ export type CtcRates = {
 /** PF basic = Gross Salary, at most this. */
 export type PfBasicCap = { basicCap: number }
 
-/** Company PF costs as % of PF basic. */
-export type PfPercentages = { employerPfPercent: number; edliPercent: number; adminPercent: number }
+/** Company PF costs as % of PF basic, and company ESIC as % of ESIC wages. */
+export type PfPercentages = { employerPfPercent: number; edliPercent: number; adminPercent: number; employerEsicPercent: number }
 
 /** All the yearly figures one CTC needs, set together on Salary → CTC Rates. */
 export type CtcInputs = CtcRates & PfBasicCap & PfPercentages & SalarySplit
@@ -275,7 +278,8 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
            saved.leave_encashment_days::float8 AS "leaveEncashmentDays", saved.trip_yearly::float8 AS "tripYearly"`),
         yearRows<PfBasicCap>("pf_basic_caps", `saved.basic_cap::float8 AS "basicCap"`),
         yearRows<PfPercentages>("pf_percentages", `saved.employer_pf_percent::float8 AS "employerPfPercent",
-           saved.edli_percent::float8 AS "edliPercent", saved.admin_percent::float8 AS "adminPercent"`),
+           saved.edli_percent::float8 AS "edliPercent", saved.admin_percent::float8 AS "adminPercent",
+           saved.employer_esic_percent::float8 AS "employerEsicPercent"`),
         yearRows<SalarySplit>("salary_splits",
           salarySplitParts.map(({ key }) => `(saved.percentages->>'${key}')::float8 AS "${key}"`).join(", ")),
       ])
@@ -305,12 +309,13 @@ export function createPayrollRepository(options: RepositoryPoolOptions) {
           [organizationId, yearStart, rates.basicCap, actorUserId]
         )
         await client.query(
-          `INSERT INTO recruitment.pf_percentages (organization_id, year_start, employer_pf_percent, edli_percent, admin_percent, updated_by, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, now())
+          `INSERT INTO recruitment.pf_percentages (organization_id, year_start, employer_pf_percent, edli_percent, admin_percent, employer_esic_percent, updated_by, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, now())
            ON CONFLICT (organization_id, year_start) DO UPDATE SET
              employer_pf_percent = EXCLUDED.employer_pf_percent, edli_percent = EXCLUDED.edli_percent,
-             admin_percent = EXCLUDED.admin_percent, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-          [organizationId, yearStart, rates.employerPfPercent, rates.edliPercent, rates.adminPercent, actorUserId]
+             admin_percent = EXCLUDED.admin_percent,
+             employer_esic_percent = EXCLUDED.employer_esic_percent, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+          [organizationId, yearStart, rates.employerPfPercent, rates.edliPercent, rates.adminPercent, rates.employerEsicPercent, actorUserId]
         )
         await client.query(
           `INSERT INTO recruitment.salary_splits (organization_id, year_start, percentages, updated_by, updated_at)

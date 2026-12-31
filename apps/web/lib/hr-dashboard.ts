@@ -287,9 +287,12 @@ export function employeeMovements(rows: readonly Assignment[]) {
   }
 }
 
+/** With EDLI and PF admin charges, which HR's sheet does not have. */
+export type HrSalaryTotals = HrSalaryTotalsRow & { edliAndAdmin: number }
+
 /** The uploaded salary sheets of the selected months, else of the latest month before them. */
 function salaryData(
-  totals: readonly HrSalaryTotalsRow[],
+  totals: readonly HrSalaryTotals[],
   filters: HrDashboardFilters,
   lastMonth: string,
   inDepartment: (department: string | null) => boolean
@@ -300,13 +303,13 @@ function salaryData(
   const selected = uploaded.filter((month) => month >= from && month <= to)
   const latest = uploaded.filter((month) => month <= to).at(-1)
   const months = selected.length ? selected : latest ? [latest] : []
-  const add = (all: readonly HrSalaryTotalsRow[]) => {
-    const sum = (key: Exclude<keyof HrSalaryTotalsRow, "month" | "draft" | "department" | "codes">) =>
+  const add = (all: readonly HrSalaryTotals[]) => {
+    const sum = (key: Exclude<keyof HrSalaryTotals, "month" | "draft" | "department" | "codes">) =>
       all.reduce((total, row) => total + row[key], 0)
     const present = sum("presentDays")
     const absent = sum("absentDays")
     const gross = sum("grossEarning")
-    const company = sum("employerPf") + sum("employerEsic")
+    const company = sum("employerPf") + sum("employerEsic") + sum("edliAndAdmin")
     const bonus = sum("bonus")
     return {
       people: new Set(all.flatMap(({ codes }) => codes)).size,
@@ -368,7 +371,7 @@ function salaryData(
         (row) => [row.overtimeHours, row.extraHours, row.overtimeAmount]
       ),
       cost: table(
-        ["Salary earned (Rs)", "Company PF and ESIC (Rs)", "Bonus (Rs)", "Total cost (Rs)"],
+        ["Salary earned (Rs)", "Company PF, EDLI, Admin and ESIC (Rs)", "Bonus (Rs)", "Total cost (Rs)"],
         "cost",
         (row) => [row.gross, row.company, row.bonus, row.cost]
       ),
@@ -393,7 +396,7 @@ export function hrDashboardData(
     notJoined: readonly HrNotJoinedRow[]
     genders: readonly { code: string; gender: string }[]
     /** Null for someone without access to Salary. */
-    salary: readonly HrSalaryTotalsRow[] | null
+    salary: readonly HrSalaryTotals[] | null
   },
   filters: HrDashboardFilters,
   today = istDateValue()

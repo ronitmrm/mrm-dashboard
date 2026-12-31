@@ -78,6 +78,7 @@ export default async function PayrollPage({ searchParams }: {
         { label: "Company PF", value: (rates) => `${money(rates.employerPfPercent)}%` },
         { label: "EDLI", value: (rates) => `${money(rates.edliPercent)}%` },
         { label: "PF Admin", value: (rates) => `${money(rates.adminPercent)}%` },
+        { label: "Company ESIC", value: (rates) => `${money(rates.employerEsicPercent)}%` },
       ]} />
     : <SectionCard>
       <CardHeader>
@@ -85,6 +86,7 @@ export default async function PayrollPage({ searchParams }: {
         <CardDescription>
           Uploading again replaces that month&apos;s Draft. In March, and in a staff member&apos;s leaving month, the app adds the yearly bonus.
           A bonus already paid, in the Excel&apos;s Yrly Bonus column, is kept and no second one is added.
+          Give Employer PF as EPS (8.33%) and EPF (balance); the app works out company ESIC, EDLI and Admin from the percentages in CTC Rates.
           Employees see a month in Salary Record only once it is Final.
         </CardDescription>
       </CardHeader>
@@ -157,6 +159,7 @@ const ctcRateFields = [
   { key: "employerPfPercent", label: "Company PF (%)", hint: "EPS 8.33% + EPF 3.67% = 12%.", max: 100 },
   { key: "edliPercent", label: "EDLI Insurance (%)", hint: "Paid fully by the company.", max: 100 },
   { key: "adminPercent", label: "PF Admin Charges (%)", hint: "Paid fully by the company.", max: 100 },
+  { key: "employerEsicPercent", label: "Company ESIC (%)", hint: "Worked out each month from the employee's ESIC (0.75%). It is not needed in the salary Excel.", max: 100 },
   ...salarySplitParts.map(({ key, label }) => ({ key, label: `${label} (%)`, hint: "Part of the salary on the CTC letter. These five must add up to 100.", max: 100 })),
 ] as const
 
@@ -187,7 +190,7 @@ function YearSettingsView<T extends Record<string, number>>({ action, canManage,
         <CardTitle>{title}</CardTitle>
         <CardDescription>
           {description}{" "}One set for each April–March year; a year without its own uses the year before.
-          Changing a year changes that year&apos;s CTC and letters, not salary slips. CTC starts from {bonusYear(FIRST_CTC_MONTH).label}.
+          Changing a year changes that year&apos;s CTC and letters, not salary slips. Company ESIC changes for months uploaded afterwards. CTC starts from {bonusYear(FIRST_CTC_MONTH).label}.
         </CardDescription>
       </CardHeader>
       <CardContent className="min-w-0">

@@ -1,8 +1,16 @@
 import * as XLSX from "xlsx"
 
-import { salarySheetColumns, salaryUserTypes, type SalaryFigures, type SalarySlipDetails, type SalaryUserType } from "@workspace/db"
+import { salarySheetColumns, salaryUserTypes, type SalaryFigures, type PfPercentages, type SalarySlipDetails, type SalaryUserType } from "@workspace/db"
 
-export const salarySheetHeadings = ["Emp Code", "Emp Name", "User Type", ...salarySheetColumns.map(({ label }) => label)]
+import { companyEsic } from "./payroll-rules"
+
+const employerPfHeading = "Employer PF"
+/** Employer PF in its two parts, as the labour consultant gives them. Older sheets have one Employer PF column instead. */
+export const employerEpsHeadings = ["Employer EPS (8.33%)", "Employer EPS"]
+export const employerEpfHeadings = ["Employer EPF (Balance)", "Employer EPF"]
+
+/** Company ESIC is worked out from the employee's, so the sheet does not need it. */
+export const salarySheetHeadings = ["Emp Code", "Emp Name", "User Type", ...salarySheetColumns.filter(({ kind }) => kind !== "employer").map(({ label }) => label)]
 
 /** Used on the slip and for the bonus when present; the upload works without them. */
 const slipDetailHeadings = {
@@ -34,7 +42,7 @@ const earningKeys = keysOfKind("earning")
 const headingKey = (value: unknown) => String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")
 const round2 = (value: number) => Math.round(value * 100) / 100
 
-function hoursText(cell: XLSX.CellObject | undefined) {
+export function hoursText(cell: XLSX.CellObject | undefined) {
   if (!cell || cell.v === undefined || cell.v === "") return "0:00"
   if (typeof cell.v !== "number") return String(cell.v).trim() || "0:00"
   // Time-formatted cells hold a fraction of a day; plain numbers are hours.
@@ -43,7 +51,7 @@ function hoursText(cell: XLSX.CellObject | undefined) {
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`
 }
 
-function amount(cell: XLSX.CellObject | undefined) {
+export function amount(cell: XLSX.CellObject | undefined) {
   const value = cell?.v
   if (value === undefined || value === "") return 0
   if (typeof value === "number") return round2(value)
@@ -53,8 +61,8 @@ function amount(cell: XLSX.CellObject | undefined) {
   return Number.isFinite(parsed) ? round2(parsed) : null
 }
 
-/** Reads the first sheet of HR's monthly salary workbook. Throws one message listing every problem found. */
-export function readSalarySheet(data: Buffer): SalarySheetRow[] {
+/** The first sheet of a monthly workbook with an "Emp Code" heading row. Throws when a required column is missing. */
+export function openMonthlySheet(data: Buffer, required: readonly string[]) {
   const workbook = XLSX.read(data, { type: "buffer", cellNF: true })
   const sheet = workbook.SheetNames[0] ? workbook.Sheets[workbook.SheetNames[0]] : undefined
   if (!sheet?.["!ref"]) throw new Error("The salary sheet is empty.")
@@ -73,9 +81,48 @@ export function readSalarySheet(data: Buffer): SalarySheetRow[] {
     const key = headingKey(cell(headerRow, column)?.v)
     if (key && !columnOf.has(key)) columnOf.set(key, column)
   }
-  const missing = salarySheetHeadings.filter((heading) => !columnOf.has(headingKey(heading)))
+  const missing = required.filter((heading) => !columnOf.has(headingKey(heading)))
   if (missing.length) throw new Error(`These columns are missing: ${missing.join(", ")}.`)
-  const at = (row: number, heading: string) => cell(row, columnOf.get(headingKey(heading))!)
+  return {
+    range, headerRow, columnOf,
+    /** The cell under a heading; undefined when the sheet does not have that column. */
+    at: (row: number, heading: string) => {
+      const column = columnOf.get(headingKey(heading))
+      return column === undefined ? undefined : cell(row, column)
+    },
+  }
+}
+
+/** One message with the first ten problems. */
+export function throwSheetErrors(errors: readonly string[]) {
+  if (!errors.length) return
+  const shown = errors.slice(0, 10)
+  throw new Error(`${shown.join(" ")}${errors.length > shown.length ? ` …and ${errors.length - shown.length} more.` : ""}`)
+}
+
+type EmployerPf = { employerPf: number; split?: { employerEps: number; employerEpf: number } }
+
+/** Reads the company's PF share under either layout (a row that is not a number gives null); null when the sheet has neither. */
+export function employerPfReader({ at, columnOf }: Pick<ReturnType<typeof openMonthlySheet>, "at" | "columnOf">): ((row: number) => EmployerPf | null) | null {
+  const find = (headings: readonly string[]) => headings.find((heading) => columnOf.has(headingKey(heading)))
+  const [eps, epf] = [find(employerEpsHeadings), find(employerEpfHeadings)]
+  if (eps && epf) return (row) => {
+    const [employerEps, employerEpf] = [amount(at(row, eps)), amount(at(row, epf))]
+    return employerEps === null || employerEpf === null ? null : { employerPf: round2(employerEps + employerEpf), split: { employerEps, employerEpf } }
+  }
+  if (find([employerPfHeading])) return (row) => {
+    const employerPf = amount(at(row, employerPfHeading))
+    return employerPf === null ? null : { employerPf }
+  }
+  return null
+}
+
+/** Reads the first sheet of HR's monthly salary workbook. Throws one message listing every problem found. */
+export function readSalarySheet(data: Buffer, percentages: PfPercentages): SalarySheetRow[] {
+  const sheet = openMonthlySheet(data, salarySheetHeadings)
+  const { range, headerRow, columnOf, at } = sheet
+  const employerPfAt = employerPfReader(sheet)
+  if (!employerPfAt) throw new Error(`These columns are missing: ${employerEpsHeadings[0]}, ${employerEpfHeadings[0]}.`)
 
   const detailsAt = (row: number): SalarySlipDetails => {
     const optional = (heading: string) => columnOf.has(headingKey(heading)) ? at(row, heading) : undefined
@@ -109,6 +156,7 @@ export function readSalarySheet(data: Buffer): SalarySheetRow[] {
     if (!userType) errors.push(`${where}: User Type must be Employee or Worker.`)
     const figures: Record<string, number | string> = {}
     for (const column of salarySheetColumns) {
+      if (column.kind === "employer") continue
       if (column.kind === "hours") {
         figures[column.key] = hoursText(at(row, column.label))
         continue
@@ -118,6 +166,11 @@ export function readSalarySheet(data: Buffer): SalarySheetRow[] {
       figures[column.key] = value ?? 0
     }
     const typed = figures as unknown as SalaryFigures
+    const share = employerPfAt(row)
+    if (!share) errors.push(`${where}: Employer PF is not a number.`)
+    typed.employerPf = share?.employerPf ?? 0
+    typed.employerEsic = companyEsic(typed.esic, percentages)
+    if (share?.split && typed.pf > 0 && !typed.employerPf) errors.push(`${where}: PF is cut but ${employerEpsHeadings[0]} and ${employerEpfHeadings[0]} are empty.`)
     const paidBonus = columnOf.has(headingKey(paidBonusHeading)) ? amount(at(row, paidBonusHeading)) : 0
     if (paidBonus === null) errors.push(`${where}: ${paidBonusHeading} is not a number.`)
     const deductions = deductionKeys.reduce((total, key) => total + typed[key], 0)
@@ -131,17 +184,14 @@ export function readSalarySheet(data: Buffer): SalarySheetRow[] {
       errors.push(`${where}: Overtime, Extra Hours, Leave Encashment, Travel and Yrly Bonus add up to more than Gross Earning.`)
     }
     if (userType) {
-      typed.details = detailsAt(row)
+      typed.details = { ...detailsAt(row), ...share?.split }
       typed.grossEarning = round2(typed.grossEarning - (paidBonus ?? 0))
       typed.netPay = round2(typed.netPay - (paidBonus ?? 0))
       rows.push({ rowNumber, employeeCode, employeeName: String(at(row, "Emp Name")?.v ?? "").trim(), userType,
         department: textAt(row, "Department"), designation: textAt(row, "Designation"), figures: typed, paidBonus: paidBonus ?? 0 })
     }
   }
-  if (errors.length) {
-    const shown = errors.slice(0, 10)
-    throw new Error(`${shown.join(" ")}${errors.length > shown.length ? ` …and ${errors.length - shown.length} more.` : ""}`)
-  }
+  throwSheetErrors(errors)
   if (!rows.length) throw new Error("The salary sheet has no employee rows.")
   return rows
 }
@@ -152,7 +202,7 @@ export const earnedSalary = (figures: SalaryFigures) =>
 
 export function salarySheetTemplate() {
   const workbook = XLSX.utils.book_new()
-  const headings = [...salarySheetHeadings, ...Object.values(slipDetailHeadings)]
+  const headings = [...salarySheetHeadings, employerEpsHeadings[0]!, employerEpfHeadings[0]!, ...Object.values(slipDetailHeadings)]
   const sheet = XLSX.utils.aoa_to_sheet([headings])
   sheet["!cols"] = headings.map((heading) => ({ wch: Math.max(10, heading.length + 2) }))
   XLSX.utils.book_append_sheet(workbook, sheet, "Salary")

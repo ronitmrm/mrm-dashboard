@@ -16,7 +16,7 @@ import { MetricSummary, PageHeader, StandardState } from "@/components/ui/golden
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireSalarySession } from "@/lib/auth/require-capability"
 import { ctcSwitchesForMonth } from "@/lib/hr/payroll-cover"
-import { FIRST_SALARY_MONTH, monthLabel, rupees, ctcSwitches, yearlyCtcs, NO_CTC_SETTINGS, type CtcSwitches } from "@/lib/hr/payroll-rules"
+import { ctcInputsForYear, edliAndAdmin, FIRST_SALARY_MONTH, monthLabel, rupees, yearStartOf, ctcSwitches, yearlyCtcs, NO_CTC_SETTINGS, type CtcSwitches } from "@/lib/hr/payroll-rules"
 
 import { CtcTable, SalarySlipsTable } from "./salary-tables"
 
@@ -44,7 +44,10 @@ export default async function SalaryRecordPage({ searchParams }: { searchParams:
     if (canViewAll) {
       months = await payroll.listMonths(organizationId)
       selected = months.find((row) => row.month === params.month) ?? months[0]
-      if (selected) slips = await payroll.listSlips(organizationId, { fromMonth: selected.month, toMonth: selected.month })
+      if (selected) {
+        slips = await payroll.listSlips(organizationId, { fromMonth: selected.month, toMonth: selected.month })
+        ctcSettings = await payroll.listCtcSettings(organizationId)
+      }
     } else {
       employeeCode = await payroll.employeeCodeForUser(organizationId, session.user.id)
       if (employeeCode) {
@@ -69,16 +72,22 @@ export default async function SalaryRecordPage({ searchParams }: { searchParams:
       title="Salary Record"
       description={canViewAll ? "Everyone's salary, month by month. Open any slip to view or print it." : "Your salary slips and yearly CTC."}
     />
-    {canViewAll ? <AllSalary months={months} selected={selected} slips={slips} />
+    {canViewAll ? <AllSalary ctcSettings={ctcSettings} months={months} selected={selected} slips={slips} />
       : !employeeCode ? <StandardState title="Login Not Linked" description="Your login is not linked to an Employee ID. Please ask HR." />
         : <OwnSalary cover={cover} ctcSettings={ctcSettings} quartersStays={quartersStays} slips={slips} />}
   </main>
 }
 
-function AllSalary({ months, selected, slips }: { months: SalaryMonth[]; selected: SalaryMonth | undefined; slips: SalarySlip[] }) {
+function AllSalary({ ctcSettings, months, selected, slips }: { ctcSettings: CtcSettings; months: SalaryMonth[]; selected: SalaryMonth | undefined; slips: SalarySlip[] }) {
   if (!selected) return <StandardState title="No Salary Uploaded" description="HR uploads each month's salary Excel from HR & Recruitment → Salary." />
   const netPay = slips.reduce((total, slip) => total + slip.figures.netPay, 0)
   const bonus = slips.reduce((total, slip) => total + slip.bonus, 0)
+  const companyTotal = (value: (figures: SalarySlip["figures"]) => number) => slips.reduce((total, { figures }) => total + value(figures), 0)
+  const employerPf = companyTotal((figures) => figures.employerPf)
+  const { edli, admin } = edliAndAdmin(employerPf, ctcInputsForYear(ctcSettings, yearStartOf(selected.month)))
+  const employerEsic = companyTotal((figures) => figures.employerEsic)
+  const eps = companyTotal((figures) => figures.details?.employerEps ?? 0)
+  const epf = companyTotal((figures) => figures.details?.employerEpf ?? 0)
   return <SectionCard>
     <CardHeader className="gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -113,6 +122,17 @@ function AllSalary({ months, selected, slips }: { months: SalaryMonth[]; selecte
           { label: "Bonus", value: `Rs. ${rupees(bonus)}`, tone: "accent" as const },
           { label: "Total to Pay", value: `Rs. ${rupees(netPay + bonus)}`, tone: "positive" as const },
         ] : []),
+      ]} />
+      <MetricSummary className="sm:static" scope="Company's own PF and ESIC, not cut from salary" items={[
+        // Months uploaded with one Employer PF column have no split.
+        ...(eps || epf ? [
+          { label: "Employer EPS (8.33%)", value: `Rs. ${rupees(eps)}`, tone: "information" as const },
+          { label: "Employer EPF (Balance)", value: `Rs. ${rupees(epf)}`, tone: "information" as const },
+        ] : [{ label: "Employer PF", value: `Rs. ${rupees(employerPf)}`, tone: "information" as const }]),
+        { label: "EDLI", value: `Rs. ${rupees(edli)}`, tone: "information" },
+        { label: "PF Admin", value: `Rs. ${rupees(admin)}`, tone: "information" },
+        { label: "Employer ESIC", value: `Rs. ${rupees(employerEsic)}`, tone: "information" },
+        { label: "Total", value: `Rs. ${rupees(employerPf + edli + admin + employerEsic)}`, tone: "brand" },
       ]} />
       <SalarySlipsTable slips={slips} storageKey="salary-slips-month" />
     </CardContent>

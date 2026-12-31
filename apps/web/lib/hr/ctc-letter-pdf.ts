@@ -35,8 +35,8 @@ export async function buildCtcLetterPdf(slip: SalarySlip, cover: CtcSwitches & {
   ]
   const costs = [
     line("PF Employer Contribution", ctc.employerPf, cover.pf ? `${plain(rates.employerPfPercent)}%, with pension` : ""),
-    line("PF Insurance (EDLI) and Admin", ctc.pfEdliAndAdmin),
-    line("ESIC Employer Contribution", ctc.employerEsic),
+    line("PF Insurance (EDLI) and Admin", ctc.pfEdliAndAdmin, cover.pf ? `${plain(rates.edliPercent)}% + ${plain(rates.adminPercent)}%` : ""),
+    line("ESIC Employer Contribution", ctc.employerEsic, ctc.employerEsic ? `${plain(rates.employerEsicPercent)}%` : ""),
     line("Uniform", ctc.uniform),
     line("Meal Subsidy", ctc.mealSubsidy, ctc.mealSubsidy ? `Rs. ${plain(rates.mealCostPerPlate - rates.mealPricePerPlate)} per plate` : ""),
     line("Accommodation", ctc.accommodation),
