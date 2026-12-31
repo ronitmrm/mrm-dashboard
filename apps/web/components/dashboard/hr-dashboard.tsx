@@ -452,7 +452,7 @@ export function HrDashboard({
           <CncCounts
             values={[
               [`Rs ${number(total.gross)}`, "salary earned, overtime included"],
-              [`Rs ${number(total.company)}`, "company PF, EDLI, Admin and ESIC"],
+              [`Rs ${number(total.company)}`, "employer PF, EDLI, Admin and ESIC"],
               [`Rs ${number(total.bonus)}`, "bonus"],
               [`Rs ${number(total.cost)}`, "total cost"],
             ]}

@@ -1,7 +1,7 @@
 import type { SalaryFigures } from "@workspace/db"
 import { expect, it } from "vitest"
 
-import { assessBonus, companyEsic, companyPf, ctcSwitches, DEFAULT_PF_BASIC_CAP, DEFAULT_PF_PERCENTAGES, DEFAULT_SALARY_SPLIT, edliAndAdmin, isBonusPayMonth, splitSalary, stayedInMonth } from "./payroll-rules"
+import { assessBonus, ctcSwitches, DEFAULT_PF_BASIC_CAP, DEFAULT_PF_PERCENTAGES, DEFAULT_SALARY_SPLIT, edliAndAdmin, employerEsicFrom, employerPfCost, isBonusPayMonth, splitSalary, stayedInMonth } from "./payroll-rules"
 import { buildMonthSlips, salaryTerms } from "./payroll-slips"
 
 // Counts 9,400 for the bonus: only late entry (300) and hours missed (2 at 50) stay cut; the 200 uniform recovery does not.
@@ -86,14 +86,14 @@ it("adds accommodation when a staff quarters stay covers the CTC month", () => {
   expect(stayedInMonth([{ inDate: "2026-05-01", outDate: null }], "2027-04")).toBe(true)
 })
 
-// EPFO FAQ: company pays 12% PF + 0.5% EDLI + 0.5% admin on PF wage, capped at ₹25,000.
-it("works out company PF on Gross Salary up to the PF basic cap", () => {
+// EPFO FAQ: employer pays 12% PF + 0.5% EDLI + 0.5% admin on PF wage, capped at ₹25,000.
+it("works out employer PF on Gross Salary up to the PF basic cap", () => {
   const rates = { ...DEFAULT_PF_BASIC_CAP, ...DEFAULT_PF_PERCENTAGES }
-  expect(companyPf(20_000, rates)).toEqual({ pfBasic: 20_000, employerPf: 2_400, edliAndAdmin: 200 })
-  expect(companyPf(40_000, rates)).toEqual({ pfBasic: 25_000, employerPf: 3_000, edliAndAdmin: 250 })
-  // HR's own break-up (2026-12-31): 2,083 + 917 on 25,000 gives EDLI 125 and Admin 125; employee ESIC 150 gives company ESIC 650.
+  expect(employerPfCost(20_000, rates)).toEqual({ pfBasic: 20_000, eps: 1_666, epf: 734, edliAndAdmin: 200 })
+  expect(employerPfCost(40_000, rates)).toEqual({ pfBasic: 25_000, eps: 2_083, epf: 917, edliAndAdmin: 250 })
+  // HR's own break-up (2026-12-31): 2,083 + 917 on 25,000 gives EDLI 125 and Admin 125; employee ESIC 150 gives employer ESIC 650.
   expect(edliAndAdmin(2_083 + 917, rates)).toEqual({ edli: 125, admin: 125 })
-  expect(companyEsic(150, rates)).toBe(650)
+  expect(employerEsicFrom(150, rates)).toBe(650)
 })
 
 // Figures from the payslip format HR supplied, and an amount whose parts do not round evenly.

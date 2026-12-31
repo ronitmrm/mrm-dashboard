@@ -126,24 +126,25 @@ export async function saveCtcRatesAction(formData: FormData) {
   await saveYearSettings(formData, "rates", "CTC rates", async ({ payroll, amount, ...input }) => {
     const rates = {
       mealPricePerPlate: amount("mealPricePerPlate", "Meal Price Charged per Plate"),
-      mealCostPerPlate: amount("mealCostPerPlate", "Company Meal Cost per Plate"),
+      mealCostPerPlate: amount("mealCostPerPlate", "Employer Meal Cost per Plate"),
       uniformYearly: amount("uniformYearly", "Uniform per Year"),
       accommodationMonthly: amount("accommodationMonthly", "Room per Month"),
       leaveEncashmentDays: amount("leaveEncashmentDays", "Leave Encashment Days"),
       tripYearly: amount("tripYearly", "Trip per Year"),
       basicCap: amount("basicCap", "PF Basic Cap"),
-      employerPfPercent: amount("employerPfPercent", "Company PF %"),
+      employerEpsPercent: amount("employerEpsPercent", "Employer EPS %"),
+      employerEpfPercent: amount("employerEpfPercent", "Employer EPF %"),
       edliPercent: amount("edliPercent", "EDLI Insurance %"),
       adminPercent: amount("adminPercent", "PF Admin Charges %"),
-      employerEsicPercent: amount("employerEsicPercent", "Company ESIC %"),
+      employerEsicPercent: amount("employerEsicPercent", "Employer ESIC %"),
       ...Object.fromEntries(salarySplitParts.map(({ key, label }) => [key, amount(key, `${label} %`)])) as SalarySplit,
     }
     const splitTotal = Math.round(salarySplitParts.reduce((total, { key }) => total + rates[key], 0) * 100) / 100
     if (splitTotal !== 100) throw new Error(`Basic Salary, H.R.A. and the allowances add up to ${splitTotal}%. They must add up to 100%. Nothing was saved.`)
     if (rates.basicCap <= 0) throw new Error("PF Basic Cap must be more than 0.")
-    if ([rates.employerPfPercent, rates.edliPercent, rates.adminPercent, rates.employerEsicPercent].some((percent) => percent > 100)) throw new Error("A PF or ESIC percentage cannot be more than 100.")
+    if ([rates.employerEpsPercent + rates.employerEpfPercent, rates.edliPercent, rates.adminPercent, rates.employerEsicPercent].some((percent) => percent > 100)) throw new Error("A PF or ESIC percentage cannot be more than 100.")
     if (rates.mealPricePerPlate <= 0) throw new Error("Meal Price Charged per Plate must be more than 0.")
-    if (rates.mealCostPerPlate < rates.mealPricePerPlate) throw new Error("Company Meal Cost per Plate cannot be less than the price charged.")
+    if (rates.mealCostPerPlate < rates.mealPricePerPlate) throw new Error("Employer Meal Cost per Plate cannot be less than the price charged.")
     await payroll.saveCtcRates({ ...input, rates })
   })
 }

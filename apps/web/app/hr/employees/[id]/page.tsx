@@ -130,7 +130,7 @@ export default async function EmployeeDataPage({ params, searchParams }: {
       <FormSection title="Statutory Identifiers">
         <DetailFields fields={statutoryFields} record={record} section="personal" />
       </FormSection>
-      <FormSection title="This Employment Term" description="Shift, pay and coverage status may differ on a later join. PF and ESIC are On for staff and Off for workers unless changed here; when Off, company PF/ESIC is left out of CTC and the salary upload refuses PF/ESIC amounts for this employee.">
+      <FormSection title="This Employment Term" description="Shift, pay and coverage status may differ on a later join. PF and ESIC are On for staff and Off for workers unless changed here; when Off, employer PF/ESIC is left out of CTC and the salary upload refuses PF/ESIC amounts for this employee.">
         <DetailFields fields={termFields} record={record} section="term">
           {([["pfStatus", "PF", cover.pf], ["esicStatus", "ESIC", cover.esic]] as const).map(([key, label, on]) => <Field key={key}>
             <FieldLabel htmlFor={key}>{label}</FieldLabel>

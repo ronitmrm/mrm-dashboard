@@ -55,14 +55,14 @@ export function CtcTable({ ctcs, storageKey }: { ctcs: ReturnType<typeof yearlyC
   return <OperationalTable containerClassName="rounded-md border" filterStorageKey={storageKey}>
     <TableHeader><TableRow>
       <TableHead>Year</TableHead><TableHead>Based On</TableHead><TableHead className="text-right">Monthly Gross</TableHead>
-      <TableHead className="text-right">Company PF + ESIC</TableHead><TableHead className="text-right">Bonus</TableHead>
+      <TableHead className="text-right">Employer PF + ESIC</TableHead><TableHead className="text-right">Bonus</TableHead>
       <TableHead className="text-right">Leave Encashment + Trip</TableHead><TableHead className="text-right">Uniform</TableHead><TableHead className="text-right">Meal Subsidy</TableHead><TableHead className="text-right">Accommodation</TableHead><TableHead className="text-right">Yearly CTC</TableHead><TableHead>Letter</TableHead>
     </TableRow></TableHeader>
     <TableBody>{ctcs.map(({ year, slip, ctc }) => <TableRow key={year.fromMonth}>
       <TableCell className="font-medium">{year.label}</TableCell>
       <TableCell>{monthLabel(slip.month)} salary</TableCell>
       <TableCell className="text-right">{rupees(ctc.monthlyGross)}</TableCell>
-      <TableCell className="text-right">{rupees(ctc.employerPf + ctc.pfEdliAndAdmin + ctc.employerEsic)}</TableCell>
+      <TableCell className="text-right">{rupees(ctc.employerEps + ctc.employerEpf + ctc.pfEdliAndAdmin + ctc.employerEsic)}</TableCell>
       <TableCell className="text-right">{rupees(ctc.bonus)}</TableCell>
       <TableCell className="text-right">{ctc.leaveEncashment + ctc.trip ? rupees(ctc.leaveEncashment + ctc.trip) : "—"}</TableCell>
       <TableCell className="text-right">{rupees(ctc.uniform)}</TableCell>

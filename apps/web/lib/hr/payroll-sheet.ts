@@ -2,14 +2,14 @@ import * as XLSX from "xlsx"
 
 import { salarySheetColumns, salaryUserTypes, type SalaryFigures, type PfPercentages, type SalarySlipDetails, type SalaryUserType } from "@workspace/db"
 
-import { companyEsic } from "./payroll-rules"
+import { employerEsicFrom } from "./payroll-rules"
 
 const employerPfHeading = "Employer PF"
 /** Employer PF in its two parts, as the labour consultant gives them. Older sheets have one Employer PF column instead. */
 export const employerEpsHeadings = ["Employer EPS (8.33%)", "Employer EPS"]
 export const employerEpfHeadings = ["Employer EPF (Balance)", "Employer EPF"]
 
-/** Company ESIC is worked out from the employee's, so the sheet does not need it. */
+/** Employer ESIC is worked out from the employee's, so the sheet does not need it. */
 export const salarySheetHeadings = ["Emp Code", "Emp Name", "User Type", ...salarySheetColumns.filter(({ kind }) => kind !== "employer").map(({ label }) => label)]
 
 /** Used on the slip and for the bonus when present; the upload works without them. */
@@ -102,7 +102,7 @@ export function throwSheetErrors(errors: readonly string[]) {
 
 type EmployerPf = { employerPf: number; split?: { employerEps: number; employerEpf: number } }
 
-/** Reads the company's PF share under either layout (a row that is not a number gives null); null when the sheet has neither. */
+/** Reads the employer's PF share under either layout (a row that is not a number gives null); null when the sheet has neither. */
 export function employerPfReader({ at, columnOf }: Pick<ReturnType<typeof openMonthlySheet>, "at" | "columnOf">): ((row: number) => EmployerPf | null) | null {
   const find = (headings: readonly string[]) => headings.find((heading) => columnOf.has(headingKey(heading)))
   const [eps, epf] = [find(employerEpsHeadings), find(employerEpfHeadings)]
@@ -169,7 +169,7 @@ export function readSalarySheet(data: Buffer, percentages: PfPercentages): Salar
     const share = employerPfAt(row)
     if (!share) errors.push(`${where}: Employer PF is not a number.`)
     typed.employerPf = share?.employerPf ?? 0
-    typed.employerEsic = companyEsic(typed.esic, percentages)
+    typed.employerEsic = employerEsicFrom(typed.esic, percentages)
     if (share?.split && typed.pf > 0 && !typed.employerPf) errors.push(`${where}: PF is cut but ${employerEpsHeadings[0]} and ${employerEpfHeadings[0]} are empty.`)
     const paidBonus = columnOf.has(headingKey(paidBonusHeading)) ? amount(at(row, paidBonusHeading)) : 0
     if (paidBonus === null) errors.push(`${where}: ${paidBonusHeading} is not a number.`)
