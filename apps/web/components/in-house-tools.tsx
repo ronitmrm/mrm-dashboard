@@ -19,10 +19,11 @@ export type InHouseToolAction =
   | { action: "made"; orderId: string; rackId: string }
   | { action: "cancel"; orderId: string; reason: string }
 
-function orderStatus({ inUnit, settingDone, jobs }: InHouseToolOrder) {
+function orderStatus({ inUnit, madeIn, onMachine }: InHouseToolOrder) {
   if (inUnit) return { value: "Already in this unit", tone: "warning" as const, note: "A piece came in another way. Cancel this order." }
-  if (settingDone) return { value: "Setting done, confirm the tool", tone: "warning" as const, note: "Put it in stock by confirming it here." }
-  if (jobs.some(({ onMachine }) => onMachine)) return { value: "Being made on the machine", tone: "information" as const, note: "" }
+  if (madeIn && onMachine) return { value: "Tool in use on the machine", tone: "information" as const, note: "Mark and confirm it when it comes back." }
+  if (madeIn) return { value: "Tool is back: mark it and confirm", tone: "warning" as const, note: "Press Tool made to get the Unit ID to mark." }
+  if (onMachine) return { value: "Being made on the machine", tone: "information" as const, note: "" }
   return { value: "To be made in-house", tone: "information" as const, note: "The plan does not stop for this tool." }
 }
 
@@ -63,7 +64,7 @@ export function InHouseTools({ orders, racks, disabled, onAction }: {
     <h3 className="text-sm font-semibold">Being made in-house</h3>
     <OperationalTable filterStorageKey="planning-control-in-house-tools" containerClassName="max-h-[50vh] rounded-lg border">
       <TableHeader><TableRow>
-        <TableHead>Tool</TableHead><TableHead>Needed for</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead>
+        <TableHead>Tool</TableHead><TableHead>Made in</TableHead><TableHead>Needed for</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead>
       </TableRow></TableHeader>
       <TableBody>{orders.map(order => {
         const { value: label, tone, note } = orderStatus(order)
@@ -72,6 +73,13 @@ export function InHouseTools({ orders, racks, disabled, onAction }: {
             <div className="font-medium">{order.tool}</div>
             <div>{order.size}</div>
             <div className="text-xs text-muted-foreground">Ordered {formatIstDate(order.orderedAt)}{order.orderedBy ? ` by ${order.orderedBy}` : ""}</div>
+          </TableCell>
+          <TableCell className="whitespace-normal align-top">
+            {order.madeIn ? <>
+              <div className="font-medium">Job Card {order.madeIn.jobCard}</div>
+              <div>{order.madeIn.partCode} · Setup {order.madeIn.setup}</div>
+              <div className="text-xs text-muted-foreground">Machine {order.madeIn.machine}</div>
+            </> : "Not made yet"}
           </TableCell>
           <TableCell className="whitespace-normal align-top">
             {order.jobs.length ? order.jobs.map(job => <div key={`${job.jobCard}:${job.setup}`}>{job.jobCard} · {job.partCode} · Setup {job.setup}</div>)

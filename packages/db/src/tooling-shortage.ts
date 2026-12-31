@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from "pg"
 import { finalSetupJoinSql } from "./finished-goods"
 import type { ProductionFloorCode } from "./production-floors"
-import { readToolingAllocations, requiredToolingCodes, toolingCapacityOnFloor } from "./tooling-availability"
+import { readToolingAllocations, readToolingOccupancy, requiredToolingCodes, toolingCapacityOnFloor, type InHouseToolMadeIn } from "./tooling-availability"
 import { hasToolingToMake } from "./tooling-requirement"
 
 export type ToolingShortageRow = {
@@ -29,11 +29,14 @@ export type InHouseToolOrder = {
   size: string
   orderedAt: string
   orderedBy: string
-  /** A job with this tool has passed Setting done since the order, so the tool should exist now. */
-  settingDone: boolean
+  /** The setting this tool was made in; null until that setting is finished. Kept until the tool is marked. */
+  madeIn: InHouseToolMadeIn | null
+  /** A job is holding the tool on a machine now, from its setting until Item Complete. */
+  onMachine: boolean
   /** A usable piece reached the unit some other way; the order is no longer needed. */
   inUnit: boolean
-  jobs: Array<Pick<ToolingShortageRow, "jobCard" | "partCode" | "setup"> & { onMachine: boolean }>
+  /** Open jobs that still need the tool. */
+  jobs: Array<Pick<ToolingShortageRow, "jobCard" | "partCode" | "setup">>
 }
 
 type Setup = Pick<ToolingShortageRow, "jobCard" | "partCode" | "optionNumber" | "setup" | "setupName" | "rmReceived"> & {
@@ -129,16 +132,9 @@ export async function readToolingShortages(
     [input.organizationId, codes]
   )).rows.map((row) => [row.code, row]))
 
-  const orders = (await executor.query<Omit<InHouseToolOrder, "inUnit" | "jobs">>(
+  const orders = (await executor.query<Pick<InHouseToolOrder, "id" | "tool" | "size" | "orderedAt" | "orderedBy">>(
     `SELECT tool_order.id, upper(trim(item.type_code)) AS "tool", make_model.name AS "size",
-       tool_order.ordered_at::text AS "orderedAt", COALESCE(actor.name, '') AS "orderedBy",
-       EXISTS (SELECT 1 FROM manufacturing.shop_floor_setup_state state
-         JOIN manufacturing.operation_tooling tool ON tool.operation_setup_id = state.operation_setup_id AND tool.active
-           AND upper(trim(tool.tool_code)) = upper(trim(item.type_code))
-         JOIN catalog.machines machine ON machine.id = state.machine_id
-         JOIN manufacturing.production_floors floor ON floor.id = machine.production_floor_id AND floor.code = $2
-         WHERE state.organization_id = $1 AND state.updated_at >= tool_order.ordered_at AND state.stage IN
-           ('setting', 'quality_approval', 'trial_pieces', 'trial_approval', 'operator_started', 'item_complete')) AS "settingDone"
+       tool_order.ordered_at::text AS "orderedAt", COALESCE(actor.name, '') AS "orderedBy"
      FROM store.in_house_tool_orders tool_order
      JOIN store.item_types item ON item.id = tool_order.item_type_id
      JOIN store.make_models make_model ON make_model.id = item.make_model_id
@@ -147,10 +143,14 @@ export async function readToolingShortages(
      ORDER BY tool_order.ordered_at`,
     [input.organizationId, input.floor]
   )).rows
+  const occupancy = orders.length ? await readToolingOccupancy(executor, input.organizationId) : []
   const inHouse = orders.map((order): InHouseToolOrder => ({ ...order,
+    madeIn: allocations.get(order.tool)?.making.get(input.floor) ?? null,
+    onMachine: occupancy.some(({ assetCode, floorCode, occupiedQuantity }) =>
+      assetCode === order.tool && floorCode === input.floor && occupiedQuantity > 0),
     inUnit: Boolean(allocations.get(order.tool)?.floors.get(input.floor)),
     jobs: setups.filter(({ tooling }) => requiredToolingCodes(tooling).includes(order.tool))
-      .map(({ jobCard, partCode, setup, onMachine }) => ({ jobCard, partCode, setup, onMachine })),
+      .map(({ jobCard, partCode, setup }) => ({ jobCard, partCode, setup })),
   }))
   const racks = orders.length ? (await executor.query<{ id: string; name: string }>(
     `SELECT location.id, location.name FROM store.locations location

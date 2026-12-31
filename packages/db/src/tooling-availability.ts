@@ -47,9 +47,12 @@ export async function assertToolingTransferAvailable(client: PoolClient, organiz
 export type ToolingAllocation = {
   assetCode: string; makeModel: string; totalQuantity: number; storeQuantity: number
   floors: Map<ProductionFloorCode, number>; pieces: Map<ProductionFloorCode, ToolingPiece[]>
-  /** Units with an open in-house order for this tool (Planning Control > Tools Missing). */
-  making: Set<ProductionFloorCode>
+  /** Units with an open in-house order for this tool (Planning Control > Tools Missing), and the setting it was made in. */
+  making: Map<ProductionFloorCode, InHouseToolMadeIn | null>
 }
+
+/** The first setting finished with the tool after it was ordered in-house: the tool exists since then. */
+export type InHouseToolMadeIn = { jobCard: string; partCode: string; setup: number; machine: string }
 
 /** Pieces a unit can plan with: its real ones, or the one it is making itself. */
 export function toolingCapacityOnFloor(tool: ToolingAllocation | undefined, floor: ProductionFloorCode) {
@@ -95,7 +98,7 @@ export async function readToolingAllocations(client: Pick<PoolClient, "query">, 
   `, [organizationId])
   const totals = new Map<string, ToolingAllocation>()
   const newTotal = (assetCode: string, makeModel: string): ToolingAllocation =>
-    ({ assetCode, makeModel, totalQuantity: 0, storeQuantity: 0, floors: new Map(), pieces: new Map(), making: new Set() })
+    ({ assetCode, makeModel, totalQuantity: 0, storeQuantity: 0, floors: new Map(), pieces: new Map(), making: new Map() })
   for (const asset of result.rows) {
     const assetCode = asset.assetCode.trim().toUpperCase()
     const total = totals.get(assetCode) ?? newTotal(assetCode, asset.makeModel)
@@ -114,16 +117,33 @@ export async function readToolingAllocations(client: Pick<PoolClient, "query">, 
     }
     totals.set(assetCode, total)
   }
-  const making = await client.query<{ assetCode: string; makeModel: string; floorCode: ProductionFloorCode }>(`
-    SELECT upper(trim(item.type_code)) AS "assetCode", make_model.name AS "makeModel", tool_order.production_floor_code AS "floorCode"
+  const making = await client.query<{ assetCode: string; makeModel: string; floorCode: ProductionFloorCode; madeIn: InHouseToolMadeIn | null }>(`
+    SELECT upper(trim(item.type_code)) AS "assetCode", make_model.name AS "makeModel", tool_order.production_floor_code AS "floorCode",
+      made_in.detail AS "madeIn"
     FROM store.in_house_tool_orders tool_order
     JOIN store.item_types item ON item.id = tool_order.item_type_id
     JOIN store.make_models make_model ON make_model.id = item.make_model_id
+    LEFT JOIN LATERAL (
+      SELECT jsonb_build_object('jobCard', work_order.job_card_number, 'partCode', part.uid,
+        'setup', setup.setup_number, 'machine', machine.machine_number) AS detail
+      FROM manufacturing.shop_floor_stage_events event
+      JOIN manufacturing.shop_floor_setup_state state ON state.id = event.setup_state_id
+      JOIN manufacturing.operation_tooling tool ON tool.operation_setup_id = state.operation_setup_id AND tool.active
+        AND upper(trim(tool.tool_code)) = upper(trim(item.type_code))
+      JOIN manufacturing.operation_setups setup ON setup.id = state.operation_setup_id
+      JOIN manufacturing.work_orders work_order ON work_order.id = state.work_order_id
+      JOIN catalog.items part ON part.id = work_order.item_id
+      JOIN catalog.machines machine ON machine.id = COALESCE(event.machine_id, state.machine_id)
+      JOIN manufacturing.production_floors floor ON floor.id = machine.production_floor_id AND floor.code = tool_order.production_floor_code
+      WHERE event.organization_id = $1 AND event.to_stage = 'setting' AND event.reversed_at IS NULL
+        AND event.occurred_at >= tool_order.ordered_at
+      ORDER BY event.occurred_at, event.id LIMIT 1
+    ) made_in ON true
     WHERE tool_order.organization_id = $1 AND tool_order.status = 'OPEN'
   `, [organizationId])
-  for (const { assetCode, makeModel, floorCode } of making.rows) {
+  for (const { assetCode, makeModel, floorCode, madeIn } of making.rows) {
     const total = totals.get(assetCode) ?? newTotal(assetCode, makeModel)
-    total.making.add(floorCode)
+    total.making.set(floorCode, madeIn)
     totals.set(assetCode, total)
   }
   return totals

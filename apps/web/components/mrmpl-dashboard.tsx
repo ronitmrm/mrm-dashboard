@@ -9601,6 +9601,21 @@ function setupTwoToolingLabel(row: DashboardPayload) {
   return row.setupTwoTooling.map(str).join(", ") || "Not entered in Tooling Master"
 }
 
+// A tool the unit makes itself: one Job Card makes it, the others wait for it or use it.
+function inHouseToolText(row: DashboardPayload, item: DashboardPayload) {
+  if (item.makeHere)
+    return "MAKE THIS TOOL during this setting, it is not in stock"
+  const jobCard = str(item.madeInJobCard)
+  if (!jobCard) return "Being made in-house, not in stock yet"
+  if (item.made)
+    return jobCard === str(row.jcNo)
+      ? "Made in this Job Card, not marked yet"
+      : `Use the tool made in Job Card ${jobCard}, not marked yet`
+  return jobCard === str(row.jcNo)
+    ? "WAIT, do not make it. Another setup of this Job Card makes this tool"
+    : `WAIT, do not make it. This tool is for Job Card ${jobCard} to make`
+}
+
 // One line per tool: old code, new number and rack of the one piece to pick up.
 // Tools without an old marking keep their size/type instead.
 function shopFloorToolingLines(row: DashboardPayload) {
@@ -9608,7 +9623,7 @@ function shopFloorToolingLines(row: DashboardPayload) {
   if (!items.length) return [shopFloorToolingLabel(row)]
   return items.map((item) => {
     if (item.beingMade)
-      return [str(item.assetCode), str(item.makeModel), "MAKE THIS TOOL during this setting, it is not in stock"]
+      return [str(item.assetCode), str(item.makeModel), inHouseToolText(row, item)]
         .filter(Boolean)
         .join(" · ")
     const pieces = asArray(item.pieces)

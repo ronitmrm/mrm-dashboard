@@ -60,6 +60,13 @@ function toolingShortage(row: ToolingShortageRow) {
       : "Store: order it. If this unit makes it, press Make in-house." }
 }
 
+/** The one line of each tool that carries the Make in-house button; one order covers every Job Card. */
+function firstLinePerTool(rows: ToolingShortageRow[]) {
+  const first = new Map<string, ToolingShortageRow>()
+  for (const row of rows) if (row.tool && !first.has(row.tool)) first.set(row.tool, row)
+  return first
+}
+
 function ReviewRow({ id, floor, job, part, machine, setup, summary, details, action }: {
   id: string
   floor: ProductionFloorCode
@@ -128,6 +135,7 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
   const finishedShort = ((shortDelivery.data?.rows ?? []) as FinishedShortRow[])
     .filter(row => !row.reason && !shortReasons.includes(row.jobCard))
   const missingTools = (toolingDelivery.data?.shortages ?? []) as ToolingShortageRow[]
+  const toolLines = firstLinePerTool(missingTools)
   const inHouseTools = (toolingDelivery.data?.inHouse ?? []) as InHouseToolOrder[]
   const workflows = workflowRows.filter(row => !resolvedKeys.includes(workflowKey(row)))
   const commitments = dispatchRows.filter(row => typeof row.committedDispatchDate === "string"
@@ -268,6 +276,7 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
                 <TableBody>
                   {queue === "tooling" ? missingTools.map(row => {
                     const { label, tone, next } = toolingShortage(row)
+                    const orderFrom = row.state === "not_ordered" && row.tool ? toolLines.get(row.tool) : undefined
                     const id = `tooling:${row.jobCard}:${row.setup}:${row.tool ?? "to-make"}`
                     return <ReviewRow key={id} id={id} floor={floor} job={row.jobCard} part={row.partCode} setup={row.setup}
                       summary={<>
@@ -277,9 +286,10 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
                       </>}
                       details={<div>Option {row.optionNumber}{row.setupName ? ` · ${row.setupName}` : ""} · {row.rmReceived ? "RM received" : "RM not received yet"}</div>}
                       action={<div className="grid justify-items-start gap-2">
-                        <div>{next}</div>
-                        {row.state === "not_ordered" && row.tool ? <Button type="button" size="sm" variant="outline" disabled={Boolean(savingId)}
-                          onClick={() => void makeInHouse(row.tool!)}>{savingId === `tool:${row.tool}` ? "Saving…" : "Make in-house"}</Button> : null}
+                        <div>{orderFrom && orderFrom !== row
+                          ? `Same tool as Job Card ${orderFrom.jobCard}, Setup ${orderFrom.setup}. Order it there once; it covers this Job Card too.` : next}</div>
+                        {row.tool && orderFrom === row ? <Button type="button" size="sm" variant="outline" disabled={Boolean(savingId)}
+                          onClick={() => void makeInHouse(orderFrom.tool!)}>{savingId === `tool:${row.tool}` ? "Saving…" : "Make in-house"}</Button> : null}
                       </div>} />
                   }) : null}
                   {queue === "dispatch" ? commitments.map(row => {
