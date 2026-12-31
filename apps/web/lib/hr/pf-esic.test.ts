@@ -1,5 +1,7 @@
 import { expect, it } from "vitest"
 
+import { groupEmployeeTerms } from "../../../../packages/db/src/employee-terms"
+
 import { yearlyCtcs } from "./payroll-rules"
 import { pfEsicTasks } from "./pf-esic"
 
@@ -23,4 +25,10 @@ it("asks for PF and ESIC after joining and again for everyone after April", () =
   const settings = { rates: [], basicCaps: [], pfPercentages: [], salarySplits: [] }
   expect(yearlyCtcs([slip], [check], settings, [])).toEqual({ ctcs: [], waiting: ["2027-28"] })
   expect(yearlyCtcs([slip], [{ ...check, yearStart: 2027 }], settings, []).ctcs[0]?.ctc.employerEsic).toBe(650 * 12)
+})
+
+// Employee 533 (2026-12-31): a Worker record that ended must not hide the current HOD post with the same joining date.
+it("takes the current post when an ended one has the same joining date", () => {
+  const post = (id: string, designation: string, endedOn: string | null) => ({ id, employeeCode: "533", joinedOn: "2026-09-10", endedOn, designation })
+  expect(groupEmployeeTerms([post("a", "HOD", null), post("b", "Worker", "2026-09-28")])[0]?.assignments.at(-1)?.designation).toBe("HOD")
 })

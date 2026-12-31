@@ -57,5 +57,9 @@ export function groupEmployeeTerms<T extends Assignment>(assignments: T[]) {
       }
     }
   }
+  // The current post comes last: posts can share a joining date, so left posts go before it.
+  for (const group of groups) {
+    group.assignments.sort((left, right) => (left.endedOn ?? "9999-12-31").localeCompare(right.endedOn ?? "9999-12-31"))
+  }
   return groups
 }
