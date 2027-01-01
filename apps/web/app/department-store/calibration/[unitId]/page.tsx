@@ -93,7 +93,6 @@ export default async function AccountableStoreCalibrationPage({
     <div className="grid min-w-0 gap-6">
       <PageHeader
         title={`Supplier Calibration · ${unitId}`}
-        description={`${data.accountability.accountableStoreName} handles supplier offers and the service PO. Quality Control records dispatch, return, certificate and result.`}
         actions={<Button asChild variant="outline"><Link href={accountableStoreHref(storeCode)}>Back to Store</Link></Button>}
       />
       {active ? (
@@ -216,7 +215,7 @@ export default async function AccountableStoreCalibrationPage({
           </CardContent>
         </SectionCard>
       ) : (
-        <StandardState title="No active supplier calibration" description="Quality Control starts a supplier visit from its Calibration work list. Offers and the service PO then appear here." />
+        <StandardState title="No active supplier calibration" description="Quality Control starts the supplier visit." />
       )}
       {recent.length ? (
         <SectionCard>

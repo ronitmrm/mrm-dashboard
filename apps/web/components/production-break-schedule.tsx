@@ -2,7 +2,7 @@
 
 import type { ProductionFloorCode } from "@workspace/db/production-floors"
 import { Button } from "@workspace/ui/components/button"
-import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
+import { CardContent, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
 import { TimeInput } from "@workspace/ui/components/time-input"
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 import { Plus, Trash2 } from "lucide-react"
@@ -77,12 +77,10 @@ export function ProductionBreakSchedule({
   return <section className="grid gap-4">
     <PageHeader
       title="Production Break Schedule"
-      description="Daily break times in IST. Only overlapping minutes are removed from productive runtime; breaks are not downtime."
     />
     <SectionCard>
       <CardHeader>
         <CardTitle>Break-time master</CardTitle>
-        <CardDescription>Changes apply to sessions started afterward. Existing sessions retain their saved schedule.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         {loading ? <StandardState variant="loading" title="Loading breaks" description="Reading the production unit schedule." /> : null}

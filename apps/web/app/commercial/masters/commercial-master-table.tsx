@@ -189,7 +189,7 @@ export function CommercialMasterTable({
             <DialogHeader>
               <DialogTitle>Edit {kindLabel(editing.kind)}</DialogTitle>
               <DialogDescription>
-                {editing.kind === "commercial_material_rate" ? `${editing.label}: update the existing combination. Leave Alloy Premium blank for market-based pricing.` : "The master identity stays fixed. The new name is used everywhere."}
+                {editing.kind === "commercial_material_rate" ? `${editing.label}. Leave Alloy Premium blank for market-based pricing.` : "The master identity stays fixed. The new name is used everywhere."}
               </DialogDescription>
             </DialogHeader>
             <form action={async (formData) => {

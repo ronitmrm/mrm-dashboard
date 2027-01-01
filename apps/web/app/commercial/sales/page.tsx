@@ -341,10 +341,6 @@ export default async function SalesPage({
  <SectionCard width="standard">
             <CardHeader>
               <CardTitle>Sales Clarification</CardTitle>
-              <CardDescription>
-                Choose New Work, A Commercial Requote, Or A Technical Revision.
-                Quote Candidates Are Scoped To The Same Customer.
-              </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-5">
               {clarificationTasks.length ? (

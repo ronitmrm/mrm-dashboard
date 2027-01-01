@@ -12,7 +12,6 @@ import {
   SectionCard,
   CardHeader,
   CardTitle,
-  CardDescription,
   CardContent,
 } from "@workspace/ui/components/card"
 import {
@@ -148,10 +147,6 @@ export async function BulkRevisionHistoryDetail({
       <SectionCard>
         <CardHeader>
           <CardTitle>Requested Parameter Changes</CardTitle>
-          <CardDescription>
-            Original values come from saved stage evidence or earlier quote
-            snapshots. “Not recorded” means historical evidence is unavailable.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <OperationalTable>
@@ -204,10 +199,6 @@ export async function BulkRevisionHistoryDetail({
       <SectionCard>
         <CardHeader>
           <CardTitle>Product And Customer Price Details</CardTitle>
-          <CardDescription>
-            Includes requested changes, customer decisions and derived parent
-            prices. Search covers the full revision.
-          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
           <form className="flex gap-2">

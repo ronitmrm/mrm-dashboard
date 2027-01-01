@@ -12,7 +12,6 @@ export default async function PricingInputUpdatePage() {
     <div className="grid gap-6">
       <PageHeader
         title="Pricing Input Update"
-        description="Upload inputs, review calculated prices, then apply a recorded revision."
         actions={
           <Button asChild variant="outline">
             <Link href="/commercial/pricing">Back To Pricing</Link>

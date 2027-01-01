@@ -23,7 +23,6 @@ export function DepartmentRepairOrderForm({ billToCompanies, departments, issuan
   const [state, dispatch, pending] = useActionState(createDepartmentRepairOrderAction, { error: null })
   const [reassignment, setReassignment] = useState<Record<string, boolean>>({})
   return <FormSection
-    description="Select the repair supplier, scope, and agreed price for each Unit ID. One PO is issued per supplier."
     title="Repair service details"
     width="full"
   >

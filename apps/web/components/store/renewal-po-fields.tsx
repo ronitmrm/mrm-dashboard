@@ -39,8 +39,8 @@ export function RenewalPoFields({ billToCompanies, defaultSupplierId, prices, su
         )}
         <FieldDescription>
           {saved
-            ? "Fixed price from the price master. To change it, use Store Masters, Supplier Prices."
-            : "No price saved yet for this supplier. Enter it once; it is saved in the price master for next time."}
+            ? "Fixed price from the price master."
+            : "No price saved yet for this supplier."}
         </FieldDescription>
       </Field>
       <BillToCompanyField className="w-full" companies={billToCompanies} />

@@ -70,7 +70,7 @@ export function EmployeeLetterDialog(props: EmployeeLetterSubject & {
       <StandardDialogContent
         className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
         title={`Generate ${appointment ? "Appointment" : "Experience"} Letter`}
-        description={`${person.employeeName} · ${person.employeeCode} · ${person.designation}. The Employee Master details are locked into the generated PDF.`}
+        description={`${person.employeeName} · ${person.employeeCode} · ${person.designation}`}
       >
         <EmployeeLetterForm {...props} />
       </StandardDialogContent>
@@ -116,7 +116,7 @@ export function IncrementLetterDialog({
       <StandardDialogContent
         className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
         title="Generate Increment Letter"
-        description={`${post.employeeName} · ${post.employeeCode} · ${post.designation}. Confirms the April salary increment in the Appointment Letter format.`}
+        description={`${post.employeeName} · ${post.employeeCode} · ${post.designation}`}
       >
         <form action={generateEmploymentLetterAction} className="grid gap-4">
           <input name="panel" type="hidden" value="employeeMasterPanel" />
@@ -202,7 +202,7 @@ export function IncrementLetterDialog({
             </Field>
           </FormGrid>
           <FieldDescription>
-            Fill both to add a line promising this yearly increase every April. Leave both empty for a salary-only letter.
+            Leave both empty for a salary-only letter.
           </FieldDescription>
           <FormGrid className="xl:grid-cols-2">
             <Field>
@@ -290,9 +290,6 @@ export function EmployeeLetterForm({
       {appointmentLetter ? (
         <>
           <input name="previous_letter_id" type="hidden" value={appointmentLetter.id} />
-          <p className="text-sm text-muted-foreground">
-            Review the saved details and complete any blank fields required by the new format.
-          </p>
         </>
       ) : null}
       <input name="letter_type" type="hidden" value={type} />

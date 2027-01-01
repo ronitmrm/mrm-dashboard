@@ -127,10 +127,6 @@ export default async function ProductRevisionCostingPage({
       <SectionCard>
         <CardHeader>
           <CardTitle>Products In Scope</CardTitle>
-          <CardDescription>
-            Filter any column to find products, then select the matching rows.
-            Scroll horizontally for all product parameters and process costs.
-          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-6">
           <form action={stageBulkPriceRevisionAction} className="grid gap-4">

@@ -61,9 +61,7 @@ export function ProductCsvForm() {
           />
           {file ? <p className="text-sm">Selected: {file.name}</p> : null}
           <FieldDescription>
-            Up to 500 products, 2 MB. Use existing master values. Separate
-            processes with semicolons. Components: M855:2;M856:1. Add component
-            products before assemblies/packages.
+            Up to 500 products, 2 MB. Components: M855:2;M856:1.
           </FieldDescription>
         </Field>
         {state.error ? (

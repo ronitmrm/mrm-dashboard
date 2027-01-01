@@ -84,10 +84,6 @@ export function PricingInputUpdate() {
       <SectionCard>
         <CardHeader>
           <CardTitle>1. Download And Edit Inputs</CardTitle>
-          <CardDescription>
-            Product inputs are shared across customers. Customer inputs apply to
-            their own price rows. Calculated columns are ignored on upload.
-          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3">
           <Button asChild variant="outline" className="w-fit">
@@ -100,10 +96,6 @@ export function PricingInputUpdate() {
       <SectionCard>
         <CardHeader>
           <CardTitle>2. Upload And Preview</CardTitle>
-          <CardDescription>
-            Preview does not change saved prices. Old pricing and trial revision
-            history are preserved.
-          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
           <Field>
@@ -183,8 +175,7 @@ export function PricingInputUpdate() {
                 Affected Customer Prices ({preview.prices.length})
               </CardTitle>
               <CardDescription>
-                Includes affected components and package ancestors. All amounts
-                below are USD per piece.
+                All amounts are USD per piece.
               </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-3">

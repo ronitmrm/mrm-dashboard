@@ -132,7 +132,6 @@ export function UrgentDeliveryPlannerForm({
       <FormSection
         title="Delivery request"
         width="wide"
-        description="Check a faster finish for the full remaining quantity. Planning changes only after you approve the proposed plan."
       >
         <form onSubmit={simulate} className="grid gap-4">
           <FieldGroup>

@@ -64,7 +64,7 @@ export function ReopenSetupPlannerForm({ floor, onSave }: {
     }
   }
 
-  return <FormSection title="Reopen Setup" width="standard" description="Correct an Item Complete entry made in error. The setup returns to Planned for scheduling; saved production quantities remain available.">
+  return <FormSection title="Reopen Setup" width="standard">
     <form onSubmit={submit} className="grid gap-4" aria-busy={loading || saving}>
       {loading ? <StandardState variant="loading" title="Loading completed setups" description="Checking the latest saved setup status." /> : null}
       {error ? <StandardState variant="error" title="Could not complete the action" description={error} action={<Button type="button" variant="outline" disabled={saving} onClick={() => setRefresh(value => value + 1)}>Refresh setups</Button>} /> : null}
@@ -77,7 +77,6 @@ export function ReopenSetupPlannerForm({ floor, onSave }: {
             <option value="">Select completed setup</option>
             {setups.map(setup => <option key={setup.id} value={setup.id}>{setup.jobCardNumber} / {setup.partCode} · Option {setup.optionNumber} · Setup {setup.setupNumber} · {setup.machineNumber}</option>)}
           </SearchableSelect>
-          <p className="text-sm text-muted-foreground">Only setups without final dispatch or a later completed setup are listed. Partial dispatch alone does not block reopening.</p>
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="setup-reopen-reason">Reason for reopening</Label>

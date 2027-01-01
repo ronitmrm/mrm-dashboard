@@ -31,7 +31,6 @@ export default async function MaintenanceApprovalPage() {
   return (
     <div className="grid gap-6">
  <PageHeader
-        description="Confirm trade and priority, then approve, return, or reject each request."
         icon={ShieldCheck}
         title="Manager Approval"
       />

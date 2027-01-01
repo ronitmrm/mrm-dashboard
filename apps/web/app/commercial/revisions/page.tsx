@@ -143,10 +143,6 @@ export default async function CommercialRevisionsPage() {
  <SectionCard width="wide">
           <CardHeader>
             <CardTitle>Start A Bulk Price Revision</CardTitle>
-            <CardDescription>
-              Stage Active Sent Prices, Then Complete Once. Every Affected
-              Package Parent Receives A New Immutable Quote Revision.
-            </CardDescription>
           </CardHeader>
           <CardContent>
             {reference.organizationId ? (
@@ -227,10 +223,6 @@ export default async function CommercialRevisionsPage() {
  <SectionCard width="wide">
           <CardHeader>
             <CardTitle>Open An Engineering Change Note</CardTitle>
-            <CardDescription>
-              Design Completes First. Costing Then Records One Keep-Or-Revise
-              Decision For Every Recursively Affected Customer Price.
-            </CardDescription>
           </CardHeader>
           <CardContent>
             {reference.organizationId ? (
@@ -626,8 +618,7 @@ export default async function CommercialRevisionsPage() {
                           Product Costing Changes
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          Blank Values Preserve The Design-Stage Product.
-                          Percent Fields Accept Whole Percentages.
+                          Percent Fields: Enter 5 For 5%.
                         </p>
                       </div>
                       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

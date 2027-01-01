@@ -204,8 +204,7 @@ export function CandidateAssignmentForm({
         </Field>
 
         <p className="text-sm text-muted-foreground" role="status">
-          {selectedCandidateIds.length} Selected. Select Candidates And An Open
-          Job In Either Order, Then Assign Them Together.
+          {selectedCandidateIds.length} Selected
           {excludedCandidateCount > 0
             ? ` ${excludedCandidateCount} ${excludedCandidateCount === 1 ? "Candidate Removed" : "Candidates Removed"} From Selection Because Already Assigned To This Job.`
             : null}

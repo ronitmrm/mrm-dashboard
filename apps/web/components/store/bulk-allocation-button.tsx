@@ -187,10 +187,7 @@ export function BulkAllocationButton({ formId }: { formId: string }) {
         description={
           <>
             Allocate {selection.length} selected{" "}
-            {selection.length === 1 ? "line" : "lines"} in full to one
-            Department. Store can choose a unit for Asset Code requests. Exact
-            Unit ID requests stay fixed. If any stock changed, no line is
-            allocated.
+            {selection.length === 1 ? "line" : "lines"} in full to one Department.
           </>
         }
         title="Allocate selected request lines"

@@ -152,10 +152,6 @@ export default async function PurchaseOrderPage({
  <SectionCard width="wide">
             <CardHeader>
               <CardTitle>Add Po Line</CardTitle>
-              <CardDescription>
-                The Part Code Is Matched Only To Active Sent Quotes For This
-                Customer. Price Decisions Retain Both Po And System Values.
-              </CardDescription>
             </CardHeader>
             <CardContent>
               <form action={addPurchaseOrderLineAction}>
@@ -332,11 +328,6 @@ export default async function PurchaseOrderPage({
  <SectionCard>
         <CardHeader>
           <CardTitle>Po Lines And Quote Decisions</CardTitle>
-          <CardDescription>
-            Ambiguous Lineages Never Auto-Match. “Accept Po Price” Creates A
-            Visible Costing-Revision Request; “Keep Our Price” Retains The
-            Historical System Price For The Pi.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="rounded-3xl border min-w-0">
@@ -480,10 +471,6 @@ export default async function PurchaseOrderPage({
  <SectionCard>
           <CardHeader>
             <CardTitle>Proforma Invoice</CardTitle>
-            <CardDescription>
-              Pi Lines Copy The Selected Quote Revision And Price. Once Sent,
-              Those Historical Values Cannot Be Edited.
-            </CardDescription>
           </CardHeader>
           <CardContent>
             {currentInvoice ? (

@@ -427,10 +427,6 @@ export function StoreMasterWorkspace({
         <DialogContent className="max-w-3xl">
           <DialogHeader>
             <DialogTitle>Edit {selectedLabel}</DialogTitle>
-            <DialogDescription>
-              Codes remain fixed. Changes apply everywhere this master is
-              referenced.
-            </DialogDescription>
           </DialogHeader>
           {editRow
             ? masterForm(selectedMaster, data, editRow.editDefaults)

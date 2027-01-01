@@ -143,9 +143,7 @@ export function ToolsMissingTable({ floor, missing, orders, racks, disabled, onA
   }
 
   return <>
-    <p className="text-sm text-muted-foreground">
-      Open Job Cards whose tool is not in this unit&apos;s stock. The setup cannot start without it, unless the tool is being made in-house.
-    </p>
+    
     {changeError ? <StandardState variant="error" title="Could not save" description={changeError} /> : null}
     <OperationalTable filterStorageKey={`planning-control-flags-${floor}-tooling-2`} containerClassName="max-h-[70vh] rounded-lg border">
       <TableHeader><TableRow>

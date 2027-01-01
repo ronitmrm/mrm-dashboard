@@ -293,8 +293,7 @@ export function SingleEmployeeAssignmentFields({
       )}
       {selected?.combinedRole ? (
         <FieldDescription>
-          Combined job {selected.combinedRole.vacancyCode} includes {selected.combinedRole.postCodes.join(", ")}.
-          Employee actions here update all included posts. Transfer Employee frees all of them and keeps the combined job.
+          Combined job {selected.combinedRole.vacancyCode} includes {selected.combinedRole.postCodes.join(", ")}. Employee actions here update all of them.
         </FieldDescription>
       ) : null}
       {canCorrectIdentity ? (
@@ -314,15 +313,9 @@ export function SingleEmployeeAssignmentFields({
           </AlertDescription>
         </Alert>
       ) : null}
-      {selected?.post.status === "Resigned" && !pendingReplacement ? (
-        <FieldDescription>
-          Select Joined if the incoming employee has started, or Appointed to reserve the post.
-        </FieldDescription>
-      ) : null}
       {pendingReplacement ? (
         <FieldDescription>
           Select Joined to confirm {pendingReplacement.employeeName}&apos;s start and enter their Employee ID.
-          Both employees remain listed until the outgoing employee&apos;s last working date.
         </FieldDescription>
       ) : null}
       {selected?.post.replacementAppointments?.length ? (
@@ -475,14 +468,7 @@ export function SingleEmployeeAssignmentFields({
         </NativeSelect>
         {appointed && selected.post.joiningDate ? (
           <FieldDescription>
-            Planned Joining Date: {formatCalendarDate(selected.post.joiningDate)}. The Post Stays
-            Appointed Until Actual Joining Is Confirmed With An Employee ID.
-          </FieldDescription>
-        ) : null}
-        {candidateAppointment || pendingReplacement?.applicationId ? (
-          <FieldDescription>
-            Use Did Not Join in Employee Master or the candidate&apos;s job to cancel
-            this accepted appointment, record the reason and reopen recruitment.
+            Planned Joining Date: {formatCalendarDate(selected.post.joiningDate)}.
           </FieldDescription>
         ) : null}
       </Field>
@@ -495,9 +481,6 @@ export function SingleEmployeeAssignmentFields({
         <Field className="w-full min-w-0">
           <FieldLabel htmlFor="resignation-withdrawal-reason">Withdrawal Reason</FieldLabel>
           <Input id="resignation-withdrawal-reason" name="exit_note" required />
-          <FieldDescription>
-            Keeps this employee on the same assignment. The resignation and withdrawal remain in history.
-          </FieldDescription>
         </Field>
       ) : null}
       {event === "Resigned" || event === "Resigned Without Process" || event === "Probation Not Confirmed" ? (
@@ -513,9 +496,6 @@ export function SingleEmployeeAssignmentFields({
             required
             type="date"
           />
-          <FieldDescription>
-            The employee stays assigned through this last working day. The approved post becomes vacant automatically after this date.
-          </FieldDescription>
         </Field>
         <Field className="w-full min-w-0">
           <FieldLabel htmlFor="exit-note">Exit Note</FieldLabel>

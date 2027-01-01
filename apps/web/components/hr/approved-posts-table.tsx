@@ -76,8 +76,7 @@ import { JobTemplatePreviewLink } from "@/components/hr/job-template-preview"
 
 type TemplateOption = Pick<
   RecruitmentTemplateRow,
-  "id" | "name" | "templateCode" | "combinedRoleId"
->
+  "id" | "name" | "templateCode" | "combinedRoleId">
 
 function PostStatusBadge({ status }: { status: string }) {
   const variant =
@@ -486,9 +485,7 @@ export function ApprovedPostsTable({
               <SheetHeader>
                 <SheetTitle>Edit Approved Post</SheetTitle>
                 <SheetDescription>
-                  Update The Job Description Template Linked To {editingPost.postCode}.
-                  Department And Designation Remain Locked Because They Form The
-                  Software-Generated Post Code.
+                  {editingPost.postCode}
                 </SheetDescription>
               </SheetHeader>
               <div className="grid flex-1 content-start gap-4 px-6">
@@ -640,10 +637,6 @@ export function ApprovedPostsTable({
             <div className="grid gap-3 border-t px-6 py-5">
               <div>
                 <p className="font-medium">Employment Letters</p>
-                <p className="text-sm text-muted-foreground">
-                  View And Download Offer, Appointment, Increment, And
-                  Experience Letters Here.
-                </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 {selectedEmployeeLetters

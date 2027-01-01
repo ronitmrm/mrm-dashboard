@@ -87,11 +87,6 @@ export function StoreUnitDetailsForm({
       <Field>
         <FieldLabel htmlFor="asset-warranty_until">Warranty End</FieldLabel>
         <Input id="asset-warranty_until" readOnly type="date" value={displayedEnd} />
-        {!calculatedEnd && historicalEnd ? (
-          <FieldDescription>
-            Previous end date. Enter an installation date and period in days to recalculate it.
-          </FieldDescription>
-        ) : null}
       </Field>
       <Field>
         <FieldLabel htmlFor="asset-installed_on">Installation Date</FieldLabel>

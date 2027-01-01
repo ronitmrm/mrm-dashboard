@@ -5,7 +5,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
   SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -103,12 +102,7 @@ export default async function NewItemRequestsPage({ searchParams }: {
           </Button>
         ) : undefined}
         title="New Item Requests"
-        description={
-          <>
-            Use this only when the required item cannot be found in Current Stock and
-            has no Asset Code.
-          </>
-        }
+        
       />
 
       <MetricSummary
@@ -132,10 +126,6 @@ export default async function NewItemRequestsPage({ searchParams }: {
         <SectionCard width="standard">
           <CardHeader>
             <CardTitle>Request a New Item</CardTitle>
-            <CardDescription>
-              This stays separate from coded Store Requests until Store finds or
-              creates an Asset Code.
-            </CardDescription>
           </CardHeader>
           <CardContent>
             <PendingRetainedUploadForm

@@ -38,7 +38,6 @@ export default async function AppointmentLetterRegisterPage() {
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader
         title={appointmentLetterRegister.title}
-        description="Every Appointment Letter given to an employee. Letters are generated from the Employee Master."
       />
       <MetricSummary
         scope="Appointment Letters · before table filters"

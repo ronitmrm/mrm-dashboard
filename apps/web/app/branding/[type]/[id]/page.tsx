@@ -177,10 +177,6 @@ export default async function BrandingDocumentPage({
         canWrite &&
         controlAccess.canManage ? (
           <TabsContent value="edit">
-            <p className="mb-4 text-sm text-muted-foreground">
-              Save changes before previewing or releasing. Release freezes the
-              saved document.
-            </p>
             {uploaded ? (
               <UploadedDocumentEditor
                 key={`${selected.id}:${selected.version}`}

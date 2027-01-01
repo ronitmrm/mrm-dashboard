@@ -57,7 +57,6 @@ export default async function CalibrationPlanPage({
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader
         title={calibrationPlan.title}
-        description="Calibration due dates, completion dates and certificates for each Unit ID. Completed work stays on its original due date."
       />
       <form action={calibrationPlan.href} className="flex flex-wrap items-end gap-3">
         <div className="grid gap-2">

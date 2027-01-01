@@ -231,7 +231,7 @@ export function CustomerCertificateForm({ kind, initialValues, masterOptions }: 
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        Generating gives it a permanent number and saves the PDF in the register. It cannot be edited afterwards; make a new one if something needs correcting.
+        It cannot be edited after generating.
       </p>
 
       <Dialog open={Boolean(previewUrl)} onOpenChange={(open) => { if (!open) setPreviewUrl("") }}>

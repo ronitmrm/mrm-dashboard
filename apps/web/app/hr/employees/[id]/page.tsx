@@ -120,7 +120,7 @@ export default async function EmployeeDataPage({ params, searchParams }: {
       <ArrowLeft className="size-4" /> Back to Employee Data
     </Link>
     <PageHeader title={`${record.employeeName} · Employee Data`} description={`Employee ID ${record.employeeCode} · ${record.postCode} · ${record.department ?? "Department not recorded"} · ${record.designation ?? "Designation not recorded"}`} />
-    <p className="text-sm text-muted-foreground">Joined {formatCalendarDate(record.joinedOn ?? "date not recorded")}{record.endedOn ? ` · Left ${formatCalendarDate(record.endedOn)}` : " · Current term"}. Personal details follow this Employee ID; employment conditions are saved for this joined term.</p>
+    <p className="text-sm text-muted-foreground">Joined {formatCalendarDate(record.joinedOn ?? "date not recorded")}{record.endedOn ? ` · Left ${formatCalendarDate(record.endedOn)}` : " · Current term"}</p>
     {feedback.error ? <Alert variant="destructive"><AlertDescription>{feedback.error}</AlertDescription></Alert> : null}
     {feedback.success ? <Alert><AlertDescription>{feedback.success}</AlertDescription></Alert> : null}
     <form action={saveEmployeeDataAction} className="grid min-w-0 gap-5">
@@ -149,7 +149,7 @@ export default async function EmployeeDataPage({ params, searchParams }: {
     {canViewSalary ? <FormSection title="CTC">
       {waiting.length ? <Alert className="mb-4"><AlertDescription>{waiting.join(", ")}: {PF_ESIC_FIRST}</AlertDescription></Alert> : null}
       {ctcs.length ? <CtcTable ctcs={ctcs} storageKey="hr-employee-ctc" />
-        : <StandardState title="No CTC Yet" description="CTC starts from April 2027. It appears once this employee's April salary month is uploaded and Final, and PF and ESIC are set in HR Tasks." />}
+        : <StandardState title="No CTC Yet" description="CTC starts from April 2027, after the April salary is Final and PF and ESIC are set." />}
     </FormSection> : null}
   </main>
 }
@@ -161,7 +161,7 @@ function nextAprilFirst() {
 }
 
 function IncrementsSection({ assignmentId, increments }: { assignmentId: string; increments: EmployeeIncrement[] }) {
-  return <FormSection title="Salary Increments" description="Record an increment once it is confirmed with the employee. Increments stay with this Employee ID across role or department changes.">
+  return <FormSection title="Salary Increments" >
     <div className="grid min-w-0 gap-5" id="increments">
       <form action={addEmployeeIncrementAction} className="grid min-w-0 gap-4">
         <input name="assignment_id" type="hidden" value={assignmentId} />

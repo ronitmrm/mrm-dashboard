@@ -61,8 +61,7 @@ export function QualityControlEntry({
       <input type="hidden" name="requestId" value={requestId} />
       <FormSection title="Rejection entry" width="standard">
         <p className="mb-4 text-sm text-muted-foreground">
-          Record additional rejections only. Production rejections already
-          appear in the register.
+          Record additional rejections only.
         </p>
         <FormGrid className="xl:grid-cols-2">
           <div className="grid gap-2 sm:col-span-2">

@@ -3,7 +3,6 @@
 import type { RecruitmentPostRow } from "@workspace/db"
 import {
   Field,
-  FieldDescription,
   FieldLabel,
 } from "@workspace/ui/components/field"
 import {
@@ -55,10 +54,6 @@ export function RecruitablePostFields({ posts }: { posts: RecruitablePost[] }) {
           </NativeSelectOptGroup>
         ) : null}
       </NativeSelect>
-      <FieldDescription>
-        A Combined Selection Shows Every Included Post Code. It Creates One Job
-        Opening And Its Member Posts Are Not Offered Separately.
-      </FieldDescription>
     </Field>
   )
 }

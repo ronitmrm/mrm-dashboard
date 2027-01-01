@@ -217,8 +217,7 @@ export default async function AccessAdministrationPage({
                   }{" "}
                   pending ·{" "}
                   {deviceSnapshot.blockedLastDay}{" "}
-                  blocked in the last 24 hours. Grant Use Any Device under Access Administration to
-                  exempt a role or person.
+                  blocked in the last 24 hours.
                 </p>
                 <form action={setDeviceEnforcementAction}>
                   <input
@@ -242,11 +241,6 @@ export default async function AccessAdministrationPage({
             <SectionCard size="sm">
               <CardHeader className="border-b">
                 <CardTitle>Devices</CardTitle>
-                <CardDescription>
-                  Match a device by its last user, model and times. Once
-                  enforced, an unapproved device shows its code on the sign-in
-                  screen; ask the person there to read it out.
-                </CardDescription>
               </CardHeader>
               <CardContent>
                 <DeviceApprovalRegister

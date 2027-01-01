@@ -43,10 +43,6 @@ export default async function HistoricalProductDesignRevisionPage({
             </h2>
             <Badge variant="outline">Revision {revision}</Badge>
           </div>
-          <p className="text-sm text-muted-foreground">
-            Immutable Product and BOM evidence captured when this revision was
-            released. This screen is read-only.
-          </p>
         </div>
       </section>
 

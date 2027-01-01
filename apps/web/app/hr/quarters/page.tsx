@@ -7,7 +7,7 @@ import {
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button, buttonVariants } from "@workspace/ui/components/button"
-import { CardAction, CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
+import { CardAction, CardContent, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
@@ -78,13 +78,12 @@ export default async function StaffQuartersPage({ searchParams }: {
   return <main className="grid min-w-0 gap-4">
     <PageHeader
       title="Staff Quarters"
-      description="Rooms, who is staying in them, and every in and out. Only HR allots rooms; print the In or Out Slip for the guard."
       actions={<MasterDataCsvImportButton accept=".xlsx,.xls" action={uploadQuartersRegisterAction} fileField="quarters_file" label="Upload Quarters Excel" />}
     />
     {params.error ? <Alert variant="destructive"><AlertDescription>{params.error}</AlertDescription></Alert> : null}
     {params.success ? <Alert><AlertDescription>{params.success}</AlertDescription></Alert> : null}
     {!rooms.length ? <StandardState title="No Rooms Yet"
-      description="Add the rooms in Masters → HR → Quarters Rooms. Then add people here, or upload the old records once with Upload Quarters Excel."
+      description="Add the rooms in Masters → HR → Quarters Rooms first."
       action={<Button asChild variant="outline"><Link href={quartersRoomsMasterHref()}><DoorOpen data-icon="inline-start" /> Add Rooms</Link></Button>} />
       : room ? <RoomView adding={params.add === "1"} date={params.date} directory={directory} edit={params.edit} entry={room} occupancy={occupancy} stays={stays} tab={params.tab} />
         : <>
@@ -204,7 +203,6 @@ function PersonFields({ stay, idPrefix }: { stay?: Partial<QuartersStay>; idPref
     <Field>
       <FieldLabel htmlFor={id("employeeCode")}>Emp Code</FieldLabel>
       <Input defaultValue={stay?.employeeCode ?? ""} id={id("employeeCode")} maxLength={40} name="employeeCode" placeholder="Leave blank until they join" />
-      <FieldDescription>Once given, name, department, gender, birth date, mobile and Aadhaar come from their joining record.</FieldDescription>
     </Field>
     <Field>
       <FieldLabel htmlFor={id("familyOfCode")}>Family Of (Emp Code)</FieldLabel>
@@ -313,7 +311,6 @@ function LeavingFields({ rooms }: { rooms: Occupancy[] }) {
     <Field>
       <FieldLabel htmlFor={id("outTime")}>Leaving Time</FieldLabel>
       <Input id={id("outTime")} name="outTime" type="time" />
-      <FieldDescription>Enter it now, or when you click Confirm Left. If blank, the guard writes it on the Out Slip.</FieldDescription>
     </Field>
     <Field>
       <FieldLabel htmlFor={id("outRemark")}>Reason</FieldLabel>
@@ -344,9 +341,6 @@ function PendingView({ pending, directory }: { pending: Pending; directory: Dire
   return <SectionCard>
     <CardHeader>
       <CardTitle>Pending Actions</CardTitle>
-      <CardDescription>
-        Confirm each person when they have really come or gone. Left Company means still in a room with no leaving entry: click Mark Leaving to make it in their room.
-      </CardDescription>
     </CardHeader>
     <CardContent className="min-w-0">
       <PendingTable directory={directory} pending={pending} />

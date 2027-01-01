@@ -11,18 +11,16 @@ import { createStoreItemRequestAction } from "@/app/department-store/actions"
 import { StoreQuantityInput } from "./store-quantity-input"
 import { FormGrid, FormSection } from "@/components/ui/golden-patterns"
 
-export function StoreItemRequestForm({ items, storeCode, storeName }: {
+export function StoreItemRequestForm({ items, storeCode }: {
   items: Array<{ assetName: string; id: string; makeModel: string; typeCode: string; unit: string }>
   storeCode: string
-  storeName: string
 }) {
   const [state, dispatch, pending] = useActionState(createStoreItemRequestAction, { error: null })
   const [itemId, setItemId] = useState("")
   // Same value createStoreItemRequestAction reads as "not in the list".
   const isNewItem = itemId === "new"
   const unit = items.find((item) => item.id === itemId)?.unit ?? ""
-  return <FormSection title="Raise Store Request"
-    description={`Ask ${storeName} for an item it does not have. The store person orders it from Main Store.`}>
+  return <FormSection title="Raise Store Request">
     <form action={dispatch} className="grid gap-4">
       <input type="hidden" name="store_code" value={storeCode} />
       <FormGrid className="xl:grid-cols-3">

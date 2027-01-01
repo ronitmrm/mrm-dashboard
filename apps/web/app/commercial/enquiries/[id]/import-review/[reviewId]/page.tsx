@@ -6,7 +6,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
  SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -95,10 +94,6 @@ export default async function EnquiryImportReviewPage({
           </h2>
           <Badge variant="secondary">{review.status}</Badge>
         </div>
-        <p className="max-w-3xl text-sm text-muted-foreground">
-          Classification Is Read-Only. Every Nonblank Source Row Requires An
-          Explicit Sales Decision Before The Import Is Applied.
-        </p>
         {review.status === "Pending" ? (
           <p role="status" aria-live="polite" className="text-sm">
             File uploaded successfully. Review the rows below before applying changes.
@@ -109,10 +104,6 @@ export default async function EnquiryImportReviewPage({
  <SectionCard>
         <CardHeader>
           <CardTitle>Classified Rows</CardTitle>
-          <CardDescription>
-            Exact Quoted Matches, In-Progress Work, Possible Codes, Description
-            Matches, And New Lines Follow The Recovered Precedence.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <form action={applyEnquiryImportReviewAction}>

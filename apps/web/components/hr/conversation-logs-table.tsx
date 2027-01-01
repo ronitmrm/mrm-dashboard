@@ -23,7 +23,6 @@ import {
 import {
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetFooter,
   SheetHeader,
   SheetTitle,
@@ -312,10 +311,6 @@ export function ConversationLogsTable({
             <input name="event_id" type="hidden" value={editingEvent.id} />
             <SheetHeader>
               <SheetTitle>Edit Conversation Log</SheetTitle>
-              <SheetDescription>
-                Update The Type, Field, Or Notes. The Original Date And Time
-                Remain Unchanged.
-              </SheetDescription>
             </SheetHeader>
             <div className="grid flex-1 content-start gap-4 px-6">
               <Field>

@@ -153,10 +153,6 @@ export default async function QuoteDetailPage({
  <SectionCard>
         <CardHeader>
           <CardTitle>Immediate Component Snapshot</CardTitle>
-          <CardDescription>
-            Nested Packages Point To Their Own Child Quote Snapshots, Preserving
-            The Original Hierarchy.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="overflow-hidden rounded-3xl border">

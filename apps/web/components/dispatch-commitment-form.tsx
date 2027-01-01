@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react"
 import type { ProductionFloorCode } from "@workspace/db/production-floors"
 import { Button } from "@workspace/ui/components/button"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
+import { Field, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { StandardState } from "@workspace/ui/components/standard-state"
 import { FormSection } from "@/components/ui/golden-patterns"
@@ -44,13 +44,12 @@ export function DispatchCommitmentForm({ committedDispatchDate, floor, jobCardNu
     }
   }
 
-  return <FormSection title="Dispatch Commitment" description="The reminder stays in Planning Control until dispatch is complete, including after the committed date or a partial dispatch." width="compact">
+  return <FormSection title="Dispatch Commitment" width="compact">
     <form onSubmit={save} className="grid gap-4">
       <FieldGroup><Field>
         <FieldLabel htmlFor="committed-dispatch-date">Committed dispatch date</FieldLabel>
         <Input id="committed-dispatch-date" type="date" value={date} required disabled={saving}
           onChange={event => setDate(event.target.value)} />
-        <FieldDescription>Use Planner Actions → Urgent Delivery Simulation to review a faster production plan.</FieldDescription>
       </Field></FieldGroup>
       {error ? <StandardState variant="error" title="Commitment not saved" description={error} /> : null}
       {message ? <p role="status" className="text-sm text-muted-foreground">{message}</p> : null}

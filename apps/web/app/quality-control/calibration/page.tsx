@@ -118,10 +118,6 @@ function SignOffForm({
         <FieldLabel htmlFor={`notes-${visit.id}`}>Result notes</FieldLabel>
         <Textarea id={`notes-${visit.id}`} name="work_done" />
       </Field>
-      <p className="text-sm text-muted-foreground">
-        The signed-in performer is recorded automatically. Passing advances the timetable;
-        failure keeps the Unit ID unavailable and due for corrective work.
-      </p>
       <Button className="w-fit" type="submit">Sign off calibration</Button>
     </PendingRetainedUploadForm>
   )
@@ -151,7 +147,6 @@ function SelectedWork({ row, workspace, canWrite, includeFuture }: {
       <CardContent className="grid min-w-0 gap-5">
         <p className="text-sm text-muted-foreground">
           Physical holder: {row.currentHolderName || row.currentHolderType}.
-          Calibration evidence and results are kept in this Unit ID’s history.
         </p>
         {!canWrite ? (
           <StandardState title="Read only" description="Quality Control write access is needed to record this work." />
@@ -281,7 +276,6 @@ export default async function CalibrationWorkPage({ searchParams }: {
       <PageHeader
         title="Calibration"
         icon={ClipboardCheck}
-        description="Quality Control work list for every assigned Unit ID, across all accountable stores."
         actions={<div className="flex flex-wrap gap-2">
           {canWrite ? <Button asChild variant={showAssignment ? "outline" : "default"}>
             <Link href={showAssignment ? closeAssignmentHref : `/quality-control/calibration?${assignmentParams.toString()}`}>
@@ -343,7 +337,6 @@ export default async function CalibrationWorkPage({ searchParams }: {
         <SectionCard width="wide">
           <CardHeader>
             <CardTitle>Assign calibration timetable</CardTitle>
-            <CardDescription>Assign to any serialized Unit ID, regardless of its accountable store.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
             <form action="/quality-control/calibration" className="flex flex-wrap items-end gap-2">

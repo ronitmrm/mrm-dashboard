@@ -130,9 +130,9 @@ export function ParallelMachineReadinessReview({
               </NativeSelect>
               <FieldDescription>
                 {decision === "start_early"
-                  ? "Approves the WIP-buffer exception. Current machines keep running; output remains limited to recorded WIP. Normal setup and quality checks still apply."
+                  ? "Approves the WIP-buffer exception. Output stays limited to recorded WIP."
                   : review.earlyStartAllowed
-                    ? "Queuing keeps the calculated start. An early start requires explicit approval of the WIP-buffer exception."
+                    ? null
                     : review.earlyStartBlocker}
               </FieldDescription>
             </Field>

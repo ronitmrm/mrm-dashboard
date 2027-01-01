@@ -70,7 +70,6 @@ export default async function DepartmentRepairOrderPage({ searchParams }: {
 
   return <div className="grid min-w-0 gap-5">
     <PageHeader
-      description={`Issue supplier repair service orders for Unit IDs accountable to ${workspace.store.name}. The return is recorded in the same Store.`}
       icon={Wrench}
       title="Repair Purchase Order"
       actions={<Button asChild size="sm" variant="outline"><Link href={returnPath}>Back to Store</Link></Button>}
@@ -85,7 +84,7 @@ export default async function DepartmentRepairOrderPage({ searchParams }: {
         suppliers={data.suppliers}
       />
     ) : (
-      <p className="text-sm text-muted-foreground">Select one or more eligible Unit IDs from your Store to create a repair PO.</p>
+      <p className="text-sm text-muted-foreground">Select Unit IDs to create a repair PO.</p>
     )}
     <span className="sr-only">Requested by {session.user.name}</span>
   </div>

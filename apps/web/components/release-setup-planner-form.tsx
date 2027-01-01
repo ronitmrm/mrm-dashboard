@@ -42,8 +42,7 @@ export function ReleaseSetupPlannerForm({ floor, onSave }: {
       delivery.refresh()
     } finally { setSaving(false) }
   }
-  return <FormSection title="Release machine — awaiting material" width="standard"
-    description="Release one setup's machine while waiting for RM or WIP. Production and remaining order quantity stay recorded; other setups keep running.">
+  return <FormSection title="Release machine — awaiting material" width="standard">
     <form onSubmit={submit} className="grid gap-4">
       {delivery.loading ? <StandardState variant="loading" title="Loading active setups" description="Checking current machine assignments." /> : null}
       {delivery.error || error ? <StandardState variant="error" title="Could not complete the action" description={error || delivery.error} action={<Button type="button" onClick={delivery.refresh}>Refresh setups</Button>} /> : null}

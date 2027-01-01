@@ -81,14 +81,10 @@ export function CompletedMaintenanceReportEditor({ kind, report }: {
     {editing ? <SectionCard width="wide">
       <CardHeader><CardTitle>Correct completed report</CardTitle></CardHeader>
       <CardContent className="grid gap-5">
-        <p className="text-sm text-muted-foreground">
-          Changes are recorded with your reason. The original completion date and next due date stay the same.
-        </p>
         <div className="grid gap-1.5">
           <Label htmlFor="maintenance-report-edit-reason">Reason for correction</Label>
           <Textarea id="maintenance-report-edit-reason" maxLength={500} onChange={(event) => setReason(event.target.value)}
             placeholder="Explain why this completed report needs a change" required value={reason} />
-          <p className="text-xs text-muted-foreground">Required for report and photo changes; shown in the correction history.</p>
         </div>
         <form className="grid gap-4" onSubmit={saveChanges}>
           <div className="grid gap-1.5">
@@ -148,7 +144,6 @@ export function CompletedMaintenanceReportEditor({ kind, report }: {
         </form>
         <div className="grid gap-2 border-t pt-4">
           <p className="text-sm font-medium">Work photos</p>
-          <p className="text-xs text-muted-foreground">Photos save when added or removed. Save report details only for text or checklist changes.</p>
           <MaintenanceWorkPhotos correctionReason={reason} disabled={saving}
             onChanged={() => { setError(""); setMessage("Photo change saved in correction history."); router.refresh() }}
             target={report.photoTarget} />

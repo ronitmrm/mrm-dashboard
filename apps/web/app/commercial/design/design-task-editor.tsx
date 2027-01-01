@@ -841,11 +841,6 @@ function BomRow({
           />
           <Field className="min-w-0 md:col-span-1 xl:col-span-3">
             <FieldLabel>Assembly BOM</FieldLabel>
-            <FieldDescription>
-              Add List Part, then select a Product or create a new List part.
-              Weight is calculated from each child&apos;s 1 Piece Weight × BOM
-              Quantity.
-            </FieldDescription>
           </Field>
           {processSelectionField}
         </>
@@ -1034,10 +1029,7 @@ export function DesignTaskEditor({
       >
         <FieldSet className="gap-4 rounded-xl border bg-muted/20 p-4">
           <FieldLegend>New Product Design</FieldLegend>
-          <FieldDescription>
-            The portfolio review confirmed that a new controlled product is required.{" "}
-            Q, C, and nested A identifiers are allocated atomically on save.
-          </FieldDescription>
+          
           <div className="grid gap-4 md:grid-cols-2">
             <input name="portfolio_match_status" type="hidden" value="New Quoted Part" />
               <>
@@ -1517,7 +1509,7 @@ export function DesignTaskEditor({
               <Field>
                 <FieldLabel htmlFor="customer-drawing-files">Add Customer Drawings</FieldLabel>
                 <Input id="customer-drawing-files" name="customer_drawing_files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.dwg,.dxf" />
-                <FieldDescription>New uploads are selected automatically when you save. Maximum 25 MB per file.</FieldDescription>
+                <FieldDescription>Maximum 25 MB per file.</FieldDescription>
               </Field>
             </FieldSet>
           </div>
@@ -1530,8 +1522,7 @@ export function DesignTaskEditor({
             <FieldSet className="rounded-xl border bg-muted/20 p-5">
               <FieldLegend>Design Files</FieldLegend>
               <FieldDescription>
-                Step 2 of 2: resolve every part as Uploaded or Not Required.
-                Initial released drawings use revision 00.
+                Step 2 of 2
               </FieldDescription>
               <div
                 aria-label="Design file groups"
@@ -1665,10 +1656,6 @@ export function DesignTaskEditor({
 
       {editable ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/20 p-4">
-          <p className="text-sm text-muted-foreground">
-            Save draft progress at any time. Complete Design from the final
-            Design Controls tab after all required fields are entered.
-          </p>
           <div className="flex flex-wrap gap-2">
             <Button
               name="design_save_intent"

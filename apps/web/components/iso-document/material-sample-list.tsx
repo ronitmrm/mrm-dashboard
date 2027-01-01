@@ -126,7 +126,7 @@ const rowLabel = (row: MaterialSampleRow) =>
 function SampleDialog({ action, children, description, onClose, submitLabel, title }: {
   action: (state: SampleFormState, data: FormData) => Promise<SampleFormState>
   children: ReactNode
-  description: string
+  description?: string
   onClose: () => void
   submitLabel: string
   title: string
@@ -177,7 +177,6 @@ function AddSample({ onClose, start }: { onClose: () => void; start?: NewCode })
   return (
     <SampleDialog
       action={addSampleAction}
-      description="Keep the quantity 0 until the sample is made. Use Receive New when it comes."
       onClose={onClose}
       submitLabel="Add"
       title="Add Sample"

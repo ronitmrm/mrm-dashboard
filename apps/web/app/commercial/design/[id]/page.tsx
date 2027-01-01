@@ -9,7 +9,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
  SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -100,10 +99,6 @@ export default async function DesignTaskDetailPage({
  <SectionCard>
         <CardHeader>
           <CardTitle>Technical Review Details</CardTitle>
-          <CardDescription>
-            Review the complete released line before searching the portfolio or
-            opening the Design form.
-          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-6">
           <FieldSet>

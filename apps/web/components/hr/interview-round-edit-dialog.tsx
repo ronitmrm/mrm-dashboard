@@ -6,7 +6,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -62,10 +61,6 @@ export function InterviewRoundEditDialog({
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit Interview Round</DialogTitle>
-          <DialogDescription>
-            Update The Schedule, Assessment, And Decision. Only The Latest Round
-            Decision Can Change Before Appointment Details Are Completed.
-          </DialogDescription>
         </DialogHeader>
         <form action={updateInterviewRoundAction} className="grid gap-5">
           <input name="interview_id" type="hidden" value={interview.id} />

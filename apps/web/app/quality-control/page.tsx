@@ -25,7 +25,6 @@ export default async function QualityControlPage() {
       <PageHeader
         title="Quality Control"
         icon={ShieldCheck}
-        description="Record Checking, Assembly and Quality Control rejections across all units."
         actions={
           <>
             <MasterDataCsvDownloadButton href="/quality-control/export.csv" />
@@ -40,8 +39,7 @@ export default async function QualityControlPage() {
         }
       />
       <p className="text-sm text-muted-foreground">
-        For bulk edits, download the saved entries, change their values, and
-        upload the CSV. Keep each entry_id unchanged.
+        CSV upload: keep each entry_id unchanged.
       </p>
       {canWrite ? (
         <QualityControlEntry

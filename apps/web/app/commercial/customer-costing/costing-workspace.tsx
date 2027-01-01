@@ -7,7 +7,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
  SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -261,10 +260,6 @@ export async function CustomerParameterCostingView({
  <SectionCard width="wide" id="customer-cost-form">
           <CardHeader>
             <CardTitle>Customer Quote Parameters</CardTitle>
-            <CardDescription>
-              Only The Selected Enquiry And Its BOM Are Loaded. Save In Progress
-              Keeps The Quote Editable; Complete Costing Locks It For Sales.
-            </CardDescription>
           </CardHeader>
           <CardContent>
             {selectedTask ? (

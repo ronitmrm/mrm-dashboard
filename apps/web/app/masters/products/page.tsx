@@ -74,7 +74,6 @@ export default async function ProductsMasterPage({
     <div className="grid gap-6">
       <PageHeader
         title="Products"
-        description="Internal product portfolio. Register parts without customer links or an RFQ."
       />
       <MasterDataViewTabs
         activeView={records ? "masterTables" : "dataEntry"}

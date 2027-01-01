@@ -131,10 +131,6 @@ export default async function NewStoreRequestPage({
  <SectionCard>
           <CardHeader>
             <CardTitle>Request Details</CardTitle>
-            <CardDescription>
-              Enter the quantity. For Store stock, available physical Unit IDs
-              are reserved by FIFO; Main Store can confirm or change them.
-            </CardDescription>
           </CardHeader>
           <CardContent>
             <StoreRequestKindProvider initialKind={initialKind}>

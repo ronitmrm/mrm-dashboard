@@ -90,9 +90,7 @@ export function StoreStorageLocationField({
       </NativeSelect>
       {!compact ? (
         <FieldDescription>
-          {existing
-            ? "Existing item location selected. Change it for this receipt if needed."
-            : "Choose where this item will be stored in the receiving Store."}
+          {existing ? "Existing item location selected." : "Where the receiving Store will keep it."}
         </FieldDescription>
       ) : null}
     </Field>

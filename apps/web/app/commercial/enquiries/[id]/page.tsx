@@ -219,7 +219,6 @@ export default async function EnquiryDetailPage({
           <MasterEntryForm action={handOverEnquiryAction}>
             <input type="hidden" name="enquiry_id" value={id} />
             <Button disabled={!snapshot.items.length} type="submit">Send To Technical Review</Button>
-            <p className="mt-2 max-w-sm text-sm text-muted-foreground">Draft stays with Sales. Save and check the terms and lines, then send for review.</p>
           </MasterEntryForm>
         ) : null}
       </section>
@@ -232,9 +231,7 @@ export default async function EnquiryDetailPage({
  <SectionCard width="wide">
         <CardHeader>
           <CardTitle>Enquiry Register Details</CardTitle>
-          <CardDescription>
-            {canEditTerms ? 'Check all details before submitting. Sales can make changes through Technical Review, until Design starts.' : 'Design or costing has started. Complete the current work, then use Request Revision.'}
-          </CardDescription>
+          {canEditTerms ? null : <CardDescription>Design or costing has started. Complete the current work, then use Request Revision.</CardDescription>}
         </CardHeader>
         <CardContent className="grid gap-5">
           {canEditTerms ? <form action={updateEnquiryAction}>
@@ -390,10 +387,6 @@ export default async function EnquiryDetailPage({
  {canAddLines ? <SectionCard width="wide">
         <CardHeader>
           <CardTitle>Add Line Item</CardTitle>
-          <CardDescription>
-            Drawings Are Stored Locally; Postgresql Keeps The Checksum,
-            Metadata, And Relational Link.
-          </CardDescription>
           <CardAction className="flex flex-wrap gap-2 max-sm:col-span-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:mt-2 max-sm:justify-self-start">
             <DataDownloadButton
               href="/commercial/enquiries/template.csv"
@@ -497,10 +490,6 @@ export default async function EnquiryDetailPage({
         <section className="grid gap-4">
           <div>
             <h3 className="text-lg font-semibold">Pending Import Reviews</h3>
-            <p className="text-sm text-muted-foreground">
-              The Source Match Order Is Preserved. Review Each Row Before Any
-              Enquiry Line Is Created.
-            </p>
           </div>
           {snapshot.importReviews
             .filter((review) => review.status === "Pending")
@@ -617,10 +606,6 @@ export default async function EnquiryDetailPage({
       <section className="grid gap-4">
         <div>
           <h3 className="text-lg font-semibold">Enquiry Line Items</h3>
-          <p className="text-sm text-muted-foreground">
-            Select one line to open its Sales correction view. Technical Review
-            and Design are handled in their own modules after handover.
-          </p>
         </div>
  <SectionCard id="quotation-parts">
           <CardContent className="pt-6">
@@ -628,7 +613,6 @@ export default async function EnquiryDetailPage({
               <input type="hidden" name="enquiry_id" value={id} />
               {canDeleteLines ? <div className="mb-3 flex flex-wrap items-center gap-3">
                 <Button type="submit" variant="destructive" size="sm">Delete Selected Lines</Button>
-                <p className="text-sm text-muted-foreground">Select some or all unstarted lines. Lines lock when Design or costing starts.</p>
               </div> : null}
  <OperationalTable
                 containerClassName="rounded-md border"
@@ -750,10 +734,6 @@ export default async function EnquiryDetailPage({
                 <FieldGroup>
                   <FieldSet>
                     <FieldLegend>Sales Line Correction</FieldLegend>
-                    <FieldDescription>
-                      Corrections after handover reset pending downstream work.
-                      Quotes and orders lock further edits.
-                    </FieldDescription>
                   </FieldSet>
                   <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                     <Field>

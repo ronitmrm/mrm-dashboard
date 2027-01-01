@@ -69,16 +69,13 @@ export function StoreExistingStockForm({
       {saved && !state.error && !Object.keys(values).length ? (
         <SectionCard role="status">
           <CardContent className="py-4 text-sm">
-            Existing stock recorded. Stock and Unit IDs are now available in the
-            Stock Register. You can allocate the usable units to the relevant
-            department or machine.
+            Existing stock recorded.
           </CardContent>
         </SectionCard>
       ) : null}
       <FormSection
         title="Add existing stock"
         width="wide"
-        description="Register items the company already owns. Leave unknown historical details blank. The entry date and person recording it are saved automatically."
       >
         <form action={action} className="grid gap-4">
           <input type="hidden" name="entry_key" value={entryKey} />
@@ -268,8 +265,7 @@ export function StoreExistingStockForm({
                     rows={3}
                   />
                   <p className="text-xs text-muted-foreground">
-                    One per line, matching the quantity. Leave blank if unknown;
-                    the system still creates Unit IDs.
+                    One per line. Leave blank if unknown.
                   </p>
                 </Field>
               </FormSection>

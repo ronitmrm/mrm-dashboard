@@ -47,8 +47,8 @@ export default async function PasswordPage({
           </CardTitle>
           <CardDescription>
             {first
-              ? "Choose your own password first. Your salary opens after that. Use at least 6 characters and do not share it."
-              : "Use at least 6 characters. Passwords are never displayed or stored as plain text."}
+              ? "Choose your own password first. Use at least 6 characters."
+              : "Use at least 6 characters."}
           </CardDescription>
         </CardHeader>
         <CardContent>

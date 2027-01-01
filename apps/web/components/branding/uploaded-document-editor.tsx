@@ -182,9 +182,7 @@ export function UploadedDocumentEditor({
                   />
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Type only the number, such as 122, if the document already has
-                  one. If blank, the app gives the next number when you save the
-                  draft.
+                  Leave blank for the next number.
                 </p>
               </div>
               <div className="grid content-start gap-2">
@@ -200,8 +198,7 @@ export function UploadedDocumentEditor({
                   defaultValue={draft?.revision ?? 0}
                 />
                 <p className="text-sm text-muted-foreground">
-                  Keep 0 for a new document. For a document already in use,
-                  enter the revision printed on it.
+                  Keep 0 for a new document.
                 </p>
               </div>
             </>
@@ -220,7 +217,7 @@ export function UploadedDocumentEditor({
               ? "A PDF is already uploaded. Choose a file only to replace it."
               : isRevision
                 ? `Upload the changed PDF with revision ${revisionLabel(draft?.revision ?? 0)} printed on it.`
-                : "You can save first to get the number, then upload the PDF with that number and revision printed on it."}
+                : "Save first to get the number, then upload the PDF."}
           </p>
         </div>
         {isRevision ? (

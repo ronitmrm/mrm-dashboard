@@ -1685,7 +1685,7 @@ function HourlyQualityCheckShell({
                 <CardDescription>
                   {existingCheck
                     ? "Completed check loaded. Open its report from the register to correct saved readings."
-                    : "Readings Are Saved Against The Selected Date, Hour, Machine, Item, And Setup."}
+                    : null}
                 </CardDescription>
               </CardHeader>
               <CardContent className="grid gap-4">
@@ -1873,10 +1873,6 @@ function HourlyQualityCheckRegister({
     <SectionCard className="h-full min-h-[32rem]">
       <CardHeader>
         <CardTitle>Hourly Check Register</CardTitle>
-        <CardDescription>
-          Review completed checks and open a report to correct its readings with
-          a reason.
-        </CardDescription>
       </CardHeader>
       <CardContent className="flex min-h-0 flex-1 flex-col">
         {rows.length ? (
@@ -3854,7 +3850,6 @@ function ProductionDashboardPanel({ payload }: { payload: DashboardPayload }) {
         description={
           <>
             {formatNumber(rmReceived)} Work Orders Have Received Raw Material.
-            Current Probable Dates Recalculate With Live Production Progress.
           </>
         }
         icon={LayoutDashboard}
@@ -4294,10 +4289,6 @@ function RawMaterialRejectionPlannerForm({
     >
       <div>
         <div className="text-sm font-medium">Raw Material Rejection</div>
-        <div className="text-xs text-muted-foreground">
-          Record kilograms dispatched back. The original receipt and completed
-          production history remain unchanged.
-        </div>
       </div>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         <Field label="Job Card / Part">
@@ -5270,11 +5261,6 @@ function ParallelMachinePlannerForm({
             <StatusBadge
               value={`${displayValue(selectedRows[0]?.totalOrderPcs || selectedRows[0]?.orderPcs, true)} pcs total`}
             />
-          </div>
-          <div className="rounded-md border bg-background p-3 text-sm">
-            Current machine sessions remain open. The new machine enters the
-            normal RM at Machine, Setting, Quality Approval, and Machine Start
-            workflow.
           </div>
           {targetOccupiedRows.length ? (
             <div className="grid gap-2">
@@ -7771,10 +7757,6 @@ function JobCardDispatchActionForm({
       <fieldset className="contents" disabled={isSubmitting}>
         <div>
           <div className="text-sm font-medium">Job Card Dispatch</div>
-          <div className="text-xs text-muted-foreground">
-            Dispatch recorded good pieces from the final setup. Production can
-            continue after a partial dispatch.
-          </div>
         </div>
         <div className="grid gap-3 md:grid-cols-2 @5xl/main:grid-cols-3">
           <Field label="Job Card">
@@ -8910,10 +8892,6 @@ function FirstPieceInspectionPanel({
           <CardTitle id="first-piece-open-reports-title">
             Open First-Piece Reports
           </CardTitle>
-          <CardDescription>
-            Reports Stay On This Page Until Quality Approval Is Done. Partially
-            Completed Readings Are Saved Automatically In This Browser.
-          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
           {tasks.length ? (
@@ -9087,7 +9065,6 @@ function FirstPieceInspectionReportsShell({
             </Button>
           </>
         }
-        description="Review completed first-piece inspections and open each report on its own page."
         title="Saved First-Piece Reports"
       />
       {loading ? <DashboardLoadingSkeleton cards={0} /> : null}
@@ -9434,10 +9411,6 @@ function FirstPieceInspectionReport({
       <SectionCard>
         <CardHeader>
           <CardTitle>Dimension Results</CardTitle>
-          <CardDescription>
-            Each piece is evaluated against its saved tolerance. An
-            out-of-tolerance reading and its full row turn red.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           {report.dimensions.length ? (
@@ -11506,10 +11479,6 @@ function DataEntryPanel({
                         ))}
                     </SearchableSelect>
                   </Field>
-                  <p className="pb-2 text-sm text-muted-foreground">
-                    Uploads and manual entries are saved for the selected
-                    Production Unit.
-                  </p>
                 </div>
               ) : null}
               <div
@@ -14864,10 +14833,6 @@ function MaintenancePanel({
       <SectionCard>
         <CardHeader>
           <CardTitle>Open Breakdowns & Running Issues</CardTitle>
-          <CardDescription>
-            Breakdowns stay open until repaired. Running Issues can still be
-            used; start a breakdown when the machine is stopped for repair.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           {openBreakdownRows.length || assetBreakdownData.breakdowns.length || runningIssueCount ? (
@@ -15051,7 +15016,7 @@ function MaintenancePanel({
             <CardDescription>
               {convertingIssue
                 ? `Running issue: ${convertingIssue.issue}. The machine is now stopped for repair.`
-                : "Breakdown: machine or Unit ID has stopped. Running Issue: it has a fault but can still be used."}
+                : "Breakdown: stopped. Running Issue: can still be used."}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -15893,18 +15858,7 @@ function PlanningMasterRelationForm({
     <SectionCard width="wide">
       <CardHeader>
         <CardTitle>{title}</CardTitle>
-        <CardDescription>
-          Select One Existing Route Master Line. Its Part, Option, Setup, Setup
-          Name, And Machine Family Cannot Be Retyped Here.
-          {kind === "cycle" ? (
-            <>
-              {" "}
-              A revised cycle time applies immediately to open sessions and
-              remaining planning. Closed sessions and recorded output remain
-              unchanged.
-            </>
-          ) : null}
-        </CardDescription>
+        
       </CardHeader>
       <CardContent>
         <form
@@ -15968,10 +15922,6 @@ function PlanningMasterRelationForm({
                     />
                   </Field>
                 </FormGrid>
-                <p className="text-sm text-muted-foreground">
-                  Enter the net product weight per batch and its normal total
-                  time, including loading and unloading.
-                </p>
               </div>
             ) : kind === "cycle" ? (
               <div className="grid gap-3">
@@ -16005,10 +15955,6 @@ function PlanningMasterRelationForm({
                     />
                   </Field>
                 </div>
-                <p className="text-sm text-muted-foreground">
-                  Total cycle time = machining + loading + unloading. Sessions,
-                  capacity and planning use the total.
-                </p>
                 <FormGrid className="max-w-xl md:grid-cols-2">
                   <Field label="Setup Time Min">
                     <Input
@@ -16535,9 +16481,6 @@ function QualityParameterMasterForm({
                 />
               ) : null}
             </div>
-            <p className="text-sm text-muted-foreground">
-              Independent of inspection parameters. Update when the program is ready.
-            </p>
           </div>
           <div className="min-w-0 rounded-lg border">
             <OperationalTable>
@@ -16944,10 +16887,6 @@ function MaintenanceMasterForm({
               {isExistingSchedule
                 ? "Update Maintenance Schedule"
                 : "Create Maintenance Schedule"}
-            </div>
-            <div className="text-xs text-muted-foreground">
-              The Generated Code Identifies This Reusable Schedule; The Title Is
-              What Users Select When Assigning It To Machines.
             </div>
           </div>
           <div className="grid gap-3 md:grid-cols-2 @5xl/main:grid-cols-3">
@@ -17624,7 +17563,6 @@ function SetupChecklistMasterForm({
     <SectionCard>
       <CardHeader>
         <CardTitle>{spec.title}</CardTitle>
-        <CardDescription>New checklist codes are assigned on save from one shared sequence across all production units.</CardDescription>
       </CardHeader>
       {isSaving ? (
         <div className="px-6">
@@ -17952,11 +17890,6 @@ function CorrectionsPanel({
     <SectionCard>
       <CardHeader>
         <CardTitle>Corrections</CardTitle>
-        <CardDescription>
-          Review Every Production Unit In One Place. Reverse Wrong Entries
-          Without Deleting History; Reversed Entries Stop Affecting Live Status
-          And Task Queues.
-        </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <TrackingSummary

@@ -217,8 +217,7 @@ function RepeatShortItems({ repeats }: { repeats: FinishedShortRepeat[] }) {
           <div>
             <h2 className="text-xl font-semibold">Items short again and again</h2>
             <p className="text-sm text-muted-foreground">
-              {repeats.length} item{repeats.length === 1 ? "" : "s"} finished short 2 or
-              more times in the last 12 months. Tap to see the Job Cards.
+              {repeats.length} item{repeats.length === 1 ? "" : "s"} finished short 2 or more times in the last 12 months.
             </p>
           </div>
           <ChevronDown
@@ -326,19 +325,19 @@ export function FinishedShortTiles({
           "job cards",
           pending > 0
             ? `${pending} still need a reason from the planner.`
-            : "Last setup marked Item Complete below the order quantity. All have a reason."
+            : "All have a reason."
         )}
         {tile(
           "Pieces short",
           number(shortPieces),
           "pcs",
-          "Order quantity minus good pieces of the last setup, for these Job Cards."
+          "Order quantity minus good pieces."
         )}
         {tile(
           "Items short again",
           number(repeats.length),
           "items",
-          "Same item finished short 2 or more times in the last 12 months.",
+          "2 or more times in the last 12 months.",
           repeats.length > 0
         )}
       </section>
@@ -347,11 +346,7 @@ export function FinishedShortTiles({
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
             <div>
               <h2 className="text-xl font-semibold">Short pcs</h2>
-              <p className="text-sm text-muted-foreground">
-                Job Cards whose last setup was marked Item Complete with fewer good
-                pieces than ordered (more than 10 pcs short). Tap to see the list.
-                {pending > 0 ? ` ${pending} red rows still need a reason.` : ""}
-              </p>
+              {pending > 0 ? <p className="text-sm text-muted-foreground">{`${pending} red rows still need a reason.`}</p> : null}
             </div>
             <ChevronDown
               aria-hidden="true"

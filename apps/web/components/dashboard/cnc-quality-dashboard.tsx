@@ -348,10 +348,6 @@ export function CncQualityDashboard({
                               )
                             )}
                           </div>
-                          <p className="mt-3 text-xs text-muted-foreground">
-                            Pending is reconstructed at shift end. Elapsed wait
-                            includes breaks and earlier shifts.
-                          </p>
                         </details>
                         {pin("cnc-qc-queue")}
                       </div>

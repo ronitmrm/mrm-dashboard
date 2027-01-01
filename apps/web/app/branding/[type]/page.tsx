@@ -107,7 +107,7 @@ export default async function BrandingRegisterPage({
         icon={Palette}
         description={
           uploaded
-            ? "SOPs, policies, work instructions and other controlled documents. Upload the prepared PDF, send it for approval and keep every revision."
+            ? undefined
             : `Create and issue branded ${brandingTypeLabels[type].toLowerCase()}.`
         }
       />

@@ -50,7 +50,6 @@ export default async function DepartmentCalibrationSelectionPage({ searchParams 
 
   return <div className="grid min-w-0 gap-5">
     <PageHeader title="Calibration service" icon={ClipboardCheck}
-      description={`Selected Unit IDs accountable to ${workspace.store.name}. Each Unit ID keeps its own visit, service PO and certificate.`}
       actions={<Button asChild variant="outline"><Link href={returnPath}>Back to Store</Link></Button>} />
     <OperationalTable filterStorageKey="department-store-selected-calibrations"
       containerClassName="rounded-md border"

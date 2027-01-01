@@ -4,7 +4,6 @@ import type { CommercialTermType } from "@workspace/db"
 import { Button } from "@workspace/ui/components/button"
 import {
   Field,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
 } from "@workspace/ui/components/field"
@@ -212,9 +211,6 @@ export function EnquiryLogForm({
         <Field>
           <FieldLabel htmlFor="enquiry-remarks">Remarks</FieldLabel>
           <Textarea id="enquiry-remarks" name="remarks" />
-          <FieldDescription>
-            Saved as Draft. Add and check the lines, then select Send To Technical Review.
-          </FieldDescription>
         </Field>
         <Button disabled={!hasCustomers} type="submit">
           Log Enquiry

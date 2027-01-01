@@ -7,7 +7,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
   SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -259,19 +258,7 @@ export default async function StoreStockPage({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <CardTitle>{showItemCatalog ? "Item Catalog" : "Stock Register"}</CardTitle>
-              <CardDescription>
-                {mode === "repair"
-                  ? "Select physical Unit IDs, then continue to enter repair details and Suppliers for each unit."
-                  : mode === "transfer"
-                    ? "Select Consumable Asset Codes or Unit IDs, then choose the receiving Store and quantities."
-                  : mode === "order"
-                    ? "Select Asset Codes and quantities. The cheapest Supplier quote is selected by default; pick any Supplier to order without a price."
-                  : mode === "request"
-                    ? "Select active Asset Codes to request, including items not yet in Main Store stock."
-                  : mode === "vendor"
-                    ? "Select Unit IDs to send to a job-work vendor."
-                  : null}
-              </CardDescription>
+              
             </div>
             <div className="flex flex-wrap gap-2">
               {storeActions.has("store.requests.submit") ? (

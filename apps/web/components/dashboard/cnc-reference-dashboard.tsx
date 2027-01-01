@@ -438,7 +438,6 @@ export function CncReferenceDashboard({
     "cnc-planner-priorities",
     <Panel
       title="Planner priority changes → current progress"
-      subtitle="Priority history through the selected shift and current recorded job progress"
       action={
         <div className="flex shrink-0 items-center gap-1">
           <Button asChild size="sm" variant="outline">
@@ -1117,11 +1116,6 @@ export function CncReferenceDashboard({
                   <OperatorEfficiency
                     records={table("cnc-floor-operator-detail")}
                   />
-                  <p className={cn(subheading, "mt-4")}>
-                    Efficiency = standard time earned ÷ measured run time, from
-                    completed sessions with a piece cycle standard. Lowest
-                    first.
-                  </p>
                 </Panel>
               ) : null}
               {allowed("cnc-dispatch-trend")

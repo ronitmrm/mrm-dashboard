@@ -3,7 +3,7 @@ import { ArrowRightLeft, Boxes, Wrench } from "lucide-react"
 import { createDepartmentStoreRepository, createStoreRepository } from "@workspace/db"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
-import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
+import { CardContent, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 
 import { DepartmentStoreForms, type DepartmentStoreAction } from "@/components/store/department-store-forms"
@@ -105,9 +105,6 @@ export function DepartmentStoreRegister({ action, basePath, canRecordLoss, canRe
           <div className="flex flex-wrap items-start justify-between gap-3 xl:flex-nowrap">
             <div className="min-w-0 flex-1">
               <CardTitle>Stock Register</CardTitle>
-              {store.kind === "PRODUCTION" ? <CardDescription>
-                Set a storage location for units assigned here. Their Responsible Store controls movements and return.
-              </CardDescription> : null}
             </div>
             {canRecordUse || canRecordLoss ? <div className="flex flex-wrap justify-end gap-2">
               {canWrite ? <>
@@ -155,8 +152,7 @@ export function DepartmentStoreRegister({ action, basePath, canRecordLoss, canRe
             </div> : null}
           </div>
           {selectMode === "use" && !availableConsumables.length ? <p className="text-sm text-muted-foreground">
-            No consumables are available in {store.name}. Company on-hand is stock across all Stores;
-            Arrange a transfer into this Store before recording use.
+            No consumables are available in {store.name}. Arrange a transfer into this Store before recording use.
           </p> : null}
         </CardHeader>
         <CardContent className="min-w-0">

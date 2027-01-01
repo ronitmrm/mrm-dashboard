@@ -252,8 +252,7 @@ export default async function StoreOrdersPage({ searchParams }: {
                           <DialogDescription>
                             {order.orderNumber} ·{" "}
                             {order.remainingQuantity} {order.unit}{" "}
-                            remaining. Stock will be received into Main
-                            Store under your signed-in ID.
+                            remaining.
                           </DialogDescription>
                         </DialogHeader>
                         <PendingRetainedUploadForm
@@ -346,10 +345,6 @@ export default async function StoreOrdersPage({ searchParams }: {
                               Warranty &amp; document (optional)
                             </summary>
                             <div className="mt-4 grid gap-4">
-                              <p className="text-sm text-muted-foreground sm:col-span-2">
-                                Unit warranty end is calculated from Installation Date plus Warranty Period in days.
-                                Supplier Guarantee Until is kept with the receipt.
-                              </p>
                               <Field>
                                 <FieldLabel
                                   htmlFor={`receipt-warranty-period-${order.id}`}
@@ -487,14 +482,7 @@ export default async function StoreOrdersPage({ searchParams }: {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Purchase Register"
-        description={
-          <>
-            Purchase Orders are started from Stock. Receive goods or complete a
-            returned repair Unit ID against its order line. Allocate a returned unit
-            through Store Movement. A Department request for the same Asset Code can
-            be issued with any available Unit ID through Requests &amp; Issues.
-          </>
-        }
+        
       />
 
       <MetricSummary

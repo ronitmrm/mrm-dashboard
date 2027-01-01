@@ -125,7 +125,6 @@ export default async function StoreMovementPage({
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader
-        description="Record physical Unit ID movement or hand stock responsibility to another Store."
         icon={ArrowRightLeft}
         title="Movement"
       />
@@ -158,10 +157,6 @@ export default async function StoreMovementPage({
       <SectionCard>
         <CardHeader>
           <CardTitle>{canViewStock ? "Company movements" : "Recent Unit Movements"}</CardTitle>
-          {canViewStock ? <p className="text-sm text-muted-foreground">
-            All Stores. Signed Consumable quantities change stock at the listed Store;
-            transfers cancel out in the company total.
-          </p> : null}
         </CardHeader>
         <CardContent className="min-w-0">
           <OperationalTable filterStorageKey={canViewStock
@@ -222,9 +217,6 @@ export default async function StoreMovementPage({
               ) : null}
             </TableBody>
           </OperationalTable>
-          {canViewStock ? <p className="mt-2 text-xs text-muted-foreground">
-            Column filters search the movements on this page. Use Next for older movements.
-          </p> : null}
           {canViewStock ? <nav aria-label="Company movement pages"
             className="mt-4 flex items-center justify-end gap-2">
             {page > 1 ? <Button asChild size="sm" variant="outline">

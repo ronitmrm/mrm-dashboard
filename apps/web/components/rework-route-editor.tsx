@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react"
 import { Button } from "@workspace/ui/components/button"
 import { Dialog, DialogTrigger } from "@workspace/ui/components/dialog"
-import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@workspace/ui/components/field"
+import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { StandardState } from "@workspace/ui/components/standard-state"
 import { Plus, Trash2 } from "lucide-react"
@@ -41,9 +41,6 @@ function InspectionParameterFields({
       <FieldLegend variant="label">
         First-piece &amp; In-process Checks
       </FieldLegend>
-      <FieldDescription id={`${name}-help`}>
-        Use the same parameters, specifications, instruments and tolerances as Quality Parameters.
-      </FieldDescription>
       <FieldGroup className="gap-3">
         {parameters.map((parameter, index) => {
           const fieldId = (key: string) => `${name}-${parameter.id}-${key}`

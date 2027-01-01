@@ -68,7 +68,7 @@ export function ShiftIdleOperatorsQueue({ data, view, workerOptions }: {
       <p className="text-sm text-muted-foreground">
         {completed
           ? "Saved shifts from the last 7 days. Use Edit to correct a mistake."
-          : "List operators who came to work but were not given a machine. Operators with a production session are already counted as present."}
+          : "Operators who came to work but were not given a machine."}
       </p>
       <OperationalTable aria-label={completed ? "Completed end-of-shift entries" : "Operators without a machine"} containerClassName="rounded-lg border">
         <TableHeader>

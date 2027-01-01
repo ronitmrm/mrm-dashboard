@@ -171,7 +171,6 @@ function ChangeDayDialog({ entry, trigger }: { entry?: CompanyCalendarDay; trigg
   return <Dialog>
     <DialogTrigger asChild>{trigger}</DialogTrigger>
     <StandardDialogContent className="sm:max-w-2xl"
-      description="For changes after the yearly upload. Everyone sees the day marked Changed."
       title={entry ? `Change ${formatIstDate(entry.day)}` : "Change a Day"}>
       <form action={changeCompanyCalendarDayAction} className="group/day grid gap-4">
         <FormGrid className="sm:grid-cols-2 xl:grid-cols-2">

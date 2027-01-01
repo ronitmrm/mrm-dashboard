@@ -84,11 +84,6 @@ export function StoreRequestPurposeFields({
           </NativeSelect>
         </Field>
       ) : null}
-      <p className="text-xs text-muted-foreground md:col-span-2">
-        {kind === "STORE_TRANSFER"
-          ? "For Non Consumables, enter a quantity. Main Store reviews the FIFO Unit IDs before transferring responsibility."
-          : "The item will be issued to you; Main Store keeps responsibility for returnable equipment."}
-      </p>
     </>
   )
 }

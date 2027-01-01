@@ -125,10 +125,6 @@ export function TechnicalReviewForm({
               >
                 Review Decision
               </h3>
-              <p className="mt-1 text-sm text-pretty text-muted-foreground">
-                Record The Outcome And Only The Supporting Details Needed By The
-                Next Team.
-              </p>
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
@@ -148,10 +144,6 @@ export function TechnicalReviewForm({
                     </NativeSelectOption>
                   ))}
                 </NativeSelect>
-                <FieldDescription>
-                  Feasible Or Duplicate Products Move To Design; Clarification
-                  Returns To Sales.
-                </FieldDescription>
               </Field>
               <Field>
                 <FieldLabel htmlFor="technical-grade">

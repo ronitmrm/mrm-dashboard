@@ -6,7 +6,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
   SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -41,8 +40,7 @@ type Ledger = Awaited<
 
 export type ArtifactLedgerViewFilters = Omit<
   ArtifactLedgerFilters,
-  "organizationId"
->
+  "organizationId">
 
 function byteSize(value: number) {
   if (value >= 1024 ** 3) {
@@ -124,18 +122,10 @@ export function ArtifactLedgerView({
         ]}
       />
 
-      <p className="text-xs text-muted-foreground">
-        The 5 GB-months allowance is advisory. Storage counts each live physical
-        object once, even when multiple records reference it.
-      </p>
 
       <SectionCard width="wide">
         <CardHeader>
           <CardTitle>Search and filters</CardTitle>
-          <CardDescription>
-            Search filenames or linked business records. Filters and paging run
-            on the server.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <form className="grid gap-3 md:grid-cols-4" method="get">
@@ -220,10 +210,6 @@ export function ArtifactLedgerView({
       <SectionCard>
         <CardHeader>
           <CardTitle>Artifact ledger</CardTitle>
-          <CardDescription>
-            Logical records remain visible across current, superseded, and
-            deleted lifecycle states.
-          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 px-0">
           <OperationalTable className="min-w-[1120px]">
