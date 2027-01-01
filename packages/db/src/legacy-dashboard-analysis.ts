@@ -8594,12 +8594,12 @@ function planningDaysBetween(startDate: string, endDate: string, planningCalenda
   return days;
 }
 
-// `home` reads the machine a job had before an older-PO move, so every build
+// `home` reads the machine a job had before an older-PO or idle-gap move, so every build
 // repeats those moves from the same start instead of stacking new ones on top.
 function previousMachineAssignmentsBySetup(rows: Array<Record<string, unknown>>, home = false) {
   const assignments = new Map<string, Set<string>>();
   for (const row of rows) {
-    const machine = (home && rowText(row, "planningHomeMachine")) || rowText(row, "machine", "machineNo", "M/C NO", "MACHINE NO", "MACHINE NO.");
+    const machine = (home && rowText(row, "planningHomeMachine", "familyIdleGapFromMachine")) || rowText(row, "machine", "machineNo", "M/C NO", "MACHINE NO", "MACHINE NO.");
     const key = machinePlanSetupKey({
       jcNo: rowText(row, "jcNo", "JC NO.", "JC NO"),
       partCode: rowText(row, "partCode", "partNo", "PART CODE", "PART NO"),
