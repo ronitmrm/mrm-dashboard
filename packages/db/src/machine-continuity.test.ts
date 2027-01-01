@@ -189,7 +189,7 @@ test("releases a downstream setup when recorded WIP covers its buffer", () => {
   })
 })
 
-test("WIP-ready Setup 2 goes before all new Setup 1 work, then oldest RM first", () => {
+test("WIP-ready Setup 2 goes before all new Setup 1 work, then oldest RM first without PO dates", () => {
   const input = inputFor(10_000)
   vi.setSystemTime(new Date("2026-10-06T06:00:00Z"))
   const entry = (entryType: string, payload: Record<string, unknown>) => ({ entryType, payload, createdAt: "2026-09-25T06:00:00Z" })
@@ -214,6 +214,27 @@ test("WIP-ready Setup 2 goes before all new Setup 1 work, then oldest RM first",
   expect(isoStart("C") < isoStart("A")).toBe(true)
   expect(isoStart("A") < isoStart("D")).toBe(true)
   expect(isoStart("D") < isoStart("B")).toBe(true)
+})
+
+test.each(["planned", "raw_material_at_machine"])("older PO whose RM came later against a newer PO at stage %s", stage => {
+  const input = inputFor(0)
+  vi.setSystemTime(new Date("2026-10-06T06:00:00Z"))
+  const entry = (entryType: string, payload: Record<string, unknown>) => ({ entryType, payload, createdAt: "2026-10-05T06:00:00Z" })
+  input.productionEntries = []
+  input.previousMachinePlanDetailRows = []
+  input.dataEntries = [
+    entry("machine_master", { machineNo: "CNC-2", machineType: "CNC", machineFamily: "JT", status: "Active" }),
+    entry("work_order", { jcNo: "NEW", partCode: "NEWPART", optionNumber: "1", orderPcs: 5_000, poDate: "2026-09-20", rmInwardDate: "2026-09-25", rmInwardKg: 1 }),
+    entry("work_order", { jcNo: "OLD", partCode: "OLDPART", optionNumber: "1", orderPcs: 5_000, poDate: "2026-08-01", rmInwardDate: "2026-10-06", rmInwardKg: 1 }),
+    ...["NEWPART", "OLDPART"].flatMap(partNo => [
+      entry("route", { partNo, optionNumber: "1", setupNo: "1", machineType: "CNC", machineFamily: "JT" }),
+      entry("cycle", { partNo, optionNumber: "1", setupNo: "1", cycleTime: 60 }),
+    ]),
+    ...(stage === "planned" ? [] : [entry("shop_floor_status", { jcNo: "NEW", partCode: "NEWPART", optionNumber: "1", setupNo: "1", machine: "CNC-2", stage, completedAt: "2026-10-05T06:00:00Z" })]),
+  ]
+  const rows = buildLegacyDashboardSnapshot(input).productionControl.machinePlanDetailRows
+  const start = (jcNo: string) => String(rows.find(row => row.jcNo === jcNo)?.plannedStartDate).split("/").reverse().join("-")
+  expect(start("OLD") < start("NEW")).toBe(stage === "planned")
 })
 
 test("delays a WIP-ready Setup 2 that a slower Setup 1 would starve mid-run", () => {
