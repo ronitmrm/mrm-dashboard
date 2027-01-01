@@ -89,10 +89,6 @@ function AllSalary({ ctcSettings, months, selected, slips }: { ctcSettings: CtcS
         <CardTitle>{monthLabel(selected.month)} Salary</CardTitle>
         <StatusBadge tone={selected.status === "FINAL" ? "positive" : "warning"}>{selected.status === "FINAL" ? "Final" : "Draft"}</StatusBadge>
       </div>
-      <CardDescription>
-        {selected.status === "FINAL" ? "Final: each employee can see their own slip." : "Draft: only HR can see this month. Finalise it from HR & Recruitment → Salary."}
-        {bonus ? " This month includes the yearly bonus; Total to Pay is Net Pay plus Bonus." : ""}
-      </CardDescription>
       <div className="flex flex-wrap items-end gap-3">
         <form action="/account/salary" className="flex flex-wrap items-end gap-3" method="get">
           <Field className="w-60">
