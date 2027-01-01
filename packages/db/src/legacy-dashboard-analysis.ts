@@ -1660,7 +1660,7 @@ function buildProductionControl({
   const workOrderRegisterRows = [...workOrderOutputRows].sort(workOrderPlanningSort);
   const masterGaps = allWorkOrderGaps.filter(isMaterialPlanningReady);
   const combinedBatches = combinedRows(prioritizedWorkOrderRows, rawByJc, routeGroups, cycleKeys, toolingKeys);
-  const machinePlanDetailRows = machinePlanDetails(prioritizedWorkOrderRows, rawBySetup, rawBySetupAnyMachine, routeGroups, cycleRows, toolingRows, toolingAvailability, machineRows, machineConstraints, planOverrides, shopFloorStatusRows, previousMachineAssignmentsBySetup(previousMachinePlanDetailRows), planningCalendar, undefined, historicalBySetup);
+  const machinePlanDetailRows = machinePlanDetails(prioritizedWorkOrderRows, rawBySetup, rawBySetupAnyMachine, routeGroups, cycleRows, toolingRows, toolingAvailability, machineRows, machineConstraints, planOverrides, shopFloorStatusRows, previousMachineAssignmentsBySetup(previousMachinePlanDetailRows, true), planningCalendar, undefined, historicalBySetup, previousMachineAssignmentsBySetup(previousMachinePlanDetailRows));
   // Forging cuts first: the Setup 1 card names the Setup 2 tools, for identification and planning only.
   if (productionFloorCode === "forging") for (const row of machinePlanDetailRows) {
     if (row.setupNo !== "1") continue;
@@ -3601,6 +3601,7 @@ function initializeMachinePlanDetails(
   planningCalendar: PlanningCalendar,
   simulation?: { reservedPlans: Record<string, unknown>[]; deadlineDate: string; readyNotBefore?: string },
   historicalBySetup = rawBySetupAnyMachine,
+  lastPlannedMachines: Map<string, Set<string>> = new Map(),
 ) {
   const details: Array<Record<string, unknown>> = [];
   const cycleByKey = latestMasterRows(cycleRows);
@@ -3750,13 +3751,14 @@ function initializeMachinePlanDetails(
         operationReadyCanPullForward = false;
         continue;
       }
-      const previousMachines = previousMachineAssignments.get(machinePlanSetupKey({
+      const planSetupKey = machinePlanSetupKey({
         jcNo: rowText(row, "jcNo"),
         partCode,
         optionNumber,
         setupNo: displaySetupNo,
         routeMachine,
-      }));
+      });
+      const previousMachines = previousMachineAssignments.get(planSetupKey);
       if (routePlanningBlocked && !(earlyDownstream && upstreamPlans.length) && physicalWipQty <= 0 && !productionActualMachines.size && !lockedShopFloorMachines.size) continue;
       const interruptedLockedMachines = new Set([...lockedShopFloorMachines, ...productionActualMachines]);
       const earlyReadyDate = earlyDownstream ? earlyDownstreamWipDate(upstreamPlans, physicalWipQty, planningCalendar) : "";
@@ -4217,6 +4219,7 @@ function initializeMachinePlanDetails(
             canPullForward: operationReadyCanPullForward,
             queueDeadline: dispatchDeadlineDate,
             queuePoDate: parseDate(rowText(row, "poDate")) || parseDate(rmInwardDate),
+            lastPlannedMachine: [...lastPlannedMachines.get(planSetupKey) ?? []][0],
             orderPcs: machineOrderPcs,
             totalOrderPcs: setupOrderPcs,
             carriedGoodQty,
@@ -4283,6 +4286,7 @@ function machinePlanDetails(...args: Parameters<typeof initializeMachinePlanDeta
   // It still participates in every actual solve, including manual recovery.
   const sourceArgs: Parameters<typeof initializeMachinePlanDetails> = [...args];
   sourceArgs[11] = new Map();
+  sourceArgs[15] = new Map();
   const source = initializeMachinePlanDetails(...sourceArgs);
   const relevantMachines = new Map<string, ReturnType<typeof activePhysicalMachineRows>[number]>();
   for (const workOrder of workOrders) {
@@ -4622,9 +4626,8 @@ function calculateIncrementalFinalizedMachineAndSetupSchedule(
 ) {
   let scheduled = settleMachineAndSetupSchedule(details, planningCalendar, machineRows, machineUnavailableWindows);
   // What-if runs keep the published machines; only a real plan moves jobs.
-  if (!activePlanningKernel?.simulationJobs &&
-    moveOlderPosToEarlierMachines(scheduled, planningCalendar, machineRows, machineUnavailableWindows))
-    scheduled = settleMachineAndSetupSchedule(scheduled, planningCalendar, machineRows, machineUnavailableWindows);
+  if (!activePlanningKernel?.simulationJobs)
+    moveOlderPosToEarlierMachines(scheduled, planningCalendar, machineRows, machineUnavailableWindows);
   // Compare complete schedules: a machine preference must not bypass WIP,
   // tooling, reviewed placements, or a useful earlier parallel finish.
   const candidates = scheduled
@@ -4835,8 +4838,8 @@ function moveOlderPosToEarlierMachines(
   const olderFirst = details
     .filter((row) => isNewSetupOneWork(row) && isMovablePlannedRow(row) && !row.toolingPlanBlocked && safeNumber(row.parallelMachineCount) === 1)
     .sort((a, b) => poDate(a).localeCompare(poDate(b)) || startDate(a).localeCompare(startDate(b)) || compareNumericText(rowText(a, "jcNo"), rowText(b, "jcNo")));
-  let moved = false;
   for (const row of olderFirst) {
+    const lastMachine = canonicalKey(planningMeta(row).lastPlannedMachine);
     const fromMachine = rowText(row, "machine");
     const start = startDate(row);
     const compatible = new Set(activePhysicalMachineRows(rowText(row, "routeMachine", "machine"), rowText(row, "machineType"), machineRows)
@@ -4846,7 +4849,9 @@ function moveOlderPosToEarlierMachines(
         && rowText(other, "machine") !== fromMachine && compatible.has(canonicalKey(other.machine)))
       .sort((a, b) => startDate(a).localeCompare(startDate(b)))
       .map((other) => rowText(other, "machine")))]
-      .filter((machine) => !setupAlreadyOnMachine(setupKeys, row, machine));
+      .filter((machine) => !setupAlreadyOnMachine(setupKeys, row, machine))
+      // Keep last plan's machine while it still helps.
+      .sort((a, b) => Number(canonicalKey(b) === lastMachine) - Number(canonicalKey(a) === lastMachine));
     for (const machine of machines) {
       const ends = details.map(plannedFinishDate);
       const place = (target: string, assignment: unknown) => {
@@ -4858,13 +4863,12 @@ function moveOlderPosToEarlierMachines(
       const assignment = row.machineAssignment;
       if (place(machine, "Older PO first") && startDate(row) < start && !details.some((other, index) =>
         plannedFinishDate(other) > ends[index]! && !(other !== row && isNewSetupOneWork(other) && poDate(other) > poDate(row)))) {
-        moved = true;
+        setPlanningRowField(row, "planningHomeMachine", fromMachine);
         break;
       }
-      if (!place(fromMachine, assignment)) return moved;
+      if (!place(fromMachine, assignment)) return;
     }
   }
-  return moved;
 }
 
 function plannedFinishDate(row: Record<string, unknown>) {
@@ -7132,6 +7136,8 @@ function planningMeta(row: Record<string, unknown>) {
     queueDeadline?: string;
     // Customer PO date; RM inward date when the job has no PO date.
     queuePoDate?: string;
+    // Machine shown in the last published plan.
+    lastPlannedMachine?: string;
     baseReadyDate?: string;
     earlyProductionReadyDate?: string;
     minimumProductionEndDate?: string;
@@ -8588,10 +8594,12 @@ function planningDaysBetween(startDate: string, endDate: string, planningCalenda
   return days;
 }
 
-function previousMachineAssignmentsBySetup(rows: Array<Record<string, unknown>>) {
+// `home` reads the machine a job had before an older-PO move, so every build
+// repeats those moves from the same start instead of stacking new ones on top.
+function previousMachineAssignmentsBySetup(rows: Array<Record<string, unknown>>, home = false) {
   const assignments = new Map<string, Set<string>>();
   for (const row of rows) {
-    const machine = rowText(row, "machine", "machineNo", "M/C NO", "MACHINE NO", "MACHINE NO.");
+    const machine = (home && rowText(row, "planningHomeMachine")) || rowText(row, "machine", "machineNo", "M/C NO", "MACHINE NO", "MACHINE NO.");
     const key = machinePlanSetupKey({
       jcNo: rowText(row, "jcNo", "JC NO.", "JC NO"),
       partCode: rowText(row, "partCode", "partNo", "PART CODE", "PART NO"),

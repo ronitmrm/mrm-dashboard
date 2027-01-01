@@ -255,12 +255,17 @@ test.each(["Normal", "Urgent"])("older PO on a busier machine against a newer %s
     running("RUN1", "CNC-1"), running("RUN2", "CNC-2"),
   ]
   input.previousMachinePlanDetailRows = [{ jcNo: "OLD", machine: "CNC-2" }, { jcNo: "NEW", machine: "CNC-1" }].map(({ jcNo, machine }) => ({ jcNo, partCode: `${jcNo}-PART`, optionNumber: "1", setupNo: "1", routeMachine: "JT", machine }))
-  const rows = buildLegacyDashboardSnapshot({ ...input, plannerPriorities: priority === "Urgent" ? [{ jcNo: "NEW", partCode: "NEW-PART", priority, approvalMode: "idle_queue_only", createdAt: "2026-10-05T06:00:00Z" }] : [] })
+  const plannerPriorities = priority === "Urgent" ? [{ jcNo: "NEW", partCode: "NEW-PART", priority, approvalMode: "idle_queue_only", createdAt: "2026-10-05T06:00:00Z" }] : []
+  const rows = buildLegacyDashboardSnapshot({ ...input, plannerPriorities })
     .productionControl.machinePlanDetailRows
   const find = (jcNo: string) => rows.find(row => row.jcNo === jcNo)!
   const start = (jcNo: string) => String(find(jcNo).plannedStartDate).split("/").reverse().join("-")
   expect([find("RUN1").machine, find("RUN2").machine]).toEqual(["CNC-1", "CNC-2"])
   expect(start("OLD") < start("NEW")).toBe(priority === "Normal")
+  // The next refresh, fed with this plan, keeps every job on its machine.
+  const again = buildLegacyDashboardSnapshot({ ...input, plannerPriorities, previousMachinePlanDetailRows: rows as never })
+    .productionControl.machinePlanDetailRows
+  expect(again.map(row => [row.jcNo, row.machine, row.plannedStartDate])).toEqual(rows.map(row => [row.jcNo, row.machine, row.plannedStartDate]))
 })
 
 test("delays a WIP-ready Setup 2 that a slower Setup 1 would starve mid-run", () => {
