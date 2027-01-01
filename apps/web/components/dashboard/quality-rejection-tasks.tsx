@@ -241,20 +241,6 @@ export function QualityRejectionTasks({
             Top {view.setups.length} completed setups rejecting again and again
           </summary>
           <div className="mt-2 grid gap-4">
-            <p className="text-sm text-muted-foreground">
-              Only setups <b>completed</b> in {range} (good pieces reached the
-              order quantity). Setups still running are not flagged. A setup is
-              flagged when it had rejections on <b>2 of every 3 days</b> it ran,
-              counting its whole run, even days before {day(period.from)}. A
-              setup that ran only <b>1 day</b> is flagged only if its order is
-              over {rule.oneDayMinOrder} pcs <b>and</b> more than{" "}
-              {rule.oneDayMaxPct}% of the pieces made were rejected. Orders of{" "}
-              {rule.oneDayMinOrder} pcs or less are not flagged.{" "}
-              {view.meetingRule} of {view.completedWithRejections} completed
-              setups with rejections meet this; the {view.setups.length} with
-              the most pieces rejected are shown. Each small box is one shift;
-              red = rejections. Tap a setup to see every rejection.
-            </p>
             {view.setups.length ? (
               <div className="overflow-x-auto rounded-2xl border border-border bg-card">
                 <div className="min-w-[860px] text-sm">

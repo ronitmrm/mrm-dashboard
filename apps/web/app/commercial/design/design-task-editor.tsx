@@ -1261,12 +1261,7 @@ export function DesignTaskEditor({
                   ? "Package / Assembly BOM"
                   : "List BOM"}
               </FieldLegend>
-              <FieldDescription>
-                Step 1 of 2: complete all structured Product and BOM data. {" "}
-                {itemType === "List"
-                  ? "A List is one manufactured part. Enter its material, weight, and process details in this single row. The main Q/C Number becomes its Part UID."
-                  : "Add each Package component. Existing components select an ordered Product; new components receive a UID on save. Parent Line is used only for a child below an Assembly component."}
-              </FieldDescription>
+              <FieldDescription>Step 1 of 2</FieldDescription>
               {itemType === "Package" ? (
                 <section className="grid gap-4 rounded-xl border bg-background p-5 shadow-sm md:grid-cols-2 xl:grid-cols-4">
                   <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-2 xl:col-span-4">
@@ -1508,7 +1503,6 @@ export function DesignTaskEditor({
           <div hidden={activeSection !== "customer-drawings"} id="design-panel-customer-drawings" role="tabpanel">
             <FieldSet className="rounded-xl border bg-muted/20 p-5">
               <FieldLegend>Customer Drawings</FieldLegend>
-              <FieldDescription>Select the drawings Sales should receive with this part&apos;s quote, or upload additional customer drawings. Working files remain separate. Unavailable drawings are not attached.</FieldDescription>
               <input type="hidden" name="customer_drawings_present" value="1" />
               {attachments.filter((attachment) => attachment.id).map((attachment) => (
                 <div className="flex items-center gap-3" key={attachment.id}>

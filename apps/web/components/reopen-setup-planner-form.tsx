@@ -83,7 +83,6 @@ export function ReopenSetupPlannerForm({ floor, onSave }: {
           <Label htmlFor="setup-reopen-reason">Reason for reopening</Label>
           <Textarea id="setup-reopen-reason" value={reason} onChange={event => setReason(event.target.value)} required disabled={saving} />
         </div>
-        <p className="text-sm text-muted-foreground">Reopening records your reason in history. An Item Complete session close becomes Manual Stop. Other jobs keep their machine assignments. Use the normal planner actions to schedule the remaining work.</p>
         <Button type="submit" className="w-fit" disabled={!selected || !reason.trim() || loading || saving}>{saving ? "Reopening…" : "Reopen to Planned"}</Button>
       </> : null}
     </form>

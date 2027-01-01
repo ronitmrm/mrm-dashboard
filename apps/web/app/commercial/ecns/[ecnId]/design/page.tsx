@@ -8,7 +8,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
  SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -79,11 +78,6 @@ export default async function EngineeringChangeDesignPage({
  <SectionCard>
         <CardHeader>
           <CardTitle>Product Design Dossier</CardTitle>
-          <CardDescription>
-            Revise the complete Product design. Save Draft keeps the Product
-            unchanged; submission locks before/after evidence for authorized
-            Design approval. Product and BOM publish only after approval.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <PendingRetainedUploadForm

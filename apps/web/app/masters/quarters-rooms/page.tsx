@@ -88,8 +88,7 @@ export default async function QuartersRoomsMasterPage({ searchParams }: {
 /** Add a new room, or (with room) change an existing room's details. The room number stays fixed. */
 function RoomForm({ room }: { room?: QuartersRoom }) {
   const id = (name: string) => `quarters-room-${name}`
-  return <FormSection title={room ? `Edit Room ${room.roomNo}` : "Add Room"}
-    description={room ? "The room number stays fixed. To fix a wrong number, delete the room (only possible before anyone stays in it) and add it again." : `Add each staff quarters room once, or upload many at once with the CSV template (Category: ${quartersRoomCategories.join(", ")}). Uploading a room that already exists updates it. HR then puts people in rooms on the Staff Quarters page.`}>
+  return <FormSection title={room ? `Edit Room ${room.roomNo}` : "Add Room"}>
     <form action={saveQuartersRoomAction} className="grid gap-4" key={room?.roomNo ?? "new"}>
       <input name="isNew" type="hidden" value={room ? "0" : "1"} />
       <FormGrid>

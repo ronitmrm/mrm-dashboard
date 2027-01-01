@@ -134,7 +134,7 @@ export default async function EmployeeDataPage({ params, searchParams }: {
       <FormSection title="Statutory Identifiers">
         <DetailFields fields={statutoryFields} record={record} section="personal" />
       </FormSection>
-      <FormSection title="This Employment Term" description="Shift and pay may differ on a later join. PF and ESIC are set in HR Tasks → PF and ESIC. When Off, employer PF/ESIC is left out of CTC and the salary upload refuses PF/ESIC amounts for this employee.">
+      <FormSection title="This Employment Term">
         <DetailFields fields={termFields} record={record} section="term">
           <input name="pfStatus" type="hidden" value={record.term.pfStatus} />
           <input name="esicStatus" type="hidden" value={record.term.esicStatus} />
@@ -146,7 +146,7 @@ export default async function EmployeeDataPage({ params, searchParams }: {
       <Button className="w-fit" type="submit">Save Employee Data</Button>
     </form>
     <IncrementsSection assignmentId={record.assignmentId} increments={increments} />
-    {canViewSalary ? <FormSection title="CTC" description="One CTC for each April–March year from 2027-28, worked out from the Final April salary after the increment (or the first month for someone who joined later). Accommodation is added for a year when the employee stayed in the Staff Quarters in that CTC month. Open the letter to print and give it to the employee.">
+    {canViewSalary ? <FormSection title="CTC">
       {waiting.length ? <Alert className="mb-4"><AlertDescription>{waiting.join(", ")}: {PF_ESIC_FIRST}</AlertDescription></Alert> : null}
       {ctcs.length ? <CtcTable ctcs={ctcs} storageKey="hr-employee-ctc" />
         : <StandardState title="No CTC Yet" description="CTC starts from April 2027. It appears once this employee's April salary month is uploaded and Final, and PF and ESIC are set in HR Tasks." />}

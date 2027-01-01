@@ -169,10 +169,8 @@ export function OperatorFlagReview({
       </div>
       <p className="text-xs text-muted-foreground">
         Floor average {view.floor.efficiency ?? "—"}% · {view.floor.operators}{" "}
-        operators checked · {view.cards.length} flagged. Flagged when below 70%
-        efficiency, under 85% of what others make on the same job, or rejects at
-        1.5% or more. Operators with fewer than 3 shifts or 8 run hours are not
-        checked ({view.floor.skipped} this time).
+        operators checked · {view.cards.length} flagged ·{" "}
+        {view.floor.skipped} not checked
       </p>
       <Dialog
         open={Boolean(form)}

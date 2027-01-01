@@ -220,11 +220,6 @@ export default async function DesignTaskDetailPage({
  <SectionCard>
         <CardHeader>
           <CardTitle>Choose Next Step</CardTitle>
-          <CardDescription>
-            Review all ordered products and Customer-specific quoted products,
-            or start Design for this part. Starting Design locks Sales changes
-            to this line until the current work is completed and a revision is requested.
-          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-3">
           <Button asChild variant="outline">

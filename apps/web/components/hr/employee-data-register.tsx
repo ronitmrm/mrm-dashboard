@@ -2,7 +2,7 @@ import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 import { groupEmployeeTerms, type RecruitmentEmployeeAssignmentRow } from "@workspace/db"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
-import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
+import { CardContent, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
 import {
   OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@workspace/ui/components/table"
@@ -21,10 +21,6 @@ export function EmployeeDataRegister({ assignments, canManage }: {
     <SectionCard>
       <CardHeader>
         <CardTitle>Employee Data</CardTitle>
-        <CardDescription>
-          Each employment period gets a line after joining. Add details later; a rejoin starts a new term.
-          Download CSV to fill details in bulk, keeping Assignment ID and Employee ID unchanged. Blank detail cells clear saved values.
-        </CardDescription>
       </CardHeader>
       <CardContent className="min-w-0">
         <OperationalTable filterStorageKey="hr-employee-data" containerClassName="max-h-[max(20rem,calc(100svh-var(--header-height)-18rem))] rounded-md border">

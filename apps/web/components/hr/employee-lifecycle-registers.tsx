@@ -529,7 +529,6 @@ export function EmployeeAssignmentHistory({
       <SectionCard>
         <CardHeader>
           <CardTitle>Employee Assignment History</CardTitle>
-          <CardDescription>Each assignment is one row, with its resignation inside it. Cancelled resignations, probation extensions, transfers and designation corrections appear as separate rows. Summary counts reflect assignments.</CardDescription>
         </CardHeader>
         <CardContent className="min-w-0">
           <OperationalTable fitViewport filterStorageKey="hr-employee-assignment-history" containerClassName="rounded-md border [--table-viewport-bottom:3.5rem]">

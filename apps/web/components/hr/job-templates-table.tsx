@@ -17,7 +17,6 @@ import {
 } from "@workspace/ui/components/card"
 import {
   Field,
-  FieldDescription,
   FieldLabel,
 } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
@@ -263,13 +262,6 @@ export function JobTemplateEditor({
                 Also Update Matching Approved Posts And Active Jobs
               </NativeSelectOption>
             </NativeSelect>
-            <FieldDescription>
-              Updates occupied and vacant posts already linked to this template.
-              Combined jobs also include unlinked member posts. Employee
-              assignments and closed Job Posts stay as they are. Active jobs
-              linked to this template receive the updated requirements, including
-              salary and shift timings.
-            </FieldDescription>
           </Field>
         ) : null}
       </fieldset>

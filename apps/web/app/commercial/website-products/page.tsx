@@ -324,12 +324,6 @@ export default async function WebsiteProductsPage({
         <SectionCard width="wide">
           <CardHeader>
             <CardTitle>Edit {editing.uid}</CardTitle>
-            <CardDescription>
-              Part Code, Product Description, Material Construction, Thread
-              Standard, Assembly Slots, And Completion Status Are Derived On
-              Save. Size, Category And Subcategory Come From Product Portfolio.
-              Grade Is Entered Separately For The Website Catalogue.
-            </CardDescription>
           </CardHeader>
           <CardContent>
             <form action={updateWebsiteProductAction} className="grid gap-5">

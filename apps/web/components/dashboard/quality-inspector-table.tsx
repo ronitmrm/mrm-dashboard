@@ -6,7 +6,6 @@ import type { QualityInspectorRow } from "@workspace/db/quality-inspector-flags"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog"
@@ -115,19 +114,13 @@ export function QualityInspectorTable({
           if (!open) setShown(null)
         }}
       >
-        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+        <DialogContent aria-describedby={undefined} className="max-h-[85vh] max-w-2xl overflow-y-auto">
           {shown ? (
             <>
               <DialogHeader>
                 <DialogTitle>
                   Late approvals · {shown.name} · {shown.late.length}
                 </DialogTitle>
-                <DialogDescription>
-                  Machine waited longer than allowed after Setting Done (the
-                  item&apos;s quality approval time from Cycle Time, or 45 min
-                  if not set, + 10%, plus 15 min for each other machine
-                  approved meanwhile). Longest first.
-                </DialogDescription>
               </DialogHeader>
               <div className="grid gap-2">
                 {shown.late.map((approval) => {

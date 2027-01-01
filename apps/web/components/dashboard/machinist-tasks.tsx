@@ -101,11 +101,6 @@ function ResettingReport({ setups }: { setups: MachinistStopSetup[] }) {
   return (
     <div className="grid gap-3">
       <h3 className="text-lg font-semibold">Re-setting report · {stops}</h3>
-      <p className="text-sm text-muted-foreground">
-        Every time a machine was stopped as &quot;Machine Setting&quot; within{" "}
-        {rule.resetHours} h of Setting Done. {rule.resetStops}+ stops on one
-        setup = re-setting, flagged in training below. Most stops first.
-      </p>
       <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
         {tiles.map(([value, label], index) => (
           <div
@@ -195,13 +190,6 @@ function ResettingReport({ setups }: { setups: MachinistStopSetup[] }) {
           No &quot;Machine Setting&quot; stops after Setting Done.
         </p>
       )}
-      <p className="text-xs text-muted-foreground">
-        Main setting by = who marked Setting Done. Re-set by and Issue are what
-        was entered when the &quot;Machine Setting&quot; stop was closed; a name
-        with * is only who closed the stop (older stops, before the app asked).
-        Rejects that shift = QC rejections on that machine in the same shift;
-        they may be from before or after the stop.
-      </p>
     </div>
   )
 }
@@ -470,13 +458,6 @@ export function MachinistTasks({
             </TableBody>
           </OperationalTable>
         </details>
-        <p className="text-xs text-muted-foreground">
-          Re-setting counts only &quot;Machine Setting&quot; stops. The{" "}
-          {rule.resetHours} h is clock time and ends early if the next setup on
-          that machine is done. Usual setup = middle checklist-to-Setting Done
-          time, leaving out late checklists and setups over 12 h. Long setups
-          are not counted here.
-        </p>
       </div>
       <Dialog
         open={Boolean(form)}
