@@ -6,7 +6,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
   SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -48,12 +47,6 @@ export async function BulkRevisionRequestStatus({
     <SectionCard id="revision-request-status">
       <CardHeader>
         <CardTitle>Revision Request Status</CardTitle>
-        <CardDescription>
-          All requests initiated here, including requests handed over to costing
-          and completed requests. Open incomplete requests in their current
-          costing queue, or view completed requests as read-only revision details.
-          Status is updated when this page is loaded.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <OperationalTable

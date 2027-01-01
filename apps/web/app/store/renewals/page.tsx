@@ -5,7 +5,6 @@ import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
   SectionCard,
@@ -60,7 +59,6 @@ export default async function RenewalRequestsPage() {
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader
         title="Renewals"
-        description="Renewals of dies and other assets, and new forging dies, trimming punches and trimming plates waiting for approval: sample checks by Design & Engineering, supplier trips, and the supplier bill of a renewal."
         actions={access.canHandle ? (
           <Button asChild size="sm"><Link href="/store/renewals/new">New Request</Link></Button>
         ) : null}
@@ -79,11 +77,6 @@ export default async function RenewalRequestsPage() {
         <SectionCard>
           <CardHeader>
             <CardTitle>Bulk Update Parameters</CardTitle>
-            <CardDescription>
-              Upload Renewal Parameter Checks for many Asset Codes at once. Each Asset Code in the
-              file gets exactly the rows listed for it; Asset Codes not in the file are not changed.
-              Input is Number, Text or Ok / Not Ok.
-            </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap items-center gap-2">
             <MasterDataCsvDownloadButton

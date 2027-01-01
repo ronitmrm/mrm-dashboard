@@ -32,7 +32,6 @@ export function PartCodeRenameDialog({
     >
       <StandardDialogContent
         title="Rename Part Code"
-        description="Universal rename: applies across every production unit. Only the code changes. Routes, cycle times, type and other details stay the same. Issued documents keep their original codes."
       >
         <form
           action={(form) =>

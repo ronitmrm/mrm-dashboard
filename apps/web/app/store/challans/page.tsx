@@ -32,7 +32,6 @@ export default async function ChallansPage() {
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader
         title="Challans"
-        description="Every Unit ID sent to a supplier or vendor goes on a challan by itself: renewal, repair, calibration, samples or vendor work. Items sent to the same supplier or vendor on the same day go on one challan until you finish it. A challan completes when all its items are received back."
       />
       <MetricSummary
         scope="Challans · before table filters"

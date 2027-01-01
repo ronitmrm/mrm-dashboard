@@ -5,7 +5,7 @@ import { createPayrollRepository, createRecruitmentRepository, salarySplitParts,
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
-import { CardContent, CardDescription, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
+import { CardContent, CardHeader, CardTitle, SectionCard } from "@workspace/ui/components/card"
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
@@ -18,7 +18,7 @@ import { readAuthEnvironment } from "@/lib/auth/auth"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
 import { formatIstDateTime, istDateValue } from "@/lib/date-time"
 import {
-  bonusYear, DEFAULT_CTC_INPUTS, FIRST_CTC_MONTH, FIRST_SALARY_MONTH, monthLabel, NO_CTC_SETTINGS,
+  bonusYear, DEFAULT_CTC_INPUTS, FIRST_SALARY_MONTH, monthLabel, NO_CTC_SETTINGS,
   salaryMonthsUntil, savedCtcInputs, savedForYear, yearStartOf,
 } from "@/lib/hr/payroll-rules"
 
@@ -64,7 +64,6 @@ export default async function PayrollPage({ searchParams }: {
     {settingsView === "rates" ? <YearSettingsView
       action={saveCtcRatesAction} canManage={canManage} defaults={DEFAULT_CTC_INPUTS} saved={savedCtcInputs(settings)} view="rates" year={params.year}
       title="CTC Rates"
-      description="Employer costs added to every CTC. Employer PF is worked out on Gross Salary up to the PF Basic Cap, only for employees with PF On. The salary split divides the monthly salary on the CTC letter only; salary slips show one Gross Salary line."
       fields={ctcRateFields} columns={[
         { label: "Basic / H.R.A. / Conveyance / Medical / Misc.", value: (rates) => `${salarySplitParts.map(({ key }) => money(rates[key])).join(" / ")} %` },
         { label: "Meal Price Charged", value: (rates) => money(rates.mealPricePerPlate) },
@@ -84,12 +83,6 @@ export default async function PayrollPage({ searchParams }: {
     : <SectionCard>
       <CardHeader>
         <CardTitle>Salary Months</CardTitle>
-        <CardDescription>
-          Uploading again replaces that month&apos;s Draft. In March, and in a staff member&apos;s leaving month, the app adds the yearly bonus.
-          A bonus already paid, in the Excel&apos;s Yrly Bonus column, is kept and no second one is added.
-          Give Employer PF as EPS (8.33%) and EPF (balance); the app works out employer ESIC, EDLI and Admin from the percentages in CTC Rates.
-          Employees see a month in Salary Record only once it is Final.
-        </CardDescription>
       </CardHeader>
       <CardContent className="min-w-0">
         <OperationalTable containerClassName="rounded-md border" filterStorageKey="hr-salary-months">
@@ -166,12 +159,11 @@ const ctcRateFields = [
 ] as const
 
 /** Settings saved per April–March year. A year not saved uses the latest earlier year's, else the defaults. */
-function YearSettingsView<T extends Record<string, number>>({ action, canManage, columns, defaults, description, fields, saved, title, view, year }: {
+function YearSettingsView<T extends Record<string, number>>({ action, canManage, columns, defaults, fields, saved, title, view, year }: {
   action: (formData: FormData) => Promise<void>
   canManage: boolean
   columns: readonly { label: string; value: (rates: T) => string }[]
   defaults: T
-  description: string
   fields: readonly { key: keyof T & string; label: string; hint: string; max?: number }[]
   saved: readonly SavedYearRow<T>[]
   title: string
@@ -190,10 +182,6 @@ function YearSettingsView<T extends Record<string, number>>({ action, canManage,
     <SectionCard>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
-        <CardDescription>
-          {description}{" "}One set for each April–March year; a year without its own uses the year before.
-          Changing a year changes that year&apos;s CTC and letters, not salary slips. Employer ESIC changes for months uploaded afterwards. CTC starts from {bonusYear(FIRST_CTC_MONTH).label}.
-        </CardDescription>
       </CardHeader>
       <CardContent className="min-w-0">
         <OperationalTable containerClassName="rounded-md border" filterStorageKey={`hr-salary-${view}`}>

@@ -883,14 +883,6 @@ export function CncReferenceDashboard({
                   Machines without a session have unknown activity for the
                   selected shift.
                 </p>
-                <ReferenceDetails title="Data sources & definitions">
-                  <p className={subheading}>
-                    Figures use production sessions and recorded workflow,
-                    maintenance, and planning records. Current operational
-                    snapshots are labeled separately from selected-shift
-                    results.
-                  </p>
-                </ReferenceDetails>
               </Panel>
               {allowed("cnc-planner-priorities") ? (
                 <ReferenceDetails title="Planner priority watchlist">
@@ -1065,17 +1057,6 @@ export function CncReferenceDashboard({
                             )
                           )}
                         </div>
-                        <ReferenceDetails title="How is attendance counted?">
-                          <p className={subheading}>
-                            An operator is present in a shift when they filled
-                            at least one production session card in it, or when
-                            the shop floor listed them in the end-of-shift task
-                            for operators without a machine. A machine is
-                            running when it has at least one session in the
-                            shift. Each person or machine counts once per shift
-                            per day.
-                          </p>
-                        </ReferenceDetails>
                       </div>
                     </Panel>
                   )
@@ -1272,17 +1253,6 @@ export function CncReferenceDashboard({
                         <CncCapacityChart
                           rows={chart("cnc-production-capacity")}
                         />
-                        <ReferenceDetails title="How is capacity calculated?">
-                          <p className={subheading}>
-                            Capacity uses recorded session time less planned
-                            breaks and recorded downtime, divided by the
-                            applicable piece cycle standard and rounded down per
-                            session. Breaks that overlap downtime are deducted
-                            once. An open session counts only until its shift
-                            ends. Sessions without an applicable time standard
-                            contribute to actual output only.
-                          </p>
-                        </ReferenceDetails>
                       </div>
                     </Panel>
                   )
@@ -1328,18 +1298,6 @@ export function CncReferenceDashboard({
                             )}
                           />
                         </div>
-                        <ReferenceDetails title="How is efficiency calculated?">
-                          <p className={subheading}>
-                            Efficiency is total standard time earned divided by
-                            total net working time for completed sessions with
-                            output recorded and a piece cycle standard. Planned
-                            breaks and downtime are excluded, counting overlaps
-                            once. Production includes all matching sessions;
-                            measured sessions show which contribute to
-                            efficiency. Categories use the current Machine
-                            Master family.
-                          </p>
-                        </ReferenceDetails>
                       </div>
                     </Panel>
                   )

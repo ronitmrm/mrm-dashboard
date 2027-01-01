@@ -388,7 +388,7 @@ function RoomView({ entry, occupancy, stays, directory, edit, adding, date, tab 
     {showHistory ? <StaysTable directory={directory} history showRoom={false} stays={roomStays} storageKey="hr-quarters-room-history" title={`Room ${room.roomNo} History`} />
       : <>
         {adding ? <FormSection title={`Add Person In to Room ${room.roomNo}`} width="full"
-          description="Add everyone coming in together with the same In Date, then print the one In Slip (button next to Add In) that lists them all. They show as Waiting to Join until you tick them and click Confirm Joined. New person: leave Emp Code blank; after they join, use Correct to add the Emp Code. Rejoining employee: enter the Emp Code and their details fill in. Family member: enter the employee's code under Family Of.">
+          >
           <form action={addPersonInAction} className="grid gap-4" key={`${room.roomNo}-${date ?? ""}`}>
             <input name="roomNo" type="hidden" value={room.roomNo} />
             <PersonFields idPrefix="add" stay={date ? { inDate: date } : undefined} />
@@ -432,7 +432,7 @@ function RoomView({ entry, occupancy, stays, directory, edit, adding, date, tab 
             </form> : <StandardState title="Room Is Empty" description="Use Add Person to put someone in this room." />}
           </CardContent>
         </SectionCard>
-        {editing ? <FormSection title={`Correct ${editing.personName}`} width="full" description="Fix details or the In Date. When this person has joined, enter their Emp Code here: their details are then taken from the joining record. To record someone leaving, use Mark Leaving above.">
+        {editing ? <FormSection title={`Correct ${editing.personName}`} width="full">
           <form action={updateStayAction} className="grid gap-4" key={editing.id}>
             <input name="roomNo" type="hidden" value={room.roomNo} />
             <input name="stayId" type="hidden" value={editing.id} />

@@ -317,15 +317,6 @@ export function ReferenceFleetHours({
           storageKey="cnc-reference-machine-hours"
         />
       </ReferenceDetails>
-      <p className="text-xs text-muted-foreground">
-        Fleet hours skip weekly offs and holidays from the Company Calendar,
-        unless the machine recorded a session in that shift. Breaks use the
-        configured schedule of each unit and take precedence over overlapping
-        recorded stops. Session coverage comes from ERP start and close
-        timestamps. Time without session evidence remains unclassified. Machine
-        utilisation is session time excluding stops divided by total fleet hours
-        less planned breaks.
-      </p>
     </div>
   )
 }

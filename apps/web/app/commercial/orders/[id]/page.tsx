@@ -253,11 +253,6 @@ export default async function PurchaseOrderPage({
  <SectionCard width="standard">
             <CardHeader>
               <CardTitle>Excel Line Import</CardTitle>
-              <CardDescription>
-                First Worksheet, Up To 5 Mb. Supported Headers Include Line,
-                Customer Part Code, Quantity, Unit Price, Description, And
-                Currency. The Entire Worksheet Commits Or Rolls Back Together.
-              </CardDescription>
             </CardHeader>
             <CardContent>
               <Button asChild className="mb-4" size="sm" variant="outline">
@@ -293,11 +288,6 @@ export default async function PurchaseOrderPage({
  <SectionCard>
             <CardHeader>
               <CardTitle>Original Po File</CardTitle>
-              <CardDescription>
-                Retain The Customer-Supplied Pdf, Spreadsheet, Or Document With
-                Its Checksum And Audit Trail. Uploading Again Replaces The
-                Current Link Without Deleting Retained File Evidence.
-              </CardDescription>
             </CardHeader>
             <CardContent>
               <PendingRetainedUploadForm

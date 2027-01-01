@@ -21,10 +21,6 @@ export function PfEsicTasks({ canManage, showSalary, tasks }: { canManage: boole
     <SectionCard>
       <CardHeader>
         <CardTitle>Set PF and ESIC for {year} ({tasks.pending.length})</CardTitle>
-        <CardDescription>
-          A new employee comes here after joining. Everyone comes here again each year once the April salary is uploaded, so the setting is checked against the new salary.
-          The CTC is made only after this is saved.
-        </CardDescription>
       </CardHeader>
       <CardContent className="min-w-0">
         {tasks.pending.length ? <PfEsicTable canManage={canManage} rows={tasks.pending} saveAll showSalary={showSalary} storageKey="hr-pf-esic-pending" />

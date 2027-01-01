@@ -106,12 +106,6 @@ export function StoreTransferConfirmation({
           <StatusBadge tone="information" value={changedCount + " changed"} />
         ) : null}
       </div>
-      <p className="text-sm text-muted-foreground">
-        Main Store units with no acquisition date are assigned first, then the
-        oldest dated stock. Check the Unit IDs and receiving locations below.
-        Change either selection if needed. Only lines with a Unit ID move now;
-        the rest stay open on the request.
-      </p>
       <FieldSet disabled={pending}>
         <OperationalTable
           filterStorageKey={`store-transfer-review-${destinationStoreCode}`}

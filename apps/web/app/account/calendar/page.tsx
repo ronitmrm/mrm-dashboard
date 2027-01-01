@@ -41,14 +41,6 @@ const kindColours = {
 
 const kinds = Object.keys(companyCalendarKinds) as CompanyCalendarKind[]
 /** When to choose each type, shown in Change a Day. */
-const kindHelp = {
-  WEEKLY_OFF: "The regular day off: Friday, or Monday during Shravan.",
-  HOLIDAY: "One festival or national holiday. The factory is closed.",
-  VACATION: "Several days closed in a row, like Diwali or Janmashtami.",
-  WORKING_DAY: "A working day with something to note. Example: a weekly off moved to another date; write that in Name or Details. Days not on the calendar are also working days.",
-  PART_DAY: "A working day where work stops early. Enter the time; everything after it is off.",
-  CELEBRATION: "A working day with an event, like cricket, pickleball or Navratri. Production is not affected.",
-} as const satisfies Record<CompanyCalendarKind, string>
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay()
@@ -84,7 +76,6 @@ export default async function CompanyCalendarPage({ searchParams }: {
   return <main className="grid min-w-0 gap-6">
     <PageHeader
       title="Company Calendar"
-      description="Weekly offs, holidays, vacation, shifted weekly offs, partial working days (work stops early) and activities/celebrations for the whole company. Green days are working days. Production planning and delivery dates follow this calendar. Click a coloured day to read about it; a dot means it has details or a notice."
       actions={canManage ? <>
         <DataDownloadButton href="/account/calendar/template" label="Download Template" />
         <MasterDataCsvImportButton accept=".xlsx,.xls" action={uploadCompanyCalendarAction} fileField="calendar_file" label="Upload Year Excel" />
@@ -207,19 +198,6 @@ function ChangeDayDialog({ entry, trigger }: { entry?: CompanyCalendarDay; trigg
             <FieldDescription>Optional. Everyone can click the day on the calendar to read this.</FieldDescription>
           </Field>
         </FormGrid>
-        <details className="rounded-md border p-3 text-sm">
-          <summary className="cursor-pointer font-medium">Which type should I choose?</summary>
-          <dl className="mt-2 grid gap-1.5">
-            {kinds.map((kind) => <div className="grid gap-x-3 sm:grid-cols-[10rem_1fr]" key={kind}>
-              <dt><StatusBadge className={kindColours[kind]}>{companyCalendarKinds[kind]}</StatusBadge></dt>
-              <dd className="text-muted-foreground">{kindHelp[kind]}</dd>
-            </div>)}
-            <div className="grid gap-x-3 sm:grid-cols-[10rem_1fr]">
-              <dt className="font-medium">Remove from calendar</dt>
-              <dd className="text-muted-foreground">Takes the date off the calendar, e.g. to undo a mistake. It stays a green working day with no name or details. To cancel a holiday people already know about, choose Working Day instead so it shows as Changed.</dd>
-            </div>
-          </dl>
-        </details>
         <Button className="w-fit" type="submit">Save Day</Button>
       </form>
     </StandardDialogContent>

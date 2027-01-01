@@ -368,7 +368,7 @@ type DashboardApiResult = {
 type DataEntrySpec = {
   entryType: string
   title: string
-  description: string
+  description?: string
   fields: LegacyField[]
 }
 type QualityParameterDraft = {
@@ -697,7 +697,6 @@ const dataEntrySpecs: DataEntrySpec[] = [
   {
     entryType: "rework_received",
     title: "Rework Received",
-    description: "Create the next revision of the same Job Card. Weight-converted returns allow up to 5% above dispatched pieces. Return Reference is generated on save. Reworkable pieces = returned quantity minus replacement quantity. Replacement pieces require new RM; every revision requires manual route selection.",
     fields: [
       { name: "originalJobCardNumber", label: "Dispatched Job Card / Revision / Activity", required: true },
       { name: "quantity", label: "Returned Quantity (pieces)", type: "number", min: "1", step: "1", required: true },
@@ -712,7 +711,6 @@ const dataEntrySpecs: DataEntrySpec[] = [
   {
     entryType: "rework_rejected",
     title: "Rework Rejected",
-    description: "Close failed rework and create the next Replacement revision under the same Job Card. Close trial sessions first. The full undispatched batch is rejected; replacement requires fresh RM and manual route selection.",
     fields: [
       { name: "jobCardNumber", label: "Failed Rework Revision / Activity", required: true },
       { name: "quantity", label: "Full Rework Quantity (pieces)", type: "number", readOnly: true, required: true },
@@ -11459,26 +11457,6 @@ function DataEntryPanel({
           />
         )
       ) : null}
-      {operationalTabs && bulkEntryType === "rm_inward" ? (
-        <p className="text-xs text-muted-foreground">
-          All CSV dates must be DD-MM-YYYY (e.g. 21-09-2026).
-          {" "}For existing receipts, fill RM Location in the View Records download
-          and use Update locations CSV. This updates all receipts for each Job Card
-          and date; received kg and planning stay unchanged.
-          {canWeighRmInCrates(productionFloorCode)
-            ? " RM in crates: fill Gross Kg incl crates and the crate counts, and leave Rm Inward Kg blank. Use one row per load. A repeated weight is skipped and shown in the message."
-            : null}
-        </p>
-      ) : null}
-      {operationalTabs && bulkEntryType === "work_order" ? (
-        <p className="text-xs text-muted-foreground">
-          For existing Job Cards, fill Required RM (kg) in the View Records
-          download and use Update Required RM CSV. Only Job Cards in the selected
-          Production Unit are updated; blank values are ignored and unmatched
-          Job Cards are reported as skipped. Order quantities and plans stay
-          unchanged. Use Upload CSV for full Work Orders.
-        </p>
-      ) : null}
       {!selectionLocked || isImporting ? (
         <SectionCard width="wide">
           <CardHeader>
@@ -15783,17 +15761,6 @@ function DataEntryForm({
     >
       <CardHeader>
         <CardTitle>{spec.title}</CardTitle>
-        {spec.entryType.startsWith("rework_") ? (
-          <CardDescription>{spec.description}</CardDescription>
-        ) : null}
-        {spec.entryType === "route" ? (
-          <CardDescription>
-            Use a new option for changed setup sequence, setup count or
-            manufacturing process. Correct names, machine family and stage
-            weight here. Existing sessions keep their starting weight. A single
-            available option is selected automatically for normal Job Cards. Rework always requires planner selection.
-          </CardDescription>
-        ) : null}
       </CardHeader>
       <CardContent>
         <LegacyActionForm
@@ -16063,16 +16030,6 @@ function PlanningMasterRelationForm({
                     />
                   </Field>
                 </FormGrid>
-                <p className="text-sm text-muted-foreground">
-                  Setup time: normal time to set the machine for this setup.
-                  Shown as the setup target on Job Cards. Optional.
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  Quality approval time: time Quality gets to approve the first
-                  piece after Setting Done, plus 10%, plus 15 min for each other
-                  machine they approve meanwhile. Later needs a reason. Blank =
-                  45 min.
-                </p>
               </div>
             ) : (
               <div className="grid gap-3 md:grid-cols-2 @5xl/main:grid-cols-3">

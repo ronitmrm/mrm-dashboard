@@ -561,20 +561,11 @@ export function SingleEmployeeAssignmentFields({
             <FieldLabel htmlFor="probation-due-on">Probation Ends On</FieldLabel>
             <Input defaultValue={enteringNewJoin || event === "Replacement Joined" ? "" : selectedAssignment?.probationDueOn ?? ""}
               id="probation-due-on" key={`${postId}-${event}`} name="probation_due_on" type="date" />
-            <FieldDescription>
-              The saved joining record supplies this date. For a new join, leave
-              blank to use the accepted Offer Letter period or, for a direct join,
-              one calendar month after joining. Enter a date to override it.
-            </FieldDescription>
           </Field>
         </>
       ) : null}
       {event === "Designation Corrected" ? (
         <>
-          <FieldDescription>
-            Corrects the recorded designation while retaining this employee&apos;s joining date,
-            probation status, employee details and letters. Both posts and the reason are logged in assignment history.
-          </FieldDescription>
           <Field className="w-full min-w-0">
             <FieldLabel htmlFor="correct-designation-post">Correct Approved Post</FieldLabel>
             <NativeSelect id="correct-designation-post" name="destination_post_id" defaultValue="" required>
@@ -608,11 +599,7 @@ export function SingleEmployeeAssignmentFields({
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-            <FieldDescription>
-              {transferTargets.length
-                ? "Saving transfers the employee and frees their current post. If the destination employee is serving notice, both appear under the same post code through the last working day."
-                : "No approved post or combined job is available for transfer."}
-            </FieldDescription>
+            {transferTargets.length ? null : <FieldDescription>No approved post or combined job is available for transfer.</FieldDescription>}
           </Field>
           <PostChangeDateFields key={postId} joinedOn={selectedAssignment?.joinedOn} />
           <Field className="w-full min-w-0">

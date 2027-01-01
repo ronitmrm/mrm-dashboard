@@ -169,10 +169,6 @@ export default async function RenewalRequestPage({
         <SectionCard>
           <CardHeader>
             <CardTitle>Send for samples</CardTitle>
-            <CardDescription>
-              Choose who makes the 2 samples. The Unit ID moves there for samples only and stays blocked for
-              production until Design & Engineering approves it. Once approved, it stays there ready to use.
-            </CardDescription>
           </CardHeader>
           <CardContent>
             <form action={sendForSamplesAction} className="grid max-w-xl gap-4">
@@ -199,14 +195,6 @@ export default async function RenewalRequestPage({
         <SectionCard>
           <CardHeader>
             <CardTitle>{checkTitle(isNew, firstCheck, request.trips)}</CardTitle>
-            <CardDescription>
-              {isNew
-                ? `Record the readings of the 2 samples. Approve makes the unit ready to use with ${request.holderName || "its holder"}. If a reading is outside its limits you can still approve it, with the reason in the remark. Not OK sends the unit back to ${request.supplierName} for correction.`
-                : firstCheck
-                ? "Record the readings, then approve the renewal or reject it (die is used as it is). Approving makes the Purchase Order for the supplier below. Readings outside limits do not block approval."
-                : "OK completes the renewal: its Purchase Order is accepted, it goes to Service History and the unit goes back to its holder. The store adds the bill later. Not OK sends the die back for renewal."}
-              {" "}Not ready to decide? Save Progress keeps the readings and remark; attach the report and photos when you decide.
-            </CardDescription>
             {request.draft ? (
               <p className="text-sm font-medium" role="status">
                 Progress saved by {request.draft.savedBy} on {formatIstDateTime(request.draft.savedAt)}.

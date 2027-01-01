@@ -100,12 +100,6 @@ export default async function ProductRevisionCustomerCostingPage({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <CardTitle>Affected Customer Prices</CardTitle>
-              <CardDescription>
-                Scroll horizontally for current product and customer costing
-                parameters. Saved quote inputs take precedence over Product
-                master values; Revise Price and Keep Price Same show the
-                proposed outcomes.
-              </CardDescription>
             </div>
             <Badge variant="outline">
               {work.decidedPriceCount} / {work.affectedPriceCount} Decided

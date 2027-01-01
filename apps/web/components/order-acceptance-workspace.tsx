@@ -469,20 +469,10 @@ export function OrderAcceptanceWorkspace({
               : "Enter RM-ready dates to estimate when machining will finish. The review end date sets the period for the machine-capacity summary."}{" "}
             Weekly offs and holidays follow the Company Calendar.
           </p>
-          <details>
-            <summary className="cursor-pointer text-sm font-medium">
-              Production planning rules —{" "}
-              {context?.productiveHoursPerDay ?? input.hoursPerDay} productive
-              hours/day
-            </summary>
-            <p className="mt-3 text-sm text-muted-foreground">
-              Uses this unit&apos;s actual production planner, including
-              parallel machining, WIP buffers, tooling, holidays and machine
-              queues. Existing job assignments and dates stay protected.
-              Capacity hours count reserved production dates, including
-              partially used days.
-            </p>
-          </details>
+          <p className="text-sm font-medium">
+            {context?.productiveHoursPerDay ?? input.hoursPerDay} productive
+            hours/day
+          </p>
         </div>
       </FormSection>
       <SectionCard>
@@ -793,19 +783,6 @@ export function OrderAcceptanceWorkspace({
                   ))}
                 </TableBody>
               </OperationalTable>
-            </details>
-            <details>
-              <summary className="cursor-pointer text-sm font-medium">
-                How this check works
-              </summary>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {input.mode === "deadline"
-                  ? "We simulate proposed products through the actual production planner, compare four orders and refine family queues. This is an estimate; it does not guarantee the best possible combination."
-                  : "Products are planned in the uploaded order, after their expected RM-ready dates."}{" "}
-                RM needed by is the first machining date in this schedule.
-                Approval saves the reviewed proposal; it does not create a PO or
-                reserve machines.
-              </p>
             </details>
             <ActionToolbar>
               <Button
