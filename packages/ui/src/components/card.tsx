@@ -231,6 +231,19 @@ function SectionCard({
   )
 }
 
+// Shrinks a long value so the whole of it fits the card's width: 100cqi is the
+// room for the value, and the divisor is the text's width in ems.
+function metricValueFontSize(value: string, unit: React.ReactNode) {
+  const ems = [...value].reduce(
+    (total, character) => total + (/[\s.,:']/.test(character) ? 0.28 : 0.58),
+    0
+  )
+  const unitRems = typeof unit === "string" ? 0.375 + unit.length * 0.5 : 0
+  // Words stay readable and wrap; figures shrink further to stay on one line.
+  const smallest = /\d/.test(value) ? "0.75rem" : "1rem"
+  return `min(1em, max(${smallest}, (100cqi - ${unitRems}rem) / ${ems.toFixed(2)}))`
+}
+
 function MetricCard({
   chart,
   action,
@@ -294,13 +307,25 @@ function MetricCard({
       ) : (
         <div className="grid w-full gap-3">
           <div className="flex min-w-0 items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="truncate text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+            <div className="@container min-w-0 flex-1">
+              <div className="text-xs font-semibold tracking-[0.08em] break-words text-muted-foreground uppercase">
                 {label}
               </div>
-              <div className="mt-1 flex min-w-0 items-baseline gap-1.5">
-                <span className="truncate font-heading text-2xl font-semibold tracking-tight text-[var(--color-text-strong)] tabular-nums">
-                  {value}
+              <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+                <span className="min-w-0 font-heading text-2xl font-semibold tracking-tight break-words text-[var(--color-text-strong)] tabular-nums">
+                  {(typeof value === "string" && value) ||
+                  typeof value === "number" ? (
+                    <span
+                      className="inline-block max-w-full leading-tight"
+                      style={{
+                        fontSize: metricValueFontSize(String(value), unit),
+                      }}
+                    >
+                      {value}
+                    </span>
+                  ) : (
+                    value
+                  )}
                 </span>
                 {unit ? (
                   <span className="shrink-0 text-xs font-medium text-muted-foreground">
