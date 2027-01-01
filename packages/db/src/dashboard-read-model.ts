@@ -182,6 +182,7 @@ const machinePlanContinuityFields = [
   "optionNumber",
   "partCode",
   "routeMachine",
+  "planningHomeMachine",
   "setupNo",
 ] as const
 
