@@ -7823,20 +7823,22 @@ function JobCardDispatchActionForm({
                 : "Signed-in account required"}
             />
           </Field>
-          {productionFloorCode === "forging" ? [
+          {[
             { label: "Part Code", value: selected?.partCode, missing: "Not mentioned in Work Order" },
             { label: "Grade", value: selected?.materialGrade, missing: "Not mentioned for this part" },
             { label: "RM PO No.", value: selected?.rmPoNo, missing: "Not mentioned in Work Order" },
             { label: "FG PO No.", value: selected?.fgPoNo, missing: "Not mentioned in Work Order" },
             { label: "PO Quantity (pcs)", value: selected?.orderPieces ? selected.orderPieces.toLocaleString("en-IN") : "", missing: "Not mentioned in Work Order" },
             { label: "Produced Qty (pcs)", value: selected?.availablePieces.toLocaleString("en-IN"), missing: "0" },
-            { label: "Setup 2 Tool Make/Model", value: selected?.setupTwoMakeModels, missing: "Not mentioned in Tooling Master" },
-            { label: "Machining Location", value: selected?.machiningLocation, missing: "Not mentioned in Work Order" },
+            ...(productionFloorCode === "forging" ? [
+              { label: "Setup 2 Tool Make/Model", value: selected?.setupTwoMakeModels, missing: "Not mentioned in Tooling Master" },
+              { label: "Machining Location", value: selected?.machiningLocation, missing: "Not mentioned in Work Order" },
+            ] : []),
           ].map((detail) => (
             <Field key={detail.label} label={detail.label}>
               <Input readOnly value={selected ? detail.value || detail.missing : ""} />
             </Field>
-          )) : null}
+          ))}
           <Field label="Dispatch Remark">
             <Input name="remark" placeholder="Optional" />
           </Field>
