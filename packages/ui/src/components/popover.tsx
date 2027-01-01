@@ -21,6 +21,7 @@ function PopoverContent({
   className,
   align = "center",
   sideOffset = 4,
+  onOpenAutoFocus,
   onTouchMove,
   onWheel,
   ...props
@@ -35,6 +36,18 @@ function PopoverContent({
           "z-50 flex w-72 origin-(--radix-popover-content-transform-origin) flex-col gap-4 rounded-md border border-border bg-popover p-4 text-sm text-popover-foreground shadow-[var(--shadow-md)] outline-hidden duration-[var(--dur-base)] data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 dark:ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
+        // On touch screens, focusing a search box opens the keyboard over the
+        // list, so focus the popover itself until the user taps the box.
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event)
+          if (
+            !event.defaultPrevented &&
+            window.matchMedia("(pointer: coarse)").matches
+          ) {
+            event.preventDefault()
+            ;(event.currentTarget as HTMLElement).focus({ preventScroll: true })
+          }
+        }}
         // An open Sheet or Dialog cancels touch and wheel scrolling outside its
         // own content from a document listener, and this portal is outside it.
         onTouchMove={(event) => {
