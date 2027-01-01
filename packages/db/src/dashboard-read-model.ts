@@ -183,6 +183,7 @@ const machinePlanContinuityFields = [
   "partCode",
   "routeMachine",
   "planningHomeMachine",
+  "familyIdleGapFromMachine",
   "setupNo",
 ] as const
 
