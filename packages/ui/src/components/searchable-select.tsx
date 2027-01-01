@@ -265,6 +265,9 @@ function SearchableSelect({
           if (!isControlled) setInternalValue(event.target.value)
           onChange?.(event)
         }}
+        // Clicking the field's label clicks this hidden select, which would open
+        // the browser's own list beside ours.
+        onClick={(event) => event.preventDefault()}
         onFocus={() => triggerRef.current?.focus()}
         onInvalid={(event) => {
           onInvalid?.(event)
