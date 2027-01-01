@@ -28,6 +28,29 @@ type SearchableOption = {
   value: string
 }
 
+// A label forwards its click to its control: the hidden select would open the
+// browser's own list, and a trigger inside the label would open ours. Clicking
+// a label should only focus the trigger, so stop the forwarding.
+function focusTriggerFromLabel(event: MouseEvent) {
+  if (!(event.target instanceof Element)) return
+  const label = event.target.closest("label")
+  if (!label) return
+  const pressed = event.target.closest("a, button, input, select, textarea")
+  if (pressed && label.contains(pressed)) return
+  const control = label.control
+  const trigger =
+    control instanceof HTMLSelectElement
+      ? control.previousElementSibling
+      : control
+  if (!trigger?.matches('[data-slot="searchable-select"]')) return
+  event.preventDefault()
+  ;(trigger as HTMLElement).focus()
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("click", focusTriggerFromLabel, true)
+}
+
 function nodeText(node: React.ReactNode): string {
   if (typeof node === "string" || typeof node === "number") {
     return String(node)
@@ -265,9 +288,6 @@ function SearchableSelect({
           if (!isControlled) setInternalValue(event.target.value)
           onChange?.(event)
         }}
-        // Clicking the field's label clicks this hidden select, which would open
-        // the browser's own list beside ours.
-        onClick={(event) => event.preventDefault()}
         onFocus={() => triggerRef.current?.focus()}
         onInvalid={(event) => {
           onInvalid?.(event)
