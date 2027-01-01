@@ -204,7 +204,6 @@ function SearchableSelect({
           />
           <input
             aria-label="Filter options"
-            autoFocus
             className="h-9 w-full rounded-md border border-input bg-background pr-3 pl-8 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
             onChange={(event) => setQuery(event.target.value)}
             placeholder={searchPlaceholder}
