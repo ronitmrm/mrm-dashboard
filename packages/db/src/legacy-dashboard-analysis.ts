@@ -4216,6 +4216,7 @@ function initializeMachinePlanDetails(
             earlyProductionReadyDate: earlyDownstream ? earlyReadyDate : "",
             canPullForward: operationReadyCanPullForward,
             queueDeadline: dispatchDeadlineDate,
+            queuePoDate: parseDate(rowText(row, "poDate")) || parseDate(rmInwardDate),
             orderPcs: machineOrderPcs,
             totalOrderPcs: setupOrderPcs,
             carriedGoodQty,
@@ -6196,7 +6197,7 @@ function calculateRescheduleMachineQueues(details: Array<Record<string, unknown>
       ]);
       let transition = activePlanningKernel?.queueTransitions.get(key);
       if (!transition) {
-        const row = takeNextMachineQueueRow([...item.queue], item.nextDate, item.previousKey);
+        const row = takeNextMachineQueueRow([...item.queue], item.nextDate, item.previousKey, currentPlanningProductionDate(planningCalendar));
         const rowIndex = item.queue.indexOf(row);
         const remainingKey = `${item.state},${rowIndex}`;
         const remainingState = activePlanningKernel?.remainingQueues.get(remainingKey) ?? ++nextPlanningState;
@@ -6574,6 +6575,11 @@ function machineQueueSort(a: Record<string, unknown>, b: Record<string, unknown>
   // Half-processed material goes ahead of new Setup 1 work.
   const aDownstream = wipReadyDownstreamSetup(a);
   if (aDownstream !== wipReadyDownstreamSetup(b)) return aDownstream ? -1 : 1;
+  // New Setup 1 work: older customer PO first, once its RM is in.
+  if (!aDownstream) {
+    const poDiff = (planningMeta(a).queuePoDate ?? "").localeCompare(planningMeta(b).queuePoDate ?? "");
+    if (poDiff) return poDiff;
+  }
   // Then oldest RM first: the 25-day deadline follows the RM inward date.
   const aDeadline = planningMeta(a).queueDeadline;
   const bDeadline = planningMeta(b).queueDeadline;
@@ -6975,7 +6981,7 @@ function nextMachineAvailableDate(dateValue: string) {
   return date ? addCalendarDays(date, 1) : "";
 }
 
-function takeNextMachineQueueRow(queue: Array<Record<string, unknown>>, machineNextDate: string, previousKey: string) {
+function takeNextMachineQueueRow(queue: Array<Record<string, unknown>>, machineNextDate: string, previousKey: string, today: string) {
   const continuityIndex = previousKey ? queue.findIndex(row => planningMeta(row).continuityAfter === previousKey
     && isQueueReady(row, machineNextDate)) : -1;
   if (continuityIndex >= 0 && !hasQueueBarrierBefore(queue, continuityIndex, queue[continuityIndex]!)) {
@@ -6983,7 +6989,8 @@ function takeNextMachineQueueRow(queue: Array<Record<string, unknown>>, machineN
   }
   const first = queue[0]!;
   if (shopFloorRowIsComplete(first) && planningMeta(first).continuityProtected) return queue.shift()!;
-  const currentSlotDate = machineNextDate || earliestQueueReadyDate(queue) || queueReadyDate(first);
+  // An idle machine's first slot cannot be in the past: work ready by today competes for it.
+  const currentSlotDate = machineNextDate || maxDateValue(earliestQueueReadyDate(queue), priorityQueueState(first) === "idle" ? today : "");
   if (isQueueReady(first, currentSlotDate)) return queue.shift()!;
   // A waiting setup whose own earlier setup is queued behind it on this
   // machine can never become ready: run the earlier setup first.
@@ -7066,6 +7073,8 @@ function planningMeta(row: Record<string, unknown>) {
     queueOrderDate?: string;
     // RM inward + 25 working days, for the whole route.
     queueDeadline?: string;
+    // Customer PO date; RM inward date when the job has no PO date.
+    queuePoDate?: string;
     baseReadyDate?: string;
     earlyProductionReadyDate?: string;
     minimumProductionEndDate?: string;
