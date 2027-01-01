@@ -402,12 +402,6 @@ function RoomView({ entry, occupancy, stays, directory, edit, adding, date, tab 
         <SectionCard>
           <CardHeader>
             <CardTitle>Staying Now</CardTitle>
-            <CardDescription>
-              Waiting to Join: tick them and click Confirm Joined when they really come, or Did Not Come if they never come.
-              Leaving: tick them, enter the date, time and reason below and click Mark Leaving, then print the Out Slip. They show as Waiting to Leave until you tick them and click Confirm Left, or Did Not Leave if they stay.
-              Shifting: choose the room under Move To Room as well; they move at once. People who come in or leave on the same day share one slip.
-              Use Correct to fix details or add an Emp Code after joining.
-            </CardDescription>
             {adding ? null : <CardAction>
               <Button asChild><Link href={roomHref(room.roomNo, "&add=1")} scroll={false}><UserPlus data-icon="inline-start" /> Add Person</Link></Button>
             </CardAction>}
