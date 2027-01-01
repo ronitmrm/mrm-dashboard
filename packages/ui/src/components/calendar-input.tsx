@@ -140,13 +140,16 @@ function CalendarInput({
         event.currentTarget.value = text
       }}
     />
-    {/* Native picker sits behind the field so the browser calendar opens beneath it. */}
+    {/* Native picker sits behind the field so the browser calendar opens beneath it.
+        iPhone and iPad ignore showPicker() for dates, so on touch screens the picker
+        covers the calendar button and takes the tap itself. */}
     <input
       ref={pickerRef}
       type={type}
       aria-hidden
       tabIndex={-1}
-      className="pointer-events-none absolute inset-0 size-full opacity-0"
+      disabled={props.disabled || props.readOnly}
+      className="pointer-events-none absolute inset-0 size-full text-base opacity-0 enabled:pointer-coarse:pointer-events-auto pointer-coarse:left-auto pointer-coarse:w-9"
       min={min}
       max={max}
       step={step}
@@ -161,7 +164,7 @@ function CalendarInput({
       type="button"
       aria-label="Open calendar"
       title="Open calendar"
-      className="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-md text-muted-foreground transition-colors hover:text-primary focus-visible:text-primary focus-visible:outline-none"
+      className="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-md text-muted-foreground transition-colors hover:text-primary focus-visible:text-primary focus-visible:outline-none pointer-coarse:pointer-events-none"
       onClick={() => {
         try {
           pickerRef.current?.showPicker()
