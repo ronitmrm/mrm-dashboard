@@ -370,6 +370,8 @@ describe("canonical PostgreSQL dashboard read model", () => {
       "optionNumber",
       "partCode",
       "routeMachine",
+      "planningHomeMachine",
+      "familyIdleGapFromMachine",
       "setupNo",
     ]
     const continuityRow = (floorCode: string) => ({
@@ -379,6 +381,8 @@ describe("canonical PostgreSQL dashboard read model", () => {
       optionNumber: 2,
       partCode: `P-${floorCode}`,
       routeMachine: `R-${floorCode}`,
+      planningHomeMachine: `H-${floorCode}`,
+      familyIdleGapFromMachine: `G-${floorCode}`,
       setupNo: 3,
     })
     const dashboardContinuityRow = (floorCode: string) => ({
@@ -464,6 +468,8 @@ describe("canonical PostgreSQL dashboard read model", () => {
             optionNumber: 2,
             partCode: `P-${floorCode}`,
             routeMachine: `R-${floorCode}`,
+            planningHomeMachine: `H-${floorCode}`,
+            familyIdleGapFromMachine: `G-${floorCode}`,
             setupNo: 3,
           },
           production_floor_code: floorCode,
