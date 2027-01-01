@@ -112,8 +112,7 @@ export function InterviewOutcomeForm({
               <div>
                 <p className="font-medium">Preset Assessment</p>
                 <p className="text-sm text-muted-foreground">
-                  Mark Every Question From 1 To 5. The Overall Score Is
-                  Calculated Automatically.
+                  Mark Every Question From 1 To 5.
                 </p>
               </div>
               <Badge>{round.name}</Badge>

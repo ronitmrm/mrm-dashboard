@@ -166,7 +166,6 @@ export function DepartmentStoreForms({ action, assets, consumables, departments,
   const replacementSet = gaugeSets.find((set) => set.id === replacementSetId)
   return <div className="grid gap-5">
     {action === "physical" ? <FormSection title="Set storage location"
-      description={`Choose where a Unit ID is kept within ${store.name}. Its assigned destination and responsibility stay unchanged.`}
       width="standard">
       <ActionForm action={assignDepartmentAssetStorageAction} storeCode={store.code}
         submitLabel="Save storage location" disabled={!storageAssets.length}>
@@ -220,7 +219,6 @@ export function DepartmentStoreForms({ action, assets, consumables, departments,
     </FormSection> : null}
 
     {action === "accountability" ? <FormSection title="Transfer Unit ID accountability"
-      description="If the Unit ID is in this Store, it also moves physically to the receiving Store. A machine or department keeps holding it when only responsibility changes."
       width="wide">
       <ActionForm action={transferDepartmentAssetAction} storeCode={store.code} submitLabel="Transfer Accountability">
         <FormGrid className="xl:grid-cols-2">
@@ -248,7 +246,6 @@ export function DepartmentStoreForms({ action, assets, consumables, departments,
 
     {(action === "consume" || action === "consume-single") && store.kind !== "MAIN" ? <FormSection
       title={action === "consume-single" ? "Record use" : "Record multiple uses"}
-      description="Record only the quantity actually used. Unused stock stays available here."
       width={action === "consume-single" ? "standard" : "wide"}>
       <ActionForm action={consumeDepartmentQuantityAction}
         disabled={action === "consume-single" ? !useItemId : !selectedConsumables.length}
@@ -293,7 +290,7 @@ export function DepartmentStoreForms({ action, assets, consumables, departments,
     </FormSection> : null}
 
     {action === "adjust" ? <FormSection title="Record Unit ID loss"
-      description="Select one lost Non Consumable Unit ID. Company on-hand falls by one and its last known holder stays in history."
+      description="Company on-hand falls by one."
       width="wide">
       <ActionForm action={recordDepartmentAssetLossAction} disabled={!movableAssets.length}
         storeCode={store.code} submitLabel="Record Loss">
@@ -311,7 +308,6 @@ export function DepartmentStoreForms({ action, assets, consumables, departments,
 
     {store.kind === "QUALITY" ? <>
       {action === "gauge-create" ? <FormSection title="Combine two gauges"
-        description="Give two individually identified gauges one Set ID for joint movement. Each Unit ID keeps its own calibration record."
         width="wide">
         <ActionForm action={createQualityGaugeSetAction} storeCode={store.code} submitLabel="Create Gauge Set">
           <FormGrid className="xl:grid-cols-2">
@@ -328,7 +324,6 @@ export function DepartmentStoreForms({ action, assets, consumables, departments,
         </ActionForm>
       </FormSection> : null}
       {action === "gauge-move" ? <FormSection title="Move a gauge set"
-        description="Both member Unit IDs move together. An incomplete set cannot be moved as a set."
         width="wide">
         <ActionForm action={moveQualityGaugeSetAction} storeCode={store.code} submitLabel="Move Set">
           <FormGrid className="xl:grid-cols-2">
@@ -344,7 +339,6 @@ export function DepartmentStoreForms({ action, assets, consumables, departments,
         </ActionForm>
       </FormSection> : null}
       {action === "gauge-replace" ? <FormSection title="Replace a gauge in a set"
-        description="Keep the Set ID while replacing one member. The old and new Unit IDs retain their separate history."
         width="wide">
         <ActionForm action={replaceQualityGaugeSetMemberAction} storeCode={store.code} submitLabel="Replace Member">
           <FormGrid className="xl:grid-cols-2">
@@ -371,7 +365,6 @@ export function DepartmentStoreForms({ action, assets, consumables, departments,
         </ActionForm>
       </FormSection> : null}
       {action === "gauge-disband" ? <FormSection title="Disband a gauge set"
-        description="End joint movement for this set. Each gauge keeps its Unit ID and history, and can then move separately."
         width="wide">
         <ActionForm action={disbandQualityGaugeSetAction} storeCode={store.code} submitLabel="Disband Set">
           <SelectField label="Set ID" name="set_id" required>

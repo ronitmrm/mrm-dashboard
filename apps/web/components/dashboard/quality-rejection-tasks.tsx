@@ -359,10 +359,6 @@ export function QualityRejectionTasks({
             <ChevronDown className="size-4 -rotate-90 transition-transform group-open/notes:rotate-0" />
             Keep in mind
           </summary>
-          <p>
-            • Shift = when the parts were made, not when the rejection was
-            entered.
-          </p>
           {view.doubleEntries.length ? (
             <p>
               • <b>Possible double entries</b> (same machine, part, defect,

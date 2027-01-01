@@ -73,7 +73,6 @@ export default async function VendorMovementPage({ searchParams }: {
 
   return <div className="grid min-w-0 gap-5">
     <PageHeader
-      description={`Send Unit IDs that ${workspace.store.name} is responsible for to a job-work vendor, or receive them back.`}
       title={direction === "send" ? "Send to Vendor" : "Receive from Vendor"}
       actions={<>
         <StoreVendorCsvControls storeCode={workspace.store.code} />

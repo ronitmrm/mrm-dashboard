@@ -529,9 +529,7 @@ function LateRmByMarker({ summary }: { summary: LateMaterialMovementSummary }) {
       <div>
         <h3 className="text-lg font-semibold">Late RM to machine</h3>
         <p className="text-sm text-muted-foreground">
-          The floor has {rmLimit} working minutes to put the RM at the machine
-          once it shows &quot;RM needs to be put at machine&quot;. Machines
-          under breakdown are left out.
+          The floor has {rmLimit} working minutes to put the RM at the machine.
         </p>
       </div>
       <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">

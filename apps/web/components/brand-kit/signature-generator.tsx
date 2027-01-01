@@ -54,7 +54,7 @@ const fields = [
   { key: "linkedin", label: "LinkedIn Link (optional)", placeholder: "https://www.linkedin.com/in/…", type: "url" },
   { key: "website", label: "Website" },
   { key: "company", label: "Company Name", help: "Shown in the text-only signature." },
-  { key: "imageHost", label: "Picture Address", help: "Public web address the logo, icons and banner load from. Change only if pictures do not show for people you email.", type: "url" },
+  { key: "imageHost", label: "Picture Address", type: "url" },
 ] as const satisfies readonly {
   key: keyof SignatureDetails
   label: string

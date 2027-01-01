@@ -218,8 +218,7 @@ export default async function RenewalRequestPage({
               ) : (
                 <p className="text-sm text-muted-foreground">
                   No measurement points are set for {request.typeCode}. Add them on the{" "}
-                  <Link className="text-primary underline underline-offset-4" href={`/store/assets/${encodeURIComponent(request.typeCode)}`}>Asset Code page</Link>{" "}
-                  under Renewal Checks, or record the check with a report and photos only.
+                  <Link className="text-primary underline underline-offset-4" href={`/store/assets/${encodeURIComponent(request.typeCode)}`}>Asset Code page</Link> under Renewal Checks.
                 </p>
               )}
               <FormGrid>
@@ -285,7 +284,6 @@ export default async function RenewalRequestPage({
         <SectionCard>
           <CardHeader>
             <CardTitle>Send to supplier</CardTitle>
-            <CardDescription>The Unit ID moves to the supplier on a challan and stays blocked until the final check is OK. More items sent to the same supplier today go on the same challan.</CardDescription>
           </CardHeader>
           <CardContent>
             <form action={sendRenewalToSupplierAction} className="grid max-w-xl gap-4">
@@ -346,9 +344,8 @@ export default async function RenewalRequestPage({
           <CardHeader>
             <CardTitle>Complete renewal</CardTitle>
             <CardDescription>
-              The final check is OK. Completing adds the renewal to the Unit ID&apos;s Service History.
-              {request.originalHolderName ? ` The Unit ID then goes back to ${request.originalHolderName}.` : ""}
-              {" "}Add the supplier bill after.
+              The final check is OK.
+              {request.originalHolderName ? ` The Unit ID goes back to ${request.originalHolderName}.` : ""}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -368,12 +365,9 @@ export default async function RenewalRequestPage({
         <SectionCard id="supplier-bill">
           <CardHeader>
             <CardTitle>Supplier bill</CardTitle>
-            <CardDescription>
-              One bill for the whole renewal. Enter it when it arrives, or correct it later.
-              {request.purchaseOrderPrice === null
-                ? ""
-                : ` The cost is already filled from the Purchase Order (₹ ${request.purchaseOrderPrice}); a higher bill needs a reason.`}
-            </CardDescription>
+            {request.purchaseOrderPrice === null
+              ? null
+              : <CardDescription>{`Purchase Order cost ₹ ${request.purchaseOrderPrice}; a higher bill needs a reason.`}</CardDescription>}
           </CardHeader>
           <CardContent>
             <PendingRetainedUploadForm action={saveRenewalBillAction} className="grid gap-4" key={request.billNumber} uploads={[]}>

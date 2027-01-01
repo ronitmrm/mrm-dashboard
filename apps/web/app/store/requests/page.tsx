@@ -161,7 +161,6 @@ export default async function StoreRequestsPage({
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Requests & Issues"
-        description="Review automatically assigned Store units, confirm transfers, or allocate stock for Department and personal use."
       />
 
       <MetricSummary

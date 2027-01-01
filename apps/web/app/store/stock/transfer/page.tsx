@@ -93,7 +93,7 @@ export default async function StoreStockTransferPage({
         <StandardState
           variant="error"
           title="Select available Main Store stock"
-          description="Choose 1 to 500 distinct Consumable Asset Codes or Unit IDs accountable to Main Store."
+          description="Choose 1 to 500 items kept in Main Store."
         />
       )}
     </div>

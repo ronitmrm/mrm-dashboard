@@ -5,7 +5,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
   SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -85,10 +84,6 @@ export default async function ProductBulkRevisionPage() {
         <SectionCard width="wide">
           <CardHeader>
             <CardTitle>Start A Product Revision</CardTitle>
-            <CardDescription>
-              Record why one or more product cost parameters need revision. Each
-              product code is selected once in Product Parameter Costing.
-            </CardDescription>
           </CardHeader>
           <CardContent>
             {summary.organizationId ? (

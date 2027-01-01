@@ -10,7 +10,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
  SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -244,10 +243,6 @@ export async function ProductParameterCostingView({
  <SectionCard width="wide" id="product-cost-form">
           <CardHeader>
             <CardTitle>Product Cost Parameters</CardTitle>
-            <CardDescription>
-              One Product Is Opened At A Time. Design Fields Stay Locked; Only
-              Design-Selected Processes Can Be Costed.
-            </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-6">
             {selectedTask && costingProduct ? (

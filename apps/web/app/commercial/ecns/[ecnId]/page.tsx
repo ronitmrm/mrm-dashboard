@@ -8,7 +8,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
  SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -119,10 +118,6 @@ export default async function EngineeringChangeNotePage({
  <SectionCard id="ecn-workbench">
         <CardHeader>
           <CardTitle>ECN Workbench</CardTitle>
-          <CardDescription>
-            The Active Stage Is Editable; Earlier Stages Remain Immutable
-            Evidence.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           {selected ? (
@@ -185,10 +180,6 @@ export default async function EngineeringChangeNotePage({
               ) : null}
               {selected.status === "Pending Design" ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-                  <p className="text-sm text-muted-foreground">
-                    Product Details, BOM, Files, and Design Controls are managed
-                    on the dedicated Design page.
-                  </p>
                   <Button asChild>
                     <Link href={ecnDesignHref(selected.id)}>
                       Open Design Workspace
@@ -200,11 +191,6 @@ export default async function EngineeringChangeNotePage({
                 <div className="grid gap-4 border-t pt-4">
                   <div>
                     <p className="text-sm font-medium">Design Approval</p>
-                    <p className="text-xs text-muted-foreground">
-                      Approval releases the next Product Design revision.
-                      Rejection returns the same ECN to Design with remarks and
-                      leaves the Product, BOM, and drawing unchanged.
-                    </p>
                   </div>
                   <div className="grid gap-3 lg:grid-cols-2">
                     <form
@@ -259,8 +245,7 @@ export default async function EngineeringChangeNotePage({
                       Product Costing Changes
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Blank Values Preserve The Design-Stage Product. Percent
-                      Fields Accept Whole Percentages.
+                      Percent Fields: Enter 5 For 5%.
                     </p>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

@@ -7,7 +7,7 @@ import type { RecruitmentEmployeeAssignmentRow, RecruitmentEmploymentLetterRow, 
 import { StatusBadge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
-  CardContent, CardDescription, CardHeader, CardTitle, SectionCard,
+  CardContent, CardHeader, CardTitle, SectionCard,
 } from "@workspace/ui/components/card"
 import { Dialog, DialogTrigger } from "@workspace/ui/components/dialog"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
@@ -191,8 +191,7 @@ function ProbationDateEditor({ assignment, canGenerateAppointment }: {
                 rows={3}
               />
               <FieldDescription>{extending
-                ? "Required. The extension, both dates and this comment appear in Employee Assignment History."
-                : "Optional. Saved with this update in the audit history."}</FieldDescription>
+                ? "Required" : "Optional"}</FieldDescription>
             </Field>
             {assignment.probationRemark ? <p className="text-sm text-muted-foreground">Latest remark: {assignment.probationRemark}</p> : null}
             <div className="flex flex-wrap gap-2">
@@ -319,9 +318,6 @@ export function ProbationEndReminders({
           <SectionCard>
             <CardHeader>
               <CardTitle>Pending Probation Tasks ({open.length})</CardTitle>
-              <CardDescription>
-                Review dates that need attention. Completed records move to the Completion Log tab.
-              </CardDescription>
             </CardHeader>
             <CardContent className="min-w-0">
               <OperationalTable filterStorageKey="hr-probation-end-reminders" containerClassName="max-h-[36rem] rounded-md border">
@@ -383,7 +379,6 @@ export function ProbationEndReminders({
           <SectionCard>
             <CardHeader>
               <CardTitle>Probation Completion Log ({completed.length})</CardTitle>
-              <CardDescription>Issued Appointment Letters, recorded completions from the former system, and employees relieved because probation was not confirmed.</CardDescription>
             </CardHeader>
             <CardContent className="min-w-0">
               <OperationalTable filterStorageKey="hr-probation-completion-log" containerClassName="max-h-[36rem] rounded-md border">

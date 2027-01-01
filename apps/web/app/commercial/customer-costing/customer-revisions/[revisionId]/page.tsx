@@ -15,7 +15,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
   SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -133,11 +132,6 @@ export default async function CustomerRevisionCostingPage({
       <SectionCard id="customer-bulk-workbench">
         <CardHeader>
           <CardTitle>Customer Revision Workbench</CardTitle>
-          <CardDescription>
-            Filter any column. Scroll horizontally for current product and
-            customer costing parameters; saved quote inputs take precedence over
-            Product master values.
-          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-6">
           {selectedRevision ? (
@@ -310,11 +304,6 @@ export default async function CustomerRevisionCostingPage({
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <p className="font-medium">Revision Changes</p>
-                    <p className="text-xs text-muted-foreground">
-                      Product Stage Previews Are Product Base INR Per Piece.
-                      Customer Stage Previews Use Quote Currency. Product Master
-                      Publishes Only When The Revision Is Completed.
-                    </p>
                   </div>
                   {!isCompleted ? (
                     <form action={completeBulkPriceRevisionAction}>

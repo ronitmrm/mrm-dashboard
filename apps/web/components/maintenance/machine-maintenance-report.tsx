@@ -110,11 +110,6 @@ export function MachineMaintenanceReportView({
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader
         title={document.title}
-        description={
-          isPlan
-            ? "Saved machine and asset maintenance due dates. Completed planned work stays on its original due date."
-            : "Completed machine and asset planned maintenance and breakdown repairs. One row per completed job."
-        }
       />
       {isPlan ? (
         <form action={document.href} className="flex flex-wrap items-end gap-3">

@@ -226,7 +226,7 @@ export function PlanningControlReview({ floor, workflowRows, reworkRows = [], di
             ) : null}
             {queue === "fg-short" && finishedShort.length ? <>
               <p className="text-sm text-muted-foreground">
-                Last setup marked Item Complete with fewer good pieces than ordered. Write why each Job Card is short.
+                Write why each Job Card is short.
               </p>
               <FinishedShortTable rows={finishedShort} repeats={(shortDelivery.data?.repeats ?? []) as FinishedShortRepeat[]} onSaved={row => setShortReasons(current => [...current, row.jobCard])} />
             </> : null}

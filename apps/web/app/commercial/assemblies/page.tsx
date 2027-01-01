@@ -3,7 +3,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
  SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -142,10 +141,6 @@ export default async function AssembliesPage({
  <SectionCard width="standard">
         <CardHeader>
           <CardTitle>Add Component</CardTitle>
-          <CardDescription>
-            Parent Products Must Be Package Or Assembly. Cycles And
-            Cross-Organization Links Are Rejected.
-          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-5">
           {canWrite ? (

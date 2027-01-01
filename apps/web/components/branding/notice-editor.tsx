@@ -34,7 +34,6 @@ export function BrandingNoticeEditor({
   return (
     <FormSection
       title="Notice body"
-      description="Choose any one language or add more. English, Hindi and Gujarati are optional; only the bodies you add appear on the one-page PDF. Review the PDF for readability."
     >
       <div className="grid gap-5">
         {content.translations.map((translation) => (

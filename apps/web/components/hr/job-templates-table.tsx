@@ -107,7 +107,7 @@ export function JobTemplateEditor({
         </SheetTitle>
         <SheetDescription>
           {canWrite
-            ? "Update the job description and questions. The template code remains fixed."
+            ? "Job description and interview questions."
             : "Job description and interview questions."}
         </SheetDescription>
       </SheetHeader>

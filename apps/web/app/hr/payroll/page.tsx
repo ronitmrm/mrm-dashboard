@@ -52,7 +52,6 @@ export default async function PayrollPage({ searchParams }: {
   return <main className="grid min-w-0 gap-6">
     <PageHeader
       title="Salary"
-      description="Upload each month's salary Excel, check it, then Finalise. CTC for each employee is on their Employee Data page."
       actions={settingsView ? undefined : <DataDownloadButton href="/hr/payroll/template" label="Download Template" />}
     />
     {params.error ? <Alert variant="destructive"><AlertDescription>{params.error}</AlertDescription></Alert> : null}
@@ -143,18 +142,18 @@ export default async function PayrollPage({ searchParams }: {
 const money = (value: number) => value.toLocaleString("en-IN", { maximumFractionDigits: 2 })
 
 const ctcRateFields = [
-  { key: "mealPricePerPlate", label: "Meal Price Charged per Plate (Rs.)", hint: "What the Meal Deduction in the salary Excel charges for one plate." },
-  { key: "mealCostPerPlate", label: "Employer Meal Cost per Plate (Rs.)", hint: "What one plate costs the employer. The difference is added to CTC." },
+  { key: "mealPricePerPlate", label: "Meal Price Charged per Plate (Rs.)" },
+  { key: "mealCostPerPlate", label: "Employer Meal Cost per Plate (Rs.)" },
   { key: "uniformYearly", label: "Uniform per Employee per Year (Rs.)", hint: "Added to everyone's CTC." },
   { key: "accommodationMonthly", label: "Room per Person per Month (Rs.)", hint: "Added for employees staying in Staff Quarters in the CTC month." },
   { key: "leaveEncashmentDays", label: "Leave Encashment Days per Year", hint: "Staff only. Each day is valued at Gross Salary ÷ Working Days." },
   { key: "tripYearly", label: "Trip per Staff per Year (Rs.)", hint: "Staff only." },
-  { key: "basicCap", label: "PF Basic Cap per Month (Rs.)", hint: "PF is on Gross Salary up to this. EPFO limit is Rs. 25,000 from 17 Sep 2026." },
+  { key: "basicCap", label: "PF Basic Cap per Month (Rs.)" },
   { key: "employerEpsPercent", label: "Employer EPS (%)", hint: "Pension part of employer PF, 8.33%.", max: 100 },
   { key: "employerEpfPercent", label: "Employer EPF (%)", hint: "The balance: 12% minus 8.33% = 3.67%.", max: 100 },
   { key: "edliPercent", label: "Employer EDLI Insurance (%)", hint: "Paid fully by the employer.", max: 100 },
   { key: "adminPercent", label: "Employer PF Admin Charges (%)", hint: "Paid fully by the employer.", max: 100 },
-  { key: "employerEsicPercent", label: "Employer ESIC (%)", hint: "Worked out each month from the employee's ESIC (0.75%). It is not needed in the salary Excel.", max: 100 },
+  { key: "employerEsicPercent", label: "Employer ESIC (%)", max: 100 },
   ...salarySplitParts.map(({ key, label }) => ({ key, label: `${label} (%)`, hint: "Part of the salary on the CTC letter. These five must add up to 100.", max: 100 })),
 ] as const
 
@@ -164,7 +163,7 @@ function YearSettingsView<T extends Record<string, number>>({ action, canManage,
   canManage: boolean
   columns: readonly { label: string; value: (rates: T) => string }[]
   defaults: T
-  fields: readonly { key: keyof T & string; label: string; hint: string; max?: number }[]
+  fields: readonly { key: keyof T & string; label: string; hint?: string; max?: number }[]
   saved: readonly SavedYearRow<T>[]
   title: string
   view: string
@@ -212,13 +211,13 @@ function YearSettingsView<T extends Record<string, number>>({ action, canManage,
       </CardContent>
     </SectionCard>
     {canManage ? <FormSection title={`Change ${title} for ${label(editing)}`}
-      description={`Used for CTCs of April ${editing} to March ${editing + 1}. Click Change on another year above to set that year.`}>
+      description={`Used for CTCs of April ${editing} to March ${editing + 1}.`}>
       <form action={action} className="grid gap-4" key={editing}>
         <input name="year" type="hidden" value={editing} />
         <FormGrid>{fields.map((field) => <Field key={field.key}>
           <FieldLabel htmlFor={field.key}>{field.label}</FieldLabel>
           <Input defaultValue={editingRates[field.key]} id={field.key} max={field.max} min="0" name={field.key} required step="0.01" type="number" />
-          <FieldDescription>{field.hint}</FieldDescription>
+          {field.hint ? <FieldDescription>{field.hint}</FieldDescription> : null}
         </Field>)}</FormGrid>
         <Button className="w-fit" type="submit">Save</Button>
       </form>

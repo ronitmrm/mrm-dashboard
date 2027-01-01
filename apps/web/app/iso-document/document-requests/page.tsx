@@ -65,7 +65,6 @@ export default async function DocumentRequestsPage() {
       <PageHeader
         title={documentRequests.title}
         icon={FilePlus2}
-        description="Any HOD can ask for a new document or a revision for their department. Design & Engineering HOD makes it and Design & Engineering Manager approves it."
       />
       {hodDepartments.length ? (
         <DocumentRequestForm

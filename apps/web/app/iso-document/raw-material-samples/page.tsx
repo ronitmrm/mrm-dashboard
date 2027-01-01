@@ -17,7 +17,6 @@ export default async function RawMaterialSamplesPage() {
       <PageHeader
         className="sm:flex-nowrap sm:items-center"
         title={rawMaterialSampleList.title}
-        description="Samples of every forging die and rod section, with the quantity in hand."
         actions={
           <>
             <span className="text-sm font-medium" aria-label="Document number">

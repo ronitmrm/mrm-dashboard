@@ -5,7 +5,6 @@ import type { ProductionFloorCode } from "@workspace/db/production-floors"
 import { Button } from "@workspace/ui/components/button"
 import {
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
   SectionCard,
@@ -113,10 +112,6 @@ function MachineChecklistAssignmentPanel({
     <SectionCard>
       <CardHeader>
         <CardTitle>Machine checklist assignments</CardTitle>
-        <CardDescription>
-          Assign one checklist to each machine. A checklist can be shared by multiple machines.
-          Applies from next setup. Existing checklist work keeps its original checklist.
-        </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         {delivery.loading ? (

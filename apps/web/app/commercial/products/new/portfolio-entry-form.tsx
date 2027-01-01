@@ -119,8 +119,7 @@ export function PortfolioEntryForm({
                 placeholder="Generate automatically, or enter M855"
               />
               <FieldDescription>
-                Leave blank to generate an M-number. An existing Portfolio UID
-                cannot be overwritten.
+                Leave blank to generate an M-number.
               </FieldDescription>
             </Field>
             <Field>
@@ -282,7 +281,6 @@ export function PortfolioEntryForm({
       </FormSection>
       <FormSection
         title="Processes Required"
-        description="Select the processes that Product Costing should price. Product Overhead is always available."
       >
         <FormGrid>
           {processes
@@ -309,7 +307,6 @@ export function PortfolioEntryForm({
       {container ? (
         <FormSection
           title="BOM Components"
-          description="Add each component to Portfolio first, then enter its UID and quantity here. Package weight is calculated from its components."
         >
           <FieldGroup>
             {rows.map((key, index) => (

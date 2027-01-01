@@ -252,7 +252,6 @@ export default async function StoreAssetWorkspacePage({
               <CardHeader>
                 <CardTitle>Unit Details</CardTitle>
                 <CardDescription>
-                  Record the actual installation date and connected equipment when known.
                   Asset Code {asset.typeCode} · Unit ID {asset.assetCode}.
                 </CardDescription>
               </CardHeader>
@@ -270,9 +269,6 @@ export default async function StoreAssetWorkspacePage({
         <StoreAssetWorkspacePane tab="suppliers">
           {canRecordAcquisition && asset.receiptLineId === null ? (
             <StoreAssetAcquisitionSection>
-              <p className="mb-4 text-sm text-muted-foreground">
-                Record the original supplier and purchase price for this legacy Unit ID.
-              </p>
               <form action={recordStoreAssetAcquisitionAction} className="grid gap-4">
                 <input name="asset_code" type="hidden" value={asset.assetCode} />
                 <Field>
@@ -340,11 +336,6 @@ export default async function StoreAssetWorkspacePage({
  <SectionCard width="standard">
           <CardHeader>
             <CardTitle>Asset Lifecycle</CardTitle>
-            <CardDescription>
-                  A broken, scrapped, or lost physical asset keeps its history. A
-                  purchased replacement receives a new Unit ID. Use Store Return
-                  above to make an asset available again.
-            </CardDescription>
           </CardHeader>
           <CardContent>
             {asset.status === "LOST" ? <p className="text-sm text-muted-foreground">
@@ -401,24 +392,10 @@ export default async function StoreAssetWorkspacePage({
                   </Link>
                 ) : (
                   "Purchase Register"
-                )}{" "}
-                when this Unit ID returns to Store. A Department request for the
-                same Asset Code can use any available Unit ID through Requests &amp;
-                Issues. To assign this returned unit directly, use{" "}
-                {canMove ? (
-                  <Link
-                    className="font-medium text-primary underline-offset-4 hover:underline"
-                    href={`/store/movement?unitId=${encodeURIComponent(asset.assetCode)}`}
-                  >
-                    Store Movement
-                  </Link>
-                ) : (
-                  "Store Movement"
-                )}{" "}
-                to assign it to a Department.
+                )}.
               </>
             ) : (
-              <>This Unit ID is accountable to {asset.accountableStoreName}. That Store records its repair return and movements.</>
+              <>This Unit ID is accountable to {asset.accountableStoreName}.</>
             )}
           </CardDescription>
         </CardHeader>
@@ -581,7 +558,6 @@ export default async function StoreAssetWorkspacePage({
           <SectionCard>
             <CardHeader>
               <CardTitle>Accountability Transfers</CardTitle>
-              <CardDescription>Formal handovers between accountable stores. Physical holder changes appear in Movement Record.</CardDescription>
             </CardHeader>
             <CardContent className="min-w-0">
               <OperationalTable filterStorageKey={`store-accountability-${asset.assetCode}`}>
@@ -668,9 +644,6 @@ export default async function StoreAssetWorkspacePage({
  <SectionCard>
         <CardHeader>
           <CardTitle>Future Goods Supplier Quotes</CardTitle>
-          <CardDescription>
-            Asset Code supplier prices. The purchase supplier and price above belong to this Unit ID.
-          </CardDescription>
         </CardHeader>
         <CardContent className="min-w-0">
  <OperationalTable>
@@ -964,10 +937,6 @@ function StoreItemWorkspace({
  <SectionCard>
             <CardHeader>
               <CardTitle>Supplier Quotes & Price History</CardTitle>
-              <CardDescription>
-                Quote PDFs stay attached to the exact supplier price and
-                effective date.
-              </CardDescription>
         </CardHeader>
         <CardContent className="min-w-0">
  <OperationalTable>

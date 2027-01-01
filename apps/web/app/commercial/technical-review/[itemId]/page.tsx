@@ -7,7 +7,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
   SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -74,11 +73,6 @@ export default async function TechnicalReviewItemPage({
       <SectionCard>
         <CardHeader>
           <CardTitle>Focused Technical Review</CardTitle>
-          <CardDescription>
-            Complete This Line Without Other Queue Items On Screen. Released
-            Lines Return To This Team&apos;s Queue And Become Available To
-            Design.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <TechnicalReviewForm item={item} canEdit={canEdit} />

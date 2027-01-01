@@ -71,9 +71,6 @@ export default async function QuotesPage() {
         </div>
       </CardHeader>
       <CardContent>
-        <p className="mb-4 text-sm text-muted-foreground">
-          Send the full enquiry together once every line is costed or marked Cannot Quote.
-        </p>
         <MetricSummary
           className="mb-4"
           scope="Your latest 200 quote lines at most · before table filters"

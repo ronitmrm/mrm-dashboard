@@ -63,7 +63,7 @@ export default async function PriceMasterPage({
       </Button>
       <PageHeader
         title="Price Master"
-        description="Defaults for new costing. Product Costing can override process prices. Blank means no default; zero is a price."
+        description="Blank means no default; zero is a price."
       />
       {(await searchParams).saved ? (
         <p role="status">Price Master saved.</p>

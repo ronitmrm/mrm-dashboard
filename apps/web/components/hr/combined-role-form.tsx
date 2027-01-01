@@ -5,7 +5,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
  SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -49,10 +48,6 @@ export function CombinedRoleForm({
  <SectionCard width="wide">
       <CardHeader>
         <CardTitle>Combine Approved Posts</CardTitle>
-        <CardDescription>
-          Select At Least Two Post Codes And Choose The Primary Responsibility.
-          Posts Already Used By An Active Combined Role Are Excluded.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <form action={createCombinedRoleAction} className="grid gap-4">

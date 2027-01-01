@@ -272,9 +272,6 @@ export function HrDashboard({
       `${place} · ${probation.due} due now, ${probation.over30} of them more than 30 days late · ${probation.soon} more in the next 30 days`,
       <>
         {table("hr-dashboard-probation", tables.probation)}
-        {note(
-          "Shows today's position, whatever dates are selected. Someone leaves this list when their Appointment Letter is issued or the probation date is extended in HR Tasks."
-        )}
       </>
     ),
     "hr-dashboard-vacancies": panel(
@@ -282,9 +279,6 @@ export function HrDashboard({
       `${place} · ${vacancies.open} open · ${vacancies.late} past the target date`,
       <>
         {table("hr-dashboard-vacancies", tables.open)}
-        {note(
-          "Shows today's position, whatever dates are selected. A vacancy stays here until the selected person actually joins."
-        )}
       </>
     ),
     "hr-dashboard-no-hiring": panel(
@@ -292,9 +286,6 @@ export function HrDashboard({
       `${place} · ${data.noHiring} vacant ${data.noHiring === 1 ? "post" : "posts"} with no open vacancy`,
       <>
         {table("hr-dashboard-no-hiring", tables.noHiring)}
-        {note(
-          "Shows today's position, whatever dates are selected. A post leaves this list when a job is created for it, or when the post is deleted because it is not needed."
-        )}
       </>
     ),
     "hr-dashboard-not-joined": panel(
@@ -319,9 +310,6 @@ export function HrDashboard({
           }))}
           names={["Joined", "Left"]}
         />
-        {note(
-          "Moving to another post or department is not counted as joining or leaving. Older months may be incomplete, as only the records entered in the software are counted."
-        )}
       </>
     ),
     "hr-dashboard-reasons": panel(
@@ -337,9 +325,6 @@ export function HrDashboard({
           "count"
         )}
         {table("hr-dashboard-reasons", tables.reasons)}
-        {note(
-          "The software records how a person left. The actual reason shows under Remark only when HR writes it while entering the leaver."
-        )}
       </>
     ),
     "hr-dashboard-early": panel(
@@ -363,9 +348,6 @@ export function HrDashboard({
           ]}
         />
         {table("hr-dashboard-departments", tables.departments)}
-        {note(
-          "Someone holding posts in two departments is shown in both, so the departments can add up to more than the total."
-        )}
       </>
     ),
     "hr-dashboard-service": panel(
@@ -378,9 +360,6 @@ export function HrDashboard({
           unit="people"
         />
         {table("hr-dashboard-service", tables.service)}
-        {note(
-          "Counted up to today from the joining date. For someone who left and came back, from the day they came back."
-        )}
       </>
     ),
     "hr-dashboard-gender": panel(
@@ -391,9 +370,6 @@ export function HrDashboard({
           values={data.gender.map(({ name, count }) => [count, name.toLowerCase()])}
         />
         {table("hr-dashboard-gender", tables.gender)}
-        {note(
-          "Gender is asked in Employee Master when a person joins, and can be filled in Employee Data for others. Not recorded means it is not filled in yet."
-        )}
       </>
     ),
     "hr-dashboard-attendance": salaryPanel(

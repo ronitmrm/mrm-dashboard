@@ -10,7 +10,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
  SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -148,10 +147,6 @@ export default async function PurchaseOrdersPage({
  <SectionCard width="wide">
           <CardHeader>
             <CardTitle>Import Purchase Order</CardTitle>
-            <CardDescription>
-              Create The Po Header Manually Or Upload One CSV Containing Its
-              Header And Line Items. Matching Uses Active Sent Quote Lineages.
-            </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-5">
             <form

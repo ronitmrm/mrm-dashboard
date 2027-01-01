@@ -138,11 +138,6 @@ export function ProductDesignSummary({
           <CardTitle>
             {historical ? "Historical BOM Summary" : "Current BOM Summary"}
           </CardTitle>
-          <CardDescription>
-            {historical
-              ? "Frozen revision evidence only. Fields not captured at release are marked unavailable."
-              : "Design-only recursive structure. Quantities are shown per parent and rolled up from the root."}
-          </CardDescription>
         </CardHeader>
         <CardContent className="min-w-0">
  <OperationalTable>

@@ -40,7 +40,6 @@ export default async function RejectionRegisterPage({
       <PageHeader
         title="Rejection Register"
         icon={ShieldCheck}
-        description="Individual production and Quality Control rejection entries across all units."
       />
       <form method="get">
         <ActionToolbar>

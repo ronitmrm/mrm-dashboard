@@ -71,77 +71,66 @@ const actionChoices = [
     key: "urgent-delivery",
     title: "Urgent Delivery Simulation",
     description: "Check a preferred finish date for an existing Job Card.",
-    detail: "Review queue changes, machine moves and parallel machines before approval.",
     icon: CalendarClock,
   },
   {
     key: "setup-release",
     title: "Release machine",
     description: "Release a selected setup's machine while awaiting RM or WIP.",
-    detail: "Preserve production and return remaining work to planning when more input arrives.",
     icon: PackageX,
   },
   {
     key: "setup-reopen",
     title: "Reopen Setup",
     description: "Correct a setup marked Item Complete by mistake.",
-    detail: "Return it to Planned with a required reason and recorded history.",
     icon: RotateCcw,
   },
   {
     key: "priority",
     title: "Change Priority",
     description: "Bring an urgent item or job card forward after reviewing every setup.",
-    detail: "Use for dispatch commitments and customer urgency.",
     icon: ListPlus,
   },
   {
     key: "machine-unavailable",
     title: "Machine Unavailable",
     description: "Record a breakdown, maintenance window, or quality hold.",
-    detail: "Shift affected work or keep it delayed on the same machine.",
     icon: AlertTriangle,
   },
   {
     key: "machine-switch",
     title: "Move Setup",
     description: "Move one selected part and setup to a compatible machine.",
-    detail: "Review both source and target machine queues first.",
     icon: ArrowRightLeft,
   },
   {
     key: "parallel-machine",
     title: "Add Parallel Machine",
     description: "Add a compatible machine to a setup already in the plan.",
-    detail: "Close and stop its active setup if needed; current setup machines keep running.",
     icon: PlusCircle,
   },
   {
     key: "early-downstream",
     title: "Plan Next Setup Early",
     description: "Reserve another machine for the next setup before the normal WIP buffer is ready.",
-    detail: "Production can begin as recorded WIP from the previous setup becomes available.",
     icon: ArrowRight,
   },
   {
     key: "raw-material-rejection",
     title: "Reject Raw Material",
     description: "Dispatch rejected Raw Material back and recalculate this Job Card.",
-    detail: "Remove all setups or continue only the quantity supported by accepted material.",
     icon: PackageX,
   },
   {
     key: "route-change",
     title: "Change Route",
     description: "Change the route for the remaining production quantity.",
-    detail: "Select which remaining setups and quantities must be planned.",
     icon: Route,
   },
 ] as const satisfies ReadonlyArray<{
   key: PlannerDecisionAction
   title: string
   description: string
-  detail: string
   icon: typeof ListPlus
 }>
 
@@ -241,9 +230,6 @@ export function PlannerDecisionWorkspace({
           <div className="grid gap-4">
             <div>
               <div className="text-base font-semibold">Choose an action</div>
-              <div className="text-sm text-muted-foreground">
-                Select the planning situation. The page will show only the details and decisions needed for it.
-              </div>
             </div>
             <div className="grid gap-3 @3xl/planner:grid-cols-2">
               {orderAcceptanceHref ? (
@@ -279,7 +265,7 @@ export function PlannerDecisionWorkspace({
                     <div className="min-w-0">
                       <div className="font-semibold">{choice.title}</div>
                       <div className="mt-1 text-sm text-muted-foreground">{choice.description}</div>
-                      <div className="mt-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">Best for:</span> {choice.detail}</div>
+                      
                     </div>
                     <span className="col-start-2 flex items-center gap-1 text-xs font-medium text-primary sm:col-start-auto sm:pt-1">
                       Select <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />

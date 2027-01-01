@@ -43,7 +43,6 @@ export function StoreStockTransferForm({
   return (
     <FormSection
       title="Transfer responsibility"
-      description="Move selected stock to one receiving Store. That Store sets its own storage location. Unit IDs at a machine or department stay there."
       width="full"
     >
       <form action={action} className="grid gap-4">

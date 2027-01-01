@@ -87,10 +87,6 @@ export default async function CommercialCorrectionsPage() {
  <SectionCard width="standard">
           <CardHeader>
             <CardTitle>Reverse Design → Costing Handoff</CardTitle>
-            <CardDescription>
-              Only A Completed Design Whose Costing Handoff Has Just Started Is
-              Eligible. The Design Dossier Is Retained.
-            </CardDescription>
           </CardHeader>
           <CardContent>
             {candidates.designHandoffs.length ? (
@@ -197,10 +193,6 @@ export default async function CommercialCorrectionsPage() {
  <SectionCard>
         <CardHeader>
           <CardTitle>Historical Correction Quarantine</CardTitle>
-          <CardDescription>
-            Destructive Sent-Price Requests Stay Visible Without Mutating The
-            Historical Record.
-          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-6">
           {reference.organizationId && reference.activePrices.length ? (

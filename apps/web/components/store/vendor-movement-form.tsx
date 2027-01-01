@@ -24,9 +24,6 @@ export function VendorMovementForm({ assetCodes = [], direction, formId, storeCo
   const count = assetCodes.length
     ? ` ${assetCodes.length} Unit ID${assetCodes.length === 1 ? "" : "s"}` : " selected Unit IDs"
   return <FormSection
-    description={direction === "send"
-      ? "The selected Unit IDs stay this Store's responsibility while the vendor holds them. Sending puts them on a challan, and the note is printed on it."
-      : "The ticked Unit IDs come back into this Store and become available again."}
     title={direction === "send" ? "Send to vendor" : "Receive back from vendor"}
     width="standard"
   >

@@ -46,8 +46,7 @@ export function RejectionRegister({ rows }: { rows: RejectionRegisterRow[] }) {
         ]}
       />
       <p className="text-sm text-muted-foreground">
-        Kg includes entered weights and weights calculated from saved session
-        piece weights. {missing} matching entries have no recorded weight.
+        {missing} matching entries have no recorded weight.
       </p>
       <OperationalTable
         onFilteredRowIdsChange={onFiltered}

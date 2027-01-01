@@ -63,7 +63,7 @@ export default async function SampleChallanPage({ params }: { params: Promise<{ 
         <SectionCard>
           <CardHeader>
             <CardTitle>Receive back</CardTitle>
-            <CardDescription>What you receive goes back on the list by itself. Write 0 for what has not come yet.</CardDescription>
+            <CardDescription>Write 0 for what has not come yet.</CardDescription>
           </CardHeader>
           <CardContent>
             <ReceiveBackSamplesForm challanId={challan.id} items={pending} key={received} />

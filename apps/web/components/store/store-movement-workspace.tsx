@@ -92,7 +92,6 @@ export function StoreMovementWorkspace({
       </Button>
     <FormSection
       className={formOpen ? undefined : "hidden"}
-      description="Choose what is moving. Physical movement changes where a Unit ID is held; a Store transfer changes which Store is responsible."
       title="Record Movement"
       width="standard"
     >

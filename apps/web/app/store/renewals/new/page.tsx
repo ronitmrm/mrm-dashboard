@@ -21,7 +21,6 @@ export default async function NewRenewalRequestPage({
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader
         title="New Renewal Request"
-        description="The die's own store team or Main Store can raise a request. Design & Engineering checks the samples next."
         actions={<Button asChild size="sm" variant="outline"><Link href="/store/renewals">Back to Renewals</Link></Button>}
       />
       <SectionCard width="standard">

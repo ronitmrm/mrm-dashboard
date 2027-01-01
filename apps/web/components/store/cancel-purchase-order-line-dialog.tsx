@@ -42,8 +42,7 @@ export function CancelPurchaseOrderLineDialog({
         <DialogHeader>
           <DialogTitle>Cancel {typeCode}</DialogTitle>
           <DialogDescription>
-            {orderNumber} · {remainingQuantity} {unit} still to be received. Cancel all of it or
-            only part. The rest stays pending.
+            {orderNumber} · {remainingQuantity} {unit} still to be received.
           </DialogDescription>
         </DialogHeader>
         <form action={cancelPurchaseOrderLineAction} className="grid gap-5">

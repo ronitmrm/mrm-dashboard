@@ -30,7 +30,7 @@ export function PfEsicTasks({ canManage, showSalary, tasks }: { canManage: boole
     <SectionCard>
       <CardHeader>
         <CardTitle>All Other Employees ({tasks.rest.length})</CardTitle>
-        <CardDescription>Change PF or ESIC here when it is wrong. It applies to salary uploads and the CTC of {year}.</CardDescription>
+        <CardDescription>Applies to salary uploads and the CTC of {year}.</CardDescription>
       </CardHeader>
       <CardContent className="min-w-0">
         <PfEsicTable canManage={canManage} rows={tasks.rest} showSalary={showSalary} storageKey="hr-pf-esic-all" />
@@ -89,7 +89,7 @@ function PfEsicTable({ canManage, rows, saveAll = false, showSalary, storageKey 
         if (!shown.length) { event.preventDefault(); setMessage("Choose On or Off for PF and ESIC first.") }
         else if (!window.confirm(`Save PF and ESIC as shown for ${shown.length} employee${shown.length === 1 ? "" : "s"}?`)) event.preventDefault()
       }} type="submit">Save All Shown</Button>
-      <span className="text-sm text-muted-foreground">{message || "Saves every employee shown in the list who has both PF and ESIC chosen."}</span>
+      {message ? <span className="text-sm text-muted-foreground">{message}</span> : null}
     </div> : null}
   </form>
 }

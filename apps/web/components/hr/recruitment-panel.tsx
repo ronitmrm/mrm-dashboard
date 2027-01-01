@@ -147,7 +147,7 @@ function PanelForm({
 }: {
   action: (formData: FormData) => Promise<void>
   children: React.ReactNode
-  description: string
+  description?: string
   panelId: string
   masterView?: "dataEntry" | "masterTables"
   title: string
@@ -168,7 +168,7 @@ function PanelForm({
     <SectionCard width={panelId === "mastersPanel" ? "compact" : "wide"}>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
+        {description ? <CardDescription>{description}</CardDescription> : null}
       </CardHeader>
       <CardContent>
         {uploads ? (
@@ -266,7 +266,6 @@ function MastersPanel({
       {canWrite && showDataEntry ? (
         <PanelForm
           action={saveMasterAction}
-          description="The Code Is Generated Automatically From The Department Or Designation Name."
           panelId="mastersPanel"
           masterView={activeView}
           title={`Add A ${activeMasterKind === "department" ? "Department" : "Designation"}`}
@@ -381,7 +380,6 @@ function TemplatePanel({
       {canWrite && showDataEntry ? (
         <PanelForm
           action={saveTemplateAction}
-          description="Enter the job description and interview questions in separate text areas."
           panelId="postMasterPanel"
           masterView={activeView}
           title="Job Description Template"
@@ -537,7 +535,6 @@ function ApprovedPostPanel({
       {canWrite && showDataEntry ? (
         <PanelForm
           action={savePostAction}
-          description="Register A Sanctioned Post And Connect It To Its Requirement Template."
           masterView={activeView}
           panelId="approvedPostPanel"
           title="Approved Post Form"
@@ -798,7 +795,6 @@ function JobsPanel({
       {canWrite ? (
         <PanelForm
           action={createJobAction}
-          description="Create One Active Recruitment Opening From A Vacant Or Resigned Approved Post."
           panelId="jobsPanel"
           title="Create Job Post"
         >

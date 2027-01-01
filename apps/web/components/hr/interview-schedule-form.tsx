@@ -9,7 +9,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
  SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -76,8 +75,7 @@ function ScheduleFields({
   }
 
   if (!applications.length) {
-    return <StandardState title="No Interviews To Schedule"
-      description="Assign a candidate to this job, or record/reschedule an existing interview before scheduling the next round." />
+    return <StandardState title="No Interviews To Schedule" description="Assign a candidate to this job first." />
   }
 
   return (
@@ -209,9 +207,6 @@ export function InterviewScheduleForm({
  <SectionCard width="wide">
       <CardHeader>
         <CardTitle>Schedule Interview</CardTitle>
-        <CardDescription>
-          Select The Post First, Then Its Assigned Candidate And Required Round.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <form action={scheduleInterviewAction}>

@@ -59,7 +59,6 @@ export function PartCodeCsvRenameDialog({
       >
         <StandardDialogContent
           title="Universal Part Code Rename"
-          description="Updates the same parts across every production unit. Routes, cycle times, types and other details stay the same. Issued documents retain their original codes."
           className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl"
         >
           <DataDownloadButton
@@ -96,9 +95,7 @@ export function PartCodeCsvRenameDialog({
                 />
                 {file ? <p className="text-sm">Selected: {file.name}</p> : null}
                 <FieldDescription>
-                  Fill new_part_code beside current_part_code. Leave new codes
-                  blank to skip those parts. New codes must be unique and
-                  unused. Up to 5,000 rows, 2 MB.
+                  Leave new_part_code blank to skip a part. Up to 5,000 rows, 2 MB.
                 </FieldDescription>
               </Field>
             </FieldGroup>

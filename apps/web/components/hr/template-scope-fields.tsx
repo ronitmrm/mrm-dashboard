@@ -76,9 +76,6 @@ export function TemplateScopeFields({
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          <FieldDescription>
-            This Creates One Job Description Template For The Complete Combined Role.
-          </FieldDescription>
         </Field>
       ) : null}
       <Field>

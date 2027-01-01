@@ -280,10 +280,6 @@ export function EcnDesignWorkspace({
         <div className="grid gap-4 rounded-xl border p-4">
           <div>
             <h3 className="font-medium">Approved Design Files</h3>
-            <p className="text-sm text-muted-foreground">
-              Files from the original Design Task remain immutable evidence for
-              this Product Design Dossier.
-            </p>
           </div>
           {dossier.attachments?.length ? (
             <div className="flex flex-wrap gap-2">
@@ -318,10 +314,6 @@ export function EcnDesignWorkspace({
               />
               Release new drawing revision
             </label>
-            <p className="text-sm text-muted-foreground md:col-span-2">
-              Uploaded evidence remains on this ECN. Released only after Design
-              approval.
-            </p>
             <Field>
               <FieldLabel>Drawing Requirement</FieldLabel>
               <NativeSelect

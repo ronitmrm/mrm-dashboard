@@ -383,12 +383,11 @@ export function OrderAcceptanceWorkspace({
         <StandardState
           variant="empty"
           title="Proposal approved — planning flow complete"
-          description="Obtain Purchase approval separately. Enter the confirmed PO through Purchase Order flow. This proposal reserves no capacity."
+          description="No capacity is reserved until the PO is entered."
         />
       ) : null}
       <FormSection
         title="Order details"
-        description="Check which products can be machined using this unit's available capacity."
       >
         <div className="grid min-w-0 gap-4">
           <FormGrid className="xl:grid-cols-2">
@@ -458,16 +457,14 @@ export function OrderAcceptanceWorkspace({
                 id="tentative-rm-help"
                 className="text-xs text-muted-foreground"
               >
-                Applies to all products in this proposed order. Leave blank to
-                assume RM is ready at the machining start date.
+                Blank means RM is ready on the start date.
               </span>
             </label>
           ) : null}
           <p className="text-sm text-muted-foreground">
             {input.mode === "deadline"
-              ? `Proposed products can start from ${formatIstDate(input.tentativeRmDate && input.tentativeRmDate > input.startDate ? input.tentativeRmDate : input.startDate)} and must finish by ${formatIstDate(input.deadline)}. Existing jobs retain their planning dates.`
-              : "Enter RM-ready dates to estimate when machining will finish. The review end date sets the period for the machine-capacity summary."}{" "}
-            Weekly offs and holidays follow the Company Calendar.
+              ? `Proposed products can start from ${formatIstDate(input.tentativeRmDate && input.tentativeRmDate > input.startDate ? input.tentativeRmDate : input.startDate)} and must finish by ${formatIstDate(input.deadline)}.`
+              : null}
           </p>
           <p className="text-sm font-medium">
             {context?.productiveHoursPerDay ?? input.hoursPerDay} productive
@@ -480,11 +477,6 @@ export function OrderAcceptanceWorkspace({
           <CardTitle>Proposed products ({input.lines.length})</CardTitle>
         </CardHeader>
         <CardContent className="grid min-w-0 gap-4">
-          <p className="text-sm text-muted-foreground">
-            {input.mode === "deadline"
-              ? "Upload your product list. The tentative RM availability date applies to all proposed products; selected lines show when RM is needed."
-              : "Upload your product list and enter expected RM-ready dates, directly or using the RM workbook."}
-          </p>
           <details open={!plan}>
             <summary className="mb-3 cursor-pointer text-sm font-medium">
               View uploaded products ({input.lines.length})
@@ -639,7 +631,7 @@ export function OrderAcceptanceWorkspace({
               <p className="text-sm text-muted-foreground">
                 {input.mode === "deadline"
                   ? `These complete product lines fit the machining deadline of ${formatIstDate(input.deadline)}. RM must be ready by the dates below.`
-                  : "Completion dates show when machining finishes, based on the entered RM-ready dates."}
+                  : null}
               </p>
             )}
             {groups.map((group) => (

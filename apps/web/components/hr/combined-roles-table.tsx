@@ -360,7 +360,7 @@ export function CombinedRolesTable({
             <SheetHeader>
               <SheetTitle>Edit Combined Role</SheetTitle>
               <SheetDescription>
-                Select Its Job Description Template And Maintain The Combined Post Codes.
+                Job description template and combined post codes.
               </SheetDescription>
             </SheetHeader>
             <div className="grid flex-1 content-start gap-4 px-6">

@@ -148,7 +148,6 @@ function OwnSalary({ ctcSettings, pfEsicChecks, quartersStays, slips }: {
     {ctcs.length ? <SectionCard>
       <CardHeader>
         <CardTitle>My CTC</CardTitle>
-        <CardDescription>One CTC for each April–March year, from your April salary (or your first month if you joined later).</CardDescription>
       </CardHeader>
       <CardContent className="min-w-0"><CtcTable ctcs={ctcs} storageKey="salary-ctc-own" /></CardContent>
     </SectionCard> : null}

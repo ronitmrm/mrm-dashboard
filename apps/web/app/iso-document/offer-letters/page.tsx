@@ -27,7 +27,6 @@ export default async function OfferLetterRegisterPage() {
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader
         title={offerLetterRegister.title}
-        description="Every Offer Letter given to a candidate, with their response and joining."
       />
       <MetricSummary
         scope="Offer decisions · before table filters"

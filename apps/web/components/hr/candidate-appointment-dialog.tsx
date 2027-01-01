@@ -41,8 +41,7 @@ export function CandidateAppointmentDialog({
         <DialogHeader>
           <DialogTitle>Confirm Candidate And Generate Offer Letter</DialogTitle>
           <DialogDescription>
-            {candidateName}&apos;s HR Round Is Approved. Confirm Willingness And
-            Joining Terms And The Missing Offer Letter Details.
+            {candidateName}&apos;s HR Round Is Approved.
           </DialogDescription>
         </DialogHeader>
         <form

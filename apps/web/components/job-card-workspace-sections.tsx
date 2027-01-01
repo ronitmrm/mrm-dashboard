@@ -1,5 +1,5 @@
 import { StatusBadge } from "@workspace/ui/components/badge"
-import { SectionCard, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card"
+import { SectionCard, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card"
 import { OperationalTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table"
 import type { ProductionFloorCode } from "@workspace/db/production-floors"
 import Link from "next/link"
@@ -13,7 +13,7 @@ const quantity = (value: unknown) => new Intl.NumberFormat("en-IN", { maximumFra
 
 export function SetupProduction({ rows, setups, orderedQuantity }: { rows: Row[]; setups: Row[]; orderedQuantity: unknown }) {
   return <SectionCard>
-    <CardHeader><CardTitle>Good Production by Setup</CardTitle><CardDescription>Updates automatically every 10 seconds while this page is visible, and when you return. Each setup has an equal share of overall completion.</CardDescription></CardHeader>
+    <CardHeader><CardTitle>Good Production by Setup</CardTitle></CardHeader>
     <CardContent>
       <OperationalTable containerClassName="rounded-md border" filterStorageKey="job-card-setup-production">
         <TableHeader><TableRow><TableHead>Setup</TableHead><TableHead>Operation</TableHead><TableHead className="text-right">Good Pieces</TableHead><TableHead className="text-right">Order Pieces</TableHead><TableHead className="text-right">Setup Complete</TableHead><TableHead className="text-right">Job Card Contribution</TableHead></TableRow></TableHeader>

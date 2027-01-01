@@ -24,7 +24,6 @@ export default async function MasterListOfDrawingsPage() {
       <PageHeader
         className="sm:flex-nowrap sm:items-center"
         title={masterListOfDrawings.title}
-        description="Latest drawing of every part, with the laminated drawing quantity of all production units."
         actions={
           <>
             <span className="text-sm font-medium" aria-label="Document number">

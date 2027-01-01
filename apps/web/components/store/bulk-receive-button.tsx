@@ -120,10 +120,7 @@ export function BulkReceiveButton({
           <>
             {selection.count} selected{" "}
             {selection.count === 1 ? "line" : "lines"}
-            {selection.orderNumber ? ` from ${selection.orderNumber}` : ""} will
-            be received at their full remaining quantities into Main Store.
-            Receipt details below apply to every selected line.
-            Add serial and installation details to each Unit ID after receiving.
+            {selection.orderNumber ? ` from ${selection.orderNumber}` : ""} will be received at their full remaining quantities into Main Store.
           </>
         }
         title="Receive selected Purchase Order lines"
@@ -164,9 +161,6 @@ export function BulkReceiveButton({
                 storeCode="MAIN"
               />
             ))}
-            <p className="text-sm text-muted-foreground sm:col-span-2">
-              Each Unit ID warranty end is calculated after its Installation Date is recorded.
-            </p>
             <Field>
               <FieldLabel htmlFor="bulk-receipt-received-by">Received By</FieldLabel>
               <Input id="bulk-receipt-received-by" readOnly value={receivedBy} />

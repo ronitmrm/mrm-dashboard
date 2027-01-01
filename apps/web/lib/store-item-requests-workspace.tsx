@@ -48,7 +48,7 @@ export async function renderStoreItemRequests({ basePath, saved, storeCode }: {
     <PageHeader icon={ClipboardList} title="Store Requests"
       description={`Items asked from ${store.name}. The store person marks each one Ordered or Cancelled.`} />
     {saved ? <p role="status" className="text-sm">Request saved.</p> : null}
-    {canRaise ? <StoreItemRequestForm items={items} storeCode={store.code} storeName={store.name} /> : null}
+    {canRaise ? <StoreItemRequestForm items={items} storeCode={store.code}  /> : null}
     <SectionCard>
       <CardHeader>
         <CardTitle>Request List</CardTitle>

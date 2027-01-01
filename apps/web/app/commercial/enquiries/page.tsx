@@ -13,7 +13,6 @@ import { Button } from "@workspace/ui/components/button"
 import {
  SectionCard,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
@@ -153,10 +152,6 @@ export default async function EnquiriesPage({
  <SectionCard width="wide">
           <CardHeader>
             <CardTitle>Log Enquiry</CardTitle>
-            <CardDescription>
-              Enq Numbering Follows The Recovered Monthly Sequence. Commercial
-              Terms Are Validated Again Before Technical Handover.
-            </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-5">
             {organizationId ? (

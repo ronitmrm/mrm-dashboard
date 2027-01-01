@@ -42,9 +42,6 @@ export function StoreReceiptUnitFields({
       </Field>
       {serialized && quantity === 1 ? (
         <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
-          <p className="text-sm text-muted-foreground sm:col-span-2">
-            Optional details for this one physical Unit ID. Record actual installation details only when known.
-          </p>
           <Field>
             <FieldLabel htmlFor={`receipt-make-${orderId}`}>
               Make (optional)
@@ -88,11 +85,6 @@ export function StoreReceiptUnitFields({
             </SearchableSelect>
           </Field>
         </div>
-      ) : null}
-      {serialized && quantity !== 1 ? (
-        <p className="text-sm text-muted-foreground sm:col-span-2">
-          Record each Unit ID’s Make and serial number in Unit Details after receipt.
-        </p>
       ) : null}
     </>
   )

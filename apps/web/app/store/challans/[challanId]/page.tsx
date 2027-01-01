@@ -74,7 +74,6 @@ export default async function ChallanPage({ params }: { params: Promise<{ challa
             <CardTitle>Finish this challan</CardTitle>
             <CardDescription>
               Anything else sent from {challan.storeName} to {challan.partyName} today is added to this challan.
-              Finish it when all items are on it. Then you can print it, and new items go on a new challan.
             </CardDescription>
           </CardHeader>
           <CardContent>

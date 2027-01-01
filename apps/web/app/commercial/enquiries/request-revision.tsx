@@ -42,7 +42,6 @@ export function RequestRevision({
       <Dialog open={open} onOpenChange={setOpen}>
         <StandardDialogContent
           title="Request Revision"
-          description="Keep this enquiry and retain previous quotations. Enter the customer's requested changes."
         >
           <form
             className="grid gap-4"
@@ -81,13 +80,6 @@ export function RequestRevision({
                 </NativeSelectOption>
               </NativeSelect>
             </Field>
-            <p className="text-sm text-muted-foreground">
-              {kind === "Terms"
-                ? "After requesting, update the enquiry terms to prepare a new PDF with the same prices. Incoterms, Packaging or Currency changes require Pricing."
-                : kind === "Pricing"
-                  ? "Selected lines return to Customer Costing. Update any pricing terms on the enquiry before costing begins."
-                  : "Selected parts enter controlled Design revision, approval, Product Costing and Customer Costing."}
-            </p>
             {kind !== "Terms" ? (
               <fieldset className="grid max-h-52 gap-2 overflow-auto">
                 <legend className="mb-2 text-sm font-medium">

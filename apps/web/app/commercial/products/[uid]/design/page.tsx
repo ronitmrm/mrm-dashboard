@@ -173,10 +173,6 @@ export default async function CurrentProductDesignTaskPage({
             <Badge>{dossier.design?.revision ?? "Current"}</Badge>
             <Badge variant="outline">Read-only</Badge>
           </div>
-          <p className="text-sm text-muted-foreground">
-            Current released revision. All original Design Task tabs remain
-            available for review.
-          </p>
         </div>
       </section>
 

@@ -77,7 +77,6 @@ export default async function MaintenanceRequestsPage() {
             requesterName={context.requesterName}
           />
         ) : null}
-        description="Submit one problem per request and track requests for your assigned departments."
         icon={ClipboardList}
         title="All Requests"
       />

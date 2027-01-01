@@ -99,8 +99,8 @@ export function CandidateApplicationActions({
             className="w-full overflow-y-auto sm:max-w-2xl"
             title={canReappoint ? "Reappoint Candidate With New Joining Date" : "Edit Appointment & Offer"}
             description={canReappoint
-              ? `Reappoint ${candidateName} to the same job. Earlier interviews, non-joining and offers remain in candidate history.${appointmentDefaults.offer ? " Saving generates an updated offer." : ""}`
-              : `Correct ${candidateName}'s appointment terms. Saving creates an updated PDF and keeps earlier offers in history.`}
+              ? `Reappoint ${candidateName} to the same job.${appointmentDefaults.offer ? " Saving generates an updated offer." : ""}`
+              : `Correct ${candidateName}'s appointment terms.`}
           >
             <form
               action={canReappoint ? reappointCandidateAppointmentAction : reviseCandidateAppointmentAction}
@@ -171,7 +171,7 @@ export function CandidateApplicationActions({
           <StandardDrawerContent
             className="w-full overflow-y-auto sm:max-w-xl"
             title="Record Did Not Join"
-            description={`Release ${candidateName}'s reserved vacancy and reopen this job. The offer letter and appointment history will be retained.`}
+            description={`Release ${candidateName}'s reserved vacancy and reopen this job.`}
           >
             <form
               action={recordCandidateDidNotJoinAction}
@@ -260,8 +260,7 @@ export function CandidateApplicationActions({
             <SheetHeader>
               <SheetTitle>Record Candidate Withdrawal</SheetTitle>
               <SheetDescription>
-                Close {candidateName}&apos;s Application For This Job And Keep
-                The Reason In Conversation History.
+                Close {candidateName}&apos;s Application For This Job.
               </SheetDescription>
             </SheetHeader>
             <form
