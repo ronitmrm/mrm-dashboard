@@ -4621,6 +4621,10 @@ function calculateIncrementalFinalizedMachineAndSetupSchedule(
   machineUnavailableWindows: MachineUnavailableWindow[],
 ) {
   let scheduled = settleMachineAndSetupSchedule(details, planningCalendar, machineRows, machineUnavailableWindows);
+  // What-if runs keep the published machines; only a real plan moves jobs.
+  if (!activePlanningKernel?.simulationJobs &&
+    moveOlderPosToEarlierMachines(scheduled, planningCalendar, machineRows, machineUnavailableWindows))
+    scheduled = settleMachineAndSetupSchedule(scheduled, planningCalendar, machineRows, machineUnavailableWindows);
   // Compare complete schedules: a machine preference must not bypass WIP,
   // tooling, reviewed placements, or a useful earlier parallel finish.
   const candidates = scheduled
@@ -4808,6 +4812,59 @@ function settleMachineAndSetupSchedule(
     if (!settle()) break;
   }
   return details;
+}
+
+// New Setup 1 work that the planner may still reorder.
+function isNewSetupOneWork(row: Record<string, unknown>) {
+  return isAutomaticUnstartedPlan(row) && !planningMeta(row).previousSetupNo
+    && safeNumber(row.plannerPriorityScore) === 0 && safeNumber(row.pendingGoodQty) > 0;
+}
+
+// Older PO first across compatible machines: an older PO takes the place of a
+// newer one that would start sooner elsewhere. Kept only when the older PO
+// starts earlier and nothing but newer, not-started Setup 1 work finishes later.
+function moveOlderPosToEarlierMachines(
+  details: Array<Record<string, unknown>>,
+  planningCalendar: PlanningCalendar,
+  machineRows: Array<Record<string, unknown>>,
+  machineUnavailableWindows: MachineUnavailableWindow[],
+) {
+  const poDate = (row: Record<string, unknown>) => planningMeta(row).queuePoDate ?? "";
+  const startDate = (row: Record<string, unknown>) => parseDate(rowText(row, "plannedStartDate"));
+  const setupKeys = new Set(details.map(scheduleRowKey));
+  const olderFirst = details
+    .filter((row) => isNewSetupOneWork(row) && isMovablePlannedRow(row) && !row.toolingPlanBlocked && safeNumber(row.parallelMachineCount) === 1)
+    .sort((a, b) => poDate(a).localeCompare(poDate(b)) || startDate(a).localeCompare(startDate(b)) || compareNumericText(rowText(a, "jcNo"), rowText(b, "jcNo")));
+  let moved = false;
+  for (const row of olderFirst) {
+    const fromMachine = rowText(row, "machine");
+    const start = startDate(row);
+    const compatible = new Set(activePhysicalMachineRows(rowText(row, "routeMachine", "machine"), rowText(row, "machineType"), machineRows)
+      .map((machine) => canonicalKey(machine.machine)));
+    const machines = [...new Set(details
+      .filter((other) => isNewSetupOneWork(other) && poDate(other) > poDate(row) && startDate(other) < start && startDate(other) >= queueReadyDate(row)
+        && rowText(other, "machine") !== fromMachine && compatible.has(canonicalKey(other.machine)))
+      .sort((a, b) => startDate(a).localeCompare(startDate(b)))
+      .map((other) => rowText(other, "machine")))]
+      .filter((machine) => !setupAlreadyOnMachine(setupKeys, row, machine));
+    for (const machine of machines) {
+      const ends = details.map(plannedFinishDate);
+      const place = (target: string, assignment: unknown) => {
+        setPlanningRowField(row, "machine", target);
+        setPlanningRowField(row, "machineAssignment", assignment);
+        setPlanningMetaField(row, "machineUnavailableWindows", machineUnavailableWindowsFor(machineUnavailableWindows, target));
+        return settleMachineQueueDates(details, planningCalendar, machineRows);
+      };
+      const assignment = row.machineAssignment;
+      if (place(machine, "Older PO first") && startDate(row) < start && !details.some((other, index) =>
+        plannedFinishDate(other) > ends[index]! && !(other !== row && isNewSetupOneWork(other) && poDate(other) > poDate(row)))) {
+        moved = true;
+        break;
+      }
+      if (!place(fromMachine, assignment)) return moved;
+    }
+  }
+  return moved;
 }
 
 function plannedFinishDate(row: Record<string, unknown>) {
