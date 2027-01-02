@@ -268,7 +268,7 @@ test.each(["Normal", "Urgent"])("older PO on a busier machine against a newer %s
   expect(again.map(row => [row.jcNo, row.machine, row.plannedStartDate])).toEqual(rows.map(row => [row.jcNo, row.machine, row.plannedStartDate]))
 })
 
-test.each(["1", "2"])("older PO's Setup %s behind a long job is planned first on the compatible machine that frees sooner", setupNo => {
+test.each([["1", ""], ["2", ""], ["1", "stopped there by the planner"]])("older PO's Setup %s behind a long job is planned first on the compatible machine that frees sooner %s", (setupNo, stopped) => {
   const input = inputFor(0)
   vi.setSystemTime(new Date("2026-10-06T06:00:00Z"))
   const entry = (entryType: string, payload: Record<string, unknown>) => ({ entryType, payload, createdAt: "2026-10-05T06:00:00Z" })
@@ -289,10 +289,13 @@ test.each(["1", "2"])("older PO's Setup %s behind a long job is planned first on
   ]
   input.productionEntries = setupNo === "2" ? waiting.map(jcNo => ({ jobCard: jcNo, partCode: `${jcNo}-PART`, setupNo: "1", machine: "CNC-9", machineType: "CNC", operatorId: "OP", prodDate: "2026-10-04", outputQty: 5_000, actualQty: 5_000, rejectQty: 0, targetQty: 5_000 })) : []
   input.previousMachinePlanDetailRows = [["OLD", "CNC-1"], ["NEW", "CNC-2"]].map(([jcNo, machine]) => ({ jcNo: jcNo!, partCode: `${jcNo}-PART`, optionNumber: "1", setupNo, routeMachine: "JT", machine: machine! }))
-  const rows = buildLegacyDashboardSnapshot(input).productionControl.machinePlanDetailRows
+  const planOverrides = stopped ? [{ jobCardNumber: "SHORT", setupNumber: 1, fromMachineNumber: "CNC-1", toMachineNumber: "CNC-2", assignmentMode: "move", status: "Active", createdAt: "2026-10-04T06:00:00Z",
+    interruptedSetups: [{ jobCardNumber: "OLD", setupNumber: 1, machineNumber: "CNC-2", finishedQuantity: 0 }] }] : []
+  const rows = buildLegacyDashboardSnapshot({ ...input, planOverrides }).productionControl.machinePlanDetailRows
   const find = (jcNo: string) => rows.find(row => row.jcNo === jcNo && row.setupNo === setupNo)!
   const start = (jcNo: string) => String(find(jcNo).plannedStartDate).split("/").reverse().join("-")
-  expect(find("OLD").machine).toBe("CNC-2")
+  expect(find("OLD")).toMatchObject({ machine: stopped ? "CNC-1" : "CNC-2", runningStatus: "Planned" })
+  if (stopped) return
   expect(start("OLD") < start("NEW")).toBe(true)
 })
 
