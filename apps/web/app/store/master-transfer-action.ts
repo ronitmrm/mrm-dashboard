@@ -243,6 +243,13 @@ function resolveReferences(
   }
 }
 
+function storePriceTypeValue(value: string) {
+  const text = value.toLowerCase()
+  if (text === "renewal") return "RENEWAL"
+  if (!text || text === "new purchase" || text === "purchase") return "PURCHASE"
+  throw new Error(`Price For "${value}" must be Renewal or New purchase.`)
+}
+
 async function importRow(master: StoreMasterKey, row: MasterCsvRow, rowNumber: number) {
   switch (master) {
     case "CATEGORY":
@@ -291,6 +298,7 @@ async function importRow(master: StoreMasterKey, row: MasterCsvRow, rowNumber: n
         form(
           {
             ...row,
+            price_type: storePriceTypeValue(csvValue(row, "price_for", "price_type")),
             valid_from: csvDateValue(
               csvValue(row, "effective_from", "valid_from"),
               rowNumber,
@@ -299,6 +307,7 @@ async function importRow(master: StoreMasterKey, row: MasterCsvRow, rowNumber: n
           },
           {
             item_type_id: [],
+            price_type: [],
             quote_reference: [],
             supplier_id: [],
             unit_price: [],

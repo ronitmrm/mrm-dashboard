@@ -517,6 +517,7 @@ const storeMasterCsvColumns = {
   SUPPLIER_PRICE: [
     "Store Item",
     "Supplier",
+    "Price For",
     "Unit Price",
     "Effective From",
     "Quote Reference",
