@@ -86,7 +86,8 @@ export function retainUnconfirmedShopFloorStatusPatches(payload: DashboardPayloa
   }));
   return patches.filter((patch) => {
     const row = rowsByKey.get(shopFloorStatusKey(patch));
-    if (!row) return true;
+    // Shop floor pages are not sent finished setups, so a missing one is confirmed.
+    if (!row) return patch.stage !== "item_complete";
     return stageRank(row.shopFloorStage) < stageRank(patch.stage);
   });
 }

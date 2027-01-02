@@ -22,6 +22,7 @@ import { liveControlChanges, parseLiveTokens } from "./dashboard-live-delta"
 import {
   dashboardPageControl,
   dashboardPageFilteredLists,
+  dashboardPageLists,
   dashboardPagePayload,
   type DashboardPageScope,
 } from "./dashboard-page-scope"
@@ -272,7 +273,8 @@ export async function readPostgresDashboardState(
         knownVersion,
         knownLiveVersion,
         (version) => latestPayload(floorKey, version, () =>
-          repository.payloadAtVersion(organizationId, productionFloorCode, version))
+          repository.payloadAtVersion(organizationId, productionFloorCode, version)),
+        pageScope && dashboardPageLists[pageScope]
       )
       const envelope = {
         productionFloorCode,

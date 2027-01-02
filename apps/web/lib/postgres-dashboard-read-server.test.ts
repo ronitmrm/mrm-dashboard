@@ -111,7 +111,8 @@ describe("authenticated dashboard state reader", () => {
       "conventional",
       7,
       undefined,
-      expect.any(Function)
+      expect.any(Function),
+      undefined
     )
     expect(mocks.setOutcome).toHaveBeenCalledWith("allowed")
   })

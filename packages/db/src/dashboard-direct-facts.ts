@@ -21,12 +21,6 @@ type QueryClient = Pick<PoolClient, "query">
 type JsonRecord = Record<string, unknown>
 const companyEntries = [...companyWideMasterEntryTypes]
 
-export const dashboardLiveFactEntryTypes = [
-  "setup_checklist_session",
-  "first_piece_inspection_report",
-  "hourly_quality_check",
-] as const
-
 export const dashboardPlannerActionSourceGroups = [
   "plannerPriorities",
   "machineConstraints",
@@ -78,11 +72,8 @@ export async function readDirectDashboardFacts(
   entryTypes: readonly string[],
   sourceGroups: readonly (typeof dashboardPlannerActionSourceGroups)[number][] = []
 ) {
-  const workflow = entryTypes.some((type) =>
-    dashboardLiveFactEntryTypes.includes(
-      type as (typeof dashboardLiveFactEntryTypes)[number]
-    )
-  )
+  // Correcting a workflow step also cancels later first-piece reports.
+  const workflow = entryTypes.includes("first_piece_inspection_report")
   const selectedTypes = [
     ...new Set([
       ...entryTypes,
