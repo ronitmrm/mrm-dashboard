@@ -314,6 +314,18 @@ export async function saveRenewalBillAction(data: FormData) {
   ), "Bill was not saved.")
 }
 
+export async function sendBackForCorrectionAction(data: FormData) {
+  return withCsvImportFeedback(() => withRequest(data, "canInspect", ({ actorName, actorUserId, organizationId, renewals, requestId }) =>
+    renewals.sendBackForCorrection({
+      actorUserId,
+      fault: required(data, "fault"),
+      foundBy: actorName,
+      organizationId,
+      requestId,
+    })
+  ), "Unit ID was not sent back for correction.")
+}
+
 export async function cancelRenewalAction(data: FormData) {
   return withCsvImportFeedback(() => withRequest(data, "canHandle", ({ actorUserId, organizationId, renewals, requestId }) =>
     renewals.cancelRenewal({ actorUserId, organizationId, requestId })

@@ -52,6 +52,7 @@ import {
   receiveRenewalFromSupplierAction,
   recordRenewalCheckAction,
   saveRenewalBillAction,
+  sendBackForCorrectionAction,
   sendForSamplesAction,
   sendRenewalToSupplierAction,
 } from "../actions"
@@ -199,7 +200,7 @@ export default async function RenewalRequestPage({
       {awaitingCheck && access.canInspect ? (
         <SectionCard>
           <CardHeader>
-            <CardTitle>{checkTitle(isNew, firstCheck, request.trips)}</CardTitle>
+            <CardTitle>{checkTitle(isNew, firstCheck ? "FIRST" : "FINAL", request.trips)}</CardTitle>
             {request.draft ? (
               <p className="text-sm font-medium" role="status">
                 Progress saved by {request.draft.savedBy} on {formatIstDateTime(request.draft.savedAt)}.
@@ -403,6 +404,24 @@ export default async function RenewalRequestPage({
         </SectionCard>
       ) : null}
 
+      {access.canInspect && !isNew && request.status === "COMPLETED" && !unitGone ? (
+        <SectionCard>
+          <CardHeader>
+            <CardTitle>Fault found after renewal</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <StoreActionForm action={sendBackForCorrectionAction} className="grid max-w-xl gap-4">
+              {hidden}
+              <Field>
+                <FieldLabel htmlFor="renewal-fault">What is wrong</FieldLabel>
+                <Textarea id="renewal-fault" name="fault" required />
+              </Field>
+              <Button className="w-fit" type="submit" variant="destructive">Send Back for Correction</Button>
+            </StoreActionForm>
+          </CardContent>
+        </SectionCard>
+      ) : null}
+
       <SectionCard>
         <CardHeader>
           <CardTitle>Sample checks</CardTitle>
@@ -424,7 +443,7 @@ export default async function RenewalRequestPage({
               {request.checks.map((check) => (
                 <TableRow key={check.id}>
                   <TableCell>{formatIstDateTime(check.checkedAt)}</TableCell>
-                  <TableCell>{checkTitle(isNew, check.stage === "FIRST", check.trip)}</TableCell>
+                  <TableCell>{checkTitle(isNew, check.stage, check.trip)}</TableCell>
                   <TableCell>
                     <StatusBadge
                       tone={check.result === "OK" ? "positive" : "danger"}
@@ -437,7 +456,7 @@ export default async function RenewalRequestPage({
                     {check.readings.length ? (
                       <CheckReadingsDialog
                         readings={check.readings}
-                        title={`${checkTitle(isNew, check.stage === "FIRST", check.trip)} · ${formatIstDateTime(check.checkedAt)}`}
+                        title={`${checkTitle(isNew, check.stage, check.trip)} · ${formatIstDateTime(check.checkedAt)}`}
                       />
                     ) : "—"}
                   </TableCell>
@@ -468,7 +487,7 @@ export default async function RenewalRequestPage({
         </CardContent>
       </SectionCard>
 
-      {access.canHandle && (isNew
+      {access.canHandle && (isNew || request.wasCompleted
         ? unitGone && request.status !== "COMPLETED" && request.status !== "CANCELLED"
         : request.status === "REQUESTED" || request.status === "APPROVED") ? (
         <StoreActionForm action={cancelRenewalAction}>
@@ -480,9 +499,10 @@ export default async function RenewalRequestPage({
   )
 }
 
-function checkTitle(isNew: boolean, first: boolean, trip: number) {
+function checkTitle(isNew: boolean, stage: "FIRST" | "FINAL" | "FAULT", trip: number) {
   if (isNew) return trip ? `Sample check · after correction ${trip}` : "Sample check"
-  return first ? "First sample check" : `Final sample check · trip ${trip}`
+  if (stage === "FAULT") return "Fault found after renewal"
+  return stage === "FIRST" ? "First sample check" : `Final sample check · trip ${trip}`
 }
 
 /** Button that opens one check's readings: a row per parameter, a column per sample. */
