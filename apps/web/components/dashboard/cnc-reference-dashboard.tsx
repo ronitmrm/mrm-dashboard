@@ -53,6 +53,7 @@ import {
 } from "./cnc-columns"
 import { CncRejectionBreakdown } from "./cnc-rejection-breakdown"
 import { PinDashboardMetricButton } from "./pin-dashboard-metric-button"
+import { UserWorkCard, type UserWork } from "./user-work-card"
 
 const number = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 })
   .format
@@ -122,14 +123,6 @@ function efficiencySummary(rows: readonly (readonly unknown[])[]) {
   return `All ${rows.length} · Below 70% ${count((rate) => rate < 70)} · 70–85% ${count((rate) => rate >= 70 && rate < 85)} · 85% and above ${count((rate) => rate >= 85)}`
 }
 
-type UserWork = {
-  machine: string
-  job: string
-  part: string
-  at: string
-  minutes?: number | null
-  reason?: string
-}
 function People({
   items,
   setup,
@@ -148,95 +141,41 @@ function People({
           const average = timed.length
             ? timed.reduce((total, value) => total + value, 0) / timed.length
             : null
-          return (
-            <div
-              className="grid gap-3 rounded-2xl border bg-[#f7f7f2] p-4 dark:bg-muted/60"
+          return setup ? (
+            <UserWorkCard
               key={name}
-            >
-              <div className="flex items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className="grid size-9 shrink-0 place-items-center rounded-full bg-[#e4edd8] text-xs font-semibold text-primary dark:bg-primary/15"
-                >
-                  {name
-                    .split(/\s+/)
-                    .slice(0, 2)
-                    .map((word) => word[0])
-                    .join("")}
-                </span>
-                <strong className="text-sm">{name}</strong>
-              </div>
-              <dl className="grid grid-cols-2 gap-2">
-                <div>
-                  <dt className={subheading}>
-                    {setup ? "Settings completed" : "Material placements"}
-                  </dt>
-                  <dd className="text-2xl font-semibold text-primary">
-                    {rows.length}
-                  </dd>
-                </div>
-                <div className="border-l pl-3">
-                  <dt className={subheading}>
-                    {setup ? "Average setup time" : "Machines served"}
-                  </dt>
-                  <dd className="text-2xl font-semibold text-primary">
-                    {setup
-                      ? average === null
-                        ? "—"
-                        : `${average.toFixed(1)} min`
-                      : new Set(rows.map(({ machine }) => machine)).size}
-                  </dd>
-                </div>
-              </dl>
-              {setup ? (
-                <p className={subheading}>
-                  {timed.length} / {rows.length} settings with recorded timing
-                </p>
-              ) : null}
-              <ReferenceDetails
-                title={setup ? "Machines & settings" : "Machines & tasks"}
-              >
-                <ul className="grid gap-2 text-xs">
-                  {rows.map((row, index) => (
-                    <li key={index}>
-                      <strong>{row.machine}</strong> · {row.part} / {row.job}
-                      <br />
-                      {row.at} IST
-                      {row.minutes != null && setup
-                        ? ` · ${number(row.minutes)} min`
-                        : ""}
-                      {row.minutes != null && !setup ? (
-                        <>
-                          {" · "}
-                          <span
-                            className={cn(
-                              row.minutes > rmLateMinutes &&
-                                "font-semibold text-[var(--color-danger)]"
-                            )}
-                          >
-                            RM took {hoursMinutes(row.minutes)}
-                            {row.minutes > rmLateMinutes ? " · late" : ""}
-                          </span>
-                        </>
-                      ) : null}
-                      {!setup &&
-                      (row.reason || (row.minutes ?? 0) > rmLateMinutes) ? (
-                        <>
-                          <br />
-                          <span
-                            className={cn(
-                              !row.reason && "text-[var(--color-danger)]"
-                            )}
-                          >
-                            Reason: {row.reason || "not given"}
-                          </span>
-                        </>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </ReferenceDetails>
-            </div>
+              name={name}
+              stats={[
+                ["Settings completed", rows.length],
+                [
+                  "Average setup time",
+                  average === null ? "—" : `${average.toFixed(1)} min`,
+                ],
+              ]}
+              note={`${timed.length} / ${rows.length} settings with recorded timing`}
+              title="Machines & settings"
+              done="Setting done"
+              unrecorded="Setup time unrecorded"
+              rows={rows}
+            />
+          ) : (
+            <UserWorkCard
+              key={name}
+              name={name}
+              stats={[
+                ["Material placements", rows.length],
+                [
+                  "Machines served",
+                  new Set(rows.map(({ machine }) => machine)).size,
+                ],
+              ]}
+              note={`${timed.length} / ${rows.length} placements with recorded timing`}
+              title="Machines & tasks"
+              done="Placed"
+              took="RM took"
+              unrecorded="RM time unrecorded"
+              rows={rows}
+            />
           )
         })}
     </div>
@@ -249,10 +188,6 @@ function People({
 
 // Same limit as the app's late-RM reason rule (material-movement-waits).
 const rmLateMinutes = 30
-const hoursMinutes = (minutes: number) =>
-  minutes < 60
-    ? `${minutes} min`
-    : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`
 
 function recordedPeople(entries: (UserWork & { user: string })[]) {
   const groups = new Map<string, UserWork[]>()
@@ -1080,8 +1015,10 @@ export function CncReferenceDashboard({
                               row[6] === "—" ? "Unrecorded" : row[6]
                             ),
                             minutes: typeof row[7] === "number" ? row[7] : null,
-                            reason:
-                              row[8] && row[8] !== "—" ? String(row[8]) : "",
+                            allowedMinutes: rmLateMinutes,
+                            late: Number(row[7]) > rmLateMinutes,
+                            remark:
+                              row[8] && row[8] !== "—" ? String(row[8]) : null,
                           }))
                         )}
                       />

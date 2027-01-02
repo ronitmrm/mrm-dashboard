@@ -41,6 +41,7 @@ import { PanelBody, ReferenceDetails } from "./cnc-reference-controls"
 import { CncRejectionBreakdown } from "./cnc-rejection-breakdown"
 import { PinDashboardMetricButton } from "./pin-dashboard-metric-button"
 import { QualityRejectionTasks } from "./quality-rejection-tasks"
+import { UserWorkCard } from "./user-work-card"
 import type { QualityRejectionView } from "@/lib/quality-rejection-flags"
 
 const number = new Intl.NumberFormat("en-IN").format
@@ -56,14 +57,6 @@ const summary =
 
 function minutes(value: number | null) {
   return value === null ? "—" : value.toFixed(1)
-}
-
-/** 19 min, 1 h 05 min */
-function duration(value: number) {
-  const total = Math.round(value)
-  return total < 60
-    ? `${total} min`
-    : `${Math.floor(total / 60)} h ${String(total % 60).padStart(2, "0")} min`
 }
 
 function elapsed(from: string, to: string) {
@@ -403,143 +396,38 @@ export function CncQualityDashboard({
                           const waits = rows.flatMap(({ waitMinutes }) =>
                             waitMinutes === null ? [] : [waitMinutes]
                           )
-                          const lateCount = rows.filter(
-                            ({ waitMinutes, allowedMinutes }) =>
-                              waitMinutes !== null &&
-                              allowedMinutes != null &&
-                              Math.round(waitMinutes) > allowedMinutes
-                          ).length
                           const average = waits.length
                             ? waits.reduce((total, value) => total + value, 0) /
                               waits.length
                             : null
                           return (
-                            <div
-                              className="grid gap-3 rounded-2xl border bg-[#f7f7f2] p-4 dark:bg-muted/60"
+                            <UserWorkCard
                               key={user}
-                            >
-                              <div className="flex items-center gap-2.5">
-                                <span
-                                  aria-hidden="true"
-                                  className="grid size-9 shrink-0 place-items-center rounded-full bg-[#e4edd8] text-xs font-semibold text-primary dark:bg-primary/15"
-                                >
-                                  {user
-                                    .split(/\s+/)
-                                    .slice(0, 2)
-                                    .map((word) => word[0])
-                                    .join("")}
-                                </span>
-                                <strong className="text-sm font-semibold">
-                                  {user}
-                                </strong>
-                              </div>
-                              <dl className="grid grid-cols-2 gap-3">
-                                <div>
-                                  <dt className="text-xs text-muted-foreground">
-                                    Approvals given
-                                  </dt>
-                                  <dd className="text-2xl font-semibold text-primary">
-                                    {rows.length}
-                                  </dd>
-                                </div>
-                                <div className="border-l pl-3">
-                                  <dt className="text-xs text-muted-foreground">
-                                    Average approval wait
-                                  </dt>
-                                  <dd className="text-2xl font-semibold text-primary">
-                                    {minutes(average)}
-                                    {average !== null ? (
-                                      <small className="ml-1 text-xs">
-                                        min
-                                      </small>
-                                    ) : null}
-                                  </dd>
-                                </div>
-                              </dl>
-                              <span className="text-xs text-muted-foreground">
-                                {waits.length} / {rows.length} request
-                                timestamps matched
-                                {lateCount ? ` · ${lateCount} late` : ""}
-                              </span>
-                              <details className="group">
-                                <summary className={cn(summary, "text-xs")}>
-                                  Machines &amp; approvals{" "}
-                                  <ChevronDown
-                                    className="size-3 group-open:rotate-180"
-                                    aria-hidden="true"
-                                  />
-                                </summary>
-                                <ul className="mt-2 grid gap-2 text-xs leading-relaxed">
-                                  {rows.map(
-                                    ({
-                                      id,
-                                      at,
-                                      machine,
-                                      part,
-                                      job,
-                                      waitMinutes,
-                                      allowedMinutes,
-                                      remark,
-                                    }) => {
-                                      const late =
-                                        waitMinutes !== null &&
-                                        allowedMinutes != null &&
-                                        Math.round(waitMinutes) > allowedMinutes
-                                      return (
-                                        <li
-                                          key={`${id}-${at}`}
-                                          className={cn(
-                                            "rounded-lg border bg-card px-3 py-2",
-                                            late &&
-                                              "border-[var(--color-warning)] bg-[var(--color-warning-bg)]"
-                                          )}
-                                        >
-                                          <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <span>
-                                              <strong>{machine}</strong> ·{" "}
-                                              {part} / {job}
-                                            </span>
-                                            {late ? (
-                                              <span className="rounded-full bg-[var(--color-warning)] px-2 py-0.5 text-[11px] font-semibold text-white">
-                                                Late
-                                              </span>
-                                            ) : null}
-                                          </div>
-                                          <div className="text-muted-foreground">
-                                            Approved {formatIstDateTime(at)} IST
-                                          </div>
-                                          <div>
-                                            {waitMinutes === null ? (
-                                              "Approval time unrecorded"
-                                            ) : (
-                                              <>
-                                                Took{" "}
-                                                <strong>
-                                                  {duration(waitMinutes)}
-                                                </strong>
-                                                {allowedMinutes != null
-                                                  ? ` · allowed ${duration(allowedMinutes)}`
-                                                  : null}
-                                              </>
-                                            )}
-                                          </div>
-                                          {late ? (
-                                            <div className="mt-1 text-[var(--color-warning-text)]">
-                                              <strong>Reason:</strong>{" "}
-                                              {remark ?? "No reason recorded"}
-                                            </div>
-                                          ) : remark ? (
-                                            <div className="mt-1 text-muted-foreground">
-                                              Remark: {remark}
-                                            </div>
-                                          ) : null}
-                                        </li>
-                                      )
-                                    }
-                                  )}
-                                </ul>
-                              </details>
-                            </div>
+                              name={user}
+                              stats={[
+                                ["Approvals given", rows.length],
+                                [
+                                  "Average approval wait",
+                                  average === null
+                                    ? "—"
+                                    : `${average.toFixed(1)} min`,
+                                ],
+                              ]}
+                              note={`${waits.length} / ${rows.length} request timestamps matched`}
+                              title="Machines & approvals"
+                              done="Approved"
+                              unrecorded="Approval time unrecorded"
+                              rows={rows.map((row) => ({
+                                ...row,
+                                at: formatIstDateTime(row.at),
+                                minutes: row.waitMinutes,
+                                late:
+                                  row.waitMinutes !== null &&
+                                  row.allowedMinutes != null &&
+                                  Math.round(row.waitMinutes) >
+                                    row.allowedMinutes,
+                              }))}
+                            />
                           )
                         })}
                     </div>

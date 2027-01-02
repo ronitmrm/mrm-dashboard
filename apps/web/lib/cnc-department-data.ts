@@ -12,10 +12,12 @@ import {
 } from "@workspace/db/production-floors"
 import { shiftIdleReasons } from "@workspace/db/shift-idle-reasons"
 import {
+  idealSetupAllowance,
   materialMovementWorkingMinutes,
   readSetupStartWaits,
-  readSetupsOverIdeal,
+  readSetupsAgainstIdeal,
   setupStartLimitMinutes,
+  type SetupAgainstIdeal,
 } from "@workspace/db/material-movement-waits"
 
 import { readAuthEnvironment } from "./auth/auth"
@@ -25,6 +27,7 @@ import {
   type CncDashboardData,
   type CncDispatchRow,
   type CncDashboardFilters,
+  type CncSetupWorkload,
   type DashboardFloorScope,
 } from "./cnc-dashboard"
 import { loadCncSessionDashboard } from "./cnc-dashboard-data"
@@ -960,26 +963,32 @@ async function loadSetupStartWaits(
 async function loadSetupsOverIdeal(
   filters: Filter,
   floors: readonly ProductionFloorCode[]
-): Promise<CardData> {
+): Promise<CardData & { all: SetupAgainstIdeal[] }> {
   const options = { connectionString: readAuthEnvironment().connectionString }
   const publication = createDashboardReadModelRepository(options)
   const { pool, close } = repositoryPool(options)
   try {
-    const setups = (
-      await readSetupsOverIdeal(pool, {
-        organizationId: await publication.organizationIdForCode("MRMPL"),
-        floors: [...floors],
-        from: new Date(`${filters.from}T00:00:00+05:30`),
-        to: new Date(Date.parse(`${filters.to}T06:00:00+05:30`) + 86_400_000),
-      })
-    )
-      .filter((setup) =>
-        timeSelection(setup.doneAt, filters, setup.floor as ProductionFloorCode)
+    const all = await readSetupsAgainstIdeal(pool, {
+      organizationId: await publication.organizationIdForCode("MRMPL"),
+      floors: [...floors],
+      from: new Date(`${filters.from}T00:00:00+05:30`),
+      to: new Date(Date.parse(`${filters.to}T06:00:00+05:30`) + 86_400_000),
+    })
+    const setups = all
+      .filter(
+        (setup) =>
+          setup.late &&
+          timeSelection(
+            setup.doneAt,
+            filters,
+            setup.floor as ProductionFloorCode
+          )
       )
       .sort((a, b) => b.minutes - b.idealMinutes - (a.minutes - a.idealMinutes))
     const hours = (minutes: number) =>
       `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`
     return {
+      all,
       values: { "cnc-setup-over-ideal": setups.length },
       charts: {},
       tables: {
@@ -1011,6 +1020,34 @@ async function loadSetupsOverIdeal(
     }
   } finally {
     await Promise.all([publication.close(), close()])
+  }
+}
+
+/** Late mark, allowed time and reason on each completed setup, by the "Setups over ideal time" rule. */
+function withIdealTimes(
+  workload: CncSetupWorkload,
+  setups: readonly SetupAgainstIdeal[]
+): CncSetupWorkload {
+  const byEvent = new Map(
+    setups.map((setup) => [`${setup.setupStateId}|${setup.doneAt}`, setup])
+  )
+  return {
+    ...workload,
+    approvals: workload.approvals.map((approval) => {
+      const setup = byEvent.get(`${approval.id}|${approval.at}`)
+      return setup
+        ? {
+            ...approval,
+            waitMinutes: approval.waitMinutes ?? setup.minutes,
+            allowedMinutes: Math.floor(
+              setup.idealMinutes * (1 + idealSetupAllowance)
+            ),
+            late: setup.late,
+            busyElsewhere: setup.busyElsewhere,
+            remark: setup.reason,
+          }
+        : approval
+    }),
   }
 }
 
@@ -1056,7 +1093,8 @@ export async function loadCncDashboard(
     cards.some((id) => id.startsWith("cnc-setup-rm-wait"))
       ? loadSetupStartWaits(filters, scope.machinistTasksTab ?? [])
       : null,
-    cards.some((id) => id.startsWith("cnc-setup-over-ideal"))
+    cards.some((id) => id.startsWith("cnc-setup-over-ideal")) ||
+    (includeWorkloadDetails && sources.has("machinistTasksTab"))
       ? loadSetupsOverIdeal(filters, scope.machinistTasksTab ?? [])
       : null,
   ])
@@ -1070,7 +1108,10 @@ export async function loadCncDashboard(
   }
   return {
     qualityWorkload: includeWorkloadDetails ? qualityWorkload : undefined,
-    setupWorkload: includeWorkloadDetails ? setupWorkload : undefined,
+    setupWorkload:
+      includeWorkloadDetails && setupWorkload
+        ? withIdealTimes(setupWorkload, overIdeal?.all ?? [])
+        : undefined,
     sessionCount: session?.sessionCount,
     machines: selected.has("cnc-machine-output")
       ? (session?.machines ?? [])
