@@ -52,8 +52,8 @@ test("department tooling capacity sequences shared resources and refreshes after
     allocation.allocatedQuantity = 1
     expect(plans().every(row => !String(row.toolingPlanStatus).includes("Waiting for tooling release"))).toBe(true)
     // The only piece is away: no dates, and the row says where the tool is instead of just "Planned".
-    Object.assign(allocation, { allocatedQuantity: 0, toolName: "CT01 die", whereabouts: "at supplier for renewal" })
-    const reason = "Waiting for tooling: CT01 die, at supplier for renewal"
+    Object.assign(allocation, { allocatedQuantity: 0, toolName: "CT01 die", whereabouts: "under renewal" })
+    const reason = "CT01 die under renewal"
     expect(plans()[0]).toMatchObject({ toolingWait: reason, shopFloorTaskBlocker: reason, shopFloorTaskReady: false, plannedStartDate: "" })
     allocation.allocatedQuantity = 1
     expect(plans()[0]!.toolingWait).toBe("")
