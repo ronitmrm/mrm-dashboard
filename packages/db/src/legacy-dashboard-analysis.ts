@@ -4484,11 +4484,20 @@ function applyToolingTaskReadiness(rows: Array<Record<string, unknown>>, availab
     row.toolingPlanStatus = blocked ? (shortages.length ? `Awaiting Store allocation: ${shortages.join(", ")}` : unavailable.length ? `Waiting for active tooling release: ${unavailable.join(", ")}` : "Previous setup awaiting tooling allocation")
       : unavailable.length && !shopFloorRowIsComplete(row) ? `Waiting for tooling release: ${unavailable.join(", ")}`
       : "Ready";
+    row.toolingWait = "";
     if (blocked) {
+      // Shown instead of "Planned": the job has no dates until the tool can be used.
+      const waiting = shortages.length ? shortages : unavailable;
+      row.toolingWait = `Waiting for tooling: ${waiting.map(code => {
+        const stock = availability.find(item => canonicalKey(item.assetCode) === canonicalKey(code)) ?? {};
+        const place = shortages.length ? rowText(stock, "whereabouts") || "no piece in this unit" : "in use on another job";
+        return `${rowText(stock, "toolName") || code}, ${place}`;
+      }).join("; ") || "previous setup has no tool"}`;
       blockedSetups.add(job);
       for (const field of ["plannedDate", "setupPlannedDate", "plannedStartDate", "plannedCompletionDate", "plannedProductionStartDate", "plannedProductionEndDate"]) row[field] = "";
     }
-    if (!shopFloorRowIsComplete(row) && (blocked || unavailable.length)) {
+    if (blocked) row.shopFloorTaskBlocker = row.toolingWait;
+    else if (!shopFloorRowIsComplete(row) && unavailable.length) {
       row.shopFloorTaskBlocker = uniqueTextValues([rowText(row, "shopFloorTaskBlocker"), rowText(row, "toolingPlanStatus")]).join("; ");
     }
   }

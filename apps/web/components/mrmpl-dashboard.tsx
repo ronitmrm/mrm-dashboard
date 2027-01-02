@@ -274,6 +274,7 @@ import {
   nextShopFloorStageId,
   normalizeShopFloorStage,
   openProductionSessionForShopFloorItem,
+  plannedStatusLabel,
   productionSessionDetailHref,
   shopFloorNoPendingActionLabel,
   shopFloorRowIsExplicitlyStopped,
@@ -9668,14 +9669,17 @@ function ShopFloorItemSummary({
   const statusLabel =
     tone === "current"
       ? shopFloorCurrentStatusLabel(row, productionCardRows)
-      : shopFloorWorkflowLabel(row) || "Planned"
+      : str(row.toolingWait) || shopFloorWorkflowLabel(row) || "Planned"
   if (compact) {
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span className="text-sm font-medium text-foreground">
           {itemCode(row)}
         </span>
-        <StatusBadge value={statusLabel} />
+        <StatusBadge
+          value={statusLabel}
+          className={statusLabel === row.toolingWait ? longStatusClassName : undefined}
+        />
         <span>{jobCardNumber(row)}</span>
         <span>RM PO: {displayValue(row.rmPoNo)}</span>
         <span>FG PO: {displayValue(row.fgPoNo)}</span>
@@ -9689,7 +9693,10 @@ function ShopFloorItemSummary({
     <div className="grid gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{itemCode(row)}</span>
-        <StatusBadge value={statusLabel} />
+        <StatusBadge
+          value={statusLabel}
+          className={statusLabel === row.toolingWait ? longStatusClassName : undefined}
+        />
       </div>
       <div className="text-xs text-muted-foreground">
         {jobCardNumber(row)} | RM PO: {displayValue(row.rmPoNo)} | FG PO:{" "}
@@ -18632,7 +18639,7 @@ function MachinePlannedPartsPanel({
                     </div>
                   </div>
                   <div className="flex flex-wrap justify-end gap-1.5">
-                    <StatusBadge value={row.runningStatus} />
+                    <PlannedStatusBadge row={row} />
                     <StatusBadge value={row.rmStatus} />
                     {row.earlyDownstreamWipException ? (
                       <StatusBadge value="Early WIP exception" tone="information" />
@@ -19951,6 +19958,7 @@ function shopFloorRowStatus(
 ) {
   if (current) return shopFloorCurrentStatusLabel(current, productionCardRows)
   if (!next) return "No plan"
+  if (str(next.toolingWait)) return "Waiting for tooling"
   return shopFloorWorkflowLabel(next) || "Setup required"
 }
 
@@ -20255,7 +20263,23 @@ function machinePlanningStatus(rows: DashboardPayload[]) {
     )
   )
     return "Setup complete"
+  if (rows.every((row) => str(row.toolingWait))) return "Waiting for tooling"
   return "Planned"
+}
+
+// The tooling reason is a sentence, so its badge may take several lines.
+const longStatusClassName = "h-auto shrink rounded-md text-left whitespace-normal"
+
+function PlannedStatusBadge({ row }: { row: DashboardPayload }) {
+  return str(row.toolingWait) && plannedStatusLabel(row) === row.toolingWait ? (
+    <StatusBadge
+      value={row.toolingWait}
+      tone="warning"
+      className={longStatusClassName}
+    />
+  ) : (
+    <StatusBadge value={row.runningStatus} />
+  )
 }
 
 function machineTileFocusSetup(rows: DashboardPayload[]) {
@@ -20570,6 +20594,7 @@ function machinePlanningTone(
   if (status === "Breakdown") return "danger"
   if (status === "Setup complete") return "positive"
   if (status === "Planned") return "information"
+  if (status === "Waiting for tooling") return "warning"
   return "neutral"
 }
 
