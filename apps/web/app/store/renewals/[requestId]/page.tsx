@@ -75,13 +75,14 @@ export default async function RenewalRequestPage({
   const store = createStoreRepository({ pool: getWebPostgresPool() })
   const poPending = renewalPoPending(request)
   const choosesPo = access.canInspect && (firstCheck || poPending)
-  const [points, suppliers, departments, vendors, prices, billToCompanies, challan] = await Promise.all([
+  const [points, suppliers, sampleStores, departments, vendors, prices, billToCompanies, challan] = await Promise.all([
     awaitingCheck && access.canInspect
       ? renewals.listRenewalPoints(organizationId, request.itemTypeId)
       : Promise.resolve([]),
     choosesPo || (request.status === "APPROVED" && access.canHandle)
       ? renewals.listSuppliers(organizationId)
       : Promise.resolve([]),
+    toSendForSamples ? renewals.listSampleStores(organizationId, request.storeCode) : Promise.resolve([]),
     toSendForSamples ? store.listMovementDepartments(organizationId) : Promise.resolve([]),
     toSendForSamples ? store.listVendors(organizationId) : Promise.resolve([]),
     choosesPo ? renewals.listRenewalPrices(organizationId, request.itemTypeId) : Promise.resolve([]),
@@ -174,9 +175,12 @@ export default async function RenewalRequestPage({
             <form action={sendForSamplesAction} className="grid max-w-xl gap-4">
               {hidden}
               <Field>
-                <FieldLabel htmlFor="sample-maker">Department or vendor</FieldLabel>
+                <FieldLabel htmlFor="sample-maker">Store, department or vendor</FieldLabel>
                 <NativeSelect defaultValue="" id="sample-maker" name="sample_maker" required>
-                  <NativeSelectOption value="">Select department or vendor</NativeSelectOption>
+                  <NativeSelectOption value="">Select store, department or vendor</NativeSelectOption>
+                  {sampleStores.map((sampleStore) => (
+                    <NativeSelectOption key={sampleStore.code} value={`STORE:${sampleStore.code}`}>{sampleStore.name}</NativeSelectOption>
+                  ))}
                   {vendors.map((vendor) => (
                     <NativeSelectOption key={vendor.id} value={`VENDOR:${vendor.id}`}>Vendor · {vendor.name}</NativeSelectOption>
                   ))}

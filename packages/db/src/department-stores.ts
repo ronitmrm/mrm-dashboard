@@ -1408,6 +1408,8 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
       assetCode: string
       destinationLocationId?: string | null
       destinationStoreCode: string
+      /** Set only by the sample check that hands over its own new unit. */
+      renewalRequestId?: string | null
       sourceStoreCode: string
     }, transactionClient?: PoolClient) {
       const transfer = async (client: PoolClient) => {
@@ -1458,7 +1460,7 @@ export function createDepartmentStoreRepository(options: RepositoryPoolOptions) 
         if (unit.status === "SCRAPPED" || unit.status === "LOST") {
           throw new Error("A scrapped or lost Unit ID cannot change accountable Store.")
         }
-        if (unit.status === "SAMPLE_CHECK") throw new Error(sampleCheckPendingMessage)
+        if (unit.status === "SAMPLE_CHECK" && !input.renewalRequestId) throw new Error(sampleCheckPendingMessage)
         const source = await findStore(client, input.organizationId, input.sourceStoreCode)
         const destination = await findStore(
           client, input.organizationId, input.destinationStoreCode

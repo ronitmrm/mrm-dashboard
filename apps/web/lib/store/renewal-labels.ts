@@ -18,7 +18,7 @@ const renewalSteps: Record<RenewalStatus, Step> = {
 
 /** The same steps where they read differently for a new unit waiting for approval. */
 const newUnitSteps: Partial<Record<RenewalStatus, Step>> = {
-  REQUESTED: { label: "To Send for Sample", next: "Store: send to a department or vendor to make samples", tone: "warning" },
+  REQUESTED: { label: "To Send for Sample", next: "Store: send to a store, department or vendor to make samples", tone: "warning" },
   COMPLETED: { label: "Approved", next: "Done", tone: "positive" },
 }
 

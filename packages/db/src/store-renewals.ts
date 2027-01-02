@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg"
 
 import type { ArtifactStorageProviderIdentifier } from "./artifacts"
-import { findStore, moveOwnedAsset } from "./department-stores"
+import { createDepartmentStoreRepository, findStore, moveOwnedAsset } from "./department-stores"
 import { qualityParameterValuePlan } from "./quality-parameter-input"
 import {
   repositoryPool,
@@ -917,11 +917,27 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
       })
     },
 
-    /** Main Store hands a new unit to a department or vendor, only to make samples. */
+    /** Unit stores a new unit can go to for its samples; only Main Store hands over to another store. */
+    async listSampleStores(organizationId: string, currentStoreCode: string) {
+      const stores = await pool.query<{ code: string; name: string }>(
+        `SELECT code, name FROM store.accountable_stores
+         WHERE organization_id = $1 AND active AND kind = 'PRODUCTION'
+           AND ($2 = 'MAIN' OR code = $2)
+         ORDER BY name`,
+        [organizationId, currentStoreCode]
+      )
+      return stores.rows
+    },
+
+    /**
+     * Main Store hands a new unit to a department or vendor, only to make samples,
+     * or to a unit's store, which is then responsible for it.
+     */
     async sendForSamples(
       input: Actor & {
         requestId: string
-        holderType: "DEPARTMENT" | "VENDOR"
+        holderType: "DEPARTMENT" | "STORE" | "VENDOR"
+        /** Department code, vendor id or store code. */
         holderReference: string
         movedBy: string
       }
@@ -930,6 +946,25 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         await lockToolingAllocation(client, input.organizationId)
         const request = await lockRequest(client, input.organizationId, input.requestId, ["REQUESTED"])
         if (request.kind !== "NEW") throw new Error("Only a new Unit ID is sent for samples.")
+        if (input.holderType === "STORE") {
+          const store = await findStore(client, input.organizationId, input.holderReference)
+          if (store.kind !== "PRODUCTION") throw new Error("Choose a unit's store.")
+          // Back from the supplier's correction it is already in that store.
+          if (store.code !== request.storeCode) {
+            await createDepartmentStoreRepository({ pool }).transferAssetAccountability({
+              actorUserId: input.actorUserId,
+              assetCode: request.assetCode,
+              destinationLocationId: store.defaultLocationId,
+              destinationStoreCode: store.code,
+              movedBy: input.movedBy,
+              organizationId: input.organizationId,
+              remark: "Sent to make samples for approval",
+              renewalRequestId: input.requestId,
+              sourceStoreCode: request.storeCode,
+            }, client)
+          }
+          return setStatus(client, { ...input, status: "SAMPLING" })
+        }
         await moveOwnedAsset(client, {
           actorUserId: input.actorUserId,
           assetCode: request.assetCode,
