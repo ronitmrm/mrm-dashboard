@@ -12,6 +12,8 @@ import {
 
 import { moveStoreAssetAction } from "@/app/store/actions"
 
+import { StoreActionForm } from "./store-action-form"
+
 type MovementUnit = {
   assetCode: string
   assetName: string
@@ -54,7 +56,7 @@ export function StoreMovementForm({
     : null
 
   return (
-    <form action={moveStoreAssetAction} className="grid gap-4">
+    <StoreActionForm action={moveStoreAssetAction} className="grid gap-4">
       <FieldGroup className="gap-4">
         <Field>
           <FieldLabel htmlFor="movement-unit">Unit ID</FieldLabel>
@@ -189,6 +191,6 @@ export function StoreMovementForm({
       <Button className="w-fit" type="submit">
         Record Movement
       </Button>
-    </form>
+    </StoreActionForm>
   )
 }
