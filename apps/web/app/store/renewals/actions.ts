@@ -5,7 +5,7 @@ import {
   createArtifactService,
   createStoreRenewalRepository,
   createStoreRepository,
-  renewalFirstPrice,
+  renewalPriceMissing,
   type RenewalPointInput,
 } from "@workspace/db"
 import { revalidatePath } from "next/cache"
@@ -96,7 +96,6 @@ async function issueRenewalPurchaseOrder({ actorUserId, data, organizationId, re
     await createStoreRepository({ pool: getWebPostgresPool() }).createRenewalPurchaseOrder({
       actorUserId,
       billToCompanyId: optional(data, "bill_to_company_id"),
-      firstPrice: optional(data, "renewal_price"),
       organizationId,
       requestId,
       storeIssuedPdf: storeIssuedPurchaseOrderPdf(artifacts, actorUserId),
@@ -161,7 +160,7 @@ export async function recordRenewalCheckAction(data: FormData) {
     if (makesPo) {
       const supplierId = required(data, "supplier_id")
       const prices = await renewals.listRenewalPrices(organizationId, request.itemTypeId)
-      if (!prices.some((price) => price.supplierId === supplierId)) renewalFirstPrice(optional(data, "renewal_price"))
+      if (!prices.some((price) => price.supplierId === supplierId)) throw new Error(renewalPriceMissing)
     }
     const reportId = pendingUploadId(data, "renewal_report")
     const photoIds = pendingUploadIds(data, "renewal_photos")

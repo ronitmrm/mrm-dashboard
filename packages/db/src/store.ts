@@ -1368,13 +1368,9 @@ async function issueRequisitionWithClient(
 /** PURCHASE = buying the item; RENEWAL = the supplier's charge for renewing one. */
 export type StorePriceType = "PURCHASE" | "RENEWAL"
 
-/** A renewal price typed because the price master has none for this supplier yet. */
-export function renewalFirstPrice(value: string | null | undefined) {
-  const price = value?.trim() ?? ""
-  if (!/^\d+(?:\.\d{1,2})?$/.test(price))
-    throw new Error("Enter the renewal price (up to two decimals). It is saved in the price master for next time.")
-  return price
-}
+/** Renewal prices are only entered in the price master, never on the renewal itself. */
+export const renewalPriceMissing =
+  "No renewal price is saved for this Asset Code and supplier. Update it in Store Masters, Supplier Price first."
 
 export function createStoreRepository(options: RepositoryPoolOptions) {
   const { close, pool } = repositoryPool(options)
@@ -3457,13 +3453,12 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
 
     /**
      * Issues the PO of an approved renewal at the price master's renewal price.
-     * The first price entered for an Asset Code and supplier is saved in the master.
+     * Without a saved price there is no PO, so the die cannot be sent.
      * Calling it again finishes a PO whose PDF was not stored.
      */
     async createRenewalPurchaseOrder(input: {
       actorUserId: string
       billToCompanyId?: string | null
-      firstPrice?: string | null
       organizationId: string
       requestId: string
       storeIssuedPdf: StoreIssuedPdfWriter
@@ -3509,16 +3504,8 @@ export function createStoreRepository(options: RepositoryPoolOptions) {
         )
         if (saved.rows[0]?.startsLater)
           throw new Error("The renewal price in the price master starts on a later date. Correct it in Store Masters first.")
-        let price = saved.rows[0]?.unitPrice
-        if (price === undefined) {
-          price = renewalFirstPrice(input.firstPrice)
-          await client.query(
-            `INSERT INTO store.supplier_prices (organization_id, item_type_id, supplier_id,
-               unit_price, price_type, created_by_user_id)
-             VALUES ($1, $2, $3, $4, 'RENEWAL', $5)`,
-            [input.organizationId, request.itemTypeId, input.supplierId, price, input.actorUserId]
-          )
-        }
+        const price = saved.rows[0]?.unitPrice
+        if (price === undefined) throw new Error(renewalPriceMissing)
         const orderNumber = await nextDocumentNumber(client, {
           counterKey: "PURCHASE_ORDER",
           organizationId: input.organizationId,

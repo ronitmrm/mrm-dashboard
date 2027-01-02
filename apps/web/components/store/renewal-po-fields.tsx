@@ -1,22 +1,20 @@
 "use client"
 
 import { useState } from "react"
-import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
-import { Input } from "@workspace/ui/components/input"
+import { Field, FieldDescription, FieldError, FieldLabel } from "@workspace/ui/components/field"
 import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select"
 
 import { BillToCompanyField, type BillToCompanyOption } from "@/components/store/bill-to-company-field"
 import { FormGrid } from "@/components/ui/golden-patterns"
 
-/** Supplier and price of a renewal PO. The price comes from the price master; only a first price is typed. */
-export function RenewalPoFields({ billToCompanies, defaultSupplierId, prices, suppliers }: {
+/** Supplier of a renewal PO. Its price comes from the price master and is not shown here. */
+export function RenewalPoFields({ billToCompanies, defaultSupplierId, pricedSupplierIds, suppliers }: {
   billToCompanies: BillToCompanyOption[]
   defaultSupplierId: string
-  prices: Array<{ supplierId: string; unitPrice: string }>
+  pricedSupplierIds: string[]
   suppliers: Array<{ code: string; id: string; name: string }>
 }) {
   const [supplierId, setSupplierId] = useState(defaultSupplierId)
-  const saved = prices.find((price) => price.supplierId === supplierId)
   return (
     <FormGrid>
       <Field>
@@ -29,19 +27,9 @@ export function RenewalPoFields({ billToCompanies, defaultSupplierId, prices, su
           ))}
         </NativeSelect>
         {!suppliers.length ? <FieldDescription>Add the supplier in Store Masters first.</FieldDescription> : null}
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="renewal-po-price">Renewal price (₹)</FieldLabel>
-        {saved ? (
-          <Input id="renewal-po-price" key={supplierId} readOnly value={saved.unitPrice} />
-        ) : (
-          <Input id="renewal-po-price" key="first" min="0" name="renewal_price" step="0.01" type="number" />
-        )}
-        <FieldDescription>
-          {saved
-            ? "Fixed price from the price master."
-            : "No price saved yet for this supplier."}
-        </FieldDescription>
+        {supplierId && !pricedSupplierIds.includes(supplierId) ? (
+          <FieldError>No renewal price saved for this supplier. Update it in Store Masters, Supplier Price first.</FieldError>
+        ) : null}
       </Field>
       <BillToCompanyField className="w-full" companies={billToCompanies} />
     </FormGrid>

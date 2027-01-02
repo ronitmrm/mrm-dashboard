@@ -174,7 +174,7 @@ export {
   createStoreRepository,
   storePurchaseOrderPdfArtifactPurpose,
   type StoreAssetType,
-  renewalFirstPrice,
+  renewalPriceMissing,
   type StoreHolderType,
   type StorePriceType,
   type StoreTrackingMode,
