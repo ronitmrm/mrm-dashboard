@@ -39,7 +39,7 @@ export type StoreChallanDocument = {
   partyAddress: string | null
   partyGstNumber: string | null
   partyName: string
-  partyType: "SUPPLIER" | "VENDOR" | "OTHER"
+  partyType: "DEPARTMENT" | "SUPPLIER" | "VENDOR" | "OTHER"
   /** Our person who sent the items. */
   sentBy: string | null
   storeName: string
@@ -134,10 +134,11 @@ export async function buildStoreChallanPdf(challan: StoreChallanDocument) {
     heading: `Sender (${challan.storeName})`,
     name: COMPANY_NAME,
   })
+  const internal = challan.partyType === "DEPARTMENT"
   drawParty(doc, PARTY_RIGHT_X, {
-    address: challan.partyAddress || "Address not recorded",
-    gstNumber: challan.partyGstNumber || "-",
-    heading: { OTHER: "Receiver", SUPPLIER: "Receiver (Supplier)", VENDOR: "Receiver (Vendor)" }[challan.partyType],
+    address: internal ? COMPANY_ADDRESS : challan.partyAddress || "Address not recorded",
+    gstNumber: internal ? COMPANY_GSTIN : challan.partyGstNumber || "-",
+    heading: { DEPARTMENT: "Receiver (Department)", OTHER: "Receiver", SUPPLIER: "Receiver (Supplier)", VENDOR: "Receiver (Vendor)" }[challan.partyType],
     name: challan.partyName,
   })
 

@@ -55,9 +55,13 @@ export default async function SampleChallanPage({ params }: { params: Promise<{ 
               { label: "Date", value: formatCalendarDate(challan.challanDate) },
               { label: "Sender", value: `${CHALLAN_SENDER} · Quality` },
               { label: "Sent by", value: challan.sentBy || "—" },
-              { label: "Receiver", value: challan.partyName },
-              { label: "Receiver address", value: challan.partyAddress || "Not recorded" },
-              { label: "Receiver GST No.", value: challan.partyGstNumber || "Not recorded" },
+              ...(challan.partyType === "DEPARTMENT"
+                ? [{ label: "Receiver (Department)", value: challan.partyName }]
+                : [
+                    { label: "Receiver", value: challan.partyName },
+                    { label: "Receiver address", value: challan.partyAddress || "Not recorded" },
+                    { label: "Receiver GST No.", value: challan.partyGstNumber || "Not recorded" },
+                  ]),
               { label: "Purpose", value: challan.purpose || "—" },
               { label: "Received", value: `${received} of ${given}` },
             ]}

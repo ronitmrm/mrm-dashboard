@@ -234,12 +234,14 @@ export function createMaterialSampleRepository(options: RepositoryPoolOptions & 
       })
     },
 
-    /** Suppliers and vendors a sample can be given to. */
+    /** Our departments, suppliers and vendors a sample can be given to. */
     async listParties() {
-      const result = await pool.query<{ id: string; name: string; type: "SUPPLIER" | "VENDOR" }>(
+      const result = await pool.query<{ id: string; name: string; type: "DEPARTMENT" | "SUPPLIER" | "VENDOR" }>(
         `SELECT id, name, 'SUPPLIER' AS type FROM store.suppliers WHERE organization_id = $1 AND active
          UNION ALL
          SELECT id, name, 'VENDOR' FROM store.vendors WHERE organization_id = $1 AND active
+         UNION ALL
+         SELECT id, name, 'DEPARTMENT' FROM recruitment.departments WHERE organization_id = $1 AND active
          ORDER BY 3, 2`,
         [organizationId]
       )
@@ -335,7 +337,7 @@ export function createMaterialSampleRepository(options: RepositoryPoolOptions & 
         partyAddress: string | null
         partyGstNumber: string | null
         partyName: string
-        partyType: "SUPPLIER" | "VENDOR" | "OTHER"
+        partyType: "DEPARTMENT" | "SUPPLIER" | "VENDOR" | "OTHER"
         purpose: string
         sentBy: string | null
       }>(
@@ -422,7 +424,10 @@ export function createMaterialSampleRepository(options: RepositoryPoolOptions & 
        WHERE organization_id = $1 AND id::text = $2
        UNION ALL
        SELECT name, COALESCE(address, contact_details), gst_number, 'VENDOR' FROM store.vendors
-       WHERE organization_id = $1 AND id::text = $2`,
+       WHERE organization_id = $1 AND id::text = $2
+       UNION ALL
+       SELECT name, NULL, NULL, 'DEPARTMENT' FROM recruitment.departments
+       WHERE organization_id = $1 AND active AND id::text = $2`,
       [organizationId, party.id]
     )
     if (!result.rows[0]) throw new MaterialSampleError("Choose who the samples are given to.")
