@@ -13,9 +13,11 @@ import { giveOutSamplesAction } from "@/app/iso-document/raw-material-samples/ac
 const label = (sample: MaterialSampleRow) =>
   [sample.code, sample.description === "-" ? "" : sample.description].filter(Boolean).join(" · ")
 
+const partyGroups = { DEPARTMENT: "Departments", VENDOR: "Vendors", SUPPLIER: "Suppliers" } as const
+
 export function GiveOutSamplesForm({ firstSampleId, parties, samples }: {
   firstSampleId?: string
-  parties: { id: string; name: string; type: "SUPPLIER" | "VENDOR" }[]
+  parties: { id: string; name: string; type: keyof typeof partyGroups }[]
   samples: MaterialSampleRow[]
 }) {
   const [state, action, saving] = useActionState(giveOutSamplesAction, { error: "" })
@@ -40,10 +42,10 @@ export function GiveOutSamplesForm({ firstSampleId, parties, samples }: {
           <Field>
             <FieldLabel htmlFor="give-out-party">Given to</FieldLabel>
             <SearchableSelect id="give-out-party" name="party" onValueChange={setParty} required value={party}>
-              <option value="">Select supplier or vendor</option>
+              <option value="">Select department, vendor or supplier</option>
               <option value="OTHER">Someone else (write the name)</option>
-              {(["VENDOR", "SUPPLIER"] as const).map((type) => (
-                <optgroup key={type} label={type === "VENDOR" ? "Vendors" : "Suppliers"}>
+              {(["DEPARTMENT", "VENDOR", "SUPPLIER"] as const).map((type) => (
+                <optgroup key={type} label={partyGroups[type]}>
                   {parties.filter((entry) => entry.type === type).map((entry) => (
                     <option key={entry.id} value={entry.id}>{entry.name}</option>
                   ))}
