@@ -15,6 +15,7 @@ import { MaterialSampleMovements } from "@/components/iso-document/material-samp
 import { ReceiveBackSamplesForm } from "@/components/iso-document/receive-back-samples-form"
 import { PageHeader, RecordDetails } from "@/components/ui/golden-patterns"
 import { openMaterialSamples, sampleChallanHref, sampleChallanStatus, sampleMovementHref } from "@/lib/material-samples"
+import { CHALLAN_SENDER } from "@/lib/store/challan-labels"
 
 export default async function SampleChallanPage({ params }: { params: Promise<{ challanId: string }> }) {
   const [{ challanId }, { canUpdate, samples }] = await Promise.all([params, openMaterialSamples()])
@@ -52,7 +53,11 @@ export default async function SampleChallanPage({ params }: { params: Promise<{ 
             items={[
               { label: "Challan No.", value: <span className="font-semibold">{challan.number}</span> },
               { label: "Date", value: formatCalendarDate(challan.challanDate) },
-              { label: "Given to", value: challan.partyName },
+              { label: "Sender", value: `${CHALLAN_SENDER} · Quality` },
+              { label: "Sent by", value: challan.sentBy || "—" },
+              { label: "Receiver", value: challan.partyName },
+              { label: "Receiver address", value: challan.partyAddress || "Not recorded" },
+              { label: "Receiver GST No.", value: challan.partyGstNumber || "Not recorded" },
               { label: "Purpose", value: challan.purpose || "—" },
               { label: "Received", value: `${received} of ${given}` },
             ]}

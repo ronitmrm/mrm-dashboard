@@ -1,5 +1,8 @@
 import type { SemanticTone } from "@workspace/ui/lib/semantic-tone"
 
+/** The sender on every challan. */
+export const CHALLAN_SENDER = "Mayank Raw Mint Pvt. Ltd."
+
 export function challanHref(challanId: string) {
   return `/store/challans/${encodeURIComponent(challanId)}`
 }

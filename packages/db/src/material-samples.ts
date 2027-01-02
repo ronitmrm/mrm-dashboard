@@ -337,12 +337,15 @@ export function createMaterialSampleRepository(options: RepositoryPoolOptions & 
         partyName: string
         partyType: "SUPPLIER" | "VENDOR" | "OTHER"
         purpose: string
+        sentBy: string | null
       }>(
         `SELECT challan.id, challan.challan_number AS number, challan.purpose,
+           COALESCE(sender.name, sender.email) AS "sentBy",
            challan.challan_date::text AS "challanDate", challan.party_name AS "partyName",
            challan.party_type AS "partyType",
            challan.party_address AS "partyAddress", challan.party_gst_number AS "partyGstNumber"
          FROM store.material_sample_challans challan
+         LEFT JOIN identity.users sender ON sender.id = challan.created_by_user_id
          WHERE challan.organization_id = $1 AND challan.id::text = $2`,
         [organizationId, challanId]
       )
