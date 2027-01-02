@@ -268,6 +268,34 @@ test.each(["Normal", "Urgent"])("older PO on a busier machine against a newer %s
   expect(again.map(row => [row.jcNo, row.machine, row.plannedStartDate])).toEqual(rows.map(row => [row.jcNo, row.machine, row.plannedStartDate]))
 })
 
+test.each(["1", "2"])("older PO's Setup %s behind a long job is planned first on the compatible machine that frees sooner", setupNo => {
+  const input = inputFor(0)
+  vi.setSystemTime(new Date("2026-10-06T06:00:00Z"))
+  const entry = (entryType: string, payload: Record<string, unknown>) => ({ entryType, payload, createdAt: "2026-10-05T06:00:00Z" })
+  const status = (jcNo: string, machine: string, stage: string) => entry("shop_floor_status", { jcNo, partCode: `${jcNo}-PART`, optionNumber: "1", setupNo: "1", machine, stage, completedAt: "2026-10-05T06:00:00Z" })
+  const waiting = ["OLD", "NEW"], setups = (jcNo: string) => waiting.includes(jcNo) && setupNo === "2" ? ["1", "2"] : ["1"]
+  const jobs = [["LONG", 22_000, "2026-09-20"], ["SHORT", 3_500, "2026-07-01"], ["OLD", 5_000, "2026-08-01"], ["NEW", 5_000, "2026-09-25"]] as const
+  input.dataEntries = [
+    ...["CNC-1", "CNC-2", "CNC-9"].map(machineNo => entry("machine_master", { machineNo, machineType: "CNC", machineFamily: machineNo === "CNC-9" ? "FIRST" : "JT", status: "Active" })),
+    ...jobs.flatMap(([jcNo, orderPcs, poDate]) => [
+      entry("work_order", { jcNo, partCode: `${jcNo}-PART`, optionNumber: "1", orderPcs, poDate, rmInwardDate: "2026-09-25", rmInwardKg: 1 }),
+      ...setups(jcNo).flatMap((no, index, all) => [
+        entry("route", { partNo: `${jcNo}-PART`, optionNumber: "1", setupNo: no, machineType: "CNC", machineFamily: index === all.length - 1 ? "JT" : "FIRST" }),
+        entry("cycle", { partNo: `${jcNo}-PART`, optionNumber: "1", setupNo: no, cycleTime: 60 }),
+      ]),
+    ]),
+    status("LONG", "CNC-1", "operator_started"), status("SHORT", "CNC-2", "operator_started"),
+    ...(setupNo === "2" ? waiting.map(jcNo => status(jcNo, "CNC-9", "item_complete")) : []),
+  ]
+  input.productionEntries = setupNo === "2" ? waiting.map(jcNo => ({ jobCard: jcNo, partCode: `${jcNo}-PART`, setupNo: "1", machine: "CNC-9", machineType: "CNC", operatorId: "OP", prodDate: "2026-10-04", outputQty: 5_000, actualQty: 5_000, rejectQty: 0, targetQty: 5_000 })) : []
+  input.previousMachinePlanDetailRows = [["OLD", "CNC-1"], ["NEW", "CNC-2"]].map(([jcNo, machine]) => ({ jcNo: jcNo!, partCode: `${jcNo}-PART`, optionNumber: "1", setupNo, routeMachine: "JT", machine: machine! }))
+  const rows = buildLegacyDashboardSnapshot(input).productionControl.machinePlanDetailRows
+  const find = (jcNo: string) => rows.find(row => row.jcNo === jcNo && row.setupNo === setupNo)!
+  const start = (jcNo: string) => String(find(jcNo).plannedStartDate).split("/").reverse().join("-")
+  expect(find("OLD").machine).toBe("CNC-2")
+  expect(start("OLD") < start("NEW")).toBe(true)
+})
+
 test("delays a WIP-ready Setup 2 that a slower Setup 1 would starve mid-run", () => {
   const input = inputFor(8_100)
   input.dataEntries.find(row => row.entryType === "work_order")!.payload.orderPcs = 30_000

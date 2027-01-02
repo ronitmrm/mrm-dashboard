@@ -4817,56 +4817,78 @@ function settleMachineAndSetupSchedule(
   return details;
 }
 
-// New Setup 1 work that the planner may still reorder.
-function isNewSetupOneWork(row: Record<string, unknown>) {
-  return isAutomaticUnstartedPlan(row) && !planningMeta(row).previousSetupNo
-    && safeNumber(row.plannerPriorityScore) === 0 && safeNumber(row.pendingGoodQty) > 0;
+// Work that could start but has not, so the planner may still reorder it.
+function isWaitingWork(row: Record<string, unknown>) {
+  return isAutomaticUnstartedPlan(row) && safeNumber(row.pendingGoodQty) > 0
+    && (!planningMeta(row).previousSetupNo || wipReadyDownstreamSetup(row));
 }
 
-// Older PO first across compatible machines: an older PO takes the place of a
-// newer one that would start sooner elsewhere. Kept only when the older PO
-// starts earlier and nothing but newer, not-started Setup 1 work finishes later.
+// The one "who goes first" order for waiting work, on one machine and across
+// compatible ones: priority (latest decision first), then half-processed
+// material, then the older customer PO.
+function compareWaitingWork(a: Record<string, unknown>, b: Record<string, unknown>) {
+  const score = safeNumber(a.plannerPriorityScore);
+  return safeNumber(b.plannerPriorityScore) - score ||
+    (score > 0 ? (Date.parse(rowText(b, "priorityDecisionAt")) || 0) - (Date.parse(rowText(a, "priorityDecisionAt")) || 0) : 0) ||
+    compareSetupThenPo(a, b);
+}
+
+function compareSetupThenPo(a: Record<string, unknown>, b: Record<string, unknown>) {
+  return Number(wipReadyDownstreamSetup(b)) - Number(wipReadyDownstreamSetup(a)) ||
+    (planningMeta(a).queuePoDate ?? "").localeCompare(planningMeta(b).queuePoDate ?? "");
+}
+
+const familyIdleGapFields = ["familyIdleGapFromMachine", "familyIdleGapTargetStart", "familyIdleGapTargetEnd", "familyIdleGapOriginalEnd", "familyIdleGapReason"] as const;
+
+// Waiting work takes the place of work behind it in that order which would start
+// sooner on a compatible machine. Kept only when it starts earlier and nothing
+// but work behind it finishes later.
 function moveOlderPosToEarlierMachines(
   details: Array<Record<string, unknown>>,
   planningCalendar: PlanningCalendar,
   machineRows: Array<Record<string, unknown>>,
   machineUnavailableWindows: MachineUnavailableWindow[],
 ) {
-  const poDate = (row: Record<string, unknown>) => planningMeta(row).queuePoDate ?? "";
   const startDate = (row: Record<string, unknown>) => parseDate(rowText(row, "plannedStartDate"));
   const setupKeys = new Set(details.map(scheduleRowKey));
-  const olderFirst = details
-    .filter((row) => isNewSetupOneWork(row) && isMovablePlannedRow(row) && !row.toolingPlanBlocked && safeNumber(row.parallelMachineCount) === 1)
-    .sort((a, b) => poDate(a).localeCompare(poDate(b)) || startDate(a).localeCompare(startDate(b)) || compareNumericText(rowText(a, "jcNo"), rowText(b, "jcNo")));
-  for (const row of olderFirst) {
+  const waiting = details
+    .filter((row) => isWaitingWork(row) && !planningMeta(row).continuityProtected && !row.toolingPlanBlocked && safeNumber(row.parallelMachineCount) === 1)
+    .sort((a, b) => compareWaitingWork(a, b) || startDate(a).localeCompare(startDate(b)) || compareNumericText(rowText(a, "jcNo"), rowText(b, "jcNo")));
+  for (const row of waiting) {
     const lastMachine = canonicalKey(planningMeta(row).lastPlannedMachine);
     const fromMachine = rowText(row, "machine");
+    const homeMachine = rowText(row, "familyIdleGapFromMachine") || fromMachine;
     const start = startDate(row);
+    // An idle-gap date holds the job behind the gap, so it may also move up on its own machine.
+    const ready = maxDateValue(planningMeta(row).readyDate ?? "", rowText(row, "toolingNextAvailableDate"));
     const compatible = new Set(activePhysicalMachineRows(rowText(row, "routeMachine", "machine"), rowText(row, "machineType"), machineRows)
       .map((machine) => canonicalKey(machine.machine)));
+    // Two jobs of the same Urgent or High level never displace each other across machines.
+    const behind = (other: Record<string, unknown>) => other !== row && isWaitingWork(other) && compareWaitingWork(row, other) < 0
+      && !(safeNumber(row.plannerPriorityScore) > 0 && safeNumber(row.plannerPriorityScore) === safeNumber(other.plannerPriorityScore));
     const machines = [...new Set(details
-      .filter((other) => isNewSetupOneWork(other) && poDate(other) > poDate(row) && startDate(other) < start && startDate(other) >= queueReadyDate(row)
-        && rowText(other, "machine") !== fromMachine && compatible.has(canonicalKey(other.machine)))
+      .filter((other) => startDate(other) < start && startDate(other) >= ready && behind(other)
+        && (rowText(other, "machine") !== fromMachine || homeMachine !== fromMachine) && compatible.has(canonicalKey(other.machine)))
       .sort((a, b) => startDate(a).localeCompare(startDate(b)))
       .map((other) => rowText(other, "machine")))]
-      .filter((machine) => !setupAlreadyOnMachine(setupKeys, row, machine))
+      .filter((machine) => machine === fromMachine || !setupAlreadyOnMachine(setupKeys, row, machine))
       // Keep last plan's machine while it still helps.
       .sort((a, b) => Number(canonicalKey(b) === lastMachine) - Number(canonicalKey(a) === lastMachine));
+    const before = { machineAssignment: row.machineAssignment, ...Object.fromEntries(familyIdleGapFields.map((field) => [field, row[field] ?? ""])) };
+    const place = (machine: string, fields: Record<string, unknown>) => {
+      setPlanningRowField(row, "machine", machine);
+      for (const [field, value] of Object.entries(fields)) setPlanningRowField(row, field, value);
+      setPlanningMetaField(row, "machineUnavailableWindows", machineUnavailableWindowsFor(machineUnavailableWindows, machine));
+      return settleMachineQueueDates(details, planningCalendar, machineRows);
+    };
     for (const machine of machines) {
       const ends = details.map(plannedFinishDate);
-      const place = (target: string, assignment: unknown) => {
-        setPlanningRowField(row, "machine", target);
-        setPlanningRowField(row, "machineAssignment", assignment);
-        setPlanningMetaField(row, "machineUnavailableWindows", machineUnavailableWindowsFor(machineUnavailableWindows, target));
-        return settleMachineQueueDates(details, planningCalendar, machineRows);
-      };
-      const assignment = row.machineAssignment;
-      if (place(machine, "Older PO first") && startDate(row) < start && !details.some((other, index) =>
-        plannedFinishDate(other) > ends[index]! && !(other !== row && isNewSetupOneWork(other) && poDate(other) > poDate(row)))) {
-        setPlanningRowField(row, "planningHomeMachine", fromMachine);
+      if (place(machine, { machineAssignment: "Older PO first", ...Object.fromEntries(familyIdleGapFields.map((field) => [field, ""])) })
+        && startDate(row) < start && !details.some((other, index) => plannedFinishDate(other) > ends[index]! && !behind(other))) {
+        setPlanningRowField(row, "planningHomeMachine", homeMachine);
         break;
       }
-      if (!place(fromMachine, assignment)) return;
+      if (!place(fromMachine, before)) return;
     }
   }
 }
@@ -5005,7 +5027,7 @@ function calculateBalanceMachineFamilyIdleGaps(
   }
   const earliestTailMove = tailMoves.sort(
     (a, b) =>
-      safeNumber(b.row.plannerPriorityScore) - safeNumber(a.row.plannerPriorityScore) ||
+      compareWaitingWork(a.row, b.row) ||
       a.start.localeCompare(b.start) ||
       queueReadyDate(a.row).localeCompare(queueReadyDate(b.row)) ||
       compareNumericText(rowText(a.row, "jcNo"), rowText(b.row, "jcNo")),
@@ -5137,7 +5159,7 @@ function calculateMachineFamilyGapProposal(
     })
     .sort(
       (a, b) =>
-        safeNumber(b.plannerPriorityScore) - safeNumber(a.plannerPriorityScore) ||
+        compareWaitingWork(a, b) ||
         queueReadyDate(a).localeCompare(queueReadyDate(b)) ||
         compareNumericText(rowText(a, "jcNo"), rowText(b, "jcNo")),
     )[0];
@@ -5183,7 +5205,7 @@ function familyIdleGapCandidate(
     .filter((row) => !setupAlreadyOnMachine(gap.setupKeys, row, gap.targetMachine))
     .filter((row) => !machineUnavailablePlacementRejectsGapCandidate(details, row, gap.targetMachine, gap.gapStart))
     .sort((a, b) =>
-      (safeNumber(rowValue(b, "plannerPriorityScore")) - safeNumber(rowValue(a, "plannerPriorityScore"))) ||
+      compareWaitingWork(a, b) ||
       queueReadyDate(a).localeCompare(queueReadyDate(b)) ||
       parseDate(rowText(a, "setupPlannedDate", "plannedDate")).localeCompare(parseDate(rowText(b, "setupPlannedDate", "plannedDate"))) ||
       compareNumericText(rowText(a, "jcNo"), rowText(b, "jcNo")),
@@ -5201,7 +5223,7 @@ function leadingFamilyIdleGapCandidate(
     .filter((row) => !setupAlreadyOnMachine(gap.setupKeys, row, gap.targetMachine))
     .filter((row) => !machineUnavailablePlacementRejectsGapCandidate(details, row, gap.targetMachine, ""))
     .sort((a, b) =>
-      (safeNumber(rowValue(b, "plannerPriorityScore")) - safeNumber(rowValue(a, "plannerPriorityScore"))) ||
+      compareWaitingWork(a, b) ||
       queueReadyDate(a).localeCompare(queueReadyDate(b)) ||
       parseDate(rowText(a, "setupPlannedDate", "plannedDate")).localeCompare(parseDate(rowText(b, "setupPlannedDate", "plannedDate"))) ||
       compareNumericText(rowText(a, "jcNo"), rowText(b, "jcNo")),
@@ -6633,14 +6655,9 @@ function machineQueueSort(a: Record<string, unknown>, b: Record<string, unknown>
   if (stateRankDiff) return stateRankDiff;
   const familyTargetDiff = compareFamilyIdleGapSortDates(a, b);
   if (familyTargetDiff) return familyTargetDiff;
-  // Half-processed material goes ahead of new Setup 1 work.
-  const aDownstream = wipReadyDownstreamSetup(a);
-  if (aDownstream !== wipReadyDownstreamSetup(b)) return aDownstream ? -1 : 1;
-  // New Setup 1 work: older customer PO first, once its RM is in.
-  if (!aDownstream) {
-    const poDiff = (planningMeta(a).queuePoDate ?? "").localeCompare(planningMeta(b).queuePoDate ?? "");
-    if (poDiff) return poDiff;
-  }
+  // Half-processed material first, then the older customer PO, once its RM is in.
+  const waitingDiff = compareSetupThenPo(a, b);
+  if (waitingDiff) return waitingDiff;
   // Then oldest RM first: the 25-day deadline follows the RM inward date.
   const aDeadline = planningMeta(a).queueDeadline;
   const bDeadline = planningMeta(b).queueDeadline;
