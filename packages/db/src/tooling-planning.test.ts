@@ -51,11 +51,19 @@ test("department tooling capacity sequences shared resources and refreshes after
     state.stage = "planned"
     allocation.allocatedQuantity = 1
     expect(plans().every(row => !String(row.toolingPlanStatus).includes("Waiting for tooling release"))).toBe(true)
+    // The only piece is away: no dates, and the row says where the tool is instead of just "Planned".
+    Object.assign(allocation, { allocatedQuantity: 0, toolName: "CT01 die", whereabouts: "at supplier for renewal" })
+    const reason = "Waiting for tooling: CT01 die, at supplier for renewal"
+    expect(plans()[0]).toMatchObject({ toolingWait: reason, shopFloorTaskBlocker: reason, shopFloorTaskReady: false, plannedStartDate: "" })
+    allocation.allocatedQuantity = 1
+    expect(plans()[0]!.toolingWait).toBe("")
     // Ordered in-house: only the first planned job makes the tool; once made, no job makes it again.
     const makers = () => plans().map(row => [row.jcNo, ...(row.toolingItems as Array<Record<string, unknown>>).map(tool => [tool.makeHere, tool.madeInJobCard, tool.made])])
     const { pieces } = allocation
     Object.assign(allocation, { beingMade: true, madeInJobCard: "", pieces: [] })
     expect(makers()).toEqual([["A", [true, "A", false]], ["B", [false, "A", false]]])
+    // The unit makes it, so no job is waiting for the piece that is away.
+    expect(plans().map(row => [row.toolingWait, row.plannedStartDate !== ""])).toEqual([["", true], ["", true]])
     Object.assign(allocation, { madeInJobCard: "A" })
     expect(makers()).toEqual([["A", [false, "A", true]], ["B", [false, "A", true]]])
     // Another piece ordered for B: both jobs make their own and B no longer waits for A's.
@@ -64,8 +72,11 @@ test("department tooling capacity sequences shared resources and refreshes after
     input.dataEntries!.push(entry("tooling_availability", { assetCode: "F1 (B)", toolCode: "F1", forJobCard: "B", allocatedQuantity: 1, beingMade: true }))
     expect(makers()).toEqual([["A", [true, "A", false]], ["B", [true, "B", false]]])
     expect(plans().find(row => row.jcNo === "B")).toMatchObject({ machine: "CNC-02", toolingPlanStatus: "Ready" })
-    input.dataEntries!.pop()
     state.stage = "planned"
+    // Only B's own piece is being made: B stays planned, A waits for the piece that is away.
+    Object.assign(allocation, { beingMade: false, allocatedQuantity: 0 })
+    expect(plans().map(row => [row.jcNo, row.toolingWait])).toEqual(expect.arrayContaining([["A", reason], ["B", ""]]))
+    input.dataEntries!.pop()
     Object.assign(allocation, { beingMade: false, pieces })
     allocation.allocatedQuantity = 0
     expect(plans().every(row => row.plannedProductionStartDate === "" && row.shopFloorTaskReady === false)).toBe(true)

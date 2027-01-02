@@ -68,6 +68,12 @@ export function shopFloorRowIsExplicitlyStopped(row: Record<string, unknown>) {
   )
 }
 
+/** A planned job whose tool cannot be used now says so instead of "Planned". */
+export function plannedStatusLabel(row: Record<string, unknown>) {
+  const status = String(row.runningStatus ?? "").trim()
+  return (status.toLowerCase() === "planned" && String(row.toolingWait ?? "").trim()) || status
+}
+
 export function shopFloorRowIsProducedHistory(row: Record<string, unknown>) {
   return row.machineUnavailableSplitRole === "produced_on_unavailable_machine" &&
     Number(row.pendingGoodQty) === 0

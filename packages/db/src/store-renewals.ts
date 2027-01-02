@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg"
 
 import type { ArtifactStorageProviderIdentifier } from "./artifacts"
+import { queueDashboardRefresh } from "./dashboard-refresh-queue"
 import { createDepartmentStoreRepository, findStore, moveOwnedAsset } from "./department-stores"
 import { qualityParameterValuePlan } from "./quality-parameter-input"
 import {
@@ -256,6 +257,8 @@ async function completeRenewalRequest(
       input.actorUserId, input.requestId, cost]
   )
   await returnToOriginalHolder(client, input)
+  // The tool can be used again, also when it stays in the store.
+  await queueDashboardRefresh(client, input.organizationId)
   await client.query(
     `UPDATE store.renewal_requests
      SET status = 'COMPLETED', completed_on = $3::date, maintenance_record_id = $4,
@@ -397,6 +400,8 @@ async function setStatus(
      WHERE organization_id = $1 AND id = $2`,
     [input.organizationId, input.requestId, input.status, input.actorUserId]
   )
+  // The plan shows where a renewed tool is.
+  await queueDashboardRefresh(client, input.organizationId)
 }
 
 export function createStoreRenewalRepository(options: RepositoryPoolOptions) {

@@ -200,6 +200,46 @@ export async function readToolingAllocations(client: Pick<PoolClient, "query">, 
   return totals
 }
 
+export type ToolingWhereabouts = {
+  assetCode: string; makeModel: string
+  /** Name for screens, such as "CT01 die". */
+  toolName: string
+  /** Where the piece nearest to use is, such as "at supplier for renewal". */
+  whereabouts: string
+}
+
+/** Every tool a route needs, and where its pieces are, for the jobs of a unit that has none to use. */
+export async function readToolingWhereabouts(client: Pick<PoolClient, "query">, organizationId: string): Promise<ToolingWhereabouts[]> {
+  return (await client.query<ToolingWhereabouts>(`
+    SELECT upper(trim(item.type_code)) AS "assetCode", make_model.name AS "makeModel",
+      concat_ws(' ', make_model.name, lower(substring(trim(item.asset_subcategory) from '[^ /]+$'))) AS "toolName",
+      COALESCE((SELECT CASE
+          WHEN asset.status IN ('AVAILABLE', 'ASSIGNED') THEN 'at ' || COALESCE(
+            CASE WHEN asset.current_holder_type = 'STORE' THEN store.name END,
+            asset.current_holder_name, asset.current_holder_reference, store.name, 'another unit')
+          WHEN asset.status = 'BROKEN' THEN 'broken'
+          WHEN request.kind = 'NEW' THEN CASE WHEN request.status = 'AT_VENDOR'
+            THEN 'new piece back at supplier for correction' ELSE 'new piece waiting for sample check' END
+          WHEN request.status = 'AT_VENDOR' THEN 'at supplier for renewal'
+          WHEN request.status = 'RETURNED' THEN 'back from renewal, waiting for final check'
+          WHEN request.id IS NOT NULL THEN 'renewal not OK, to be sent again'
+          ELSE 'under repair' END
+        FROM store.assets asset
+        LEFT JOIN store.accountable_stores store ON store.id = asset.accountable_store_id
+        LEFT JOIN LATERAL (SELECT renewal.id, renewal.kind, renewal.status FROM store.renewal_requests renewal
+          WHERE renewal.asset_id = asset.id AND renewal.status NOT IN ('REJECTED', 'COMPLETED', 'CANCELLED')
+          ORDER BY renewal.created_at DESC LIMIT 1) request ON true
+        WHERE asset.item_type_id = item.id AND asset.status IN ('AVAILABLE', 'ASSIGNED', 'UNDER_MAINTENANCE', 'BROKEN')
+        ORDER BY asset.status IN ('AVAILABLE', 'ASSIGNED') DESC, asset.status = 'UNDER_MAINTENANCE' DESC,
+          request.status = 'RETURNED' DESC NULLS LAST, asset.asset_code LIMIT 1), 'no piece in stock') AS "whereabouts"
+    FROM store.item_types item
+    JOIN store.make_models make_model ON make_model.id = item.make_model_id
+    WHERE item.organization_id = $1 AND item.active AND item.tracking_mode = 'SERIALIZED'
+      AND EXISTS (SELECT 1 FROM manufacturing.operation_tooling tool WHERE tool.organization_id = $1 AND tool.active
+        AND upper(trim(tool.tool_code)) = upper(trim(item.type_code)))
+    ORDER BY 1`, [organizationId])).rows
+}
+
 export async function assertToolingAvailable(client: PoolClient, input: {
   organizationId: string; setupId: string; workOrderId: string; machineId: string; floorCode: ProductionFloorCode;
 }) {

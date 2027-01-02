@@ -36,6 +36,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useConditionalRecords } from "@/hooks/use-conditional-records"
 import { useDashboardDelivery } from "@/hooks/use-dashboard-delivery"
 import { productionSessionEndReasons, sessionTimelineDetail } from "@/lib/production-session-timeline"
+import { plannedStatusLabel } from "@/lib/shop-floor-workflow"
 import { DataDownloadButton } from "@/components/data-download-button"
 import {
   ProductionSessionDetailActions,
@@ -629,7 +630,7 @@ function StartSessionLookup({ options, selected, runningIssues, shift, floor, br
         <PlanField label="Option / Setup" value={`${option(plan) || "-"} / ${setup(plan) || "-"}`} />
         <PlanField label="Setup" value={first(plan, ["setupName", "operationName"])} />
         <PlanField label="Planned quantity" value={first(plan, ["orderPcs", "plannedQuantity", "quantity"])} />
-        <PlanField label="Planning status" value={first(plan, ["runningStatus", "shopFloorStageLabel", "shopFloorStage"])} />
+        <PlanField label="Planning status" value={plannedStatusLabel(plan) || first(plan, ["shopFloorStageLabel", "shopFloorStage"])} />
         <PlanField label="Planned run" value={`${formatCalendarDate(first(plan, ["plannedProductionStartDate", "plannedStartDate"])) || "-"} → ${formatCalendarDate(first(plan, ["plannedProductionEndDate", "plannedCompletionDate"])) || "-"}`} />
         <PlanField label={plan.cycleBasis === "weight_batch" ? "Batch standard" : "Cycle time"} value={productionCycleDescription(plan)} />
         <PlanField label="Piece weight" value={pieceWeight ? `${pieceWeight} g` : "Not configured"} />

@@ -1,7 +1,7 @@
 import { channel } from "node:diagnostics_channel"
 import { performance } from "node:perf_hooks"
 import { currentPartSourceJoins, currentPartSourcePayload } from "./part-code-projection"
-import { ownPieceCode, readToolingAllocations, readToolingOccupancy, toolingCapacityOnFloor } from "./tooling-availability"
+import { ownPieceCode, readToolingAllocations, readToolingOccupancy, readToolingWhereabouts, requiredToolingCodes, toolingCapacityOnFloor } from "./tooling-availability"
 import { dashboardSegmentBuilderVersion, floorSourceFingerprint, persistFloorSegments, readPublishedFloorSegments } from "./dashboard-floor-segments"
 import type { PoolClient } from "pg"
 
@@ -936,6 +936,7 @@ export async function readCanonicalPlanningInputs(
 
   const toolingAllocations = await readToolingAllocations(client, context.organizationId)
   const toolingOccupancy = await readToolingOccupancy(client, context.organizationId)
+  const toolingWhereabouts = await readToolingWhereabouts(client, context.organizationId)
   const partGrades = await client.query<{ partCode: string; materialGrade: string }>(
     `SELECT DISTINCT lower(trim(item.uid)) AS "partCode", grade.name AS "materialGrade"
      FROM manufacturing.work_orders work_order
@@ -953,6 +954,11 @@ export async function readCanonicalPlanningInputs(
       const materialGrade = gradeByPart.get(String(payload.partCode ?? "").trim().toLowerCase())
       return materialGrade ? { ...row, payload: { ...payload, materialGrade } } : row
     })
+    // Only tools this unit's setups need and it has no usable piece of.
+    const floorToolingCodes = new Set(floorDataEntries.filter((row) => row.entryType === "tooling")
+      .flatMap((row) => requiredToolingCodes(jsonRecord(row.payload))))
+    const missingTools = new Map(toolingWhereabouts.filter((tool) => floorToolingCodes.has(tool.assetCode)
+      && !toolingCapacityOnFloor(toolingAllocations.get(tool.assetCode), floorCode)).map((tool) => [tool.assetCode, tool]))
     const floorCorrections = floorRows(source.corrections, floorCode)
     const floorUpdatedAt = latestCreatedAt(
       floorRows(source.productionEntries, floorCode),
@@ -982,6 +988,7 @@ export async function readCanonicalPlanningInputs(
       dataEntries: [...floorDataEntries, ...[...toolingAllocations.values()].flatMap(asset => [{
         entryType: "tooling_availability", createdAt: "",
         payload: { assetCode: asset.assetCode, makeModel: asset.makeModel, totalQuantity: asset.totalQuantity,
+          ...missingTools.get(asset.assetCode),
           storeQuantity: asset.storeQuantity, allocatedQuantity: toolingCapacityOnFloor(asset, floorCode),
           ...(asset.making.has(floorCode) && !asset.making.get(floorCode)!.inUnit
             ? { beingMade: true, madeInJobCard: asset.making.get(floorCode)!.madeIn?.jobCard ?? "",
@@ -994,7 +1001,11 @@ export async function readCanonicalPlanningInputs(
         payload: { assetCode: ownPieceCode(asset.assetCode, jobCard), toolCode: asset.assetCode, forJobCard: jobCard, makeModel: asset.makeModel,
           totalQuantity: 0, storeQuantity: 0, allocatedQuantity: 1, beingMade: true, madeInJobCard: madeIn?.jobCard ?? "", pieces: [],
           occupiedQuantity: toolingOccupancy.find(row => row.assetCode === asset.assetCode && row.floorCode === floorCode && row.ownWorkOrderId === workOrderId)?.occupiedQuantity ?? 0 },
-      }))])],
+      // No usable piece anywhere: nothing to allocate, but the plan can say where the tool is.
+      }))]), ...[...missingTools.values()].filter(tool => !toolingAllocations.has(tool.assetCode)).map(tool => ({
+        entryType: "tooling_availability", createdAt: "",
+        payload: { ...tool, totalQuantity: 0, storeQuantity: 0, allocatedQuantity: 0, pieces: [], occupiedQuantity: 0 },
+      }))],
       dispatchApprovals: floorRows(
         corrected(source.dispatchApprovals, "dispatchApprovals"),
         floorCode
