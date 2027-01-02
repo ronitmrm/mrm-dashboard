@@ -1696,18 +1696,18 @@ function HourlyQualityCheckShell({
                     <OperationalTable>
                       <TableHeader>
                         <TableRow>
-                          <TableHead className="min-w-24">Code</TableHead>
-                          <TableHead className="min-w-56">Parameter</TableHead>
-                          <TableHead className="min-w-36">
+                          <TableHead className="docked:min-w-24">Code</TableHead>
+                          <TableHead className="min-w-40 docked:min-w-56">Parameter</TableHead>
+                          <TableHead className="docked:min-w-36">
                             Specification
                           </TableHead>
-                          <TableHead className="min-w-32">Tolerance</TableHead>
-                          <TableHead className="min-w-40">Instrument</TableHead>
-                          <TableHead className="min-w-44">
+                          <TableHead className="docked:min-w-32">Tolerance</TableHead>
+                          <TableHead className="docked:min-w-40">Instrument</TableHead>
+                          <TableHead className="min-w-32 docked:min-w-44">
                             Actual Reading
                           </TableHead>
-                          <TableHead className="min-w-24">Result</TableHead>
-                          <TableHead className="min-w-56">Remark</TableHead>
+                          <TableHead className="docked:min-w-24">Result</TableHead>
+                          <TableHead className="min-w-40 docked:min-w-56">Remark</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -1832,7 +1832,7 @@ function HourlyQualityCheckShell({
                     {status.message}
                   </AlertMessage>
                 ) : null}
-                <div className="flex justify-end">
+                <div className="flex justify-end" data-slot="save-bar">
                   <Button
                     type="button"
                     disabled={!canSave || isSaving}
@@ -2583,7 +2583,10 @@ function SetupChecklistShell({
               {status ? (
                 <AlertMessage tone={status.tone}>{status.message}</AlertMessage>
               ) : null}
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div
+                className="flex flex-wrap items-center justify-between gap-3"
+                data-slot="save-bar"
+              >
                 <StatusBadge
                   value={
                     isComplete
@@ -8639,11 +8642,11 @@ function RoleTaskPanel({
               <OperationalTable containerClassName="max-h-[72vh]">
                 <TableHeader className="sticky top-0 z-10 bg-background">
                   <TableRow>
-                    <TableHead className="min-w-32">Machine No.</TableHead>
-                    <TableHead className="min-w-36">Master Location</TableHead>
-                    <TableHead className="min-w-72">Item Setup</TableHead>
-                    <TableHead className="min-w-52">Pending Task</TableHead>
-                    <TableHead className="min-w-80">Entry</TableHead>
+                    <TableHead className="docked:min-w-32">Machine No.</TableHead>
+                    <TableHead className="sm:max-lg:hidden docked:min-w-36">Master Location</TableHead>
+                    <TableHead className="min-w-44 docked:min-w-72">Item Setup</TableHead>
+                    <TableHead className="sm:max-lg:hidden docked:min-w-52">Pending Task</TableHead>
+                    <TableHead className="min-w-64 docked:min-w-80">Entry</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -8657,7 +8660,7 @@ function RoleTaskPanel({
                           {task.sessionReference || "Production session"}
                         </div>
                       </TableCell>
-                      <TableCell className="align-middle text-sm">
+                      <TableCell className="align-middle text-sm sm:max-lg:hidden">
                         Production Session
                       </TableCell>
                       <TableCell className="align-middle">
@@ -8669,7 +8672,7 @@ function RoleTaskPanel({
                           {task.setupNumber || "-"}
                         </div>
                       </TableCell>
-                      <TableCell className="align-middle">
+                      <TableCell className="align-middle sm:max-lg:hidden">
                         <StatusBadge value="Resume Production" tone="warning" />
                         <div className="mt-1 text-xs text-muted-foreground">
                           {task.reasonName}
@@ -8692,6 +8695,12 @@ function RoleTaskPanel({
                             Resume Production
                           </Link>
                         </Button>
+                        <div className="mt-1 hidden text-xs text-muted-foreground sm:max-lg:block">
+                          {task.reasonName}
+                          {task.startedAt
+                            ? ` · ${formatIstDateTime(task.startedAt)}`
+                            : ""}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -8704,18 +8713,22 @@ function RoleTaskPanel({
                         <div className="text-xs text-muted-foreground">
                           {machineValue(row.machineRow, "machineType")}
                         </div>
+                        {/* Upright tablet: Location and Pending Task give their room to Entry. */}
+                        <div className="hidden text-xs text-muted-foreground sm:max-lg:block">
+                          Location {row.location}
+                        </div>
                       </TableCell>
-                      <TableCell className="align-middle text-sm">
+                      <TableCell className="align-middle text-sm sm:max-lg:hidden">
                         {row.location}
                       </TableCell>
-                      <TableCell className="align-middle">
+                      <TableCell className="align-middle sm:max-lg:[&>div]:max-w-56!">
                         <ShopFloorItemSummary
                           row={row.next}
                           tone="next"
                           forQuality={role === "quality"}
                         />
                       </TableCell>
-                      <TableCell className="align-middle">
+                      <TableCell className="align-middle sm:max-lg:hidden">
                         <StatusBadge value={pendingTaskLabel(row.next)} />
                       </TableCell>
                       <TableCell className="align-middle">
@@ -10386,7 +10399,7 @@ function ShopFloorRowAction({
             <Button
               type="button"
               size="sm"
-              className="w-fit"
+              className="w-fit pointer-coarse:h-12 pointer-coarse:px-5 pointer-coarse:text-base"
               disabled={
                 !canSubmitInspection ||
                 !setupChecklistReady ||
@@ -10501,10 +10514,10 @@ function SetupChecklistForm({
           <TableHeader>
             <TableRow>
               <TableHead className="min-w-12">Seq</TableHead>
-              <TableHead className="min-w-72">Check Point</TableHead>
-              <TableHead className="min-w-36">Entry</TableHead>
-              <TableHead className="min-w-52">Remark</TableHead>
-              <TableHead className="min-w-28">Required</TableHead>
+              <TableHead className="min-w-44 docked:min-w-72">Check Point</TableHead>
+              <TableHead className="min-w-32 docked:min-w-36">Entry</TableHead>
+              <TableHead className="min-w-40 docked:min-w-52">Remark</TableHead>
+              <TableHead className="docked:min-w-28">Required</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -10555,7 +10568,7 @@ function SetupChecklistForm({
                   </TableCell>
                   <TableCell>
                     <Input
-                      className="h-8 min-w-48"
+                      className="h-8 min-w-36 docked:min-w-48"
                       value={itemRemark}
                       onChange={(event) =>
                         onItemRemarkChange(item, event.target.value)

@@ -67,6 +67,7 @@ export function QualityControlEntry({
           <div className="grid gap-2 sm:col-span-2">
             <Label htmlFor="qc-job">Job Card · Part · Unit</Label>
             <NativeSelect
+              className="pointer-coarse:w-full"
               id="qc-job"
               name="jobId"
               required
@@ -95,7 +96,7 @@ export function QualityControlEntry({
           </div>
           <div className="grid gap-2">
             <Label htmlFor="qc-stage">Stage of rejection</Label>
-            <NativeSelect id="qc-stage" name="stage" required defaultValue="">
+            <NativeSelect className="pointer-coarse:w-full" id="qc-stage" name="stage" required defaultValue="">
               <NativeSelectOption value="">Select stage</NativeSelectOption>
               {rejectionStages.map((stage) => (
                 <NativeSelectOption key={stage} value={stage}>
@@ -112,6 +113,7 @@ export function QualityControlEntry({
             <div key={field.name} className="grid gap-2">
               <Label htmlFor={`qc-${field.name}`}>{field.label}</Label>
               <NativeSelect
+                className="pointer-coarse:w-full"
                 id={`qc-${field.name}`}
                 name={field.name}
                 required
@@ -165,13 +167,11 @@ export function QualityControlEntry({
           Rejection saved to the Rejection Register.
         </p>
       ) : null}
-      <Button
-        className="w-fit"
-        disabled={pending || !jobs.length}
-        type="submit"
-      >
-        {pending ? "Saving…" : "Save Rejection"}
-      </Button>
+      <div data-slot="save-bar">
+        <Button disabled={pending || !jobs.length} type="submit">
+          {pending ? "Saving…" : "Save Rejection"}
+        </Button>
+      </div>
     </form>
   )
 }

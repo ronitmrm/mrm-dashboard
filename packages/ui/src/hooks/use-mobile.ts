@@ -2,18 +2,18 @@
 
 import * as React from "react";
 
-function widthBelow(breakpoint: number) {
+function matches(query: string) {
   return {
     subscribe(onStoreChange: () => void) {
       if (typeof window === "undefined") return () => {};
 
-      const mediaQuery = window.matchMedia(`(max-width: ${breakpoint - 1}px)`);
+      const mediaQuery = window.matchMedia(query);
       mediaQuery.addEventListener("change", onStoreChange);
 
       return () => mediaQuery.removeEventListener("change", onStoreChange);
     },
     getSnapshot() {
-      return typeof window !== "undefined" && window.innerWidth < breakpoint;
+      return typeof window !== "undefined" && window.matchMedia(query).matches;
     },
   };
 }
@@ -22,10 +22,11 @@ function getServerSnapshot() {
   return false;
 }
 
-// Below laptop width (phones and portrait tablets) the sidebar becomes a drawer.
-const mobile = widthBelow(1024);
+// Phones and tablets, held either way: the sidebar becomes a drawer.
+// Keep in step with the "docked" variant and the tablet table rules in globals.css.
+const mobile = matches("(width < 64rem), (pointer: coarse) and (width <= 85.375rem)");
 // Below tablet width, wide registers switch to record cards.
-const phone = widthBelow(640);
+const phone = matches("(width < 40rem)");
 
 export function useIsMobile() {
   return React.useSyncExternalStore(mobile.subscribe, mobile.getSnapshot, getServerSnapshot);

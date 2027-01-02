@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { Hind, Hind_Vadodara, Outfit } from "next/font/google"
 import { Suspense, type ReactNode } from "react"
 
@@ -35,6 +35,9 @@ export const metadata: Metadata = {
   title: "Mrmpl Dashboard",
   description: "Mrmpl Production Dashboard",
 }
+
+// The tablet keyboard shrinks the page, so Save buttons stay above it.
+export const viewport: Viewport = { interactiveWidget: "resizes-content" }
 
 export default async function RootLayout({
   children,
