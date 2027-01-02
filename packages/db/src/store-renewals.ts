@@ -87,11 +87,6 @@ type RenewalPointRow = {
   upperLimit: string | null
 }
 
-const deviationSql = `(request.kind = 'NEW' AND request.status = 'COMPLETED' AND EXISTS (
-  SELECT 1 FROM store.renewal_checks passed
-  WHERE passed.request_id = request.id AND passed.result = 'OK'
-    AND passed.readings @> '[{"withinLimits": false}]'::jsonb))`
-
 const purchaseOrderSql = `purchase_order.order_number AS "purchaseOrderNumber",
   purchase_order_item.service_price::text AS "purchaseOrderPrice"`
 const purchaseOrderJoin = `LEFT JOIN store.purchase_orders purchase_order
@@ -556,8 +551,6 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         completedOn: string | null
         cost: string | null
         createdAt: Date
-        /** Approved although a reading was outside its limits. */
-        deviation: boolean
         id: string
         kind: RenewalKind
         makeModel: string
@@ -572,7 +565,6 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         supplierName: string | null
       }>(
         `SELECT request.id, request.kind, request.status, request.reason,
-           ${deviationSql} AS deviation,
            request.requested_by AS "requestedBy", request.created_at AS "createdAt",
            request.trips, request.cost::text, request.completed_on::text AS "completedOn",
            request.bill_number AS "billNumber", ${purchaseOrderSql},
@@ -610,7 +602,6 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         completedOn: string | null
         cost: string | null
         createdAt: Date
-        deviation: boolean
         holderName: string | null
         id: string
         itemTypeId: string
@@ -630,7 +621,6 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         supplierName: string | null
       }>(
         `SELECT request.id, request.kind, request.status, request.reason,
-           ${deviationSql} AS deviation,
            request.requested_by AS "requestedBy", request.created_at AS "createdAt",
            request.trips, request.cost::text, request.bill_number AS "billNumber",
            request.bill_date::text AS "billDate", request.completed_on::text AS "completedOn",

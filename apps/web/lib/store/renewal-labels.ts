@@ -30,13 +30,10 @@ export function renewalPoPending(request: {
   return request.kind === "RENEWAL" && request.status === "APPROVED" && !request.trips && !request.purchaseOrderNumber
 }
 
-export function renewalStep(
-  request: Parameters<typeof renewalPoPending>[0] & { deviation: boolean }
-): Step {
+export function renewalStep(request: Parameters<typeof renewalPoPending>[0]): Step {
   if (renewalPoPending(request))
     return { label: "PO Pending", next: "Design & Engineering: make renewal PO", tone: "warning" }
-  const step = (request.kind === "NEW" ? newUnitSteps[request.status] : undefined) ?? renewalSteps[request.status]
-  return request.deviation ? { ...step, label: "Completed with Deviation", tone: "warning" } : step
+  return (request.kind === "NEW" ? newUnitSteps[request.status] : undefined) ?? renewalSteps[request.status]
 }
 
 /** The purchase bill of a new unit is entered at receipt, so only renewals wait for one. */
