@@ -38,6 +38,7 @@ import { StoreActionForm } from "@/components/store/store-action-form"
 import { PendingRetainedUploadForm } from "@/components/pending-retained-upload-form"
 import { RenewalPoFields } from "@/components/store/renewal-po-fields"
 import { RenewalReadingsTable } from "@/components/store/renewal-readings-table"
+import { RevealForm } from "@/components/store/reveal-form"
 import { FormGrid, PageHeader, RecordDetails, StandardDialogContent } from "@/components/ui/golden-patterns"
 import { requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { formatIstDate, formatIstDateTime, istDateValue } from "@/lib/date-time"
@@ -74,11 +75,13 @@ export default async function RenewalRequestPage({
   const firstCheck = !isNew && request.status === "REQUESTED"
   const awaitingCheck = renewalAwaitsCheck(request)
   const toSendForSamples = isNew && request.status === "REQUESTED" && access.canHandle
+  const unitGone = ["SCRAPPED", "LOST"].includes(request.assetStatus)
+  const canSendBack = access.canInspect && !isNew && request.status === "COMPLETED" && !unitGone
   const store = createStoreRepository({ pool: getWebPostgresPool() })
   const poPending = renewalPoPending(request)
   const choosesPo = access.canInspect && (firstCheck || poPending)
   const [points, suppliers, sampleStores, departments, vendors, prices, billToCompanies, challan] = await Promise.all([
-    awaitingCheck && access.canInspect
+    (awaitingCheck && access.canInspect) || canSendBack
       ? renewals.listRenewalPoints(organizationId, request.itemTypeId)
       : Promise.resolve([]),
     choosesPo || (request.status === "APPROVED" && access.canHandle)
@@ -94,7 +97,6 @@ export default async function RenewalRequestPage({
       : Promise.resolve(null),
   ])
   const step = renewalStep(request)
-  const unitGone = ["SCRAPPED", "LOST"].includes(request.assetStatus)
   const defaultSupplier =
     request.supplierId ??
     suppliers.find((supplier) => /patel/i.test(supplier.name))?.id ??
@@ -107,6 +109,23 @@ export default async function RenewalRequestPage({
       pricedSupplierIds={prices.map((price) => price.supplierId)}
       suppliers={suppliers}
     />
+  )
+  const checkUploads = [
+    { field: "renewal_report", intent: { kind: "store-renewal-report" as const, requestId: request.id } },
+    { field: "renewal_photos", intent: { index: 1, kind: "store-renewal-photo" as const, requestId: request.id } },
+  ]
+  const checkFileFields = (
+    <>
+      <Field>
+        <FieldLabel htmlFor="renewal-report">Report (PDF)</FieldLabel>
+        <Input accept="application/pdf" id="renewal-report" name="renewal_report" type="file" />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="renewal-photos">Photos</FieldLabel>
+        <Input accept="image/png,image/jpeg" id="renewal-photos" multiple name="renewal_photos" type="file" />
+        <FieldDescription>Up to 8 PNG/JPEG photos, 10 MB each.</FieldDescription>
+      </Field>
+    </>
   )
   const hidden = <input name="request_id" type="hidden" value={request.id} />
 
@@ -213,10 +232,7 @@ export default async function RenewalRequestPage({
               className="grid w-full min-w-0 gap-4"
               key={request.draft?.savedAt.toISOString() ?? "new"}
               encType="multipart/form-data"
-              uploads={[
-                { field: "renewal_report", intent: { kind: "store-renewal-report", requestId: request.id } },
-                { field: "renewal_photos", intent: { index: 1, kind: "store-renewal-photo", requestId: request.id } },
-              ]}
+              uploads={checkUploads}
             >
               {hidden}
               {points.length ? (
@@ -238,15 +254,7 @@ export default async function RenewalRequestPage({
                     </NativeSelect>
                   </Field>
                 )}
-                <Field>
-                  <FieldLabel htmlFor="renewal-report">Report (PDF)</FieldLabel>
-                  <Input accept="application/pdf" id="renewal-report" name="renewal_report" type="file" />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="renewal-photos">Photos</FieldLabel>
-                  <Input accept="image/png,image/jpeg" id="renewal-photos" multiple name="renewal_photos" type="file" />
-                  <FieldDescription>Up to 8 PNG/JPEG photos, 10 MB each.</FieldDescription>
-                </Field>
+                {checkFileFields}
               </FormGrid>
               <Field className="max-w-xl">
                 <FieldLabel htmlFor="renewal-remark">Remark</FieldLabel>
@@ -404,20 +412,31 @@ export default async function RenewalRequestPage({
         </SectionCard>
       ) : null}
 
-      {access.canInspect && !isNew && request.status === "COMPLETED" && !unitGone ? (
+      {canSendBack ? (
         <SectionCard>
           <CardHeader>
             <CardTitle>Fault found after renewal</CardTitle>
           </CardHeader>
           <CardContent>
-            <StoreActionForm action={sendBackForCorrectionAction} className="grid max-w-xl gap-4">
-              {hidden}
-              <Field>
-                <FieldLabel htmlFor="renewal-fault">What is wrong</FieldLabel>
-                <Textarea id="renewal-fault" name="fault" required />
-              </Field>
-              <Button className="w-fit" type="submit" variant="destructive">Send Back for Correction</Button>
-            </StoreActionForm>
+            <RevealForm label="Send Back for Correction">
+              <PendingRetainedUploadForm
+                action={sendBackForCorrectionAction}
+                className="grid w-full min-w-0 gap-4"
+                encType="multipart/form-data"
+                uploads={checkUploads}
+              >
+                {hidden}
+                {points.length
+                  ? <RenewalReadingsTable points={points} required={false} samples={renewalSamples} saved={{}} />
+                  : null}
+                <FormGrid>{checkFileFields}</FormGrid>
+                <Field className="max-w-xl">
+                  <FieldLabel htmlFor="renewal-fault">What is wrong</FieldLabel>
+                  <Textarea id="renewal-fault" name="fault" required />
+                </Field>
+                <Button className="w-fit" type="submit" variant="destructive">Save & Send Back for Correction</Button>
+              </PendingRetainedUploadForm>
+            </RevealForm>
           </CardContent>
         </SectionCard>
       ) : null}

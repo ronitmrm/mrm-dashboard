@@ -137,13 +137,97 @@ export async function createRenewalRequestAction(data: FormData) {
   redirect(`${listPath}/${id}`)
 }
 
+/** Fields are named reading_<sample>_<pointId>. */
+function submittedReadings(data: FormData) {
+  return [...data.entries()].flatMap(([key, value]) => {
+    const [, sample, pointId] = /^reading_(\d+)_(.+)$/.exec(key) ?? []
+    return sample && pointId ? [{ pointId, sample: Number(sample), value: value.toString() }] : []
+  })
+}
+
+/** Checks the uploaded report and photos before the check is saved; `attach` then keeps them on it. */
+async function prepareCheckFiles({ actorUserId, data, organizationId, requestId }: {
+  actorUserId: string; data: FormData; organizationId: string; requestId: string
+}) {
+  const reportId = pendingUploadId(data, "renewal_report")
+  const photoIds = pendingUploadIds(data, "renewal_photos")
+  if (photoIds.length > maximumPhotoCount) {
+    throw new Error(`Attach no more than ${maximumPhotoCount} photos.`)
+  }
+  const uploads: Array<{ intent: PendingUploadIntent; purpose: string; uploadId: string }> = [
+    ...(reportId
+      ? [{ intent: { kind: "store-renewal-report" as const, requestId }, purpose: "renewal-report", uploadId: reportId }]
+      : []),
+    ...photoIds.map((uploadId, index) => ({
+      intent: { index: index + 1, kind: "store-renewal-photo" as const, requestId },
+      purpose: `renewal-photo:${index + 1}`,
+      uploadId,
+    })),
+  ]
+  const authorization = uploads.length ? await pendingUploadAuthorizationForUser(actorUserId) : null
+  if (authorization) {
+    for (const upload of uploads) {
+      await preparePendingArtifactUploadForFinalAction({
+        authorization,
+        expectedIntent: upload.intent,
+        uploadId: upload.uploadId,
+      })
+    }
+  }
+  return {
+    async attach(checkId: string) {
+      if (!authorization) return
+      const target = { id: checkId, schema: "store", table: "renewal_checks" }
+      const artifacts = createArtifactService({
+        connectionString: readAuthEnvironment().connectionString,
+        provider: createArtifactStorage(),
+      })
+      try {
+        for (const upload of uploads) {
+          await consumePendingArtifactUpload({
+            authorization,
+            expectedIntent: upload.intent,
+            finalize: async (file) => {
+              const sha256 = createHash("sha256").update(file.bytes).digest("hex")
+              const artifact = await artifacts.store({
+                actorUserId,
+                authorizeTarget: async (client) => {
+                  const check = await client.query(
+                    `SELECT 1 FROM store.renewal_checks
+                     WHERE id = $1 AND organization_id = $2 FOR KEY SHARE`,
+                    [checkId, organizationId]
+                  )
+                  if (!check.rows[0]) throw new Error("Renewal check was not found.")
+                },
+                bytes: file.bytes,
+                fileName: file.fileName,
+                idempotencyKey: [upload.purpose, checkId, sha256].join(":"),
+                mediaType: file.mediaType,
+                organizationId,
+                origin: "uploaded",
+                pendingUploadId: file.pendingUploadId,
+                purpose: upload.purpose,
+                target,
+              })
+              return {
+                binding: { artifactId: artifact.id, purpose: upload.purpose, target },
+                value: undefined,
+              }
+            },
+            recover: () => undefined,
+            uploadId: upload.uploadId,
+          })
+        }
+      } finally {
+        await artifacts.close()
+      }
+    },
+  }
+}
+
 export async function recordRenewalCheckAction(data: FormData) {
   return withCsvImportFeedback(() => withRequest(data, "canInspect", async ({ actorName, actorUserId, organizationId, renewals, request, requestId }) => {
-    // Fields are named reading_<sample>_<pointId>.
-    const readings = [...data.entries()].flatMap(([key, value]) => {
-      const [, sample, pointId] = /^reading_(\d+)_(.+)$/.exec(key) ?? []
-      return sample && pointId ? [{ pointId, sample: Number(sample), value: value.toString() }] : []
-    })
+    const readings = submittedReadings(data)
     if (data.get("intent") === "draft") {
       await renewals.saveRenewalCheckDraft({
         actorUserId,
@@ -162,31 +246,7 @@ export async function recordRenewalCheckAction(data: FormData) {
       const prices = await renewals.listRenewalPrices(organizationId, request.itemTypeId)
       if (!prices.some((price) => price.supplierId === supplierId)) throw new Error(renewalPriceMissing)
     }
-    const reportId = pendingUploadId(data, "renewal_report")
-    const photoIds = pendingUploadIds(data, "renewal_photos")
-    if (photoIds.length > maximumPhotoCount) {
-      throw new Error(`Attach no more than ${maximumPhotoCount} photos.`)
-    }
-    const uploads: Array<{ intent: PendingUploadIntent; purpose: string; uploadId: string }> = [
-      ...(reportId
-        ? [{ intent: { kind: "store-renewal-report" as const, requestId }, purpose: "renewal-report", uploadId: reportId }]
-        : []),
-      ...photoIds.map((uploadId, index) => ({
-        intent: { index: index + 1, kind: "store-renewal-photo" as const, requestId },
-        purpose: `renewal-photo:${index + 1}`,
-        uploadId,
-      })),
-    ]
-    const authorization = uploads.length ? await pendingUploadAuthorizationForUser(actorUserId) : null
-    if (authorization) {
-      for (const upload of uploads) {
-        await preparePendingArtifactUploadForFinalAction({
-          authorization,
-          expectedIntent: upload.intent,
-          uploadId: upload.uploadId,
-        })
-      }
-    }
+    const files = await prepareCheckFiles({ actorUserId, data, organizationId, requestId })
     const result = required(data, "result")
     if (result !== "OK" && result !== "NOT_OK") throw new Error("Choose OK or Not OK.")
     const { checkId } = await renewals.recordRenewalCheck({
@@ -206,51 +266,7 @@ export async function recordRenewalCheckAction(data: FormData) {
         console.error("Renewal PO was not made at approval.", error)
       }
     }
-    if (!authorization) return
-    const target = { id: checkId, schema: "store", table: "renewal_checks" }
-    const artifacts = createArtifactService({
-      connectionString: readAuthEnvironment().connectionString,
-      provider: createArtifactStorage(),
-    })
-    try {
-      for (const upload of uploads) {
-        await consumePendingArtifactUpload({
-          authorization,
-          expectedIntent: upload.intent,
-          finalize: async (file) => {
-            const sha256 = createHash("sha256").update(file.bytes).digest("hex")
-            const artifact = await artifacts.store({
-              actorUserId,
-              authorizeTarget: async (client) => {
-                const check = await client.query(
-                  `SELECT 1 FROM store.renewal_checks
-                   WHERE id = $1 AND organization_id = $2 FOR KEY SHARE`,
-                  [checkId, organizationId]
-                )
-                if (!check.rows[0]) throw new Error("Renewal check was not found.")
-              },
-              bytes: file.bytes,
-              fileName: file.fileName,
-              idempotencyKey: [upload.purpose, checkId, sha256].join(":"),
-              mediaType: file.mediaType,
-              organizationId,
-              origin: "uploaded",
-              pendingUploadId: file.pendingUploadId,
-              purpose: upload.purpose,
-              target,
-            })
-            return {
-              binding: { artifactId: artifact.id, purpose: upload.purpose, target },
-              value: undefined,
-            }
-          },
-          recover: () => undefined,
-          uploadId: upload.uploadId,
-        })
-      }
-    } finally {
-      await artifacts.close()
-    }
+    await files.attach(checkId)
   }), "Check was not saved.")
 }
 
@@ -315,15 +331,19 @@ export async function saveRenewalBillAction(data: FormData) {
 }
 
 export async function sendBackForCorrectionAction(data: FormData) {
-  return withCsvImportFeedback(() => withRequest(data, "canInspect", ({ actorName, actorUserId, organizationId, renewals, requestId }) =>
-    renewals.sendBackForCorrection({
+  return withCsvImportFeedback(() => withRequest(data, "canInspect", async ({ actorName, actorUserId, organizationId, renewals, requestId }) => {
+    const fault = required(data, "fault")
+    const files = await prepareCheckFiles({ actorUserId, data, organizationId, requestId })
+    const { checkId } = await renewals.sendBackForCorrection({
       actorUserId,
-      fault: required(data, "fault"),
+      fault,
       foundBy: actorName,
       organizationId,
+      readings: submittedReadings(data),
       requestId,
     })
-  ), "Unit ID was not sent back for correction.")
+    await files.attach(checkId)
+  }), "Unit ID was not sent back for correction.")
 }
 
 export async function cancelRenewalAction(data: FormData) {
