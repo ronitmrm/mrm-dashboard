@@ -377,20 +377,21 @@ export function busyElsewhereMinutesSql(e: { org: string; machine: string; machi
         AND lower(btrim(${e.machinist})) IN (lower(btrim(other.legacy_completer)), lower(btrim(other_done.by))))`
 }
 
-/** A Setting Done that took longer than the setup's ideal time + 10%, with the reason given in Remark. */
-export type SetupOverIdeal = {
+/** A Setting Done against the setup's ideal time; late = more than ideal + 10%, with the reason given in Remark. */
+export type SetupAgainstIdeal = {
+  setupStateId: string; late: boolean; busyElsewhere: boolean
   floor: string; machine: string; jobCard: string; part: string; setup: number; doneAt: string
   minutes: number; idealMinutes: number; machinist: string | null; reason: string | null
 }
 
-export async function readSetupsOverIdeal(client: QueryClient, input: {
+export async function readSetupsAgainstIdeal(client: QueryClient, input: {
   organizationId: string; floors: string[]; from: Date; to: Date
-}): Promise<SetupOverIdeal[]> {
+}): Promise<SetupAgainstIdeal[]> {
   const { rows } = await client.query<{
     floor: string; machine: string; jobCard: string; part: string; setup: number; doneAt: Date
     minutes: string | null; idealMinutes: string | null; recorded: boolean; machinist: string | null; reason: string | null
-    busyMinutes: string
-  }>(`SELECT unit.code AS floor, machine.machine_number AS machine, work_order.job_card_number AS "jobCard",
+    busyMinutes: string; setupStateId: string
+  }>(`SELECT state.id AS "setupStateId", unit.code AS floor, machine.machine_number AS machine, work_order.job_card_number AS "jobCard",
       item.uid AS part, setup.setup_number AS setup, event.occurred_at AS "doneAt",
       COALESCE(event.source_payload->>'settingMinutes',
         round(extract(epoch FROM event.occurred_at - checklist.started_at) / 60)::text) AS minutes,
@@ -426,10 +427,10 @@ export async function readSetupsOverIdeal(client: QueryClient, input: {
     const idealMinutes = Number(row.idealMinutes) || idealSetupDefaultMinutes
     // Older entries: only trust times the flags page trusts (checklist opened before the end, under 12 h).
     if (row.minutes === null || !row.recorded && (minutes <= 5 || minutes > 720)) return []
-    if (minutes <= idealMinutes * (1 + idealSetupAllowance)) return []
-    // Setting up other machines for at least half of the extra time: not asked, not listed.
-    if (busyElsewhereExcuses(minutes, idealMinutes, Number(row.busyMinutes))) return []
-    return [{ floor: row.floor, machine: row.machine, jobCard: row.jobCard, part: row.part, setup: row.setup,
+    const over = minutes > idealMinutes * (1 + idealSetupAllowance)
+    // Setting up other machines for at least half of the extra time: not asked, not late.
+    const busyElsewhere = over && busyElsewhereExcuses(minutes, idealMinutes, Number(row.busyMinutes))
+    return [{ setupStateId: row.setupStateId, late: over && !busyElsewhere, busyElsewhere, floor: row.floor, machine: row.machine, jobCard: row.jobCard, part: row.part, setup: row.setup,
       doneAt: row.doneAt.toISOString(), minutes, idealMinutes, machinist: row.machinist, reason: row.reason }]
   })
 }
