@@ -9,3 +9,21 @@ export function focusPanelOnTouch(event: Event) {
   event.preventDefault()
   ;(event.currentTarget as HTMLElement).focus({ preventScroll: true })
 }
+
+/** Typing in a drop-down brings up the tablet keyboard, which leaves too little
+ *  room beside the box. globals.css then keeps the panel at the top of the
+ *  screen, until it closes. */
+export function markPanelTyping(event: {
+  currentTarget: HTMLElement
+  target: EventTarget
+}) {
+  const panel = event.currentTarget
+  if (panel.dataset.typing !== undefined) return
+  if (!(event.target instanceof HTMLInputElement)) return
+  if (["checkbox", "radio"].includes(event.target.type)) return
+  panel.parentElement?.style.setProperty(
+    "--typing-left",
+    `${panel.getBoundingClientRect().left}px`
+  )
+  panel.dataset.typing = ""
+}
