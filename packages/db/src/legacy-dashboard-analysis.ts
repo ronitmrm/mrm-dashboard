@@ -6778,7 +6778,7 @@ function shopFloorSupersedesStop(row: Record<string, unknown>, decisionAt: unkno
 function applyPlanOverrideInterruptionQuantities(details: Array<Record<string, unknown>>) {
   const stopOverrides = details.filter((row) => planOverrideInterruptedSetups(row).length > 0);
   let jobIndex: OverrideJobIndex | undefined;
-  if (stopOverrides.length && activeSimulationResources && activePlanningKernel) {
+  if (stopOverrides.length && activePlanningKernel) {
     jobIndex = activePlanningKernel.overrideJobIndexes.get(details);
     if (!jobIndex || jobIndex.generation !== activePlanningKernel.jcNoGeneration) {
       const rowsByCanonicalJob: NonNullable<OverrideJobIndex["rowsByCanonicalJob"]> = new Map();
