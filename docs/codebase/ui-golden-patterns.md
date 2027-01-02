@@ -70,7 +70,7 @@ items, permission matrices and mixed record workspaces retain the default
 
 Use `MetricSummary` from `apps/web/components/ui/golden-patterns.tsx` for a
 left-aligned row of register counts that stays below the navigation header while
-the page scrolls (640 px and up). Cards are 16rem wide; small groups leave unused space to the
+the page scrolls (computers only; on touch screens it scrolls away). Cards are 16rem wide; small groups leave unused space to the
 right instead of stretching across the page. Rows wrap. Phones show the cards
 two per row and let them scroll away with the page.
 From 640 px the card area is bounded to 40% of the viewport height so content stays accessible
@@ -209,7 +209,7 @@ where supplied. Clear the previous success when another upload starts, and never
 show success for a failed import or an unconfirmed preview. Redirecting import
 flows must show confirmation on the destination screen.
 
-Preserve keyboard operation, visible focus, labelled controls, sufficient contrast, and touch-friendly controls. On touch screens (`pointer: coarse`), compact buttons and table filters grow to 40 px, table links get a taller tap area, and text fields use 16 px text so iPhones do not zoom; mouse and trackpad screens keep the compact sizes; tabs grow the same way. Tables remain horizontally scrollable at narrow widths, and the heading row stays frozen while rows scroll. Below 1024 px (phones and tablets) table headings and stacked cell details (a direct `div` child that is not `flex`) wrap, details cap at 18rem, and the first column stays frozen while the table scrolls sideways (skipped when it is a checkbox column). Cards use 16 px padding on phones. Below 640 px (phones) every `OperationalTable` with 5+ single-row header columns shows each row as a card: cells are labelled from their column heading (`data-label`), the first detail (after any tick box) is the title, actions, links and dropdowns take the full width, and the heading row becomes a swipeable strip of filter buttons; cards scroll with the page (no inner scroll box or pinned heading); each card shows its title and first 5 details with an "All details" toggle (action cells always stay visible), cards load 25 at a time with a full-width "Show more (N left)" button while filters still search every row; row clicks and controls are unchanged, and tables with 4 or fewer columns stay as tables. A register that needs a hand-picked phone layout may instead switch to `RecordCardList` / `RecordCard` (`useIsPhone`): the row's key details as a card, tapping it opens the row's existing detail view, its action button stays on the card, and cards load 50 at a time with Show more. Tablets and laptops keep the table. On phones, titled dashboard panels start folded to their title (`PanelBody`; tap to open, `openOnPhone` keeps one open) and metric cards drop their minimum height, so the key numbers come first. Dialogs and drawers require a title and use the standard content wrappers when the workflow is simple.
+Preserve keyboard operation, visible focus, labelled controls, sufficient contrast, and touch-friendly controls. On touch screens (`pointer: coarse`), form fields, drop-downs and standard buttons grow to 44 px, compact buttons and table filters to 40 px, tick boxes to 24 px, table links get a taller tap area, and text fields use 16 px text so iPhones do not zoom; mouse and trackpad screens keep the compact sizes; tabs grow the same way. Tables remain horizontally scrollable at narrow widths, and the heading row stays frozen while rows scroll. On phones and tablets (below 1024 px, or a touch screen up to 1366 px wide, so also a tablet held sideways) table headings and stacked cell details (a direct `div` child that is not `flex`) wrap, details cap at 18rem, and the first column stays frozen while the table scrolls sideways (skipped when it is a checkbox column). Cards use 16 px padding on phones. Below 640 px (phones) every `OperationalTable` with 5+ single-row header columns shows each row as a card: cells are labelled from their column heading (`data-label`), the first detail (after any tick box) is the title, actions, links and dropdowns take the full width, and the heading row becomes a swipeable strip of filter buttons; cards scroll with the page (no inner scroll box or pinned heading); each card shows its title and first 5 details with an "All details" toggle (action cells always stay visible), cards load 25 at a time with a full-width "Show more (N left)" button while filters still search every row; row clicks and controls are unchanged, and tables with 4 or fewer columns stay as tables. A register that needs a hand-picked phone layout may instead switch to `RecordCardList` / `RecordCard` (`useIsPhone`): the row's key details as a card, tapping it opens the row's existing detail view, its action button stays on the card, and cards load 50 at a time with Show more. Tablets and laptops keep the table. On phones, titled dashboard panels start folded to their title (`PanelBody`; tap to open, `openOnPhone` keeps one open) and metric cards drop their minimum height, so the key numbers come first. Dialogs and drawers require a title and use the standard content wrappers when the workflow is simple.
 
 Pass an explicit `value` to every `NativeSelectOption`; the searchable wrapper
 uses that prop to collect its selectable options.
@@ -239,8 +239,12 @@ expanded-navigation feedback; the current destination keeps a stronger brand
 tint and green leading marker so hover never looks selected. Every submodule
 uses its navigation icon rather than branch lines or bullet marks. Expand and
 collapse motion uses only opacity and transform and honors reduced motion.
-Below laptop width (1024 px: phones and portrait tablets) the sidebar is a
-slide-out drawer; laptops and desktops keep the docked sidebar.
+On phones and tablets, held upright or sideways, the sidebar is a slide-out
+drawer; laptops and desktops keep the docked sidebar. Style the docked case with
+the `docked:` variant (`globals.css`), which matches `useIsMobile`; `lg:` alone
+also matches a tablet held sideways. On touch screens dialog and drawer footers,
+and any long form's `data-slot="save-bar"` row, stay in view while scrolling, and
+the on-screen keyboard shrinks the page instead of covering it.
 
 ## Approved exceptions
 

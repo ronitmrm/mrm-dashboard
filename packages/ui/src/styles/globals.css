@@ -3,6 +3,13 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* Laptops and desktops, where the sidebar stays open. A tablet held sideways is as
+   wide as a laptop, so touch decides. Keep in step with useIsMobile. */
+@custom-variant docked {
+  @media (width >= 64rem) and (not (pointer: coarse)), (width > 85.375rem) {
+    @slot;
+  }
+}
 @source "../../../apps/web/app/**/*.{ts,tsx}";
 @source "../../../apps/web/components/**/*.{ts,tsx}";
 @source "../components/**/*.{ts,tsx}";
@@ -394,13 +401,46 @@
   td a {
     padding-block: 0.5rem;
   }
+
+  input:is([type="checkbox"], [type="radio"]) {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
 }
 
-/* Phones and tablets (below the docked-sidebar width); laptops are unchanged.
+/* Long shop floor forms on touch screens: Save stays in view while scrolling. */
+@media (pointer: coarse) {
+  [data-slot="save-bar"] {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    padding-block: 0.75rem;
+    border-top: 1px solid var(--border);
+    background: var(--background);
+  }
+
+  :is([data-slot="card"], [data-slot="section-card"]) [data-slot="save-bar"] {
+    background: var(--card);
+  }
+}
+
+/* Keyboard open on a tablet held sideways: panel headings give their room to the form. */
+@media (pointer: coarse) and (height < 30rem) {
+  [data-slot="sheet-header"] {
+    padding-block: 0.75rem;
+  }
+
+  [data-slot="sheet-footer"][data-slot="sheet-footer"],
+  [data-slot="dialog-footer"][data-slot="dialog-footer"] {
+    padding-block: 0.5rem;
+  }
+}
+
+/* Phones and tablets (wherever the sidebar is not docked); laptops are unchanged.
    Unlayered so it wins over the table primitives' nowrap utilities.
    Long headings and stacked cell details wrap instead of stretching the table,
    and the first column stays in view while the table scrolls sideways. */
-@media (width < 64rem) {
+@media (width < 64rem), (pointer: coarse) and (width <= 85.375rem) {
   [data-slot="table-head"] {
     white-space: normal;
   }

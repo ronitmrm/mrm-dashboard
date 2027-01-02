@@ -54,12 +54,12 @@ function MetricSummary({
     <section
       aria-label={scope}
       className={cn(
-        "top-[var(--header-height,0px)] z-20 grid w-full min-w-0 shrink-0 gap-2 self-start bg-background py-2 sm:sticky",
+        "top-[var(--header-height,0px)] z-20 grid w-full min-w-0 shrink-0 gap-2 self-start bg-background py-2 sm:sticky pointer-coarse:static",
         className
       )}
       data-slot="metric-summary"
     >
-      <div className="grid min-w-0 grid-cols-2 gap-3 sm:max-h-[40dvh] sm:grid-cols-[repeat(auto-fill,min(100%,16rem))] sm:overflow-auto">
+      <div className="grid min-w-0 grid-cols-2 gap-3 sm:max-h-[40dvh] sm:grid-cols-[repeat(auto-fill,min(100%,16rem))] sm:max-lg:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] sm:overflow-auto">
         {items.map((item) => (
           <MetricCard
             {...item}

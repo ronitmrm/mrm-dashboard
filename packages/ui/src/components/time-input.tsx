@@ -49,7 +49,7 @@ function TimeInput({
   return (
     <span
       className={cn(
-        "inline-flex h-10 w-28 max-w-full min-w-0 items-center rounded-md border border-input bg-background focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20",
+        "inline-flex h-10 pointer-coarse:min-h-11 w-28 max-w-full min-w-0 items-center rounded-md border border-input bg-background focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20",
         className
       )}
     >
@@ -58,7 +58,7 @@ function TimeInput({
         ref={hoursRef}
         id={id}
         aria-label={`${label} hours`}
-        className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-1 text-center focus-visible:ring-0"
+        className="h-full pointer-coarse:min-h-0 min-w-0 flex-1 rounded-none border-0 bg-transparent px-1 text-center focus-visible:ring-0"
         type="text"
         inputMode="numeric"
         maxLength={2}
@@ -94,7 +94,7 @@ function TimeInput({
         {...props}
         ref={minutesRef}
         aria-label={`${label} minutes`}
-        className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-1 text-center focus-visible:ring-0"
+        className="h-full pointer-coarse:min-h-0 min-w-0 flex-1 rounded-none border-0 bg-transparent px-1 text-center focus-visible:ring-0"
         type="text"
         inputMode="numeric"
         maxLength={2}

@@ -192,7 +192,7 @@ function SearchableSelect({
           aria-labelledby={ariaLabelledBy}
           aria-required={required}
           className={cn(
-            "flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-background py-1 pr-3 pl-3 text-sm shadow-none transition-[color,box-shadow,background-color,border-color] outline-none hover:border-primary/45 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 data-[size=sm]:h-8 data-[size=sm]:rounded-sm dark:bg-input/20 dark:hover:border-primary/60",
+            "flex h-10 pointer-coarse:min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-background py-1 pr-3 pl-3 text-sm shadow-none transition-[color,box-shadow,background-color,border-color] outline-none hover:border-primary/45 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 data-[size=sm]:h-8 data-[size=sm]:rounded-sm dark:bg-input/20 dark:hover:border-primary/60",
             className,
             wrapLabels && "h-auto min-h-10 text-left"
           )}
@@ -234,7 +234,7 @@ function SearchableSelect({
             value={query}
           />
         </div>
-        <div className="max-h-64 overflow-y-auto py-1" role="listbox">
+        <div className="max-h-[max(7rem,min(16rem,calc(var(--radix-popover-content-available-height)-3.5rem)))] overflow-y-auto py-1" role="listbox">
           {filteredOptions.length ? (
             filteredOptions.map((option, index) => {
               const previousGroup = filteredOptions[index - 1]?.group
@@ -249,7 +249,7 @@ function SearchableSelect({
                   ) : null}
                   <button
                     aria-selected={option.value === selectedValue}
-                    className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-selected:bg-accent/15 aria-selected:text-foreground"
+                    className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 pointer-coarse:py-3 text-left text-sm hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-selected:bg-accent/15 aria-selected:text-foreground"
                     disabled={option.disabled}
                     onClick={() => selectValue(option.value)}
                     role="option"
