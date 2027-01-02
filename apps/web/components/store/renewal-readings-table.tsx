@@ -51,10 +51,12 @@ function savedReading(saved: Record<string, string>, sample: number, pointId: st
 /** Sample measurement entry: the saved parameter details beside each sample's reading, with a live limits check. */
 export function RenewalReadingsTable({
   points,
+  required = true,
   samples,
   saved,
 }: {
   points: Point[]
+  required?: boolean
   samples: readonly number[]
   saved: Record<string, string>
 }) {
@@ -99,7 +101,7 @@ export function RenewalReadingsTable({
                   className: "h-8 min-w-32",
                   defaultValue: savedReading(saved, sample, point.id),
                   name: `reading_${sample}_${point.id}`,
-                  required: true,
+                  required,
                 }
                 const status = readingStatus(point, values[key] ?? "")
                 return (

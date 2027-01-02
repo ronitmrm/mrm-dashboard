@@ -274,7 +274,7 @@ export async function authorizePendingUploadIntent(
         `SELECT organization_id FROM store.renewal_requests
          WHERE id = $1 AND organization_id = $2
            AND ($3 OR status IN ('RETURNED', 'SAMPLING')
-             OR (status = 'REQUESTED' AND kind = 'RENEWAL'))
+             OR (status IN ('REQUESTED', 'COMPLETED') AND kind = 'RENEWAL'))
          FOR KEY SHARE`,
         [intent.requestId, organizationId, options.finalizing === true]
       )

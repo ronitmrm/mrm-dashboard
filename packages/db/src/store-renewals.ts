@@ -333,6 +333,54 @@ async function lockRequest(
   return request
 }
 
+type ReadingInput = { pointId: string; sample: number; value: string }
+
+/** Each sample's reading with a snapshot of its parameter and limits. `skipBlank` keeps only the filled ones. */
+async function snapshotReadings(
+  client: PoolClient,
+  input: { organizationId: string; itemTypeId: string; readings: ReadingInput[]; skipBlank?: boolean }
+) {
+  const points = await client.query<RenewalPointRow>(
+    `SELECT ${renewalPointColumns}
+     FROM store.item_type_renewal_points
+     WHERE organization_id = $1 AND item_type_id = $2 ORDER BY sequence`,
+    [input.organizationId, input.itemTypeId]
+  )
+  const values = new Map(input.readings.map((reading) => [`${reading.sample}:${reading.pointId}`, reading.value]))
+  return renewalSamples.flatMap((sample) => points.rows.flatMap((point): RenewalReading[] => {
+    const raw = values.get(`${sample}:${point.id}`) ?? ""
+    if (input.skipBlank && !raw.trim()) return []
+    const label = `${point.name} (sample ${sample})`
+    const lowerLimit = point.lowerLimit === null ? null : Number(point.lowerLimit)
+    const upperLimit = point.upperLimit === null ? null : Number(point.upperLimit)
+    const snapshot = {
+      pointId: point.id,
+      sample,
+      name: point.name,
+      specification: point.specification,
+      tolerancePlus: point.tolerancePlus,
+      toleranceMinus: point.toleranceMinus,
+      inputType: point.inputType,
+      lowerLimit,
+      upperLimit,
+    }
+    if (point.inputType === "pass_fail") {
+      if (raw !== "OK" && raw !== "NOT_OK")
+        throw new Error(`Choose OK or Not OK for ${label}.`)
+      return [{ ...snapshot, value: raw, withinLimits: raw === "OK" }]
+    }
+    if (point.inputType === "text")
+      return [{ ...snapshot, value: text(raw, `${label} reading`), withinLimits: true }]
+    const value = decimal(raw, `${label} reading`)
+    return [{
+      ...snapshot,
+      value,
+      withinLimits: (lowerLimit === null || value >= lowerLimit) &&
+        (upperLimit === null || value <= upperLimit),
+    }]
+  }))
+}
+
 async function lockRequestForCheck(client: PoolClient, input: Actor & { requestId: string }) {
   const request = await lockRequest(client, input.organizationId, input.requestId, [
     "REQUESTED",
@@ -822,44 +870,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
         // A final check OK hands the unit back to its holder.
         await lockToolingAllocation(client, input.organizationId)
         const request = await lockRequestForCheck(client, input)
-        const points = await client.query<RenewalPointRow>(
-          `SELECT ${renewalPointColumns}
-           FROM store.item_type_renewal_points
-           WHERE organization_id = $1 AND item_type_id = $2 ORDER BY sequence`,
-          [input.organizationId, request.itemTypeId]
-        )
-        const values = new Map(input.readings.map((reading) => [`${reading.sample}:${reading.pointId}`, reading.value]))
-        const readings: RenewalReading[] = renewalSamples.flatMap((sample) => points.rows.map((point) => {
-          const raw = values.get(`${sample}:${point.id}`) ?? ""
-          const label = `${point.name} (sample ${sample})`
-          const lowerLimit = point.lowerLimit === null ? null : Number(point.lowerLimit)
-          const upperLimit = point.upperLimit === null ? null : Number(point.upperLimit)
-          const snapshot = {
-            pointId: point.id,
-            sample,
-            name: point.name,
-            specification: point.specification,
-            tolerancePlus: point.tolerancePlus,
-            toleranceMinus: point.toleranceMinus,
-            inputType: point.inputType,
-            lowerLimit,
-            upperLimit,
-          }
-          if (point.inputType === "pass_fail") {
-            if (raw !== "OK" && raw !== "NOT_OK")
-              throw new Error(`Choose OK or Not OK for ${label}.`)
-            return { ...snapshot, value: raw, withinLimits: raw === "OK" }
-          }
-          if (point.inputType === "text")
-            return { ...snapshot, value: text(raw, `${label} reading`), withinLimits: true }
-          const value = decimal(raw, `${label} reading`)
-          return {
-            ...snapshot,
-            value,
-            withinLimits: (lowerLimit === null || value >= lowerLimit) &&
-              (upperLimit === null || value <= upperLimit),
-          }
-        }))
+        const readings = await snapshotReadings(client, { ...input, itemTypeId: request.itemTypeId })
         const first = request.status === "REQUESTED"
         const deviation = readings.some((reading) => !reading.withinLimits)
         if (request.kind === "NEW" && input.result === "OK" && deviation && !input.remark?.trim())
@@ -1104,7 +1115,9 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
     },
 
     /** Fault found after a completed renewal: the unit is blocked and the same request and PO open again. */
-    async sendBackForCorrection(input: Actor & { requestId: string; fault: string; foundBy: string }) {
+    async sendBackForCorrection(
+      input: Actor & { requestId: string; fault: string; foundBy: string; readings: ReadingInput[] }
+    ) {
       const fault = text(input.fault, "What is wrong")
       return withTransaction(pool, async (client) => {
         await lockToolingAllocation(client, input.organizationId)
@@ -1130,12 +1143,14 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
            WHERE id = $1 AND status IN ('AVAILABLE', 'ASSIGNED')`,
           [request.assetId, input.actorUserId]
         )
-        await client.query(
+        // A crack or burr needs no measurements, so only the readings taken are kept.
+        const readings = await snapshotReadings(client, { ...input, itemTypeId: request.itemTypeId, skipBlank: true })
+        const check = await client.query<{ id: string }>(
           `INSERT INTO store.renewal_checks (organization_id, request_id, stage, trip,
-             result, remark, checked_by, created_by_user_id)
-           VALUES ($1, $2, 'FAULT', $3, 'NOT_OK', $4, $5, $6)`,
+             result, remark, checked_by, created_by_user_id, readings)
+           VALUES ($1, $2, 'FAULT', $3, 'NOT_OK', $4, $5, $6, $7::jsonb) RETURNING id`,
           [input.organizationId, input.requestId, request.trips, fault, text(input.foundBy, "Found by"),
-            input.actorUserId]
+            input.actorUserId, JSON.stringify(readings)]
         )
         await client.query(
           `INSERT INTO store.asset_maintenance_records (organization_id, asset_id, maintenance_type,
@@ -1153,6 +1168,7 @@ export function createStoreRenewalRepository(options: RepositoryPoolOptions) {
            WHERE id = $1`,
           [input.requestId]
         )
+        return { checkId: check.rows[0]!.id }
       })
     },
 
