@@ -4488,11 +4488,11 @@ function applyToolingTaskReadiness(rows: Array<Record<string, unknown>>, availab
     if (blocked) {
       // Shown instead of "Planned": the job has no dates until the tool can be used.
       const waiting = shortages.length ? shortages : unavailable;
-      row.toolingWait = `Waiting for tooling: ${waiting.map(code => {
+      row.toolingWait = waiting.map(code => {
         const stock = availability.find(item => canonicalKey(item.assetCode) === canonicalKey(code)) ?? {};
-        const place = shortages.length ? rowText(stock, "whereabouts") || "no piece in this unit" : "in use on another job";
-        return `${rowText(stock, "toolName") || code}, ${place}`;
-      }).join("; ") || "previous setup has no tool"}`;
+        const place = shortages.length ? rowText(stock, "whereabouts") || "not in this unit" : "in use on another job";
+        return `${rowText(stock, "toolName") || code} ${place}`;
+      }).join("; ") || "Previous setup waiting for tooling";
       blockedSetups.add(job);
       for (const field of ["plannedDate", "setupPlannedDate", "plannedStartDate", "plannedCompletionDate", "plannedProductionStartDate", "plannedProductionEndDate"]) row[field] = "";
     }
