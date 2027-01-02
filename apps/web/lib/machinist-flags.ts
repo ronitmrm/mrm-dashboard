@@ -82,7 +82,8 @@ export async function loadMachinistFlags(
       machinists: snapshot.machinists,
       // Snapshots saved before the re-setting report: the stops are past events, so read them again.
       stopSetups:
-        snapshot.stopSetups ??
+        // Older snapshots also hold setups with one or two stops, which are not a re-setting.
+        snapshot.stopSetups?.filter(({ resetting }) => resetting) ??
         machinistStopSetups(
           await flags.machinistSetups({
             organizationId,
@@ -90,19 +91,26 @@ export async function loadMachinistFlags(
             period,
           })
         ),
-      cards: snapshot.flags.map((flag) => ({
-        ...flag,
-        // Latest training for this half-month (a later one replaces an edited entry).
-        training:
-          actions
-            .filter(
-              ({ operatorCode, periodFrom, kind }) =>
-                operatorCode === flag.code &&
-                periodFrom === period.from &&
-                kind === "training"
-            )
-            .at(-1) ?? null,
-      })),
+      cards: snapshot.flags.map((flag) => {
+        const issues = flag.issues.filter(
+          ({ resetting, checklistLate }) => resetting || checklistLate
+        )
+        return {
+          ...flag,
+          issues,
+          issueCount: issues.length,
+          // Latest training for this half-month (a later one replaces an edited entry).
+          training:
+            actions
+              .filter(
+                ({ operatorCode, periodFrom, kind }) =>
+                  operatorCode === flag.code &&
+                  periodFrom === period.from &&
+                  kind === "training"
+              )
+              .at(-1) ?? null,
+        }
+      }),
     }
   } finally {
     await Promise.all([sessions.close(), flags.close()])

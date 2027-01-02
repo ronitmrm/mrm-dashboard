@@ -32,7 +32,7 @@ export type MachinistSummary = {
 
 export type MachinistFlag = MachinistSummary & { issues: MachinistIssueSetup[] }
 
-/** Re-setting report row: a setup with "Machine Setting" stops after Setting Done, and who did the main setting. */
+/** Re-setting report row: a re-set setup (3+ "Machine Setting" stops after Setting Done), and who did the main setting. */
 export type MachinistStopSetup = Omit<MachinistSetup, "code" | "checklistMinutes"> & { resetting: boolean }
 
 export type MachinistFlagSnapshot = {
@@ -43,13 +43,13 @@ export type MachinistFlagSnapshot = {
   stopSetups?: MachinistStopSetup[]
 }
 
-/** Every setup with a "Machine Setting" stop, most stops (then longest stopped) first. */
+/** Every re-set setup, most stops (then longest stopped) first. One or two stops are not a re-setting (user rule). */
 export function machinistStopSetups(setups: MachinistSetup[]): MachinistStopSetup[] {
   const total = (setup: MachinistSetup) => setup.stops.reduce((sum, stop) => sum + stop.minutes, 0)
-  return setups.filter((setup) => setup.stops.length)
+  return setups.filter((setup) => setup.stops.length >= machinistFlagRule.resetStops)
     .sort((a, b) => b.stops.length - a.stops.length || total(b) - total(a))
     .map(({ name, machine, part, setup, settingDone, stops }) => ({
-      name, machine, part, setup, settingDone, stops, resetting: stops.length >= machinistFlagRule.resetStops }))
+      name, machine, part, setup, settingDone, stops, resetting: true }))
 }
 
 /** Every Setting Done on the unit's machines in [from, to), with the checklist time and the DC063 stops after it. */
@@ -150,7 +150,7 @@ export function machinistFlags(setups: MachinistSetup[], period: { from: string;
       .filter((setup) => !setup.checklistLate && setup.checklistMinutes! <= rule.trustedMaxMinutes)
       .map((setup) => setup.checklistMinutes!)
       .sort((a, b) => a - b)
-    const issues = person.setups.filter((setup) => setup.stops.length || setup.checklistLate)
+    const issues = person.setups.filter((setup) => setup.resetting || setup.checklistLate)
     const why = [
       resetting && `Re-setting on ${resetting} setup${resetting > 1 ? "s" : ""} (${rule.resetStops}+ "Machine Setting" stops within ${rule.resetHours} h)`,
       checklistLate >= rule.lateSetups && `Checklist filled after the setup on ${checklistLate} setups`,

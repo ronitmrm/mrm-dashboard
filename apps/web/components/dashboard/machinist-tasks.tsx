@@ -73,7 +73,7 @@ function setupLines(setup: MachinistIssueSetup) {
   return [
     setup.resetting &&
       `Re-setting: machine stopped as "Machine Setting" ${setup.stops.length} times within ${rule.resetHours} h of Setting Done`,
-    ...setup.stops.map(
+    ...(setup.resetting ? setup.stops : []).map(
       (stop) =>
         `Stopped as "Machine Setting" on ${dayTime(stop.at)} for ${hm(stop.minutes)} (recorded by ${stop.recordedBy ?? "—"})`
     ),
@@ -84,42 +84,37 @@ function setupLines(setup: MachinistIssueSetup) {
   ].filter((line): line is string => Boolean(line))
 }
 
-/** Same as the CNC flags page's "Re-setting report": every Machine Setting stop within 24 h of Setting Done. */
+/** Setups stopped as "Machine Setting" 3+ times within 24 h of Setting Done; fewer stops are not a re-setting. */
 function ResettingReport({ setups }: { setups: MachinistStopSetup[] }) {
   const stops = setups.reduce((sum, setup) => sum + setup.stops.length, 0)
-  const resetting = setups.filter((setup) => setup.resetting).length
   const stopped = setups.reduce(
     (sum, setup) => sum + setup.stops.reduce((n, stop) => n + stop.minutes, 0),
     0
   )
   const tiles = [
-    [setups.length, "setups stopped"],
+    [setups.length, "setups re-set"],
     [stops, "stops"],
-    [resetting, `re-setting (${rule.resetStops}+)`],
     [hm(stopped), "machine stopped"],
   ] as const
   return (
     <div className="grid gap-3">
-      <h3 className="text-lg font-semibold">Re-setting report · {stops}</h3>
-      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
-        {tiles.map(([value, label], index) => (
-          <div
-            key={label}
-            className="rounded-2xl border border-border bg-card px-4 py-3"
-          >
-            <b
-              className={cn(
-                "block text-2xl",
-                index === 2 && value && "text-[var(--color-danger)]"
-              )}
+      <h3 className="text-lg font-semibold">
+        Re-setting report · {setups.length}
+      </h3>
+      {setups.length ? (
+        <div className="grid grid-cols-3 gap-2.5">
+          {tiles.map(([value, label]) => (
+            <div
+              key={label}
+              className="rounded-2xl border border-border bg-card px-4 py-3"
             >
-              {value}
-            </b>
-            <span className="text-sm text-muted-foreground">{label}</span>
-          </div>
-        ))}
-      </div>
-      {stops ? (
+              <b className="block text-2xl">{value}</b>
+              <span className="text-sm text-muted-foreground">{label}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {setups.length ? (
         <OperationalTable
           containerClassName="max-h-[520px] overflow-y-auto rounded-2xl border bg-card"
           excelFilters={false}
@@ -138,18 +133,15 @@ function ResettingReport({ setups }: { setups: MachinistStopSetup[] }) {
           <TableBody>
             {setups.flatMap((setup) =>
               setup.stops.map((stop, index) => (
-                <TableRow key={`${setup.machine}|${setup.settingDone}|${index}`}>
+                <TableRow
+                  key={`${setup.machine}|${setup.settingDone}|${index}`}
+                >
                   <TableCell>
                     <b>{setup.machine}</b>
                     <small className="block text-muted-foreground">
                       {setup.part} · Setup {setup.setup}
-                      {index ? ` · stop ${index + 1}` : ""}
+                      {` · stop ${index + 1} of ${setup.stops.length}`}
                     </small>
-                    {!index && setup.resetting ? (
-                      <span className="mt-1 inline-block rounded-full bg-[var(--color-danger-bg)] px-2 py-0.5 text-xs text-[var(--color-danger-text)]">
-                        Re-setting
-                      </span>
-                    ) : null}
                   </TableCell>
                   <TableCell>
                     {setup.name ?? "–"}
@@ -187,7 +179,9 @@ function ResettingReport({ setups }: { setups: MachinistStopSetup[] }) {
         </OperationalTable>
       ) : (
         <p className="rounded-2xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
-          No &quot;Machine Setting&quot; stops after Setting Done.
+          No machine was stopped for &quot;Machine Setting&quot;{" "}
+          {rule.resetStops} or more times within {rule.resetHours} h of Setting
+          Done.
         </p>
       )}
     </div>
