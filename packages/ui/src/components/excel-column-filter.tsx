@@ -188,16 +188,17 @@ export function ExcelColumnFilter({
       </PopoverTrigger>
       <PopoverContent
         align="start"
+        data-pinned=""
         className={cn(
           "flex w-[min(28rem,calc(100vw-2rem))] flex-col gap-3 p-3 data-closed:hidden",
           isDateColumn && "w-[min(22rem,calc(100vw-2rem))]"
         )}
       >
-        <p className="text-sm font-medium">Filter {label}</p>
+        <p className="text-sm font-medium pointer-coarse:in-data-[typing]:[@media(max-height:28rem)]:hidden">Filter {label}</p>
         {onSort ? (
           <div
             className={cn(
-              "grid grid-cols-2 gap-1 border-b pb-2",
+              "grid grid-cols-2 gap-1 border-b pb-2 pointer-coarse:in-data-[typing]:[@media(max-height:28rem)]:hidden",
               isDateColumn && "grid-cols-1"
             )}
           >

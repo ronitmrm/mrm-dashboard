@@ -474,6 +474,28 @@
   }
 }
 
+/* Touch screens: a column filter, or any drop-down being typed in, sits at the top
+   of the screen so the keyboard never hides its search box, and its list shrinks
+   to the height left. !important because Radix positions it with inline styles. */
+@media (pointer: coarse) {
+  [data-radix-popper-content-wrapper]:has(> :is([data-pinned], [data-typing])) {
+    --radix-popper-available-height: calc(100dvh - 1rem) !important;
+    top: 0.5rem !important;
+    left: var(--typing-left) !important;
+    /* Moves left only if it would pass the right edge. */
+    transform: translateX(min(0px, calc(100vw - 0.5rem - var(--typing-left) - 100%))) !important;
+  }
+
+  [data-radix-popper-content-wrapper]:has(> [data-pinned]) {
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+  }
+
+  [data-slot="popover-content"]:is([data-pinned], [data-typing]) {
+    max-height: calc(100dvh - 1rem);
+  }
+}
+
 /* The card "All details" toggle exists only in phone card mode. */
 [data-slot="table-card-toggle"] {
   display: none;

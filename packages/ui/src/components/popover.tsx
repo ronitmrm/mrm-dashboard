@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Popover as PopoverPrimitive } from "radix-ui"
 
-import { focusPanelOnTouch } from "@workspace/ui/lib/touch-focus"
+import { focusPanelOnTouch, markPanelTyping } from "@workspace/ui/lib/touch-focus"
 import { cn } from "@workspace/ui/lib/utils"
 
 function Popover({
@@ -22,6 +22,7 @@ function PopoverContent({
   className,
   align = "center",
   sideOffset = 4,
+  onFocusCapture,
   onOpenAutoFocus,
   onTouchMove,
   onWheel,
@@ -37,6 +38,10 @@ function PopoverContent({
           "z-50 flex w-72 origin-(--radix-popover-content-transform-origin) flex-col gap-4 rounded-md border border-border bg-popover p-4 text-sm text-popover-foreground shadow-[var(--shadow-md)] outline-hidden duration-[var(--dur-base)] data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 dark:ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
+        onFocusCapture={(event) => {
+          onFocusCapture?.(event)
+          markPanelTyping(event)
+        }}
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event)
           focusPanelOnTouch(event)
