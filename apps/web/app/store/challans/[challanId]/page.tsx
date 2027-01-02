@@ -31,7 +31,7 @@ import { requireAuthenticatedSession } from "@/lib/auth/require-capability"
 import { formatIstDateTime } from "@/lib/date-time"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
 import { readChallanStores } from "@/lib/store/challan-access"
-import { challanHref, challanStatus } from "@/lib/store/challan-labels"
+import { CHALLAN_SENDER, challanHref, challanStatus } from "@/lib/store/challan-labels"
 import { renewalHref } from "@/lib/store/renewal-labels"
 import { finishChallanAction, saveSignedChallanAction } from "../actions"
 
@@ -92,8 +92,11 @@ export default async function ChallanPage({ params }: { params: Promise<{ challa
             items={[
               { label: "Challan No.", value: <span className="font-semibold">{challan.number}</span> },
               { label: "Date", value: formatCalendarDate(challan.challanDate) },
-              { label: challan.partyType === "SUPPLIER" ? "Supplier" : "Vendor", value: `${challan.partyCode} · ${challan.partyName}` },
-              { label: "Sent from", value: challan.storeName },
+              { label: "Sender", value: `${CHALLAN_SENDER} · ${challan.storeName}` },
+              { label: "Sent by", value: challan.sentBy || "—" },
+              { label: `Receiver (${challan.partyType === "SUPPLIER" ? "Supplier" : "Vendor"})`, value: `${challan.partyCode} · ${challan.partyName}` },
+              { label: "Receiver address", value: challan.partyAddress || "Not recorded" },
+              { label: "Receiver GST No.", value: challan.partyGstNumber || "Not recorded" },
               { label: "Received", value: `${receivedCount} of ${challan.items.length}` },
               {
                 label: "Signed copy",

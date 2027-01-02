@@ -167,11 +167,16 @@ export function createStoreChallanRepository(options: RepositoryPoolOptions) {
         partyAddress: string | null
         partyCode: string
         partyGstNumber: string | null
+        /** Who finished the challan; until then, who started it. */
+        sentBy: string | null
       }>(
         `SELECT ${headerColumns}, COALESCE(supplier.code, vendor.code) AS "partyCode",
            COALESCE(supplier.address, vendor.address, vendor.contact_details) AS "partyAddress",
-           COALESCE(supplier.gst_number, vendor.gst_number) AS "partyGstNumber"
+           COALESCE(supplier.gst_number, vendor.gst_number) AS "partyGstNumber",
+           COALESCE(sender.name, sender.email) AS "sentBy"
          FROM store.challans challan ${headerJoins}
+         LEFT JOIN identity.users sender
+           ON sender.id = COALESCE(challan.finished_by_user_id, challan.created_by_user_id)
          WHERE challan.organization_id = $1 AND challan.id::text = $2`,
         [organizationId, challanId]
       )

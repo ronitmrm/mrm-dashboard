@@ -40,6 +40,8 @@ export type StoreChallanDocument = {
   partyGstNumber: string | null
   partyName: string
   partyType: "SUPPLIER" | "VENDOR" | "OTHER"
+  /** Our person who sent the items. */
+  sentBy: string | null
   storeName: string
 }
 
@@ -49,7 +51,8 @@ const BLACK = "#050505"
 const CREAM = "#F7F7F2"
 const BORDER = "#D7D9D5"
 const HEADER_HEIGHT = 25
-const CLOSING_HEIGHT = 27 + 14 + 14 + 14 + 128
+const SIGN_HEIGHT = 150
+const CLOSING_HEIGHT = 27 + 14 + 14 + 14 + SIGN_HEIGHT
 const PAGE_BOTTOM = FOOTER_TOP - 6
 
 const columns = [
@@ -80,14 +83,15 @@ function rowHeight(doc: PDFKit.PDFDocument, values: string[]) {
     doc.heightOfString(value, { lineGap: 1, width: columns[index]!.width - 10 }))) + 13
 }
 
-function drawSignBox(doc: PDFKit.PDFDocument, x: number, y: number, title: string, lines: string[]) {
+function drawSignBox(doc: PDFKit.PDFDocument, x: number, y: number, title: string, lines: Array<[label: string, value?: string]>) {
   const width = (CONTENT_WIDTH - 14) / 2
-  doc.lineWidth(0.55).rect(x, y, width, 128).stroke(BORDER)
+  doc.lineWidth(0.55).rect(x, y, width, SIGN_HEIGHT).stroke(BORDER)
   doc.font("Outfit-600").fontSize(10).fillColor(GREEN)
     .text(title, x + 10, y + 9, { ellipsis: true, lineBreak: false, width: width - 20 })
-  lines.forEach((line, index) => {
-    const lineY = y + 128 - 22 * (lines.length - index) + 6
-    doc.font("Outfit-400").fontSize(9).fillColor(BLACK).text(line, x + 10, lineY, { lineBreak: false })
+  lines.forEach(([label, value], index) => {
+    const lineY = y + SIGN_HEIGHT - 22 * (lines.length - index) + 6
+    doc.font("Outfit-400").fontSize(9).fillColor(BLACK).text(`${label}:`, x + 10, lineY, { lineBreak: false })
+    if (value) doc.font("Outfit-500").text(value, x + 74, lineY, { ellipsis: true, lineBreak: false, width: width - 88 })
     doc.moveTo(x + 70, lineY + 11).lineTo(x + width - 12, lineY + 11).stroke(BORDER)
   })
 }
@@ -127,13 +131,13 @@ export async function buildStoreChallanPdf(challan: StoreChallanDocument) {
   drawParty(doc, MARGIN, {
     address: COMPANY_ADDRESS,
     gstNumber: COMPANY_GSTIN,
-    heading: `From (${challan.storeName})`,
+    heading: `Sender (${challan.storeName})`,
     name: COMPANY_NAME,
   })
   drawParty(doc, PARTY_RIGHT_X, {
     address: challan.partyAddress || "Address not recorded",
     gstNumber: challan.partyGstNumber || "-",
-    heading: { OTHER: "To", SUPPLIER: "To Supplier", VENDOR: "To Vendor" }[challan.partyType],
+    heading: { OTHER: "Receiver", SUPPLIER: "Receiver (Supplier)", VENDOR: "Receiver (Vendor)" }[challan.partyType],
     name: challan.partyName,
   })
 
@@ -172,10 +176,13 @@ export async function buildStoreChallanPdf(challan: StoreChallanDocument) {
     .text("Returnable. Not for sale. Write this challan number on your bill and when sending the items back.", MARGIN, y, { lineBreak: false })
   y += 14 + 14
 
-  drawSignBox(doc, MARGIN, y, "Sent by", [])
-  doc.image(stamp, MARGIN + 10, y + 34, { fit: [150, 84] })
+  drawSignBox(doc, MARGIN, y, `Sent by ${COMPANY_NAME}`, [
+    ["Name", cleanText(challan.sentBy ?? "")],
+    ["Date", cleanText(formatCalendarDate(challan.challanDate))],
+  ])
+  doc.image(stamp, MARGIN + 10, y + 26, { fit: [150, 80] })
   drawSignBox(doc, MARGIN + (CONTENT_WIDTH + 14) / 2, y, `Received by ${cleanText(challan.partyName)}`,
-    ["Name", "Date", "Sign / stamp"].map((label) => `${label}:`))
+    [["Name"], ["Date"], ["Sign / stamp"]])
 
   const range = doc.bufferedPageRange()
   for (let index = range.start; index < range.start + range.count; index++) {
