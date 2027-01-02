@@ -29,6 +29,7 @@ import { signedInPerformer } from "@/lib/auth/signed-in-machinist"
 import { masterCapability } from "@/lib/auth/master-capabilities"
 import { listGrantedCapabilities, requireCapability } from "@/lib/auth/require-capability"
 import { accountableStoreHref, accountableStorePermission } from "@/lib/auth/department-store-capabilities"
+import { withCsvImportFeedback } from "@/lib/csv-import-action-feedback"
 import { getWebPostgresPool } from "@/lib/postgres-runtime"
 import {
   isStoreActionCapability,
@@ -1433,7 +1434,7 @@ export async function createStorePurchaseOrdersAction(formData: FormData) {
 
 export async function moveStoreAssetAction(formData: FormData) {
   const assetCode = requiredText(formData, "asset_code")
-  await withStore(
+  const result = await withCsvImportFeedback(() => withStore(
     "store.asset_movement.write",
     async (repository, actorUserId, organizationId, _actorEmail, actorUserName) => {
       const performer = await signedInPerformer({
@@ -1454,7 +1455,8 @@ export async function moveStoreAssetAction(formData: FormData) {
         vendorId: optionalText(formData, "vendor_id"),
       })
     }
-  )
+  ), "Movement was not saved.")
+  if (result) return result
   revalidatePath(`/store/assets/${encodeURIComponent(assetCode)}`)
   revalidateStore()
   redirect(`/store/movement?moved=${encodeURIComponent(assetCode)}`)

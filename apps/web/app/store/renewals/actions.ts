@@ -256,7 +256,7 @@ export async function recordRenewalCheckAction(data: FormData) {
 }
 
 export async function sendForSamplesAction(data: FormData) {
-  await withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) => {
+  return withCsvImportFeedback(() => withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) => {
     // The select's values are STORE:<code>, DEPARTMENT:<code> or VENDOR:<id>.
     const [, holderType, holderReference] = /^(DEPARTMENT|STORE|VENDOR):(.+)$/.exec(required(data, "sample_maker")) ?? []
     if (!holderType || !holderReference) throw new Error("Choose the store, department or vendor making the samples.")
@@ -268,11 +268,11 @@ export async function sendForSamplesAction(data: FormData) {
       organizationId,
       requestId,
     })
-  })
+  }), "Unit ID was not sent for samples.")
 }
 
 export async function sendRenewalToSupplierAction(data: FormData) {
-  await withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) =>
+  return withCsvImportFeedback(() => withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) =>
     renewals.sendRenewalToSupplier({
       actorUserId,
       movedBy: actorName,
@@ -280,17 +280,17 @@ export async function sendRenewalToSupplierAction(data: FormData) {
       requestId,
       supplierId: optional(data, "supplier_id"),
     })
-  )
+  ), "Unit ID was not sent to the supplier.")
 }
 
 export async function receiveRenewalFromSupplierAction(data: FormData) {
-  await withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) =>
+  return withCsvImportFeedback(() => withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) =>
     renewals.receiveRenewalFromSupplier({ actorUserId, movedBy: actorName, organizationId, requestId })
-  )
+  ), "Unit ID was not received back.")
 }
 
 export async function completeRenewalAction(data: FormData) {
-  await withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) =>
+  return withCsvImportFeedback(() => withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) =>
     renewals.completeRenewal({
       actorUserId,
       completedBy: actorName,
@@ -298,7 +298,7 @@ export async function completeRenewalAction(data: FormData) {
       organizationId,
       requestId,
     })
-  )
+  ), "Renewal was not completed.")
 }
 
 export async function saveRenewalBillAction(data: FormData) {
@@ -316,9 +316,9 @@ export async function saveRenewalBillAction(data: FormData) {
 }
 
 export async function cancelRenewalAction(data: FormData) {
-  await withRequest(data, "canHandle", ({ actorUserId, organizationId, renewals, requestId }) =>
+  return withCsvImportFeedback(() => withRequest(data, "canHandle", ({ actorUserId, organizationId, renewals, requestId }) =>
     renewals.cancelRenewal({ actorUserId, organizationId, requestId })
-  )
+  ), "Request was not cancelled.")
 }
 
 export async function saveRenewalPointsAction(data: FormData) {

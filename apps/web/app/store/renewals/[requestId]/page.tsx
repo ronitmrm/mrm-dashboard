@@ -34,6 +34,7 @@ import { Textarea } from "@workspace/ui/components/textarea"
 import { formatCalendarDate } from "@workspace/ui/lib/calendar-date"
 
 import { AttachmentViewerLink } from "@/components/attachment-viewer-link"
+import { StoreActionForm } from "@/components/store/store-action-form"
 import { PendingRetainedUploadForm } from "@/components/pending-retained-upload-form"
 import { RenewalPoFields } from "@/components/store/renewal-po-fields"
 import { RenewalReadingsTable } from "@/components/store/renewal-readings-table"
@@ -172,7 +173,7 @@ export default async function RenewalRequestPage({
             <CardTitle>Send for samples</CardTitle>
           </CardHeader>
           <CardContent>
-            <form action={sendForSamplesAction} className="grid max-w-xl gap-4">
+            <StoreActionForm action={sendForSamplesAction} className="grid max-w-xl gap-4">
               {hidden}
               <Field>
                 <FieldLabel htmlFor="sample-maker">Store, department or vendor</FieldLabel>
@@ -190,7 +191,7 @@ export default async function RenewalRequestPage({
                 </NativeSelect>
               </Field>
               <Button className="w-fit" type="submit">Send for Samples</Button>
-            </form>
+            </StoreActionForm>
           </CardContent>
         </SectionCard>
       ) : null}
@@ -290,7 +291,7 @@ export default async function RenewalRequestPage({
             <CardTitle>Send to supplier</CardTitle>
           </CardHeader>
           <CardContent>
-            <form action={sendRenewalToSupplierAction} className="grid max-w-xl gap-4">
+            <StoreActionForm action={sendRenewalToSupplierAction} className="grid max-w-xl gap-4">
               {hidden}
               {request.purchaseOrderNumber ? null : <Field>
                 <FieldLabel htmlFor="renewal-supplier">Supplier</FieldLabel>
@@ -305,7 +306,7 @@ export default async function RenewalRequestPage({
               <Button className="w-fit" disabled={!request.purchaseOrderNumber && !suppliers.length} type="submit">
                 Send to {request.purchaseOrderNumber ? request.supplierName : "Supplier"}
               </Button>
-            </form>
+            </StoreActionForm>
           </CardContent>
         </SectionCard>
       ) : null}
@@ -317,10 +318,10 @@ export default async function RenewalRequestPage({
             <CardDescription>The sample was not OK. The Unit ID goes back to the supplier it was bought from and stays blocked.</CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={sendRenewalToSupplierAction}>
+            <StoreActionForm action={sendRenewalToSupplierAction}>
               {hidden}
               <Button type="submit">Send to {request.supplierName}</Button>
-            </form>
+            </StoreActionForm>
           </CardContent>
         </SectionCard>
       ) : null}
@@ -335,10 +336,10 @@ export default async function RenewalRequestPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={receiveRenewalFromSupplierAction}>
+            <StoreActionForm action={receiveRenewalFromSupplierAction}>
               {hidden}
               <Button type="submit">Received Back from {request.supplierName}</Button>
-            </form>
+            </StoreActionForm>
           </CardContent>
         </SectionCard>
       ) : null}
@@ -353,14 +354,14 @@ export default async function RenewalRequestPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={completeRenewalAction} className="grid max-w-xl gap-4">
+            <StoreActionForm action={completeRenewalAction} className="grid max-w-xl gap-4">
               {hidden}
               <Field>
                 <FieldLabel htmlFor="renewal-completed-on">Completed on</FieldLabel>
                 <Input defaultValue={istDateValue()} id="renewal-completed-on" max={istDateValue()} name="completed_on" required type="date" />
               </Field>
               <Button className="w-fit" type="submit">Complete Renewal</Button>
-            </form>
+            </StoreActionForm>
           </CardContent>
         </SectionCard>
       ) : null}
@@ -470,10 +471,10 @@ export default async function RenewalRequestPage({
       {access.canHandle && (isNew
         ? unitGone && request.status !== "COMPLETED" && request.status !== "CANCELLED"
         : request.status === "REQUESTED" || request.status === "APPROVED") ? (
-        <form action={cancelRenewalAction}>
+        <StoreActionForm action={cancelRenewalAction}>
           {hidden}
           <Button type="submit" variant="outline">Cancel Request</Button>
-        </form>
+        </StoreActionForm>
       ) : null}
     </div>
   )
