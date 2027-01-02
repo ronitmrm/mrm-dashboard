@@ -4626,8 +4626,9 @@ function calculateIncrementalFinalizedMachineAndSetupSchedule(
 ) {
   let scheduled = settleMachineAndSetupSchedule(details, planningCalendar, machineRows, machineUnavailableWindows);
   // What-if runs keep the published machines; only a real plan moves jobs.
-  if (!activePlanningKernel?.simulationJobs)
-    moveOlderPosToEarlierMachines(scheduled, planningCalendar, machineRows, machineUnavailableWindows);
+  const simulation = Boolean(activePlanningKernel?.simulationJobs);
+  let continued = false;
+  if (!simulation) moveOlderPosToEarlierMachines(scheduled, planningCalendar, machineRows, machineUnavailableWindows);
   // Compare complete schedules: a machine preference must not bypass WIP,
   // tooling, reviewed placements, or a useful earlier parallel finish.
   const candidates = scheduled
@@ -4725,7 +4726,10 @@ function calculateIncrementalFinalizedMachineAndSetupSchedule(
         "machineUnavailableWindows",
         machineUnavailableWindowsFor(machineUnavailableWindows, rowText(proposed, "machine")),
       );
-      settleMachineAndSetupSchedule(trial, planningCalendar, machineRows, machineUnavailableWindows);
+      // Filling idle gaps again in every trial doubles the build time: a real
+      // plan fills them once, after the last trial.
+      if (simulation) settleMachineAndSetupSchedule(trial, planningCalendar, machineRows, machineUnavailableWindows);
+      else settleMachineQueueDates(trial, planningCalendar, machineRows);
       const proposedStart = parseDate(rowText(proposed, "plannedProductionStartDate"));
       const proposedEnd = parseDate(rowText(proposed, "plannedProductionEndDate"));
       const anchorEnd = parseDate(rowText(anchor, "plannedProductionEndDate"));
@@ -4774,12 +4778,15 @@ function calculateIncrementalFinalizedMachineAndSetupSchedule(
       if (delaysProtectedWork) continue;
       releaseProtectedPlanningRows(scheduled);
       scheduled = trial;
+      continued = true;
       discardedTrial = undefined;
       break;
     }
     if (discardedTrial) releaseProtectedPlanningRows(discardedTrial);
   }
-  return scheduled;
+  return continued && !simulation
+    ? settleMachineAndSetupSchedule(scheduled, planningCalendar, machineRows, machineUnavailableWindows)
+    : scheduled;
 }
 
 function settleMachineAndSetupSchedule(
@@ -4850,7 +4857,7 @@ function moveOlderPosToEarlierMachines(
   machineUnavailableWindows: MachineUnavailableWindow[],
 ) {
   const startDate = (row: Record<string, unknown>) => parseDate(rowText(row, "plannedStartDate"));
-  const setupKeys = new Set(details.map(scheduleRowKey));
+  const setupKeys = setupMachineKeys(details);
   const waiting = details
     .filter((row) => isWaitingWork(row) && !planningMeta(row).continuityProtected && !row.toolingPlanBlocked && safeNumber(row.parallelMachineCount) === 1)
     .sort((a, b) => compareWaitingWork(a, b) || startDate(a).localeCompare(startDate(b)) || compareNumericText(rowText(a, "jcNo"), rowText(b, "jcNo")));
@@ -4951,7 +4958,7 @@ function calculateBalanceMachineFamilyIdleGaps(
       : [...sortedMachines.slice(afterIndex + 1), ...sortedMachines.slice(0, afterIndex + 1)];
   const tailMoves: Array<{ row: Record<string, unknown>; machine: string; start: string; end: string }> = [];
   const movableRows = details.filter((row) => isMovablePlannedRow(row) && !row.toolingPlanBlocked);
-  const setupKeys = new Set(details.map(scheduleRowKey));
+  const setupKeys = setupMachineKeys(details);
   const compatibleMachineKeys = activePlanningKernel?.compatibleMachines ?? new Map<string, Set<string>>();
   const compatibleKeys = (row: Record<string, unknown>) => {
     const family = rowText(row, "routeMachine", "machine");
@@ -5350,6 +5357,23 @@ function machineTypeCompatible(sourceType: string, targetType: string) {
   const source = canonicalKey(sourceType);
   const target = canonicalKey(targetType);
   return !source || !target || source === target;
+}
+
+// Machines a setup may not be moved to: those it already has, and those where a
+// planner stopped it to make way for another job.
+function setupMachineKeys(details: Array<Record<string, unknown>>) {
+  const keys = new Set(details.map(scheduleRowKey));
+  const stops = details.flatMap((override) => planOverrideInterruptedSetups(override)
+    .filter((stop) => stop.machine).map((stop) => ({ ...stop, decisionAt: override.planOverrideDecisionAt })));
+  if (!stops.length) return keys;
+  for (const row of details) {
+    const job = canonicalKey(rowText(row, "jcNo"));
+    for (const stop of stops) {
+      if (stop.jcNo === job && plannerSetupKey(stop.setupNo) === plannerSetupKey(rowText(row, "setupNo")) && !shopFloorSupersedesStop(row, stop.decisionAt))
+        keys.add(calculateScheduleRowKey({ ...row, machine: stop.machine }));
+    }
+  }
+  return keys;
 }
 
 function setupAlreadyOnMachine(setupKeys: ReadonlySet<string>, candidate: Record<string, unknown>, targetMachine: string) {
