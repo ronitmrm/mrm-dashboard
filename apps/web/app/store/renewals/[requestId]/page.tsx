@@ -147,7 +147,7 @@ export default async function RenewalRequestPage({
                 ? [{ label: "Purchase Order", value: `${request.purchaseOrderNumber} · ₹ ${request.purchaseOrderPrice}` }]
                 : []),
               ...(isNew && request.completedOn
-                ? [{ label: "Approved on", value: formatCalendarDate(request.completedOn) }]
+                ? [{ label: "Completed on", value: formatCalendarDate(request.completedOn) }]
                 : []),
               ...(!isNew && request.status === "COMPLETED"
                 ? [
