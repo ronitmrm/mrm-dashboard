@@ -1,4 +1,5 @@
 import { mergeQualityInspectionParameterRows } from "./quality-parameter-set"
+import { normalizeShopFloorStage } from "./shop-floor-workflow"
 
 // Shop floor pages run on tablets and read only a few lists, so they ask for
 // those instead of the whole planning payload (tens of MB on CNC).
@@ -8,7 +9,7 @@ type JsonRecord = Record<string, unknown>
 const firstPieceTaskLists = ["machinePlanDetailRows", "machinePlanningRows"]
 
 // A page that starts reading another productionControl list must add it here.
-const pageLists = {
+export const dashboardPageLists = {
   // Shop Floor Status, the three task pages and Production Sessions.
   "shop-floor": [
     ...firstPieceTaskLists,
@@ -30,7 +31,7 @@ const pageLists = {
   "first-piece-reports": ["firstPieceInspectionReportRows"],
 } as const
 
-export type DashboardPageScope = keyof typeof pageLists
+export type DashboardPageScope = keyof typeof dashboardPageLists
 
 const shopFloorTabs: ReadonlySet<string> = new Set([
   "shopFloorStatusTab",
@@ -44,7 +45,7 @@ export const isShopFloorTab = (tab: string) => shopFloorTabs.has(tab)
 export function dashboardPageScope(
   value: string | null
 ): DashboardPageScope | undefined {
-  return value !== null && Object.hasOwn(pageLists, value)
+  return value !== null && Object.hasOwn(dashboardPageLists, value)
     ? (value as DashboardPageScope)
     : undefined
 }
@@ -80,6 +81,38 @@ function inspectionParameterCount(control: JsonRecord, parameters: object) {
   return count
 }
 
+const machineKey = (row: JsonRecord) => key(row.machine || row.machineNo)
+
+const isFinished = (row: JsonRecord) =>
+  String(row.shopFloorStage ?? "").trim() === "item_complete"
+
+// Finished setups are never listed on these pages. A machine with nothing else
+// keeps one, because Shop Floor Status also lists machines from their plan rows.
+function openPlanRows(planned: JsonRecord[]) {
+  const listed = new Set(
+    planned.filter((row) => !isFinished(row)).map(machineKey)
+  )
+  return planned.flatMap((row) => {
+    if (isFinished(row)) {
+      if (listed.has(machineKey(row))) return []
+      listed.add(machineKey(row))
+    }
+    // The same long planning note on every row; these pages do not show it.
+    const shown = { ...row }
+    delete shown.planningAssumption
+    return [shown]
+  })
+}
+
+const settingDoneStages: ReadonlySet<string> = new Set([
+  "setting",
+  "quality_approval",
+  "trial_pieces",
+  "trial_approval",
+  "operator_started",
+  "item_complete",
+])
+
 // Lists cut down to the planned setups; they differ from the published ones.
 export const dashboardPageFilteredLists = [
   "qualityParameterMasterRows",
@@ -91,15 +124,22 @@ export function dashboardPageControl(
   scope: DashboardPageScope
 ): JsonRecord {
   const kept: JsonRecord = Object.fromEntries(
-    pageLists[scope].flatMap((list) =>
+    dashboardPageLists[scope].flatMap((list) =>
       Object.hasOwn(control, list) ? [[list, control[list]]] : []
     )
   )
   const planned = records(control.machinePlanDetailRows)
+  if (Array.isArray(kept.machinePlanDetailRows)) {
+    kept.machinePlanDetailRows = openPlanRows(planned)
+  }
   if (Array.isArray(kept.setupChecklistSessionRows)) {
-    const jobs = new Set(planned.map(jobKey))
+    // Only the machinist's Setting done step looks at its checklist.
+    const waiting = planned.filter(
+      (row) => !settingDoneStages.has(normalizeShopFloorStage(row.shopFloorStage))
+    )
+    const jobs = new Set(waiting.map(jobKey))
     const sessions = new Set(
-      planned.map((row) => key(row.setupChecklistSessionKey))
+      waiting.map((row) => key(row.setupChecklistSessionKey)).filter(Boolean)
     )
     kept.setupChecklistSessionRows = records(
       kept.setupChecklistSessionRows
@@ -110,6 +150,7 @@ export function dashboardPageControl(
     )
   }
   if (Array.isArray(kept.qualityParameterMasterRows)) {
+    // Finished setups count too: one can be reopened without a new plan.
     const parts = new Set(
       planned.map((row) => key(row.partCode || row.itemCode))
     )

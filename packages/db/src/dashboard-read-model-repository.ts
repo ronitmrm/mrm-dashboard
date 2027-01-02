@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { PoolClient } from "pg"
 import {
-  dashboardLiveFactEntryTypes,
   dashboardPlannerActionSourceGroups,
   readDashboardSourceRevision,
   readDirectDashboardFacts,
@@ -67,6 +66,12 @@ const liveControlKeys = [
   "hourlyQualityCheckRows",
   "plannerActionLog",
 ] as const
+
+const liveEntryTypeByControlKey = {
+  setupChecklistSessionRows: "setup_checklist_session",
+  firstPieceInspectionReportRows: "first_piece_inspection_report",
+  hourlyQualityCheckRows: "hourly_quality_check",
+} as const
 
 // productionControl keys rewritten from live facts on every read, so a client's
 // copy of them never equals the published payload.
@@ -399,8 +404,19 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
       knownLiveVersion?: string,
       // Supplies the published payload so callers can keep a version in memory
       // instead of reading tens of MB from Postgres on every call.
-      loadPayload?: (version: number) => Promise<JsonRecord | null>
+      loadPayload?: (version: number) => Promise<JsonRecord | null>,
+      // The only productionControl lists the caller will use. Live lists left
+      // out are not read, so their copies in the result may be out of date.
+      wantedLists?: readonly string[]
     ) {
+      const wantedLiveKeys = liveControlKeys.filter(
+        (key) => !wantedLists || wantedLists.includes(key)
+      )
+      const plannerHistory = wantedLiveKeys.includes("plannerActionLog")
+      const liveEntryTypes = wantedLiveKeys.flatMap((key) =>
+        key === "plannerActionLog" ? [] : [liveEntryTypeByControlKey[key]]
+      )
+      const sourceGroups = plannerHistory ? dashboardPlannerActionSourceGroups : []
       const result = await pool.query<{
         attempts: number | null
         completed_at: Date | null
@@ -488,8 +504,8 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
         `,
         [organizationId, productionFloorCode, knownVersion ?? null,
           knownLiveVersion ?? null,
-          ["setup_state", "corrections", "shop_floor_status", "rm_inward", "route", ...dashboardLiveFactEntryTypes,
-            ...dashboardPlannerActionSourceGroups],
+          ["setup_state", "corrections", "shop_floor_status", "rm_inward", "route", ...liveEntryTypes,
+            ...sourceGroups],
           loadPayload !== undefined]
       )
       const row = result.rows[0]!
@@ -512,12 +528,12 @@ export function createDashboardReadModelRepository(options: RepositoryPoolOption
       const liveFacts = modelPayload
         ? await readDirectDashboardFacts(
             pool, organizationId, productionFloorCode,
-            [...dashboardLiveFactEntryTypes, "shop_floor_status", "rm_inward"],
-            dashboardPlannerActionSourceGroups
+            [...liveEntryTypes, ...(plannerHistory ? ["shop_floor_status"] : []), "rm_inward"],
+            sourceGroups
           )
         : null
       const liveControl = liveFacts ? Object.fromEntries(
-        liveControlKeys.map(key => [key, payloadRecord(liveFacts.productionControl)[key]])
+        wantedLiveKeys.map(key => [key, payloadRecord(liveFacts.productionControl)[key]])
       ) : {}
       const liveDashboard = modelPayload
         ? await withMeasuringPrograms(pool, organizationId, productionFloorCode,
