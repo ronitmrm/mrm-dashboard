@@ -257,13 +257,13 @@ export async function recordRenewalCheckAction(data: FormData) {
 
 export async function sendForSamplesAction(data: FormData) {
   await withRequest(data, "canHandle", ({ actorName, actorUserId, organizationId, renewals, requestId }) => {
-    // The select's values are DEPARTMENT:<code> or VENDOR:<id>.
-    const [, holderType, holderReference] = /^(DEPARTMENT|VENDOR):(.+)$/.exec(required(data, "sample_maker")) ?? []
-    if (!holderType || !holderReference) throw new Error("Choose the department or vendor making the samples.")
+    // The select's values are STORE:<code>, DEPARTMENT:<code> or VENDOR:<id>.
+    const [, holderType, holderReference] = /^(DEPARTMENT|STORE|VENDOR):(.+)$/.exec(required(data, "sample_maker")) ?? []
+    if (!holderType || !holderReference) throw new Error("Choose the store, department or vendor making the samples.")
     return renewals.sendForSamples({
       actorUserId,
       holderReference,
-      holderType: holderType as "DEPARTMENT" | "VENDOR",
+      holderType: holderType as "DEPARTMENT" | "STORE" | "VENDOR",
       movedBy: actorName,
       organizationId,
       requestId,
