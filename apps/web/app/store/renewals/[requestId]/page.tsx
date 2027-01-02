@@ -103,7 +103,7 @@ export default async function RenewalRequestPage({
     <RenewalPoFields
       billToCompanies={billToCompanies}
       defaultSupplierId={suppliers.find((supplier) => prices.some((price) => price.supplierId === supplier.id))?.id ?? defaultSupplier}
-      prices={prices}
+      pricedSupplierIds={prices.map((price) => price.supplierId)}
       suppliers={suppliers}
     />
   )
@@ -144,7 +144,7 @@ export default async function RenewalRequestPage({
                 ? [{ label: "Challan", value: <Link className="text-primary underline underline-offset-4" href={challanHref(challan.id)}>{challan.number} · Open to print</Link> }]
                 : []),
               ...(request.purchaseOrderNumber
-                ? [{ label: "Purchase Order", value: `${request.purchaseOrderNumber} · ₹ ${request.purchaseOrderPrice}` }]
+                ? [{ label: "Purchase Order", value: request.purchaseOrderNumber }]
                 : []),
               ...(isNew && request.completedOn
                 ? [{ label: "Completed on", value: formatCalendarDate(request.completedOn) }]
