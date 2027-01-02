@@ -168,6 +168,12 @@ test("imports Supplier Price CSV using the visible form labels", async () => {
   expect(save.mock.lastCall?.[0].get("quote_reference")).toBe("QUOTE-001")
 })
 
+test("saves a Supplier Price as renewal or purchase from the Price For column", async () => {
+  expect(await importCsv("SUPPLIER_PRICE", "Asset Code,Supplier,Price For,Unit Price\nNC001,Tool Supplier,Renewal,100\nNC002,Tool Supplier,New purchase,200")).toBeUndefined()
+  expect(save.mock.calls.map(([data]) => data.get("price_type"))).toEqual(["RENEWAL", "PURCHASE"])
+  expect(await importCsv("SUPPLIER_PRICE", "Asset Code,Supplier,Price For,Unit Price\nNC001,Tool Supplier,Renewl,100")).toMatchObject({ error: expect.stringContaining("Price For") })
+})
+
 test("rejects invalid calendar dates before saving any supplier prices", async () => {
   const result = await importCsv(
     "SUPPLIER_PRICE",
