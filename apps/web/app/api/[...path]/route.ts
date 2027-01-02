@@ -17,6 +17,7 @@ import { validateProductionBreaks } from "@workspace/db/production-breaks"
 import { isIsoCalendarDate } from "@workspace/ui/lib/calendar-date"
 import { NextResponse, type NextRequest } from "next/server"
 
+import { dashboardPageScope } from "../../../lib/dashboard-page-scope"
 import { readAuthEnvironment } from "@/lib/auth/auth"
 import { withCsvImportTransaction } from "@/lib/csv-import-transaction"
 import { formatCsvDates } from "../../../lib/csv-date"
@@ -1103,7 +1104,9 @@ async function get(request: NextRequest, context: RouteContext) {
             const value = Number(search.get("knownVersion"))
             return Number.isSafeInteger(value) && value > 0 ? value : undefined
           })(),
-          search.get("scope") === "maintenance" ? "maintenance" : undefined,
+          search.get("scope") === "maintenance"
+            ? "maintenance"
+            : dashboardPageScope(search.get("scope")),
           search.get("knownLiveVersion") || undefined,
           search.get("knownLiveTokens") ?? undefined
         )

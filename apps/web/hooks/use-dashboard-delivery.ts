@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useReducer, useRef } from "react"
+import { useCallback, useEffect, useReducer, useRef, useState } from "react"
 import { useMasterStateUrl } from "@/components/master-access-provider"
 import { useOperationalEntryStateUrl } from "@/components/operational-entry-access-provider"
 
@@ -23,10 +23,13 @@ import {
   type DashboardRecord,
   type ProductionFloorCode,
 } from "@/lib/dashboard-view-model"
+import type { DashboardPageScope } from "@/lib/dashboard-page-scope"
 
 type UseDashboardDeliveryOptions = {
   floor: ProductionFloorCode
   onData?: (data: DashboardRecord) => void
+  // Ask only for the lists this page shows; leave out for the whole floor.
+  page?: DashboardPageScope
 }
 
 // Latest floor data, kept in memory so the next page that needs it downloads
@@ -60,10 +63,18 @@ function currentVisibility(): DashboardVisibilityState {
 export function useDashboardDelivery({
   floor,
   onData,
+  page,
 }: UseDashboardDeliveryOptions) {
   const masterStateUrl = useMasterStateUrl()
   const operationalEntryStateUrl = useOperationalEntryStateUrl()
-  const scopedStateUrl = operationalEntryStateUrl ?? masterStateUrl
+  // A whole floor kept from the last page needs only its changes.
+  const [keptFloor] = useState(() =>
+    keptDashboards.has(`${floor}:dashboard`) ? floor : null
+  )
+  const pageStateUrl =
+    page && floor !== keptFloor ? `/api/dashboard-state?scope=${page}` : null
+  const accessStateUrl = operationalEntryStateUrl ?? masterStateUrl
+  const scopedStateUrl = accessStateUrl ?? pageStateUrl
   const deliveryEnabled =
     !scopedStateUrl ||
     new URLSearchParams(scopedStateUrl.split("?")[1]).get("entry") !==
@@ -294,8 +305,8 @@ export function useDashboardDelivery({
   )
 
   useEffect(() => {
-    if (!scopedStateUrl) keepDashboard(state)
-  }, [scopedStateUrl, state])
+    if (!accessStateUrl) keepDashboard(state)
+  }, [accessStateUrl, state])
 
   const retry = useCallback(() => {
     dispatch({ type: "retry.requested" })

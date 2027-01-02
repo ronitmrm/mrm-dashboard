@@ -211,7 +211,7 @@ export function ProductionSessionsWorkspace({
   const [saving, setSaving] = useState(false)
   const [bulkOpen, setBulkOpen] = useState(false)
   const [message, setMessage] = useState("")
-  const { state } = useDashboardDelivery({ floor })
+  const { state } = useDashboardDelivery({ floor, page: "shop-floor" })
   const dashboard = dashboardPayloadFromState(state.data)
   const floorPayload = dashboardPayloadForProductionFloor(dashboard, floor)
   const control = useMemo(() => (

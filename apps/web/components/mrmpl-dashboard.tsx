@@ -128,6 +128,7 @@ import {
   dashboardDeliveryNotice,
 } from "@/lib/dashboard-delivery-client"
 import { useDashboardDelivery } from "@/hooks/use-dashboard-delivery"
+import { isShopFloorTab } from "@/lib/dashboard-page-scope"
 import { useConditionalRecords } from "@/hooks/use-conditional-records"
 import {
   dashboardPayloadFromState,
@@ -1259,6 +1260,7 @@ function FirstPieceInspectionShell({
 }) {
   const { state: dashboardDeliveryState } = useDashboardDelivery({
     floor: productionFloorCode,
+    page: "first-piece",
   })
   const [completedTaskKeys, setCompletedTaskKeys] = useState<Set<string>>(
     () => new Set()
@@ -1353,6 +1355,7 @@ function FirstPieceInspectionShell({
             label: "Inspection Parameters",
             tone: "information",
             value:
+              optionalNumber(productionControl.inspectionParameterCount) ??
               combinedQualityInspectionMasterRows(productionControl).length,
           },
           {
@@ -2697,6 +2700,12 @@ function DashboardShell({
       current && refreshLockHasSettled(current, status) ? null : current
     )
   }, [])
+  // Shop floor tabs load their own few lists; the first other tab loads the
+  // whole floor, which then serves every tab.
+  const [needsWholeFloor, setNeedsWholeFloor] = useState(
+    !isShopFloorTab(activeTab)
+  )
+  if (!needsWholeFloor && !isShopFloorTab(activeTab)) setNeedsWholeFloor(true)
   const {
     deliveryEnabled: dashboardDeliveryEnabled,
     refreshFailed: markDashboardRefreshFailed,
@@ -2706,6 +2715,7 @@ function DashboardShell({
   } = useDashboardDelivery({
     floor: activeProductionFloor,
     onData: handleDashboardStateData,
+    page: needsWholeFloor ? undefined : "shop-floor",
   })
   const correctionCandidatesPage = usePostgresOperationalPage(
     activeTab === "correctionsTab"
@@ -2905,7 +2915,7 @@ function DashboardShell({
   }
 
   function openFirstPieceInspection() {
-    window.location.assign(
+    router.push(
       `/dashboard/first-piece-inspection?${new URLSearchParams({ floor: activeProductionFloor }).toString()}`
     )
   }
@@ -8394,6 +8404,7 @@ function RoleTaskPanel({
   onStartFirstPieceInspection?: () => void
   role: RoleTaskKind
 }) {
+  const router = useRouter()
   const { signedInMachinist, signedInQuality, signedInShopFloor, workerOptions } =
     useProductionEmployeeDirectory()
   const copy = enableFirstPieceInspection
@@ -8564,7 +8575,7 @@ function RoleTaskPanel({
                   const params = new URLSearchParams({
                     floor: productionFloorFromLocation(),
                   })
-                  window.location.assign(
+                  router.push(
                     `/dashboard/first-piece-inspection?${params.toString()}`
                   )
                 }}
@@ -8581,7 +8592,7 @@ function RoleTaskPanel({
                     floor: productionFloorFromLocation(),
                     returnTab: "qualityControlTasksTab",
                   })
-                  window.location.assign(
+                  router.push(
                     `/dashboard/hourly-quality-check?${params.toString()}`
                   )
                 }}
@@ -8609,7 +8620,7 @@ function RoleTaskPanel({
                 const params = new URLSearchParams({
                   floor: productionFloorCode,
                 })
-                window.location.assign(
+                router.push(
                   `/dashboard/production-sessions?${params.toString()}`
                 )
               }}
@@ -9019,7 +9030,10 @@ function FirstPieceInspectionPanel({
 }
 
 function useFirstPieceReportViews(productionFloorCode: ProductionFloorCode) {
-  const { state } = useDashboardDelivery({ floor: productionFloorCode })
+  const { state } = useDashboardDelivery({
+    floor: productionFloorCode,
+    page: "first-piece-reports",
+  })
   const dashboardPayload = dashboardPayloadFromState(state.data ?? undefined)
   const payload = useMemo(
     () =>
