@@ -19,6 +19,12 @@ import {
   type PayloadChanges,
 } from "./dashboard-state-delta"
 import { liveControlChanges, parseLiveTokens } from "./dashboard-live-delta"
+import {
+  dashboardPageControl,
+  dashboardPageFilteredLists,
+  dashboardPagePayload,
+  type DashboardPageScope,
+} from "./dashboard-page-scope"
 import { hasProductionFloorAccess } from "./auth/production-floor-capabilities"
 
 export class DashboardReadError extends Error {
@@ -233,12 +239,16 @@ export async function readPostgresDashboardState(
   filters: Record<string, string | undefined>,
   requestedProductionFloor?: string | null,
   knownVersion?: number,
-  scope?: "maintenance",
+  scope?: "maintenance" | DashboardPageScope,
   knownLiveVersion?: string,
   // Sent only by clients that understand row patches ("key:token,...").
   knownLiveTokensParam?: string
 ) {
   const knownLiveTokens = parseLiveTokens(knownLiveTokensParam ?? null)
+  const pageScope = scope === "maintenance" ? undefined : scope
+  const liveKeys = pageScope
+    ? [...new Set([...dashboardLiveOverlayControlKeys, ...dashboardPageFilteredLists])]
+    : dashboardLiveOverlayControlKeys
   const patchable = scope !== "maintenance" && knownLiveTokens !== undefined
   const liveChanges = (value: unknown, keys?: readonly string[]) => {
     if (!patchable || !value || typeof value !== "object" || Array.isArray(value)) return null
@@ -279,9 +289,12 @@ export async function readPostgresDashboardState(
         }
       }
       if (state.dashboard) {
+        const dashboard = pageScope
+          ? dashboardPagePayload(state.dashboard, pageScope)
+          : state.dashboard
         const live = liveChanges(
-          (state.dashboard as Record<string, unknown>).productionControl,
-          dashboardLiveOverlayControlKeys
+          (dashboard as Record<string, unknown>).productionControl,
+          liveKeys
         )
         const changes =
           live &&
@@ -303,9 +316,9 @@ export async function readPostgresDashboardState(
             delta: dashboardStateDelta({
               baseVersion: knownVersion,
               changes,
-              dashboard: state.dashboard,
+              dashboard,
               liveChanges: live.changes,
-              liveControlKeys: dashboardLiveOverlayControlKeys,
+              liveControlKeys: liveKeys,
               payload: state.payload,
             }),
             liveTokens: live.tokens,
@@ -318,7 +331,7 @@ export async function readPostgresDashboardState(
           dashboard:
             scope === "maintenance"
               ? maintenanceDashboard(state.dashboard)
-              : state.dashboard,
+              : dashboard,
           ...(live ? { liveTokens: live.tokens } : {}),
           notModified: false,
         }
@@ -327,14 +340,17 @@ export async function readPostgresDashboardState(
         if (scope === "maintenance") {
           return { ...envelope, coverage: null, dashboard: null, notModified: true }
         }
-        const live = liveChanges(state.patch.productionControl)
+        const patch = pageScope
+          ? { productionControl: dashboardPageControl(state.patch.productionControl as Record<string, unknown>, pageScope) }
+          : state.patch
+        const live = liveChanges(patch.productionControl)
         return {
           ...envelope,
           coverage: null,
           dashboard: null,
           ...(live
             ? { liveTokens: live.tokens, patch: liveControlPatch(live.control, live.changes) }
-            : { patch: state.patch }),
+            : { patch }),
           notModified: false,
         }
       }

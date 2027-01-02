@@ -17,7 +17,7 @@ export type LiveTokens = Record<string, string>
 // Rows of lists recently sent, by token. Bounded: clients are rarely more than
 // a version or two behind.
 const sentRows = new Map<string, RowIndex>()
-const sentRowsLimit = 48
+const sentRowsLimit = 64
 
 function remember(token: string, rows: string[]) {
   const index = sentRows.get(token) ?? indexRows(rows)
