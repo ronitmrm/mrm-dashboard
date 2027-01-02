@@ -6,7 +6,7 @@ type Step = { label: string; next: string; tone: SemanticTone }
 const renewalSteps: Record<RenewalStatus, Step> = {
   REQUESTED: { label: "Requested", next: "Design & Engineering: first sample check", tone: "warning" },
   REJECTED: { label: "Rejected", next: "Not suitable for renewal. Die is used as it is.", tone: "danger" },
-  APPROVED: { label: "Approved", next: "Store: send to supplier", tone: "information" },
+  APPROVED: { label: "To Send to Supplier", next: "Store: send to supplier", tone: "information" },
   AT_VENDOR: { label: "At Supplier", next: "Store: receive back from supplier", tone: "information" },
   RETURNED: { label: "Back from Supplier", next: "Design & Engineering: final sample check", tone: "warning" },
   PASSED: { label: "Final Check OK", next: "Store: complete renewal", tone: "information" },
@@ -19,7 +19,6 @@ const renewalSteps: Record<RenewalStatus, Step> = {
 /** The same steps where they read differently for a new unit waiting for approval. */
 const newUnitSteps: Partial<Record<RenewalStatus, Step>> = {
   REQUESTED: { label: "To Send for Sample", next: "Store: send to a store, department or vendor to make samples", tone: "warning" },
-  COMPLETED: { label: "Approved", next: "Done", tone: "positive" },
 }
 
 export const renewalKindLabels: Record<RenewalKind, string> = { NEW: "New", RENEWAL: "Renewal" }
@@ -37,7 +36,7 @@ export function renewalStep(
   if (renewalPoPending(request))
     return { label: "PO Pending", next: "Design & Engineering: make renewal PO", tone: "warning" }
   const step = (request.kind === "NEW" ? newUnitSteps[request.status] : undefined) ?? renewalSteps[request.status]
-  return request.deviation ? { ...step, label: "Approved with Deviation", tone: "warning" } : step
+  return request.deviation ? { ...step, label: "Completed with Deviation", tone: "warning" } : step
 }
 
 /** The purchase bill of a new unit is entered at receipt, so only renewals wait for one. */
